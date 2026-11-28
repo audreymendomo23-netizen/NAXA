@@ -241,7 +241,7 @@ export default function CaissePage() {
       setRefundTreasuryAccounts([]);
       return () => { active = false; };
     }
-    void chargerComptesTresorerieRemboursement().catch((error) => {
+    void Promise.resolve(chargerComptesTresorerieRemboursement()).catch((error) => {
       if (!active) return;
       setRefundTreasuryAccounts([]);
       setMsg(error instanceof Error
