@@ -1,0 +1,30 @@
+name: Temporary GRILLAD Replay compatibility audit (read only)
+on:
+  push:
+    branches: [work/grillad-replay-temporary-20261128]
+    paths: ['.github/workflows/grillad-replay-temporary.yml','scripts/e2e/grillad-replay-temporary-audit.mjs']
+permissions:
+  contents: read
+concurrency:
+  group: naxa-replay-promoteur-secret-safe-v2
+  cancel-in-progress: false
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify Replay test fixtures and GRILLAD backend without mutation
+        env:
+          NAXA_STORAGE_E2E_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+          NAXA_STORAGE_E2E_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+          NAXA_STORAGE_E2E_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+        run: node scripts/e2e/grillad-replay-temporary-audit.mjs
+      - name: Confirm no persistent test connection
+        if: always()
+        run: echo "Read-only audit, no session, grant, account change, migration, deployment, or artifact created."
