@@ -38,7 +38,7 @@ assert.match(ui, /setRefundCreditAccounts\(await rechargerComptesCreditRembourse
 assert.match(ui, /Vente à crédit finalisée\. L’encours POS et la liste des remboursements sont actualisés/);
 assert.match(ui, /caisse_credit_tresorerie_comptes_lister/);
 assert.match(ui, /Charger les comptes de trésorerie déjà configurés/);
-assert.match(ui, /chargerComptesTresorerieRemboursement\(\)\.catch/);
+assert.match(ui, /Promise\.resolve\(chargerComptesTresorerieRemboursement\(\)\)\.catch/);
 assert.match(ui, /\[pid, sb\]\);/);
 assert.match(ui, /caisse_credit_tresorerie_compte_creer/);
 assert.match(ui, /id="refund-ticket"/);
