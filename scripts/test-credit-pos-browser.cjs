@@ -17,7 +17,7 @@ const caisseSource = fs.readFileSync(
 
 test("les comptes de trésorerie sont rechargés par le helper au montage et au changement de pharmacie", () => {
   assert.match(caisseSource, /\/\/ Charger les comptes de trésorerie déjà configurés à chaque ouverture/);
-  assert.match(caisseSource, /useEffect\(\(\) => \{\s*let active = true;\s*if \(!pid\) \{\s*setRefundTreasuryAccounts\(\[\]\);[\s\S]{0,450}chargerComptesTresorerieRemboursement\(\)\.catch\(\(error\) => \{/);
+  assert.match(caisseSource, /useEffect\(\(\) => \{\s*let active = true;\s*if \(!pid\) \{\s*setRefundTreasuryAccounts\(\[\]\);[\s\S]{0,450}Promise\.resolve\(chargerComptesTresorerieRemboursement\(\)\)\.catch\(\(error\) => \{/);
   assert.match(caisseSource, /async function chargerComptesTresorerieRemboursement\(\)[\s\S]{0,500}sb\.rpc\("caisse_credit_tresorerie_comptes_lister"/);
   assert.match(caisseSource, /refundTreasuryAccounts\.some\(\(item\) => item\.channel === refundChannel\)/);
 });
