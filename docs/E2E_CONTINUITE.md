@@ -1660,3 +1660,41 @@ Vérifications ACL/configuration après migration :
 - **NAXA : NON CERTIFIÉE GO LIVE.**
 
 **Reprise exacte :** (1) inspecter le DOM/ARIA du shell Client immédiatement après login et navigation `/client`, puis corriger le vrai écart UI ou le locator ; déplacer la vérification API avant toute attente dépendante du bouton et relancer la recette complète ; (2) faire vérifier/activer le réglage de détection de réutilisation Auth sur le projet Replay par une voie autorisée, puis retester le rejet du descendant et l'expiration JWT ; (3) recréer une souscription Chrome fraîche et obtenir un envoi FCM réellement accepté/reçu ; (4) étendre B02 aux organisations Parapharmacie/Prestations et aux Promoteurs distincts. Garder Production et les déploiements hors périmètre.
+
+
+---
+
+## Déploiement Production Vercel — 28 novembre 2026
+
+**Autorisation :** déploiement Production explicitement confirmé par l'utilisateur le 28/11/2026. Cette autorisation ponctuelle lève le garde-fou « pas de déploiement Production pendant les audits » pour cette opération uniquement.
+
+### Résultat vérifié
+
+- Projet Vercel : `naxa` (`prj_WtDcnR5OvRWKCt2xXgBPvpzzRYVH`), équipe `naxa3`.
+- Source : dépôt `audreymendomo23-netizen/NAXA`, branche `main`.
+- Commit effectivement déployé : `20aee9dfd10e3ce09ec94c1a811d0a8ffe318dbc`.
+- Déploiement : `dpl_9HfRb9aQ6Y9HqZsf7b1wymm9YYji`.
+- État Vercel : **READY**, cible `production`, `aliasError=null`.
+- URL de production : https://naxa-naxa3.vercel.app
+- Autres alias Vercel confirmés : https://nnaxa.vercel.app et https://naxa-opal.vercel.app.
+- Build : compilation Next.js réussie en 32,1 s ; TypeScript Next.js terminé en 46 s ; génération des 171 pages statiques terminée ; worker PDF copié ; route map produite.
+- Qualité préalable : **637 tests PASS / 0 FAIL / 0 SKIP** ; `npx tsc --noEmit` réussi ; ESLint : **0 erreur / 235 avertissements**.
+- Le build Vercel a lui aussi atteint `READY` après l'exécution de la chaîne de build.
+
+### Diagnostic et corrections ayant permis le déploiement
+
+1. Un déploiement antérieur (`dpl_AMhKm8YaYGeC7pmbnYEHE4JfzACm`) avait échoué sur `src/app/pharmacie/caisse/page.tsx` : appel de `.catch()` sur un `PromiseLike<void>`.
+2. Correction minimale : normalisation par `Promise.resolve(chargerComptesTresorerieRemboursement())` avant `.catch()`.
+3. Deux tests statiques qui imposaient l'ancienne syntaxe ont été alignés sur le nouveau contrat : `scripts/test-caisse-credit-remboursement.cjs` et `scripts/test-credit-pos-browser.cjs`.
+4. La nouvelle exécution complète a confirmé 637 tests réussis, zéro échec, zéro ignoré, puis TypeScript et le build Next.js réussis.
+
+### Réserves de vérification post-déploiement
+
+- Vercel confirme le déploiement Production READY et l'affectation des alias.
+- La vérification HTTP externe de la page et de `/api/health` n'a pas pu être menée depuis l'environnement d'exécution : résolution DNS externe indisponible ; les tentatives n'ont retourné aucun statut HTTP. Ne pas confondre cette limite réseau avec un échec du déploiement.
+- Ce déploiement ne vaut pas certification Go Live fonctionnelle globale. Les recettes E2E transversales Web/PWA/Android, le mode hors ligne, les parcours métier et la validation opérationnelle doivent conserver leurs verdicts indépendants.
+- Le projet Vercel reste sur Node.js `24.x`. Next.js signale que React 18 est déprécié pour Next 16 et que la convention `middleware` est dépréciée au profit de `proxy` ; ces avertissements ne bloquent pas ce build et restent à traiter dans un chantier dédié avec tests de non-régression.
+
+### Point exact de reprise
+
+Vérifier la réponse HTTP réelle depuis un réseau externe, puis conduire les smoke tests non destructifs sur les alias Production et reprendre la matrice E2E bulk selon les critères et preuves de chaque plateforme. Ne pas déclarer le Go Live global sur la seule base du statut Vercel READY.
