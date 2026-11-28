@@ -153,6 +153,7 @@ export function SupportAgentWorkspace() {
         <div>
           <p className="text-xs font-extrabold uppercase tracking-widest text-emerald-800">Espace interne NAXA</p>
           <h1 className="mt-1 text-2xl font-black">Tableau de bord support</h1>
+          {session?.permissions.includes("queue_view")&&<a className="mt-2 inline-block rounded-lg border border-emerald-700 px-3 py-2 text-sm font-bold text-emerald-800" href="/equipe-support/widemeet">File WideMeet</a>}
           {session && <p className="mt-1 text-sm text-slate-600">Bonjour {session.agent.first_name}, votre présence est {session.agent.presence === "available" ? "disponible" : "indisponible"}.</p>}
         </div>
         <div className="flex flex-wrap gap-2">

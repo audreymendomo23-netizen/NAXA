@@ -35,6 +35,7 @@ const groups: AdminNavGroup[] = [
     label: "Pilotage & finances",
     items: [
       { href: "/admin/pilotage", label: "Pilotage réseau", note: "Indicateurs décisionnels" },
+      { href: "/admin/widemeet", label: "WideMeet", note: "Pilotage de la solution" },
       { href: "/admin/pilotage/validite", label: "Validité", note: "Conventions et échéances" },
       { href: "/admin/pilotage/reglements", label: "Paiements & réabonnements", note: "Vérifier, confirmer ou contester" },
       { href: "/admin/abonnements-partenaires", label: "Abonnements partenaires", note: "Règlements par structure et échéances" },
