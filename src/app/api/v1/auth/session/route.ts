@@ -106,9 +106,34 @@ export async function GET(request: Request) {
       );
     }
 
-    const activeExamAssignments = (examAssignments ?? []).filter(
+    // A selected assignment is not an authorized workspace by itself. The
+    // Centre staff provisioner can prepare assignments before the partner is
+    // paid and opened. Read the corresponding centres with the caller's JWT:
+    // RLS enforces public/staff/partner eligibility, including the narrow draft
+    // director setup exception. Never let an inaccessible pending centre
+    // override the independent Client or Pharmacy context.
+    const selectedExamAssignments = (examAssignments ?? []).filter(
       (assignment) => assignment.active_role === true
     );
+    let activeExamAssignments: typeof selectedExamAssignments = [];
+    if (selectedExamAssignments.length > 0) {
+      const centerIds = [...new Set(selectedExamAssignments.map((assignment) => assignment.center_id))];
+      const { data: accessibleCenters, error: centerError } = await auth.supabase
+        .from("exam_centers")
+        .select("id,status")
+        .in("id", centerIds);
+      if (centerError) {
+        return NextResponse.json(
+          { ok: false, code: "PROFILE_CONTEXT_UNAVAILABLE" },
+          { status: 503, headers: NO_STORE_HEADERS }
+        );
+      }
+      const centerStatus = new Map((accessibleCenters ?? []).map((center) => [center.id, center.status]));
+      activeExamAssignments = selectedExamAssignments.filter((assignment) => {
+        const status = centerStatus.get(assignment.center_id);
+        return status === "active" || (status === "draft" && assignment.role_key === "directeur");
+      });
+    }
 
     if (activeExamAssignments.length > 1) {
       // More than one active centre role conflicts with NAXA's single active
