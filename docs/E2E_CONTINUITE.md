@@ -1816,3 +1816,16 @@ Base inspectée : 6eb5ac1b1d60b1fd3c9baa401236f1627375e494. Cahier des charges v
 | 19 Pharmacies de garde | API et page existantes, navigation Promoteur historiquement PASS ; cas garde et disponibilité à vérifier. | Partiel |
 
 Corrections versionnées ensemble : ParcoursClientShell, BottomNav, login SSR, documents/journal-audit/exports Comptable. Tests statiques nouveaux 6 assertions de contrat via npm test ; ne remplacent pas tests navigateur. Le blocage potentiel onAuthStateChange est documenté par Supabase (https://supabase.com/kb/troubleshooting/why-is-my-supabase-api-call-not-returning-PGzXw0). Cause précise du FAIL B01 à confirmer au runtime ; aucun contournement des rôles. B00 révocation de famille reste BULK 4. Aucun changement SQL, aucun déploiement, aucun autre dépôt modifié. Campagne globale via filtres existants qualité, Replay, navigation, Android, secret scan. Navigation et Replay sérialisés par verrou existant ; support Web/Android partagent des fixtures et ne doivent pas se chevaucher sans preuve d'isolation. Sources candidates conservées, aucune récupération externe déclarée sans comparaison. Résultats à relever sur SHA de cette campagne.
+
+
+### Registre d'exécution B1 — contrôle du SHA d10b558f764e3fd328b99856245c04f851145c45
+
+| Campagne | Run GitHub | Statut vérifié |
+|---|---|---|
+| NAXA Replay Support, Livechat, Audio and Screen Share E2E | [46635503837](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46635503837) | IN_PROGRESS |
+| NAXA quality | [46635503705](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46635503705) | IN_PROGRESS |
+| NAXA secret scan | [46635503939](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46635503939) | COMPLETED / SUCCESS |
+| Android native build | [46635503931](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46635503931) | IN_PROGRESS |
+| NAXA navigation Promoteur E2E Replay — main | [46635503853](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46635503853) | IN_PROGRESS |
+
+Contrôle syntaxe Actions, job 142600799490 : SUCCESS. Les résultats métier restent à établir. Correction du registre prévisionnel : le push a effectivement déclenché Support Web, et non le workflow Replay Promoteur général. Ce dernier contient verify-universe-menu-browser.cjs, non rejoué sur ce SHA ; ne pas déclarer B01 vert sans ce run. La coexistence Support Web/navigation doit être examinée pour les fixtures partagées avant d'interpréter leurs résultats ; aucun lancement supplémentaire mutant concurrent. Pas de dispatch direct accessible via le connecteur. Le support natif, l'ensemble SQL, les parcours fonctionnels spécifiques aux 19 unités et la PWA installée ne sont pas prouvés par les cinq campagnes. Les exports comptables officiels et le coffre PDF restent ouverts selon les limites constatées, et les rappels locaux n'établissent pas une réception en arrière-plan. Les 19 unités ne sont pas entièrement auditées au niveau de chaque exigence atomique du cahier des charges ; aucun W=100 % revendiqué. Aucun code emprunté à JOBLY ou à FAMILLE-NAXA pendant cette passe.
