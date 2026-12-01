@@ -50,6 +50,11 @@ jobs:
           chmod 600 "$RUNNER_TEMP/naxa-b00-local.env"
       - name: Installer les dépendances produit
         run: npm ci --no-audit --no-fund
+      - name: Installer Chromium
+        if: matrix.channel == 'browser'
+        run: |
+          npm install --no-save --package-lock=false playwright@1.65.1
+          npx playwright install --with-deps chromium
       - name: Préparer les fixtures et le vrai serveur Next
         shell: bash
         run: |
@@ -88,9 +93,6 @@ jobs:
             return Response.json({authenticated:!error && Boolean(data.user),uid:data.user?.id??null},{status:data.user&&!error?200:401,headers:{"Cache-Control":"no-store"}});
           }
           TS
-          # Bundle the actual browser client into an ephemeral test-only page.
-          ./node_modules/.bin/esbuild scripts/e2e/b00-browser-entry.ts --bundle --platform=browser --format=iife --define:process.env.NEXT_PUBLIC_SUPABASE_URL="\"$API_URL\"" --define:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY="\"$ANON_KEY\"" --define:process.env.NEXT_PUBLIC_NAXA_FAMILY_AUTH_ENABLED='"true"' --outfile=public/b00-runtime-probe.js
-          printf '%s\n' '<!doctype html><html><body><script src="/b00-runtime-probe.js"></script></body></html>' > public/b00-runtime-probe.html
           {
             echo "NAXA_BASE_URL=http://10.0.2.2:3000"
             echo "SUPABASE_URL=http://10.0.2.2:54321"
@@ -106,11 +108,17 @@ jobs:
             sleep 2
           done
           test "$ready" = true
-      - name: Installer Chromium
+      - name: Préparer exclusivement le harnais navigateur
         if: matrix.channel == 'browser'
+        shell: bash
         run: |
-          npm install --no-save --package-lock=false playwright@1.65.1
-          npx playwright install --with-deps chromium
+          set -euo pipefail
+          set -a
+          source "$RUNNER_TEMP/naxa-b00-local.env"
+          set +a
+          # Bundle the actual browser client into an ephemeral test-only page.
+          ./node_modules/.bin/esbuild scripts/e2e/b00-browser-entry.ts --bundle --platform=browser --format=iife --define:process.env.NEXT_PUBLIC_SUPABASE_URL="\"$API_URL\"" --define:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY="\"$ANON_KEY\"" --define:process.env.NEXT_PUBLIC_NAXA_FAMILY_AUTH_ENABLED='"true"' --outfile=public/b00-runtime-probe.js
+          printf '%s\n' '<!doctype html><html><body><script src="/b00-runtime-probe.js"></script></body></html>' > public/b00-runtime-probe.html
       - name: Vérifier le SDK navigateur, cookies SSR et révocation
         if: matrix.channel == 'browser'
         run: node scripts/e2e/b00-browser-runtime.cjs

@@ -2,9 +2,6 @@ name: NAXA B00 — Android adapters isolated build
 on:
   push:
     branches: [security/b00-family-integration]
-    paths:
-      - 'android/**'
-      - '.github/workflows/naxa-b00-android-build.yml'
   workflow_dispatch:
 permissions:
   contents: read

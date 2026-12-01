@@ -2,7 +2,6 @@ name: NAXA B00 — contrats identité et espaces
 on:
   push:
     branches: [security/b00-family-integration]
-    paths: ['.github/workflows/naxa-b00-identity-contracts.yml']
   workflow_dispatch:
 permissions:
   contents: read
