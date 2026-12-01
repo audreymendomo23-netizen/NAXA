@@ -44,6 +44,16 @@ function assertAdminFixture(user, profile) {
   return true;
 }
 
+// Repair only the explicitly marked, pre-existing test identity. The application
+// deliberately refuses pending registrations; never exempt an Admin in login.
+function adminFixtureMetadataRepair(user, profile) {
+  assertAdminFixture(user, profile);
+  if (profile.username !== "e2e_admin_261104") throw new Error("Nom utilisateur fixture Admin inattendu.");
+  const metadata = user.user_metadata || user.raw_user_meta_data || {};
+  if (metadata.naxa_signup_pending !== true) return null;
+  return { ...metadata, naxa_signup_pending: false, naxa_signup_completed: true };
+}
+
 function generateEphemeralPassword() {
   return randomBytes(32).toString("base64url") + "Aa!9";
 }
@@ -119,6 +129,8 @@ async function provision(env = process.env) {
 
   const user = await findAuthFixture();
   assertAdminFixture(user, profile);
+  const repairMetadata = adminFixtureMetadataRepair(user, profile);
+  process.stdout.write("ADMIN_FIXTURE_PREFLIGHT pending=" + String(Boolean(repairMetadata)) + " active=true confirmed=true\n");
 
   const password = generateEphemeralPassword();
   const passwordFile = env.RUNNER_TEMP + "/naxa-e2e-admin-" + randomBytes(8).toString("hex") + ".secret";
@@ -130,10 +142,10 @@ async function provision(env = process.env) {
     { encoding: "utf8", mode: 0o600 }
   );
 
-  // Update ONLY the password of the exact, already validated test fixture.
+  // Update only the password and, if necessary, contradictory registration markers of the validated fixture.
   await api(
     "/auth/v1/admin/users/" + encodeURIComponent(user.id),
-    "PUT", { password }, "rotation du mot de passe de la fixture Admin"
+    "PUT", { password, ...(repairMetadata ? { user_metadata: repairMetadata } : {}) }, "rotation du mot de passe et normalisation éventuelle de la fixture Admin"
   );
 
   // Re-read the same Auth identity and profile after the password rotation.
@@ -151,7 +163,11 @@ async function provision(env = process.env) {
   }
   assertAdminFixture(verifiedUser, verifiedProfiles[0]);
 
-  process.stdout.write("PASS — fixture Admin E2E existante validée sur Replay ; seul son mot de passe de test est renouvelé.\n");
+  const remainingRepair = adminFixtureMetadataRepair(verifiedUser, verifiedProfiles[0]);
+  if (remainingRepair) throw new Error("Fixture Admin toujours marquée inscription en attente.");
+  if (repairMetadata && verifiedUser.user_metadata?.naxa_signup_completed !== true) throw new Error("Finalisation fixture non confirmée.");
+  process.stdout.write("ADMIN_FIXTURE_FINALIZED_PASS — pending=false; identité et rôle préservés\n");
+  process.stdout.write("PASS — fixture Admin E2E existante validée sur Replay ; mot de passe renouvelé et marqueurs d’inscription normalisés si nécessaire.\n");
   process.stdout.write("PASS — profil Admin actif, confirmé et inchangé. Mot de passe éphémère conservé hors logs.\n");
 }
 
@@ -162,4 +178,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { assertReplayUrl, assertAdminFixture, generateEphemeralPassword };
+module.exports = { assertReplayUrl, assertAdminFixture, adminFixtureMetadataRepair, generateEphemeralPassword };

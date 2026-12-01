@@ -6,6 +6,7 @@ const {
   assertReplayUrl,
   assertAdminFixture,
   generateEphemeralPassword,
+  adminFixtureMetadataRepair,
 } = require("./e2e/provision-replay-admin-safe.cjs");
 
 const user = () => ({
@@ -74,4 +75,18 @@ test("le mot de passe de test est aléatoire et robuste", () => {
   assert.match(a, /[a-z]/);
   assert.match(a, /[0-9]/);
   assert.match(a, /[^A-Za-z0-9]/);
+});
+
+
+test("normalise uniquement les marqueurs contradictoires de la fixture Admin exacte", () => {
+  const u = user(); const p = { ...profile(), username:"e2e_admin_261104" };
+  const patch = adminFixtureMetadataRepair(u,p);
+  assert.equal(patch.naxa_signup_pending,false);
+  assert.equal(patch.naxa_signup_completed,true);
+  assert.equal(patch.naxa_e2e_fixture,u.user_metadata.naxa_e2e_fixture);
+  assert.equal(u.user_metadata.naxa_signup_pending,true);
+  assert.equal(adminFixtureMetadataRepair({...u,user_metadata:patch},p),null);
+  assert.throws(()=>adminFixtureMetadataRepair(u,{...p,username:"other-admin"}),/Nom utilisateur/);
+  assert.throws(()=>adminFixtureMetadataRepair(u,{...p,actif:false}),/Admin actif/);
+  assert.throws(()=>adminFixtureMetadataRepair({...u,email:"other@example.invalid"},p),/adresse Admin/);
 });
