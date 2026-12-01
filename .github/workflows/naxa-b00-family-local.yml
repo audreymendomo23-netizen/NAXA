@@ -11,6 +11,11 @@ permissions:
   contents: read
 jobs:
   real-auth-and-family:
+    name: B00 ${{ matrix.proof }}
+    strategy:
+      fail-fast: false
+      matrix:
+        proof: [native, application]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -47,7 +52,9 @@ jobs:
           supabase start -x studio,imgproxy,inbucket,logflare,vector,supavisor
           supabase status -o env > "$RUNNER_TEMP/naxa-b00-local.env"
           chmod 600 "$RUNNER_TEMP/naxa-b00-local.env"
-      - name: Prouver famille Auth et garde RLS réelles
+      - name: Prouver le mécanisme indépendant
+        env:
+          B00_PROOF: ${{ matrix.proof }}
         shell: bash
         run: |
           set -euo pipefail
@@ -56,8 +63,10 @@ jobs:
           set +a
           case "$DB_URL" in postgresql://*127.0.0.1:*|postgresql://*localhost:*) ;; *) exit 1;; esac
           case "$API_URL" in http://127.0.0.1:*|http://localhost:*) ;; *) exit 1;; esac
-          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f docs/security/b00-recovery/session-family.sql
-          node scripts/e2e/b00-local-family-proof.cjs corrected
+          if [ "$B00_PROOF" = application ]; then
+            psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f docs/security/b00-recovery/session-family.sql
+          fi
+          node scripts/e2e/b00-local-family-proof.cjs "$B00_PROOF"
       - name: Nettoyage du seul laboratoire
         if: always()
         shell: bash

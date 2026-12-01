@@ -1,7 +1,9 @@
 "use strict";
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, execFile } = require("node:child_process");
+const { promisify } = require("node:util");
+const execFileAsync = promisify(execFile);
 const { isTerminalRefreshRejection, readAuthErrorCode } = require("./refresh-session-check.cjs");
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const hash=()=>crypto.createHash("sha256").update(crypto.randomBytes(32)).digest("hex");
@@ -16,7 +18,7 @@ async function main(){
   const anon=process.env.ANON_KEY, admin=process.env.SERVICE_ROLE_KEY;
   assert.ok(anon && admin,"Local keys required");
   const mode=process.argv[2];
-  assert.equal(mode,"corrected");
+  assert.ok(["native","application"].includes(mode),"Explicit independent proof mode required");
   async function call(path, body, token=anon, key=anon,method="POST"){
     const r=await fetch(base+path,{method,redirect:"error",headers:{apikey:key,Authorization:"Bearer "+token,"Content-Type":"application/json"},...(body!==undefined?{body:JSON.stringify(body)}:{})});
     const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null}catch{}
@@ -34,6 +36,7 @@ async function main(){
   assert.ok(created.ok,"Synthetic local user creation HTTP "+created.status);
   async function login(){const r=await call("/auth/v1/token?grant_type=password",{email,password});assert.ok(r.ok && r.data.access_token && r.data.refresh_token,"Local login HTTP "+r.status);return r.data}
   const refresh=token=>call("/auth/v1/token?grant_type=refresh_token",{refresh_token:token});
+  if(mode==="native"){
   const initial=await login(), a=claims(initial.access_token);
   const r1=await refresh(initial.refresh_token);assert.ok(r1.ok);
   const r2=await refresh(r1.data.refresh_token);assert.ok(r2.ok);
@@ -47,6 +50,8 @@ async function main(){
   const descendant=await refresh(r2.data.refresh_token);
   assert.ok(isTerminalRefreshRejection(descendant),"B00 native family still accepted: HTTP "+descendant.status+" / "+readAuthErrorCode(descendant.data));
   console.log("NAXA_B00_NATIVE_FAMILY_REVOKED_PASS — real local Auth, both ancestor and descendant refused");
+  return;
+  }
 
   // Independent family guard proof: no explicit Supabase logout is performed
   // in this scenario, so denial is attributable to the application registry.
@@ -71,7 +76,13 @@ async function main(){
   assert.equal(claim(t3,hash()),"REVOKED");
   assert.deepEqual(await read(s.access_token),[],"revoked family JWT denied at direct REST");
   assert.deepEqual(await read(sibling.access_token),[{id:1}],"independent family remains active");
-  assert.equal(claim(other,hash()),"ROTATED");
+  // Two independent database connections race on the same active token.
+  const claimAsync=async(from,to)=>{const r=await execFileAsync("psql",[db,"-X","-A","-t","-v","ON_ERROR_STOP=1","-c","set role service_role; select naxa_b00_lab.claim_refresh('"+from+"','"+to+"');"],{encoding:"utf8"});return r.stdout.trim().split("\n").at(-1)};
+  const candidates=[hash(),hash()];
+  const race=await Promise.all(candidates.map(next=>claimAsync(other,next)));
+  assert.deepEqual([...race].sort(),["CONFLICT","ROTATED"],"exactly one concurrent claim wins");
+  assert.equal(claim(candidates[race.indexOf("ROTATED")],hash()),"ROTATED","winning descendant remains usable");
+  assert.equal(claim(candidates[race.indexOf("CONFLICT")],hash()),"DENIED","losing descendant was never issued");
   const authStillValid=await call("/auth/v1/user",undefined,s.access_token,anon,"GET");
   assert.equal(authStillValid.status,200,"separate app denial must not be confused with provider logout");
   assert.equal(sql("select count(*) from naxa_b00_lab.families where revoked_at is not null"),"1");
