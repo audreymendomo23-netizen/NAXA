@@ -1867,3 +1867,16 @@ SHA 162e613a : qualité 646/646, 9/9 contrats B1, build 171/171, 0 erreur lint, 
 - Audit statique supplémentaire : changement de mot de passe récupération révoque explicitement globalement, parcours historiques Pharmacie/Promoteur via admin updateUserById n'ont pas cette confirmation ; à qualifier séparément (pas de correction non vérifiée dans cette passe). La validité JWT résiduelle après logout, RLS/Storage et accès directs au Data API nécessitent une qualification séparée ; pas de promesse de révocation immédiate de JWT sans preuve. APK/émulateur ne prouvent pas matériel physique.
 
 Relance des recettes qualité, Replay Auth/browser et Android sur révision de correction ; le changement middleware peut déclencher Support et Navigation selon filtres, vérifier les runs effectifs. Aucun déploiement, aucune écriture Production, aucune modification d'autre application. B00 reste rouge tant que la famille n'est pas effectivement révoquée par Auth et que l'expiration JWT n'est pas qualifiée.
+
+### Registre des exécutions Auth transversales — SHA c417961aa4d802b304d800f2ef4eaa1d1dc0e77c
+
+| Campagne | Run GitHub | Statut observé |
+|---|---|---|
+| NAXA secret scan | [46642088648](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46642088648) | COMPLETED / SUCCESS |
+| NAXA Replay Promoteur E2E (secret-safe, pharmacy isolation) | [46642088580](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46642088580) | IN_PROGRESS |
+| Android native build | [46642088516](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46642088516) | IN_PROGRESS |
+| NAXA quality | [46642088666](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46642088666) | IN_PROGRESS |
+| NAXA Replay Support, Livechat, Audio and Screen Share E2E | [46642088565](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46642088565) | IN_PROGRESS |
+| NAXA navigation Promoteur E2E Replay — main | [46642088528](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46642088528) | PENDING |
+
+Replay job 142623577062 : contrats préalables et préflight PASS ; étape audit Management terminée SUCCESS (peut être NOT RUN si token absent, ne prouve pas la valeur config ; lire les logs) ; étape PATCH explicitement SKIPPED. Le blocage gestion distant demeure non levé. Navigation et Replay utilisent le verrou commun ; Support Web a également démarré, avec risque de fixtures partagées à contrôler si anomalie ; ne pas lancer de nouvelle campagne mutante simultanée. Android/qualité/scan indépendants. Aucune certification du nouveau SHA tant que les campagnes ne sont pas terminées. Le point rouge B00 doit être vérifié sur les résultats spécifiques de famille, de révocation globale et de JWT, indépendamment des résultats d'autres modules.
