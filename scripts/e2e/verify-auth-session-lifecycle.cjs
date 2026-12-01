@@ -3,7 +3,7 @@
 
 const fs = require("node:fs");
 const { chromium } = require("playwright");
-const { hasUsableRefreshTokenPair, readAuthErrorCode } = require("./refresh-session-check.cjs");
+const { hasUsableRefreshTokenPair, readAuthErrorCode, isTerminalRefreshRejection } = require("./refresh-session-check.cjs");
 const { readAccessTokenFromCookies } = require("./read-ssr-access-token.cjs");
 
 const PROJECT_REF = "pwfftcsjyeibxxqhwysw";
@@ -33,7 +33,7 @@ function readAccessTokenClaims(token, label) {
   if (!userId || !sessionId) {
     throw new Error("Claims sub/session_id absents après " + label + ".");
   }
-  return { userId, sessionId };
+  return { userId, sessionId, expiresAt: Number(claims.exp || 0) };
 }
 
 function assertSameAuthSession(expected, actual, label) {
@@ -97,6 +97,14 @@ async function run(env = process.env) {
     return result.data;
   }
 
+  async function nativeSessionStatus(accessToken) {
+    const response = await fetch(webBase + "/api/v1/auth/session", {
+      headers: { Authorization: "Bearer " + accessToken },
+      cache: "no-store",
+    });
+    return response.status;
+  }
+
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
@@ -156,6 +164,9 @@ async function run(env = process.env) {
     // Test real Supabase refresh-token rotation and reuse protection.
     const first = await passwordLogin();
     const firstClaims = readAccessTokenClaims(first.access_token, "connexion initiale");
+    const initialNative = await nativeSessionStatus(first.access_token);
+    if (initialNative !== 200) throw new Error("Bootstrap API native Auth initial refusé (HTTP " + initialNative + ").");
+    process.stdout.write("PASS — JWT initial accepté par le bootstrap API native NAXA.\n");
     const rotated = await authRequest("/auth/v1/token?grant_type=refresh_token", {
       refresh_token: first.refresh_token,
     }, "refresh rotation");
@@ -214,6 +225,7 @@ async function run(env = process.env) {
     }, "current refresh token after ancestor reuse detection");
     if (afterReuseDetection.ok || hasUsableRefreshTokenPair(afterReuseDetection)) {
       if (afterReuseDetection.data?.access_token) {
+        authTokens.push(afterReuseDetection.data.access_token);
         const descendantClaims = readAccessTokenClaims(afterReuseDetection.data.access_token, "refresh descendant après détection");
         assertSameAuthSession(firstClaims, descendantClaims, "refresh descendant après détection");
       }
@@ -256,6 +268,9 @@ async function run(env = process.env) {
       }
     }
 
+    const afterFamilyNative = await nativeSessionStatus(current.data.access_token);
+    process.stdout.write("OBSERVATION — JWT déjà émis après détection de rejeu, API native HTTP " + afterFamilyNative + ". Ne vaut pas preuve de révocation refresh ni d'expiration JWT.\n");
+
     // Independent session for explicit server-side revocation.
     const second = await passwordLogin();
     // Global signout revokes every refresh token for this isolated test identity.
@@ -269,11 +284,25 @@ async function run(env = process.env) {
     const afterRevoke = await authRequest("/auth/v1/token?grant_type=refresh_token", {
       refresh_token: second.refresh_token,
     }, "refresh after global revoke");
-    if (hasUsableRefreshTokenPair(afterRevoke)) {
-      throw new Error("Le refresh token reste utilisable après révocation globale.");
+    if (!isTerminalRefreshRejection(afterRevoke)) {
+      throw new Error("Révocation globale non prouvée : HTTP " + afterRevoke.status + ", code=" + readAuthErrorCode(afterRevoke.data) + ".");
     }
     process.stdout.write("PASS — révocation globale : refresh token de la session révoquée refusé.\n");
-    process.stdout.write("NOTE — l'expiration naturelle du JWT (durée configurée du projet) n'a pas été attendue ; le test d'expiration ci-dessus porte sur le cookie navigateur et non sur l'expiration cryptographique du JWT.\n");
+    const afterGlobalNative = await nativeSessionStatus(second.access_token);
+    process.stdout.write("OBSERVATION — JWT déjà émis après révocation globale, API native HTTP " + afterGlobalNative + ".\n");
+    // Dedicated fresh token, never forged or revoked before its natural expiry.
+    const expirySession = await passwordLogin();
+    const expiry = readAccessTokenClaims(expirySession.access_token, "session expiration");
+    const remainingMs = expiry.expiresAt * 1000 - Date.now();
+    if (remainingMs > 0 && remainingMs <= 120000) {
+      if (await nativeSessionStatus(expirySession.access_token) !== 200) throw new Error("JWT de recette expiration non accepté avant échéance.");
+      await new Promise(resolve => setTimeout(resolve, remainingMs + 5000));
+      const expiredStatus = await nativeSessionStatus(expirySession.access_token);
+      if (expiredStatus !== 401) familyFailures.push("Expiration JWT naturelle non prouvée : HTTP " + expiredStatus + ".");
+      else process.stdout.write("PASS — JWT signé expiré naturellement refusé par API native, sans renouvellement.\n");
+    } else {
+      process.stdout.write("NOT RUN — expiration cryptographique : durée résiduelle incompatible avec fenêtre E2E de 120 s ; aucune modification de configuration JWT.\n");
+    }
  
     if (familyFailures.length) {
       throw new Error("B00 Auth — " + familyFailures.join(" | ")

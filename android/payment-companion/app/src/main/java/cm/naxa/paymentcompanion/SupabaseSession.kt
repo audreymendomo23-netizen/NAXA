@@ -3,7 +3,7 @@ import android.content.Context
 import org.json.JSONObject
 
 object SupabaseSession {
-    fun login(context: Context, supabaseUrl: String, anonKey: String, email: String, password: String): JSONObject {
+    @Synchronized fun login(context: Context, supabaseUrl: String, anonKey: String, email: String, password: String): JSONObject {
         val body = JSONObject().put("email", email.trim()).put("password", password)
         val response = HttpClient.post(trimSlash(supabaseUrl) + "/auth/v1/token?grant_type=password", null, anonKey, body)
         saveSession(context, response)

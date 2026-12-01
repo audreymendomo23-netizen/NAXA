@@ -2,6 +2,8 @@ package cm.naxa.app
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -41,6 +43,8 @@ private class NaxaHttpException(
 ) : IOException(message)
 
 class AuthRepository(private val tokenStore: SecureTokenStore) {
+    // One encrypted session per app process: coordinate all repository instances.
+    private companion object { val sessionMutex = Mutex() }
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -49,6 +53,7 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     suspend fun signIn(email: String, password: String): AuthResult = withContext(Dispatchers.IO) {
+        sessionMutex.withLock {
         requireConfigured()
         val body = JSONObject().put("email", email.trim()).put("password", password)
         val response = execute(
@@ -65,6 +70,7 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
         val profile = loadProfile(access)
         tokenStore.save(access, refresh)
         AuthResult(profile, access, refresh)
+        }
     }
 
     /**
@@ -72,14 +78,19 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
      * A refresh is attempted only when the API explicitly rejects the access token.
      */
     suspend fun restoreSession(): NaxaProfile? = withContext(Dispatchers.IO) {
+        sessionMutex.withLock { restoreSessionLocked() }
+    }
+
+    private fun restoreSessionLocked(): NaxaProfile? {
         if (BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_ANON_KEY.isBlank()) {
-            return@withContext null
+            return null
         }
-        val saved = tokenStore.read() ?: return@withContext null
+        val saved = tokenStore.read() ?: return null
 
         try {
-            return@withContext loadProfile(saved.first)
+            return loadProfile(saved.first)
         } catch (error: NaxaHttpException) {
+            if (error.statusCode == 403 && error.errorCode == "PROFILE_INACTIVE") { tokenStore.clear(); throw error }
             if (error.statusCode != 401 || error.errorCode != "AUTH_INVALID") throw error
         }
 
@@ -93,9 +104,9 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
                     .build()
             )
         } catch (error: NaxaHttpException) {
-            if (error.statusCode in 400..401) {
+            if (error.statusCode in 400..401 && error.errorCode in setOf("refresh_token_already_used", "refresh_token_not_found", "session_not_found", "session_expired", "invalid_grant")) {
                 tokenStore.clear()
-                return@withContext null
+                return null
             }
             throw error
         }
@@ -103,23 +114,26 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
         val access = refreshed.optString("access_token")
         val refresh = refreshed.optString("refresh_token")
         if (access.isBlank() || refresh.isBlank()) throw IOException("Renouvellement de session incomplet.")
+        // Persist a rotated pair before the separate profile call. A transient
+        // profile outage must not discard the new refresh token.
+        tokenStore.save(access, refresh)
         val profile = try {
             loadProfile(access)
         } catch (error: NaxaHttpException) {
-            if (error.statusCode == 401) tokenStore.clear()
+            if (error.statusCode == 401 || (error.statusCode == 403 && error.errorCode == "PROFILE_INACTIVE")) tokenStore.clear()
             throw error
         }
-        tokenStore.save(access, refresh)
-        profile
+        return profile
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {
+        sessionMutex.withLock {
         val saved = tokenStore.read()
         if (saved != null && BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_ANON_KEY.isNotBlank()) {
             try {
                 execute(
                     Request.Builder()
-                        .url("${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/logout")
+                        .url("${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/logout?scope=local")
                         .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
                         .header("Authorization", "Bearer ${saved.first}")
                         .post("".toRequestBody(null))
@@ -130,6 +144,7 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
             }
         }
         tokenStore.clear()
+        }
     }
 
     private fun loadProfile(accessToken: String): NaxaProfile {
@@ -177,7 +192,7 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
                 JSONObject()
             }
             if (!response.isSuccessful || (payload.has("ok") && !payload.optBoolean("ok"))) {
-                val code = payload.optString("code").ifBlank { payload.optString("error") }
+                val code = payload.optString("error_code").ifBlank { payload.optString("code").ifBlank { payload.optString("error") } }
                 val message = when (code) {
                     "AUTH_REQUIRED", "AUTH_INVALID", "invalid_grant" -> "Identifiants invalides ou session expirée."
                     "PROFILE_INACTIVE" -> "Compte inactif ou suspendu."
@@ -195,8 +210,10 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
     }
 
     suspend fun currentAccessToken(): String = withContext(Dispatchers.IO) {
-        restoreSession()
-        tokenStore.read()?.first ?: throw IOException("La session NAXA doit être renouvelée.")
+        sessionMutex.withLock {
+            if (restoreSessionLocked() == null) throw IOException("La session NAXA doit être renouvelée.")
+            tokenStore.read()?.first ?: throw IOException("La session NAXA doit être renouvelée.")
+        }
     }
 
     private fun requireConfigured() {

@@ -155,6 +155,18 @@ export async function middleware(req: NextRequest) {
     }
   );
 
+  // A redirect after refresh must carry the same cookies as the normal response.
+  // Otherwise a browser can retain the old refresh token and retry it.
+  const privateResponse = (response: NextResponse) => {
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  };
+  const redirectWithSession = (target: URL) => {
+    const response = NextResponse.redirect(target);
+    res.cookies.getAll().forEach(cookie => response.cookies.set(cookie));
+    return privateResponse(response);
+  };
+
   const { data } = await supabase.auth.getUser();
   if (!data.user) {
     const target = req.nextUrl.clone();
@@ -162,7 +174,7 @@ export async function middleware(req: NextRequest) {
     target.search = "";
     target.searchParams.set("espace", path.startsWith("/pharmacie") ? "pharmacie" : "client");
     target.searchParams.set("retour", path + req.nextUrl.search);
-    return NextResponse.redirect(target);
+    return redirectWithSession(target);
   }
 
   // L'Agent NAXA possède une identité interne hors profiles et hors rôle métier.
@@ -181,22 +193,22 @@ export async function middleware(req: NextRequest) {
       const target = req.nextUrl.clone();
       target.pathname = "/connexion";
       target.search = "?erreur=profil";
-      return NextResponse.redirect(target);
+      return redirectWithSession(target);
     }
     const needsActivation = supportAgent.must_change_password || !supportAgent.consent_accepted_at;
     if (needsActivation && !path.startsWith("/activation-agent")) {
       const target = req.nextUrl.clone();
       target.pathname = "/activation-agent";
       target.search = "";
-      return NextResponse.redirect(target);
+      return redirectWithSession(target);
     }
     if (!needsActivation && path.startsWith("/activation-agent")) {
       const target = req.nextUrl.clone();
       target.pathname = "/equipe-support";
       target.search = "";
-      return NextResponse.redirect(target);
+      return redirectWithSession(target);
     }
-    return res;
+    return privateResponse(res);
   }
 
   const { data: profile, error } = await supabase
@@ -209,7 +221,7 @@ export async function middleware(req: NextRequest) {
     const target = req.nextUrl.clone();
     target.pathname = "/connexion";
     target.search = "?erreur=profil";
-    return NextResponse.redirect(target);
+    return redirectWithSession(target);
   }
 
   const isGoogleUser = data.user.app_metadata?.provider === "google";
@@ -219,12 +231,12 @@ export async function middleware(req: NextRequest) {
       target.pathname = "/completer-profil";
       target.search = "";
       target.searchParams.set("next", path + req.nextUrl.search);
-      return NextResponse.redirect(target);
+      return redirectWithSession(target);
     }
     const target = req.nextUrl.clone();
     target.pathname = "/connexion";
     target.search = "?erreur=profil";
-    return NextResponse.redirect(target);
+    return redirectWithSession(target);
   }
 
   const incompleteClient = profile.role === "client" && (
@@ -236,7 +248,7 @@ export async function middleware(req: NextRequest) {
     target.pathname = "/completer-profil";
     target.search = "";
     target.searchParams.set("next", path + req.nextUrl.search);
-    return NextResponse.redirect(target);
+    return redirectWithSession(target);
   }
 
   if (profile.role === "client" && !profile.age_verified && path !== "/verification-age") {
@@ -244,10 +256,10 @@ export async function middleware(req: NextRequest) {
     target.pathname = "/verification-age";
     target.search = "";
     target.searchParams.set("retour", path + req.nextUrl.search);
-    return NextResponse.redirect(target);
+    return redirectWithSession(target);
   }
 
-  return res;
+  return privateResponse(res);
 }
 
 export const config = {

@@ -53,9 +53,15 @@ export async function authenticateSupabaseBearer(
 
     // Do not trust decoded JWT claims alone. Supabase Auth validates the token.
     const { data, error } = await supabase.auth.getUser(token);
-    if (error || !data.user) {
+    if (error) {
+      // A rate limit, transport outage or upstream 5xx is not a revoked token.
+      // Native clients must preserve encrypted credentials on transient failures.
+      if (!error.status || error.status === 429 || error.status >= 500) {
+        return { ok: false, status: 503, code: "AUTH_UNAVAILABLE" };
+      }
       return { ok: false, status: 401, code: "AUTH_INVALID" };
     }
+    if (!data.user) return { ok: false, status: 401, code: "AUTH_INVALID" };
 
     return { ok: true, supabase, user: data.user };
   } catch {

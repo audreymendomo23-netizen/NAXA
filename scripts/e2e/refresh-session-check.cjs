@@ -19,4 +19,9 @@ function readAuthErrorCode(data) {
   return value ? value.trim() : "non fourni";
 }
 
-module.exports = { hasUsableRefreshTokenPair, readAuthErrorCode };
+function isTerminalRefreshRejection(result) {
+  return Boolean(result && !result.ok && [400, 401].includes(result.status)
+    && ["refresh_token_already_used", "refresh_token_not_found", "session_not_found", "session_expired", "invalid_grant"].includes(readAuthErrorCode(result.data)));
+}
+
+module.exports = { hasUsableRefreshTokenPair, readAuthErrorCode, isTerminalRefreshRejection };
