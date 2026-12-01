@@ -65,6 +65,7 @@ export async function authenticateSupabaseBearer(
 
     if (process.env.NAXA_FAMILY_AUTH_ENABLED === "true") {
       const { data: allowed, error: gateError } = await supabase.rpc("naxa_family_active");
+      if (gateError?.code === "PT401") return { ok: false, status: 401, code: "AUTH_INVALID" };
       if (gateError) return { ok: false, status: 503, code: "AUTH_UNAVAILABLE" };
       if (allowed !== true) return { ok: false, status: 401, code: "AUTH_INVALID" };
     }

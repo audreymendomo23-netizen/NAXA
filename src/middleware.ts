@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { familyTransport } from "@/lib/auth/family-transport";
 
 const onboardingExempt = [
   "/completer-profil",
@@ -140,10 +141,21 @@ export async function middleware(req: NextRequest) {
   }
 
   let res = NextResponse.next({ request: req });
+  const familyEnabled = process.env.NAXA_FAMILY_AUTH_ENABLED === "true";
+  let familyOrigin: URL | undefined;
+  if (familyEnabled) {
+    try {
+      familyOrigin = new URL(process.env.NAXA_FAMILY_GATEWAY_ORIGIN ?? "");
+      if (familyOrigin.username || familyOrigin.password || (familyOrigin.protocol !== "https:" && !(familyOrigin.protocol === "http:" && ["localhost", "127.0.0.1"].includes(familyOrigin.hostname)))) throw new Error("invalid_gateway_origin");
+    } catch {
+      return new NextResponse("Authentification momentanément indisponible.", {status:503, headers:{"Cache-Control":"no-store"}});
+    }
+  }
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      ...(familyOrigin ? { global: { fetch: familyTransport(familyOrigin.origin) } } : {}),
       cookies: {
         getAll: () => req.cookies.getAll(),
         setAll: (list: { name: string; value: string; options: CookieOptions }[]) => {
@@ -175,6 +187,17 @@ export async function middleware(req: NextRequest) {
     target.searchParams.set("espace", path.startsWith("/pharmacie") ? "pharmacie" : "client");
     target.searchParams.set("retour", path + req.nextUrl.search);
     return redirectWithSession(target);
+  }
+
+  if (familyEnabled) {
+    const {data: active, error: familyError} = await supabase.rpc("naxa_family_active");
+    if (familyError && familyError.code !== "PT401") return privateResponse(new NextResponse("Authentification momentanément indisponible.", {status:503}));
+    if (active !== true) {
+      const target = req.nextUrl.clone();
+      target.pathname = "/connexion";
+      target.search = "?erreur=session";
+      return redirectWithSession(target);
+    }
   }
 
   // L'Agent NAXA possède une identité interne hors profiles et hors rôle métier.
