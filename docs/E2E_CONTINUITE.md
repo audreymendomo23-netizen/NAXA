@@ -1732,3 +1732,57 @@ Révision d'exécution commune : `c6231588cbb3d35f1f6dd3ae4a485a56231874c8` (com
 **Limites de couverture :** 5 workflows réellement déclenchés, aucun résultat terminal au contrôle. Support Web/Android non déclenchés (fixtures et file partagées) ; aucune exécution intégrale B03–B16, SQL exhaustif, PWA installée ou appareils physiques revendiquée. Le connecteur ne dispose pas de dispatch de workflow ; les déclenchements sont issus des filtres push existants. Aucun pipeline de publication déclenché volontairement. La présente mise à jour est documentaire uniquement et utilise [skip ci] pour ne pas annuler la qualité active (cancel-in-progress) ni créer un run doublon. Les preuves restent attachées au SHA d'exécution.
 
 **Reprise exacte :** lire les cinq runs par ID, traiter chaque échec démontré ; pour B01 exploiter le diagnostic shell/ARIA ; B00 vérifier réglage Auth et réception Push ; B02 compléter organisations et promoteurs. Déclencher les recettes Support sur le SHA courant une fois les fixtures disponibles et compléter les recettes non encore automatisées du catalogue maître. Ne jamais assimiler une suite partielle à une clôture de B00–B16.
+
+
+---
+
+## 01/12/2026 — Sanctuarisation des acquis et plan directeur CTO en quatre BULKS
+
+### Rétablissement de l'accès et bilan de campagne
+Le refus de connexion « link_id must identify an eligible linked account » a été levé par sélection explicite du compte propriétaire audreymendomo23-netizen. Identité, lecture du dépôt et du document vérifiées ; permissions pull/push/admin déclarées. Révision de recettes : c6231588cbb3d35f1f6dd3ae4a485a56231874c8. Cinq campagnes terminées, quatre PASS (80 % des workflows, pas de la complétude métier), une FAIL.
+
+| Workflow | Run | Résultat |
+|---|---|---|
+| Qualité Web et syntaxe Actions | [46626636733](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46626636733) | PASS 2/2 jobs |
+| Replay métier | [46626636767](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46626636767) | FAIL : deux sous-recettes (Auth B00 et menu Client B01) |
+| Android natif, émulateur, trois variantes de compagnon | [46626636808](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46626636808) | PASS 3/3 jobs |
+| Navigation Promoteur Chromium | [46626636823](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46626636823) | PASS 1/1 job |
+| Secret scan | [46626636829](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46626636829) | PASS 1/1 job |
+
+### Registre des acquis protégés — pas de reconstruction
+Les preuves sont attachées au périmètre testé et au SHA, non à une certification intégrale Web/PWA/Android. Conserver les fonctions suivantes ; seulement non-régression et extensions manquantes. Les échecs d'un lot n'annulent pas ses sous-recettes PASS.
+
+| Acquis | Preuve / périmètre |
+|---|---|
+| Vente comptoir espèces, monnaie, clôture sans écart, débit stock | Recettes historiques consignées au présent document ; périmètre ciblé |
+| Vente hors ligne | Contrats historiques ciblés, pas de généralisation à tous les espaces |
+| Crédit comptoir au-dessus du plafond, demande sans débit, approbation Promoteur, reprise du brouillon et débit unique, remboursement et clôture sans écart | Run 46626636767, navigateur et JWT Caisse |
+| Remboursements espèces, Orange Money et MTN MoMo | Même run, JWT Caisse réel sur Replay |
+| Crédit Marketplace : offre, panier, justificatif PDF, demande en attente, refus Promoteur sans débit | Même run, navigateur |
+| Comptabilité du crédit : comptes techniques, journaux octroi/remboursement, quatre mappings, période ouverte | Même run, navigateur ; configuration technique Replay |
+| Recherche, favoris, réservation simple, anti-survente, annulation/restitution, confirmation et historique | Recettes historiques R01 ciblées |
+| Déclaration/publication catalogue par pharmacie habilitée | Contrôles historiques ciblés |
+| Provisionnement des identités et affectations Pharmacie, droits Stock/Caisse/Comptabilité | Run 46626636767, Replay ; lecture RLS Stock et doublon refusé |
+| Directeur Centre et neuf postes, invitations/révocations testées | Même run, Replay ; pas de certification de toutes leurs activités |
+| Livraison : contrats serveur ciblés | PASS SQL historiques, voir B08 |
+| Support Client et Comptable vers Agent | Run historique 44681037772 Chromium Desktop |
+| Upload/download Storage, isolation Admin/Promoteur | Run 46626636767, matrice obligatoire PASS |
+| Sauvegarde indépendante | Run 46413530345 PASS ; restauration intégrale distincte |
+| Web Push péremption J-3 pour Promoteur, Gestionnaire Stock, Responsable | Run 46626636767 : 3 souscriptions Chrome, 3 envois et 3 réceptions Service Worker PASS ; ancien HTTP 410 levé sur ce périmètre, pas de preuve FCM Android physique |
+| Rotation des refresh tokens, rejet ancêtre, révocation globale indépendante | Run 46626636767 PASS sur ces assertions ; révocation de famille après rejeu reste FAIL |
+| Navigation Promoteur | Run 46626636823 PASS ; menu Client B01 distinct |
+
+### Restes rouges constatés — ne pas les confondre avec les absences de construction
+- B00 : rejet de l'ancêtre HTTP 400 refresh_token_already_used, mais descendant encore accepté HTTP 200. Révocation de famille non prouvée ; JWT expiration distincte. Ne pas affaiblir les assertions ni déclarer une correction sans preuve.
+- B01 : API centrale vérifiée ; diagnostic du nouveau harnais : pathname /client, authenticatedShell=false, triggerPresent=false, triggerVisible=false. Timeout du bouton Autres services. Auditer synchronisation Auth, profil actif et RPC naxa_business_function dans ParcoursClientShell avant correction. Ne pas modifier les verrous métiers pour faire passer le test.
+- Les autres écarts de complétude demeurent jaunes/gris jusqu'à confrontation du cahier des charges, code et preuves ; aucune absence de construction déduite du seul manque de recette.
+
+### Quatre BULKS CTO — ordre croissant de simplicité
+Les 112 unités proposées initialement (19/26/38/29) constituent un inventaire de travail provisoire, pas un décompte de défauts. Dédupliquer contre ce registre et le cahier des charges avant chaque construction ; préserver les PASS partiels. Sources candidates : NAXA en premier, puis JOBLY et NAXA FAMILLE en lecture seule ; vérifier code, preuve, compatibilité et absence de régression avant récupération. Aucune modification des applications sources.
+
+1. **BULK 1 — consolidation** : profil/session (hors faille Auth complexe B00), droits résiduels, navigation Client B01, notifications internes, documents/exports, FAQ, historiques, administration, abonnements, géolocalisation, messagerie, rappels et garde. Sources NAXA, LOYABLE, NAXA SERVICES, ZIPPLE, JOBLY, WIDEMEET. Réutiliser les acquis plutôt que refaire les comptes, invitations et Storage.
+2. **BULK 2 — ERP/finances** : fournisseurs, approvisionnement/réception, ruptures, import/valorisation, annulations, décaissements, trésorerie, clôture et rapports, pilotage, assurances/CNPS/bordereaux/rejets/plafonds, créances, rapprochement SMS et panier multi-pharmacies. Sources NAXA, BOOTIK, ZIPPLE, COTIZ, KIOSKO. Exclure le crédit comptoir et remboursement déjà prouvés sur leur périmètre.
+3. **BULK 3 — univers métier** : compléter ERP Parapharmacie sans ouvrir boutique Client verrouillée ; fonctionnalités des dix postes Centre, catalogue/créneaux/admissions/résultats/qualité/sécurité/équipements ; soins à domicile de l'offre à la clôture. Sources NAXA, NAXA SERVICES, BOOTIK, ZIPPLE, NAXA SECURITY. Préserver le provisionnement des dix postes et les gardes cliniques ; paiement direct centre/prestataire.
+4. **BULK 4 — interopérabilité et qualification** : scanners, OCR, biométrie, push natif/FCM et couverture résiduelle (Web Push Chrome J-3 acquis), audio/partage écran résiduels, GPS livraison, IA, caméras, dispositifs/21 interopérabilités, Bluetooth, mesures/consentement, offline/conflits, restauration, Auth B00, isolation et parité Web/PWA/Android. Sources NAXA, WIDEMEET, LOYABLE, NAXA SECURITY, JOBLY, NAXA SERVICES, ZIPPLE. Ne pas déclarer de preuve physique à partir d'un émulateur.
+
+**Exécution :** audit → récupération et adaptation des seuls écarts démontrés → correction par contradiction → recettes applicatives, techniques, métier globales simultanées si isolées → correction et relance → preuve → continuité. Les quatre BULKS de construction complètent B00–B16, ne les remplacent pas. Aucun déploiement, aucune mutation Production, aucune nouvelle branche. Aucun taux de complétude métier sans dénominateur exhaustif. Ce commit documentaire ne relance pas la CI.
