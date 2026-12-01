@@ -78,7 +78,8 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           ready=false
-          for i in $(seq 1 60); do
+          for attempt in $(seq 1 60); do
+            echo "Next readiness attempt $attempt/60"
             if curl -fsS --max-time 2 http://127.0.0.1:3000/api/v1/auth/family -o /dev/null; then
               ready=true; break
             fi
