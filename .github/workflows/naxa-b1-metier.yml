@@ -1,0 +1,107 @@
+name: NAXA B1 — qualification métier résiduelle
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/naxa-b1-metier.yml'
+      - 'scripts/e2e/verify-b1-metier.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: naxa-replay-promoteur-secret-safe-v2
+  cancel-in-progress: false
+
+jobs:
+  provision-and-verify:
+    name: B1 — effets métier, droits et isolation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      SUPABASE_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+      NAXA_STORAGE_E2E_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      NAXA_STORAGE_E2E_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      NAXA_STORAGE_E2E_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+      NAXA_STORAGE_E2E_ADMIN_EMAIL: naxa.e2e.20261104.admin@example.invalid
+      NAXA_STORAGE_E2E_PROMOTEUR_EMAIL: naxa.e2e.promoteur@example.invalid
+      NAXA_STORAGE_E2E_REQUIRE_ROLE_MATRIX: "1"
+    steps:
+      - name: Checkout source main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "22"
+      - name: Vérifier les secrets et épingler Replay
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$NAXA_STORAGE_E2E_URL"
+          test -n "$NAXA_STORAGE_E2E_ADMIN_KEY"
+          test -n "$NAXA_STORAGE_E2E_ANON_KEY"
+          case "$NAXA_STORAGE_E2E_URL" in
+            https://pwfftcsjyeibxxqhwysw.supabase.co) ;;
+            *) echo "::error::Ce workflow est strictement limité à NAXA Replay ; Production est refusée."; exit 1 ;;
+          esac
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+      - name: Créer ou reprendre le Promoteur E2E sur Replay
+        if: steps.preflight.outputs.configured == 'true'
+        run: node scripts/e2e/provision-replay-promoteur-safe-v2.cjs
+      - name: Préparer la fixture Admin E2E existante sans exposer son secret
+        if: steps.preflight.outputs.configured == 'true'
+        run: node scripts/e2e/provision-replay-admin-safe.cjs
+      - name: Préparer la fixture Client/Livreur via le parcours invitation sur Replay
+        if: steps.preflight.outputs.configured == 'true'
+        run: node scripts/e2e/provision-replay-livreur-safe.cjs
+      - name: Préparer Client, Caisse, Stock, Comptable et Pharmacien sur Replay
+        if: steps.preflight.outputs.configured == 'true'
+        run: node scripts/e2e/provision-replay-pharmacy-staff-safe.cjs
+      - name: Installer Chromium et construire NAXA
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false playwright@1.65.1
+          npx playwright install --with-deps chromium
+          npm run build
+      - name: Exécuter les contrôles métier indépendants sur Replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SUPABASE_SECRET_KEY="$NAXA_STORAGE_E2E_ADMIN_KEY"
+          NAXA_RATE_LIMIT_SECRET="$(openssl rand -hex 32)"
+          export NAXA_RATE_LIMIT_SECRET
+          echo "::add-mask::$NAXA_RATE_LIMIT_SECRET"
+          npm run start -- --hostname 127.0.0.1 > "$RUNNER_TEMP/naxa-b1-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in $(seq 1 60); do
+            echo "Readiness $attempt/60"
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then ready=true; break; fi
+            sleep 2
+          done
+          test "$ready" = true
+          node scripts/e2e/verify-b1-metier.cjs
+      - name: Nettoyage de secours des messages E2E
+        if: always() && steps.preflight.outputs.configured == 'true'
+        run: |
+          if [ -f "$RUNNER_TEMP/naxa-b1-metier-message.json" ]; then node scripts/e2e/verify-b1-metier.cjs --cleanup; fi
+      - name: Nettoyer les fichiers de mots de passe éphémères (toujours)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -z "${NAXA_STORAGE_E2E_ADMIN_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_ADMIN_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_PROMOTEUR_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_PROMOTEUR_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_LIVREUR_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_LIVREUR_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_EXPIRY_STOCK_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_EXPIRY_STOCK_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_EXPIRY_RESPONSABLE_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_EXPIRY_RESPONSABLE_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_CLIENT_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_CLIENT_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_CAISSE_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_CAISSE_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_STOCK_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_STOCK_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_COMPTABLE_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_COMPTABLE_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_PHARMACIEN_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_PHARMACIEN_PASSWORD_FILE"
