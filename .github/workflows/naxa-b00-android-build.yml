@@ -1,0 +1,128 @@
+name: NAXA B00 — Android adapters isolated build
+on:
+  push:
+    branches: [security/b00-family-integration]
+    paths:
+      - 'android/**'
+      - '.github/workflows/naxa-b00-android-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  main-app:
+    name: NAXA main app · Compose · tests + debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      SUPABASE_URL: http://127.0.0.1:54321
+      SUPABASE_ANON_KEY: local-build-only
+      NAXA_BASE_URL: http://10.0.2.2:3000
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK 35
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager introuvable dans $SDK_ROOT/cmdline-tools" >&2
+            exit 1
+          fi
+          printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          test -s "$SDK_ROOT/licenses/android-sdk-license"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0" "platform-tools"
+
+      - name: Set up Gradle 8.9 (AGP 8.7.3)
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Compile, test and assemble NAXA main app
+        working-directory: android
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_URL"
+          test -n "$SUPABASE_ANON_KEY"
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
+
+  payment-companion:
+    name: Payment companion · standard + professional + admin
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK 36
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager introuvable dans $SDK_ROOT/cmdline-tools" >&2
+            exit 1
+          fi
+          printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Set up Gradle 9.6.0 (AGP 9.4.0)
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Compile, test and assemble all private variants
+        working-directory: android/payment-companion
+        run: |
+          gradle --no-daemon --stacktrace \
+            :app:testStandardDebugUnitTest :app:assembleStandardDebug \
+            :app:testProfessionalDebugUnitTest :app:assembleProfessionalDebug \
+            :app:testAdminDebugUnitTest :app:assembleAdminDebug
+
+      - name: Verify profile permissions and native capture components
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAPT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools/36.0.0/aapt"
+          APK_ROOT="android/payment-companion/app/build/outputs/apk"
+          check_variant() {
+            local variant="$1"
+            local expect_capture="$2"
+            local apk="$APK_ROOT/$variant/debug/app-$variant-debug.apk"
+            test -s "$apk"
+            local permissions manifest
+            permissions="$("$AAPT" dump permissions "$apk")"
+            manifest="$("$AAPT" dump xmltree "$apk" AndroidManifest.xml)"
+            if [ "$expect_capture" = "yes" ]; then
+              grep -q "android.permission.RECEIVE_SMS" <<<"$permissions"
+              grep -q "SmsReceiver" <<<"$manifest"
+              grep -q "NaxaNotificationListenerService" <<<"$manifest"
+            else
+              if grep -q "android.permission.RECEIVE_SMS" <<<"$permissions"; then
+                echo "RECEIVE_SMS interdit dans la variante $variant" >&2
+                exit 1
+              fi
+              if grep -q "SmsReceiver\|NaxaNotificationListenerService" <<<"$manifest"; then
+                echo "Composant de capture interdit dans la variante $variant" >&2
+                exit 1
+              fi
+            fi
+            echo "Manifest profile check PASS: $variant"
+          }
+          check_variant standard no
+          check_variant professional yes
+          check_variant admin yes
+

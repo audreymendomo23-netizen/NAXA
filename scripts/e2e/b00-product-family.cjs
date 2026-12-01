@@ -1,7 +1,7 @@
 "use strict";
 const assert=require("node:assert/strict");
 const crypto=require("node:crypto");
-const {exchangeFamily}=require(process.argv[2]);
+const {exchangeFamily,familyServerFetch}=require(process.argv[2]);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function main(){
  const base=new URL(process.env.API_URL);assert.ok(["localhost","127.0.0.1"].includes(base.hostname));
@@ -47,6 +47,9 @@ async function main(){
  assert.equal((await refresh(next.data.refresh_token)).status,400);
  assert.equal(await gate(a.data.access_token),false);assert.equal(await gate(next.data.access_token),false);
  assert.equal(await gate(b.data.access_token),true);
+ const sdkUser=token=>familyServerFetch(new URL("/auth/v1/user",base),{headers:{apikey:process.env.ANON_KEY,Authorization:"Bearer "+token}});
+ assert.equal((await sdkUser(next.data.access_token)).status,401,"revoked SDK getUser must fail");
+ assert.equal((await sdkUser(b.data.access_token)).status,200,"independent SDK getUser remains valid");
  const denied=await rest(privatePath,next.data.access_token);assert.equal(denied.status,401);assert.equal((await denied.json()).code,"PT401");
  const allowed=await rest(privatePath,b.data.access_token);assert.equal(allowed.status,200);assert.deepEqual(await allowed.json(),[{id:1}]);
  const deniedRead=await storage(next.data.access_token,"GET","object/authenticated/naxa-b00-private/fixture.txt");

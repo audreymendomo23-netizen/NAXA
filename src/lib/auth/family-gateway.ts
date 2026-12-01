@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { familyOperation } from "./family-transport";
+import { familyOperation, familyVerifiedUserFetch } from "./family-transport";
 type Claim = { status: string; sid?: string; uid?: string; cipher?: string };
 type Pair = { access_token?: string; refresh_token?: string; user?: { id?: string }; [key: string]: unknown };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -109,7 +109,7 @@ export async function exchangeFamily(operation:string,body:string,authorization?
 }
 export const familyServerFetch:typeof fetch=async(input,init)=>{
   const operation=familyOperation(input,init);
-  if(!operation)return fetch(input,init);
+  if(!operation)return familyVerifiedUserFetch(input,init);
   const req=new Request(input,init);
   return exchangeFamily(operation,await req.text(),req.headers.get("authorization"));
 };

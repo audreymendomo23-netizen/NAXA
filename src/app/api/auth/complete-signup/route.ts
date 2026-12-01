@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
 import { isFinalizedNaxaProfile } from "@/lib/auth/finalized-profile";
 
 function validAge(dateOfBirth: string): boolean {
@@ -26,9 +27,10 @@ export async function POST(request: Request) {
     }
 
     const admin = supabaseAdmin();
-    const { data: authData, error: authError } = await admin.auth.getUser(accessToken);
-    const user = authData.user;
-    if (authError || !user || !user.email_confirmed_at) {
+    const auth = await authenticateSupabaseBearer(request);
+    if (!auth.ok) return NextResponse.json({ok:false,error:"Session invalide ou momentanément indisponible."},{status:auth.status});
+    const user = auth.user;
+    if (!user.email_confirmed_at) {
       return NextResponse.json({ ok: false, error: "Confirmez d’abord votre adresse e-mail pour terminer l’inscription." }, { status: 401 });
     }
     if (user.app_metadata?.provider === "google") {
