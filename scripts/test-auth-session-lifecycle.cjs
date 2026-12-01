@@ -103,7 +103,12 @@ test("B00 : Android sérialise connexion, renouvellement et déconnexion, conser
   assert.match(s,/sessionMutex = Mutex\(\)/);
   assert.equal((s.match(/sessionMutex\.withLock/g)||[]).length,4);
   assert.match(s,/tokenStore\.save\(access, refresh\)\s+val profile = try/);
-  assert.match(s,/logout\?scope=local/);
+  assert.match(s,/familyEndpoint\("logout%3Alocal"\)/);
+  assert.match(s,/familyEndpoint\("password"\)/);
+  assert.match(s,/familyEndpoint\("refresh_token"\)/);
+  assert.doesNotMatch(s,/auth\/v1\/token\?grant_type=refresh_token/);
+  assert.match(source("src/lib/auth/family-gateway.ts"),/operation\.startsWith\("logout:"\)/);
+  assert.match(source("src/lib/auth/family-gateway.ts"),/p_scope:scope/);
   assert.match(s,/optString\("error_code"\)/);
   assert.match(source("android/payment-companion/app/src/main/java/cm/naxa/paymentcompanion/SupabaseSession.kt"),/@Synchronized fun login/);
 });
