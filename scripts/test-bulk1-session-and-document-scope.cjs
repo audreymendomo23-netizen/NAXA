@@ -36,3 +36,22 @@ for (const p of ["src/app/pharmacie/comptable/documents/page.tsx","src/app/pharm
     assert.match(s, /permissionError \|\| allowed !== true/);
   });
 }
+
+
+test("B1 : accès Promoteur bloqué avant les lectures du tableau, agrégats parallèles et scopes conservés", () => {
+  const s=read("src/app/pharmacie/promoteur/page.tsx");
+  assert.ok(s.indexOf("if (shouldShowAccessStatus)") < s.indexOf("const dashboardLoadStarted"));
+  assert.match(s, /const roleControlPromise = Promise\.all\(/);
+  assert.match(s, /\] = await roleControlPromise/);
+  assert.match(s, /\.in\("pharmacie_id", scopedIds\)/);
+  assert.match(s, /NAXA_PROMOTEUR_DASHBOARD_SLOW/);
+});
+test("B1 : navigation Promoteur sans préchargement massif de pages dynamiques", () => {
+  assert.match(read("src/components/pharmacie/NavPromoteur.tsx"), /href=\{entry\.href\} prefetch=\{false\}/);
+  assert.match(read("src/app/pharmacie/promoteur/layout.tsx"), /href=\{href\} prefetch=\{false\}/);
+});
+test("B1 : changements Auth et menu déclenchent leur vraie recette Replay", () => {
+  const s=read(".github/workflows/naxa-replay-promoteur-secret-safe-v2.yml");
+  for(const p of ["src/components/ParcoursClientShell.tsx","src/components/BottomNav.tsx","src/app/(auth)/connexion/page.tsx"])assert.ok(s.includes('      - "'+p+'"'));
+  assert.match(s, /run_browser_check scripts\/e2e\/verify-universe-menu-browser\.cjs/);
+});

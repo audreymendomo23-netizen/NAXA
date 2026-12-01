@@ -33,30 +33,6 @@ export async function PromoteurDashboard({ section = "overview" }: { section?: s
   const sb = supabaseServer();
   const adminDb = supabaseAdmin();
 
-  const ids = [...new Set((links ?? []).map((x) => x.pharmacie_id))];
-  const { data: caisses, error: caissesError } = ids.length
-    ? await adminDb.from("profiles")
-        .select("id,username,first_name,last_name,pharmacie_id,actif,parent_profile_id,niveau_interne,fonction_interne")
-        .in("pharmacie_id", ids)
-        .eq("role", "caisse")
-    : { data: [] as {id:string;username:string|null;first_name:string|null;last_name:string|null;pharmacie_id:string|null;actif:boolean;parent_profile_id:string|null;niveau_interne:number|null;fonction_interne:string|null}[], error: null };
-  const operationalIds = [...new Set((links ?? []).filter((link) => link.actif && (pharmacies ?? []).some((ph) => ph.id === link.pharmacie_id && ph.actif && ph.visible_recherche)).map((link) => link.pharmacie_id))];
-  const { data: caisseRows } = operationalIds.length
-    ? await adminDb.from("caisses").select("id,nom,pharmacie_id").in("pharmacie_id", operationalIds)
-    : { data: [] as { id: string; nom: string; pharmacie_id: string }[] };
-  const caisseIds = (caisseRows ?? []).map((c) => c.id);
-  const { data: caisseSessions, error: ecartsCaisseError } = caisseIds.length
-    ? await adminDb.from("caisses_sessions")
-        .select("id,caisse_id,ouvert_par,ouvert_at,statut,cloture_at,cloture_par,total_theorique,total_compte,ecart,ecart_justification,ecart_statut")
-        .in("caisse_id", caisseIds).order("ouvert_at", { ascending: false }).limit(50)
-    : { data: [] as { id: string; caisse_id: string; ouvert_par: string; ouvert_at: string; statut: string; cloture_at: string | null; cloture_par: string | null; total_theorique: number; total_compte: number | null; ecart: number | null; ecart_justification?: string | null; ecart_statut?: string }[], error: null };
-  const ecartsCaisse = (caisseSessions ?? []).filter((s) => s.cloture_at && Number(s.ecart ?? 0) !== 0).slice(0, 20);
-  const caisseById = new Map((caisseRows ?? []).map((c) => [c.id, c] as const));
-
-  const { data: statsData, error: statsError } = profile.actif === true
-    ? await sb.rpc("stats_pilotage_scope", { p_jours: 30 })
-    : { data: null, error: null };
-  
   // Les tables contractuelles sont administrées par NAXA. La clé service-role
   // est utilisée uniquement après authentification et avec un filtre strict sur
   // l'identifiant du Promoteur courant.
@@ -154,12 +130,51 @@ export async function PromoteurDashboard({ section = "overview" }: { section?: s
     );
   }
 
+  const dashboardLoadStarted = Date.now();
+  const ids = [...new Set((links ?? []).map((x) => x.pharmacie_id))];
+  const operationalIds = [...new Set((links ?? []).filter((link) => link.actif && (pharmacies ?? []).some((ph) => ph.id === link.pharmacie_id && ph.actif && ph.visible_recherche)).map((link) => link.pharmacie_id))];
+  const [
+    { data: caisses, error: caissesError },
+    { data: caisseRows },
+    { data: statsData, error: statsError },
+  ] = await Promise.all([
+    ids.length
+      ? adminDb.from("profiles")
+          .select("id,username,first_name,last_name,pharmacie_id,actif,parent_profile_id,niveau_interne,fonction_interne")
+          .in("pharmacie_id", ids)
+          .eq("role", "caisse")
+      : Promise.resolve({ data: [] as {id:string;username:string|null;first_name:string|null;last_name:string|null;pharmacie_id:string|null;actif:boolean;parent_profile_id:string|null;niveau_interne:number|null;fonction_interne:string|null}[], error: null }),
+    operationalIds.length
+      ? adminDb.from("caisses").select("id,nom,pharmacie_id").in("pharmacie_id", operationalIds)
+      : Promise.resolve({ data: [] as { id: string; nom: string; pharmacie_id: string }[] }),
+    sb.rpc("stats_pilotage_scope", { p_jours: 30 }),
+  ]);
+  const caisseIds = (caisseRows ?? []).map((c) => c.id);
+  const { data: caisseSessions, error: ecartsCaisseError } = caisseIds.length
+    ? await adminDb.from("caisses_sessions")
+        .select("id,caisse_id,ouvert_par,ouvert_at,statut,cloture_at,cloture_par,total_theorique,total_compte,ecart,ecart_justification,ecart_statut")
+        .in("caisse_id", caisseIds).order("ouvert_at", { ascending: false }).limit(50)
+    : { data: [] as { id: string; caisse_id: string; ouvert_par: string; ouvert_at: string; statut: string; cloture_at: string | null; cloture_par: string | null; total_theorique: number; total_compte: number | null; ecart: number | null; ecart_justification?: string | null; ecart_statut?: string }[], error: null };
+  const ecartsCaisse = (caisseSessions ?? []).filter((s) => s.cloture_at && Number(s.ecart ?? 0) !== 0).slice(0, 20);
+  const caisseById = new Map((caisseRows ?? []).map((c) => [c.id, c] as const));
+
   const activePharmacies = (pharmacies ?? []).filter(
     (ph) => activeLinkIds.has(ph.id) && ph.actif && ph.visible_recherche
   );
   const activePharmacyIds = new Set(activePharmacies.map((ph) => ph.id));
   const scopedIds = [...activePharmacyIds];
   const operationalCaisses = (caisses ?? []).filter((c) => c.pharmacie_id && activePharmacyIds.has(c.pharmacie_id));
+
+  const roleControlPromise = Promise.all([
+    scopedIds.length
+      ? adminDb.from("profiles").select("id,role,fonction_interne,actif,pharmacie_id,niveau_interne,parent_profile_id").in("pharmacie_id", scopedIds)
+      : Promise.resolve({ data: [] as {id:string;role:string;fonction_interne:string|null;actif:boolean;pharmacie_id:string|null;niveau_interne:number|null;parent_profile_id:string|null}[], error: null }),
+    scopedIds.length ? adminDb.from("stocks").select("produit_id", { count: "exact", head: true }).in("pharmacie_id", scopedIds).lte("quantite", 5) : Promise.resolve({count:0,error:null}),
+    scopedIds.length ? adminDb.from("stocks_lots").select("id", { count: "exact", head: true }).in("pharmacie_id", scopedIds).or("date_peremption.is.null,date_peremption.lte." + new Date(Date.now() + 30 * 86400000).toISOString().slice(0,10) + ",bloque.eq.true") : Promise.resolve({count:0,error:null}),
+    scopedIds.length ? adminDb.from("reservations").select("id", { count: "exact", head: true }).in("pharmacie_id", scopedIds).in("statut", ["en_attente", "confirmee"]) : Promise.resolve({count:0,error:null}),
+    scopedIds.length ? adminDb.from("prescriptions").select("id", { count: "exact", head: true }).in("pharmacie_id", scopedIds).eq("source", "client").eq("statut", "en_attente") : Promise.resolve({count:0,error:null}),
+    scopedIds.length ? adminDb.from("prescription_preparations").select("prescription_id", { count: "exact", head: true }).in("pharmacie_id", scopedIds).in("statut", ["soumise", "complement_requis"]) : Promise.resolve({count:0,error:null}),
+  ]);
 
   // Contrôle Promoteur 360° : sessions de service et indicateurs comptables strictement bornés
   // aux pharmacies actives, publiées et liées au Promoteur. Aucun détail de santé n'est chargé.
@@ -242,16 +257,7 @@ export async function PromoteurDashboard({ section = "overview" }: { section?: s
     pendingReservationsResult,
     pendingPrescriptionsResult,
     pendingPreparationsResult,
-  ] = await Promise.all([
-    scopedIds.length
-      ? adminDb.from("profiles").select("id,role,fonction_interne,actif,pharmacie_id,niveau_interne,parent_profile_id").in("pharmacie_id", scopedIds)
-      : Promise.resolve({ data: [] as {id:string;role:string;fonction_interne:string|null;actif:boolean;pharmacie_id:string|null;niveau_interne:number|null;parent_profile_id:string|null}[], error: null }),
-    scopedIds.length ? adminDb.from("stocks").select("produit_id", { count: "exact", head: true }).in("pharmacie_id", scopedIds).lte("quantite", 5) : Promise.resolve({count:0,error:null}),
-    scopedIds.length ? adminDb.from("stocks_lots").select("id", { count: "exact", head: true }).in("pharmacie_id", scopedIds).or("date_peremption.is.null,date_peremption.lte." + new Date(Date.now() + 30 * 86400000).toISOString().slice(0,10) + ",bloque.eq.true") : Promise.resolve({count:0,error:null}),
-    scopedIds.length ? adminDb.from("reservations").select("id", { count: "exact", head: true }).in("pharmacie_id", scopedIds).in("statut", ["en_attente", "confirmee"]) : Promise.resolve({count:0,error:null}),
-    scopedIds.length ? adminDb.from("prescriptions").select("id", { count: "exact", head: true }).in("pharmacie_id", scopedIds).eq("source", "client").eq("statut", "en_attente") : Promise.resolve({count:0,error:null}),
-    scopedIds.length ? adminDb.from("prescription_preparations").select("prescription_id", { count: "exact", head: true }).in("pharmacie_id", scopedIds).in("statut", ["soumise", "complement_requis"]) : Promise.resolve({count:0,error:null}),
-  ]);
+  ] = await roleControlPromise;
   const team = teamRows ?? [];
   const roleCounts = {
     responsables: team.filter((x) => x.actif && x.fonction_interne === "responsable").length,
@@ -270,6 +276,8 @@ export async function PromoteurDashboard({ section = "overview" }: { section?: s
     prescriptions: pendingPrescriptionsResult.error ? null : pendingPrescriptionsResult.count ?? 0,
     preparations: pendingPreparationsResult.error ? null : pendingPreparationsResult.count ?? 0,
   };
+  const elapsedMs = Date.now() - dashboardLoadStarted;
+  if (elapsedMs > 5000) console.warn("NAXA_PROMOTEUR_DASHBOARD_SLOW", { elapsedMs, sourceErrors: Boolean(statsError || serviceSessionsError || accountingError || roleControlError || networkSalesError || professionalAssignmentsError) });
   const stats = (statsData ?? null) as Stats | null;
   const caissesActives = operationalCaisses.filter((x) => x.actif).length;
   const caissesBloquees = operationalCaisses.filter((x) => !x.actif).length;

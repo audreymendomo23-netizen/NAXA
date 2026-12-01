@@ -64,7 +64,7 @@ export function NavPromoteur({ entries, logoutAction }: Props) {
   const renderEntry = (entry: NavPromoteurEntry) => {
     const label = entry.label.replace(/^\d+\.\s*/, "");
     const active = isActive(entry);
-    return <Link key={entry.label} href={entry.href} onClick={close} aria-label={label}
+    return <Link key={entry.label} href={entry.href} prefetch={false} onClick={close} aria-label={label}
       aria-current={active ? "page" : undefined} title={label}
       className={`group relative flex min-h-11 items-center gap-3 rounded-2xl px-1.5 py-2.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-naxa-canari lg:px-3 ${active ? "bg-naxa-green-900 text-white" : "text-naxa-green-900 hover:bg-naxa-green-50"}`}>
       {active && <span aria-hidden="true" className="absolute bottom-2 left-0 top-2 w-1 rounded-r-full bg-naxa-canari" />}

@@ -863,7 +863,14 @@ async function run() {
     await subNavigationLink.click();
     await expectPath(promoterPage, "/pharmacie/promoteur/livraisons", "Sous-navigation Promoteur → Livraisons du réseau");
     await expectPageHeading(promoterPage, "Sous-navigation Promoteur → Livraisons du réseau");
-    await promoterPage.goto(BASE_URL + "/pharmacie/promoteur", { waitUntil: "domcontentloaded" });
+    const returnStarted = Date.now();
+    try {
+      await promoterPage.goto(BASE_URL + "/pharmacie/promoteur", { waitUntil: "domcontentloaded" });
+      console.log("PASS retour tableau Promoteur — chargement complet en " + (Date.now() - returnStarted) + " ms.");
+    } catch (error) {
+      console.error("DIAGNOSTIC retour tableau Promoteur — durée " + (Date.now() - returnStarted) + " ms, étape navigation document.");
+      throw error;
+    }
     const promoterNavigation = promoterPage.getByRole("navigation", { name: "Sections Promoteur" });
     const promoterLink = promoterNavigation.locator('a[href="/pharmacie/promoteur/livraisons"]');
     await promoterLink.waitFor({ state: "visible" });
