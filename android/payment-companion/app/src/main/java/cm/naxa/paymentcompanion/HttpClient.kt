@@ -18,6 +18,7 @@ object HttpClient {
         val url = URL(urlText)
         require(url.protocol.equals("https", ignoreCase = true)) { "HTTPS is mandatory." }
         val connection = url.openConnection() as HttpsURLConnection
+        connection.instanceFollowRedirects = false
         connection.requestMethod = "POST"
         connection.connectTimeout = 8000
         connection.readTimeout = 12000
@@ -38,6 +39,7 @@ object HttpClient {
         val url = URL(urlText)
         require(url.protocol.equals("https", ignoreCase = true)) { "HTTPS is mandatory." }
         val connection = url.openConnection() as HttpsURLConnection
+        connection.instanceFollowRedirects = false
         connection.requestMethod = "GET"
         connection.connectTimeout = 8000
         connection.readTimeout = 12000

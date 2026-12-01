@@ -12,8 +12,11 @@ end $$;
 create function public.naxa_family_pre_request()
 returns void language plpgsql security invoker set search_path=pg_catalog as $$
 begin
- if current_user='authenticated' and not naxa_family.active() then
-   raise sqlstate 'PT401' using message='NAXA_SESSION_REVOKED';
+ -- Keep privileged and public paths entirely outside the private-schema expression.
+ if current_user='authenticated' then
+   if not naxa_family.active() then
+     raise sqlstate 'PT401' using message='NAXA_SESSION_REVOKED';
+   end if;
  end if;
 end $$;
 revoke all on function public.naxa_family_pre_request() from public,anon,authenticated;

@@ -12,21 +12,50 @@ async function main(){
  const login=()=>call("password",{email,password});
  const refresh=token=>call("refresh_token",{refresh_token:token});
  const gate=async token=>{const r=await fetch(new URL("/rest/v1/rpc/naxa_family_active",base),{method:"POST",headers:{apikey:process.env.ANON_KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:"{}"});if(r.status===401){assert.equal((await r.json()).code,"PT401");return false;}assert.equal(r.status,200);return r.json()};
- const a=await login(),b=await login();assert.equal(a.status,200);assert.equal(b.status,200);
+ const rest=async(path,token,method="GET",body)=>fetch(new URL("/rest/v1/"+path,base),{method,headers:{apikey:process.env.ANON_KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ // Wait only for configuration reload; require the explicit denial before running scenarios.
+ const direct=await fetch(new URL("/auth/v1/token?grant_type=password",base),{method:"POST",headers:{apikey:process.env.ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify({email,password})});
+ assert.equal(direct.status,200);const unregistered=(await direct.json()).access_token;
+ let ready=false;
+ for(let i=0;i<30;i++){
+   const r=await rest("rpc/naxa_family_active",unregistered,"POST",{});
+   if(r.status===401 && (await r.json()).code==="PT401"){ready=true;break;}
+   await sleep(500);
+ }
+ assert.ok(ready,"PostgREST hook must be active before proof");
+ const anon=await rest("naxa_b00_public_probe?select=id",process.env.ANON_KEY);
+ assert.equal(anon.status,200,"public access preserved");
+ assert.deepEqual(await anon.json(),[{id:1}]);
+ const a=await login(),b=await login();assert.equal(a.status,200,"gateway login A: "+a.data.error_code);assert.equal(b.status,200,"gateway login B: "+b.data.error_code);
  assert.match(a.data.refresh_token,/^naxa_[0-9a-f]{64}$/);assert.equal(await gate(a.data.access_token),true);
+ const privatePath="naxa_b00_private_probe?select=id";
+ const initialRead=await rest(privatePath,a.data.access_token);
+ assert.equal(initialRead.status,200,"legitimate data access");assert.deepEqual(await initialRead.json(),[{id:1}]);
+ const storage=async(token,method,path,body)=>fetch(new URL("/storage/v1/"+path,base),{method,headers:{apikey:process.env.ANON_KEY,Authorization:"Bearer "+token,"Content-Type":"text/plain"},...(body===undefined?{}:{body})});
+ const upload=await storage(a.data.access_token,"POST","object/naxa-b00-private/fixture.txt","synthetic");
+ assert.ok(upload.ok,"valid private Storage upload HTTP "+upload.status);
+ const read=await storage(a.data.access_token,"GET","object/authenticated/naxa-b00-private/fixture.txt");
+ assert.ok(read.ok,"valid private Storage read HTTP "+read.status);
+ assert.equal(await read.text(),"synthetic");
  const race=await Promise.all([refresh(a.data.refresh_token),refresh(a.data.refresh_token)]);
  assert.deepEqual(race.map(x=>x.status).sort(),[200,409]);
  const winner=race.find(x=>x.status===200).data;
  assert.match(winner.refresh_token,/^naxa_[0-9a-f]{64}$/);
- const next=await refresh(winner.refresh_token);assert.equal(next.status,200);
+ const next=await refresh(winner.refresh_token);assert.equal(next.status,200,"gateway second rotation: "+next.data.error_code);
  await sleep(11000);
  assert.equal((await refresh(a.data.refresh_token)).status,400);
  assert.equal((await refresh(next.data.refresh_token)).status,400);
  assert.equal(await gate(a.data.access_token),false);assert.equal(await gate(next.data.access_token),false);
  assert.equal(await gate(b.data.access_token),true);
+ const denied=await rest(privatePath,next.data.access_token);assert.equal(denied.status,401);assert.equal((await denied.json()).code,"PT401");
+ const allowed=await rest(privatePath,b.data.access_token);assert.equal(allowed.status,200);assert.deepEqual(await allowed.json(),[{id:1}]);
+ const deniedRead=await storage(next.data.access_token,"GET","object/authenticated/naxa-b00-private/fixture.txt");
+ assert.ok([400,401,403,404].includes(deniedRead.status),"revoked Storage read must fail, HTTP "+deniedRead.status);
+ const allowedRead=await storage(b.data.access_token,"GET","object/authenticated/naxa-b00-private/fixture.txt");
+ assert.ok(allowedRead.ok,"independent session retains Storage access");
+ assert.equal(await allowedRead.text(),"synthetic");
  // Direct provider login cannot register a family.
- const direct=await fetch(new URL("/auth/v1/token?grant_type=password",base),{method:"POST",headers:{apikey:process.env.ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify({email,password})});
- assert.equal(direct.status,200);const unregistered=(await direct.json()).access_token;assert.equal(await gate(unregistered),false);
+ assert.equal(await gate(unregistered),false);
  // Distinguish a real pre-request denial from a false result of the gate RPC.
  const directRest=await fetch(new URL("/rest/v1/rpc/naxa_family_active",base),{method:"POST",headers:{apikey:process.env.ANON_KEY,Authorization:"Bearer "+unregistered,"Content-Type":"application/json"},body:"{}"});
  assert.equal(directRest.status,401,"direct PostgREST must enforce the pre-request hook");
@@ -35,4 +64,4 @@ async function main(){
  assert.ok(logout.ok);assert.equal(await gate(b.data.access_token),false);
  console.log("NAXA_B00_PRODUCT_GATEWAY_PASS — opaque issuance, real Auth rotation, concurrency, replay, sibling and direct unregistered denial");
 }
-main().catch(e=>{console.error("B00 product proof:",e.message);process.exitCode=1});
+main().catch(e=>{console.error("B00 product proof:",e.message);console.error(String(e.stack??"").split("\n").filter(x=>x.includes("b00-product-family.cjs")).slice(0,2).join("\n"));process.exitCode=1});

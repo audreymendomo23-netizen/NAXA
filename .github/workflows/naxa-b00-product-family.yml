@@ -57,6 +57,7 @@ jobs:
           case "$API_URL" in http://127.0.0.1:*|http://localhost:*) ;; *) exit 1;; esac
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f docs/security/b00-recovery/product-family.sql
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f docs/security/b00-recovery/product-family-enforcement.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f docs/security/b00-recovery/product-family-fixtures.sql
           export NEXT_PUBLIC_SUPABASE_URL="$API_URL"
           export NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY"
           export SUPABASE_SECRET_KEY="$SERVICE_ROLE_KEY"

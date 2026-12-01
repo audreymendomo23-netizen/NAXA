@@ -18,15 +18,15 @@ function configuration() {
   return {url,anon,key:Buffer.from(key,"hex"),admin};
 }
 function encrypt(value:string,key:Buffer,sid:string) {
-  const iv=randomBytes(12), cipher=createCipheriv("aes-256-gcm",key,iv);cipher.setAAD(Buffer.from(sid));
-  const ciphertext=Buffer.concat([cipher.update(value,"utf8"),cipher.final()]);
+  const iv=randomBytes(12), cipher=createCipheriv("aes-256-gcm",Uint8Array.from(key),Uint8Array.from(iv));cipher.setAAD(new TextEncoder().encode(sid));
+  const ciphertext=Buffer.concat([Uint8Array.from(cipher.update(value,"utf8")),Uint8Array.from(cipher.final())]);
   return [iv,cipher.getAuthTag(),ciphertext].map(x=>x.toString("base64url")).join(".");
 }
 function decrypt(value:string,key:Buffer,sid:string) {
   const parts=value.split("."); if(parts.length!==3)throw new Error("FAMILY_CIPHER");
   const [iv,tag,ciphertext]=parts.map(x=>Buffer.from(x,"base64url"));
-  const cipher=createDecipheriv("aes-256-gcm",key,iv);cipher.setAAD(Buffer.from(sid));cipher.setAuthTag(tag);
-  return Buffer.concat([cipher.update(ciphertext),cipher.final()]).toString("utf8");
+  const cipher=createDecipheriv("aes-256-gcm",Uint8Array.from(key),Uint8Array.from(iv));cipher.setAAD(new TextEncoder().encode(sid));cipher.setAuthTag(Uint8Array.from(tag));
+  return Buffer.concat([Uint8Array.from(cipher.update(Uint8Array.from(ciphertext))),Uint8Array.from(cipher.final())]).toString("utf8");
 }
 function identity(token:string) {
   const claims=JSON.parse(Buffer.from(token.split(".")[1],"base64url").toString()) as {sub:string;session_id:string};
@@ -39,7 +39,11 @@ export async function exchangeFamily(operation:string,body:string,authorization?
     const c=configuration();
     async function rpc(name:string,args:Record<string,unknown>) {
       const {data,error:failure}=await c.admin.rpc(name,args);
-      if(failure)throw new Error("FAMILY_DB");
+      if(failure){
+        // Log only the allowlisted operation and SQLSTATE; never arguments, ciphertext or provider payloads.
+        console.error("NAXA_FAMILY_DB_FAILURE",{operation:name,code:/^[A-Z0-9]{5}$/.test(failure.code??"")?failure.code:"UNKNOWN"});
+        throw new Error("FAMILY_DB");
+      }
       return data;
     }
     const upstream=async(path:string,payload:string,auth?:string|null)=>fetch(new URL("/auth/v1/"+path,c.url),{
