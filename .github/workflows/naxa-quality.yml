@@ -2,7 +2,7 @@ name: NAXA quality
 
 on:
   push:
-    branches: [main]
+    branches: [main, security/b00-family-integration]
   pull_request:
     branches: [main]
   workflow_dispatch:

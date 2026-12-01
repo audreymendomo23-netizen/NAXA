@@ -2,6 +2,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
+import { familyServerFetch } from "@/lib/auth/family-gateway";
 
 export function supabaseServer(response?: NextResponse, sessionOptions?: { remember?: boolean }) {
   // Next.js 15+ exposes cookies() asynchronously. Keep this factory synchronous
@@ -13,6 +14,7 @@ export function supabaseServer(response?: NextResponse, sessionOptions?: { remem
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      ...(process.env.NAXA_FAMILY_AUTH_ENABLED === "true" ? { global: { fetch: familyServerFetch } } : {}),
       cookies: {
         getAll: async () => (await cookieStore).getAll(),
         setAll: async (

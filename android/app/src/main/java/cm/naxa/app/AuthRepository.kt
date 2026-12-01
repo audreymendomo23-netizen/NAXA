@@ -52,13 +52,15 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
+    private fun familyEndpoint(operation: String) = "${BuildConfig.NAXA_BASE_URL.trimEnd('/')}/api/v1/auth/family?operation=$operation"
+
     suspend fun signIn(email: String, password: String): AuthResult = withContext(Dispatchers.IO) {
         sessionMutex.withLock {
         requireConfigured()
         val body = JSONObject().put("email", email.trim()).put("password", password)
         val response = execute(
             Request.Builder()
-                .url("${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/token?grant_type=password")
+                .url(familyEndpoint("password"))
                 .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
                 .header("Content-Type", "application/json")
                 .post(body.toString().toRequestBody(jsonType))
@@ -97,7 +99,7 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
         val refreshed = try {
             execute(
                 Request.Builder()
-                    .url("${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/token?grant_type=refresh_token")
+                    .url(familyEndpoint("refresh_token"))
                     .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
                     .header("Content-Type", "application/json")
                     .post(JSONObject().put("refresh_token", saved.second).toString().toRequestBody(jsonType))
@@ -133,7 +135,7 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
             try {
                 execute(
                     Request.Builder()
-                        .url("${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/logout?scope=local")
+                        .url(familyEndpoint("logout%3Alocal"))
                         .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
                         .header("Authorization", "Bearer ${saved.first}")
                         .post("".toRequestBody(null))
