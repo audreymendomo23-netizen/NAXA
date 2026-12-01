@@ -180,8 +180,6 @@ async function run(env = process.env) {
     await clientPage.waitForURL(url => url.pathname === "/client", {
       timeout: 60000, waitUntil: "domcontentloaded",
     });
-    await clientPage.getByRole("button", { name: "Autres services", exact: true })
-      .waitFor({ state: "visible", timeout: 30000 });
 
     // The header's availability fetch is an effect: do not race its first render
     // with a listener attached before authentication. Query the same no-store API
@@ -195,7 +193,26 @@ async function run(env = process.env) {
       throw new Error("Le statut central des univers est indisponible (HTTP " + menuStatus.status + ").");
     }
     assertUniverseStatus(menuStatus.body);
-    await clientPage.getByRole("button", { name: "Autres services", exact: true }).click();
+    const menuTrigger = clientPage.getByRole("button", { name: "Autres services", exact: true });
+    try {
+      await menuTrigger.waitFor({ state: "visible", timeout: 30000 });
+    } catch (error) {
+      // Diagnostic non sensible : aucun contenu de profil, cookie ni jeton.
+      const diagnostic = await clientPage.evaluate(() => {
+        const shell = document.querySelector('[data-naxa-parcours="client-authentifie"]');
+        const trigger = document.querySelector('button[data-naxa-client-menu]');
+        return {
+          pathname: location.pathname,
+          authenticatedShell: Boolean(shell),
+          triggerPresent: Boolean(trigger),
+          triggerAriaLabel: trigger?.getAttribute("aria-label") ?? null,
+          triggerVisible: Boolean(trigger && trigger.getClientRects().length),
+        };
+      });
+      process.stderr.write("DIAGNOSTIC B01 — " + JSON.stringify(diagnostic) + "\n");
+      throw error;
+    }
+    await menuTrigger.click();
     const menu = clientPage.locator('nav[data-naxa-client-menu][aria-label="Changer d’écosystème"]');
     await menu.waitFor({ state: "visible", timeout: 15000 });
     await menu.getByText("Changer d’écosystème", { exact: true }).waitFor({ state: "visible" });

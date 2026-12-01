@@ -228,3 +228,5 @@ jobs:
             android/payment-companion/app/build/outputs/apk/admin/debug/app-admin-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+# Campagne globale NAXA 2026-12-01 : relance des recettes existantes, sans changement de contrat.

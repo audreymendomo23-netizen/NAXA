@@ -1698,3 +1698,21 @@ Vérifications ACL/configuration après migration :
 ### Point exact de reprise
 
 Vérifier la réponse HTTP réelle depuis un réseau externe, puis conduire les smoke tests non destructifs sur les alias Production et reprendre la matrice E2E bulk selon les critères et preuves de chaque plateforme. Ne pas déclarer le Go Live global sur la seule base du statut Vercel READY.
+
+
+---
+
+## 01/12/2026 — Campagne globale NAXA exclusivement, reprise B00–B16
+
+Ordre utilisateur : engager la qualification globale simultanément, sans reconstruire les fonctions validées. Environnement Replay uniquement ; Web/PWA/Android distincts. Aucun déploiement, aucune migration Production, aucune modification d'un autre dépôt. HEAD avant campagne : `c340b905fbb29ba412ad95b132cf91371f79605f`.
+
+### Preuves avant relance
+- Qualité `46141013399` PASS (2 jobs) ; sauvegarde indépendante `46413530345` PASS ; secret scan `46422487508` PASS.
+- Replay `46140638653` FAIL : Auth descendant encore renouvelable après rejeu ancêtre ; Web Push FCM HTTP 410, zéro envoi ; navigateur menu Client FAIL. Centre et neuf postes, remboursement JWT Caisse et Storage role matrix : étapes PASS.
+- B00/B01/B02 partiels ; B03–B16 non qualifiés intégralement. Aucune promotion de statut.
+
+### Action versionnée
+B01 : déplacer l'appel API authentifié avant l'attente du bouton « Autres services » ; sur échec, journaliser uniquement présence/visibilité du shell et bouton, nom ARIA et pathname (aucun secret). Conserver l'assertion visible, le clic et les contrôles métier. Ce changement de harnais est discriminant, pas une correction produit ni un PASS.
+
+### Déclenchement global demandé
+Les chemins existants déclenchent qualité générale, Replay Promoteur, navigation Promoteur, Android natif et secret scan. Les deux workflows Promoteur partagent le groupe de concurrence existant : exécuter sans chevauchement d'écritures. Android (build, variantes, émulateur) et qualité/sécurité peuvent s'exécuter en parallèle. Storage avec matrice obligatoire est déjà intégré à Replay. Support Web et Android utilisent les mêmes comptes de fixture et/ou files d'agents que Replay : ne pas les superposer sans isolation prouvée ; les reprendre après la campagne mutante précédente. Sauvegarde Storage Replay ne doit pas capturer des fixtures transitoires. Les autres scénarios B03–B16 sans harnais global exécutable ne sont pas déclarés lancés. Les comptes physiques, PWA installée et preuves terrain restent distincts. Registre des runs et résultats à compléter à partir des preuves GitHub.

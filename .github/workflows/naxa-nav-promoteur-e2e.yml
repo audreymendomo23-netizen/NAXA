@@ -119,3 +119,5 @@ jobs:
           if [ -f "$RUNNER_TEMP/naxa-nav-server.pid" ]; then
             kill "$(cat "$RUNNER_TEMP/naxa-nav-server.pid")" 2>/dev/null || true
           fi
+
+# Campagne globale NAXA 2026-12-01 : relance des recettes existantes, sans changement de contrat.
