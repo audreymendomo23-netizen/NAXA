@@ -1,0 +1,21 @@
+name: NAXA B00 — contrats identité et espaces
+on:
+  push:
+    branches: [security/b00-family-integration]
+    paths: ['.github/workflows/naxa-b00-identity-contracts.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Rejouer les contrats existants de B00
+        run: node --test scripts/test-identity-cumulative-workspaces.cjs scripts/test-auth-session-lifecycle.cjs scripts/test-auth-path-contract.cjs

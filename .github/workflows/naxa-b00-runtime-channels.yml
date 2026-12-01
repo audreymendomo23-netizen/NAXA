@@ -1,0 +1,156 @@
+name: NAXA B00 — navigateur SSR et Android runtime isolés
+on:
+  push:
+    branches: [security/b00-family-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-auth-and-family:
+    name: B00 ${{ matrix.channel }}
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [browser, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.75.0
+      - name: Préparer Auth corrigé sur une pile locale jetable
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/naxa-b00-local"
+          cd "$RUNNER_TEMP/naxa-b00-local"
+          supabase init
+          python3 - <<'PY'
+          import re,tomllib
+          from pathlib import Path
+          p=Path("supabase/config.toml")
+          s=p.read_text()
+          for key,val in [("project_id",'"naxa-b00-ci"'),("enable_refresh_token_rotation","true"),("refresh_token_reuse_interval","10")]:
+              s,n=re.subn(r"(?m)^"+key+r"\s*=.*$",key+" = "+val,s)
+              assert n==1,key
+          cfg=tomllib.loads(s)
+          assert cfg["project_id"]=="naxa-b00-ci"
+          assert cfg["auth"]["enable_refresh_token_rotation"] is True
+          assert cfg["auth"]["refresh_token_reuse_interval"]==10
+          p.write_text(s)
+          PY
+          supabase start -x studio,imgproxy,inbucket,logflare,vector,supavisor
+          supabase status -o env > "$RUNNER_TEMP/naxa-b00-local.env"
+          chmod 600 "$RUNNER_TEMP/naxa-b00-local.env"
+      - name: Installer les dépendances produit
+        run: npm ci --no-audit --no-fund
+      - name: Préparer les fixtures et le vrai serveur Next
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source "$RUNNER_TEMP/naxa-b00-local.env"
+          set +a
+          case "$DB_URL" in postgresql://*127.0.0.1:*|postgresql://*localhost:*) ;; *) exit 1;; esac
+          case "$API_URL" in http://127.0.0.1:*|http://localhost:*) ;; *) exit 1;; esac
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f docs/security/b00-recovery/product-family.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f docs/security/b00-recovery/product-family-enforcement.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f docs/security/b00-recovery/product-family-fixtures.sql
+          export NEXT_PUBLIC_SUPABASE_URL="$API_URL"
+          export NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_SECRET_KEY="$SERVICE_ROLE_KEY"
+          NAXA_FAMILY_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+          export NAXA_FAMILY_ENCRYPTION_KEY
+          export NAXA_FAMILY_AUTH_ENABLED=true
+          export NEXT_PUBLIC_NAXA_FAMILY_AUTH_ENABLED=true
+          export NAXA_FAMILY_GATEWAY_ORIGIN=http://127.0.0.1:3000
+          NAXA_RATE_LIMIT_SECRET="$(openssl rand -hex 32)"
+          export NAXA_RATE_LIMIT_SECRET
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f docs/security/b00-recovery/product-family-rate-fixture.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261117224500_naxa_rate_limit_allow_password_reset_scope.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261117224600_naxa_rate_limit_password_reset_scope_constraint.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c 'revoke all on function public.naxa_rate_limit_v1(text,text,text,integer,integer,integer,integer) from public,anon,authenticated; grant execute on function public.naxa_rate_limit_v1(text,text,text,integer,integer,integer,integer) to service_role; notify pgrst, '\''reload schema'\'';'
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f docs/security/b00-recovery/product-family-runtime-fixture.sql
+          node scripts/e2e/b00-runtime-prepare.cjs
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "insert into public.profiles(id,role,actif,age_verified) select id,'admin',true,true from auth.users where email='b00-runtime@example.invalid'"
+          mkdir -p src/app/admin/b00-runtime-probe
+          cat > src/app/admin/b00-runtime-probe/route.ts <<'TS'
+          import { supabaseServer } from "@/lib/supabase/server";
+          export const dynamic = "force-dynamic";
+          export async function GET() {
+            const {data,error} = await supabaseServer().auth.getUser();
+            return Response.json({authenticated:!error && Boolean(data.user),uid:data.user?.id??null},{status:data.user&&!error?200:401,headers:{"Cache-Control":"no-store"}});
+          }
+          TS
+          # Bundle the actual browser client into an ephemeral test-only page.
+          ./node_modules/.bin/esbuild scripts/e2e/b00-browser-entry.ts --bundle --platform=browser --format=iife --define:process.env.NEXT_PUBLIC_SUPABASE_URL="\"$API_URL\"" --define:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY="\"$ANON_KEY\"" --define:process.env.NEXT_PUBLIC_NAXA_FAMILY_AUTH_ENABLED='"true"' --outfile=public/b00-runtime-probe.js
+          printf '%s\n' '<!doctype html><html><body><script src="/b00-runtime-probe.js"></script></body></html>' > public/b00-runtime-probe.html
+          {
+            echo "NAXA_BASE_URL=http://10.0.2.2:3000"
+            echo "SUPABASE_URL=http://10.0.2.2:54321"
+            echo "SUPABASE_ANON_KEY=$ANON_KEY"
+          } >> "$GITHUB_ENV"
+          ./node_modules/.bin/next dev --hostname 0.0.0.0 --port 3000 > "$RUNNER_TEMP/naxa-b00-runtime.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/naxa-b00-runtime.pid"
+          ready=false
+          for attempt in $(seq 1 60); do
+            echo "Readiness $attempt/60"
+            status="$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/auth/family || true)"
+            if [ "$status" = 405 ]; then ready=true; break; fi
+            sleep 2
+          done
+          test "$ready" = true
+      - name: Installer Chromium
+        if: matrix.channel == 'browser'
+        run: |
+          npm install --no-save --package-lock=false playwright@1.65.1
+          npx playwright install --with-deps chromium
+      - name: Vérifier le SDK navigateur, cookies SSR et révocation
+        if: matrix.channel == 'browser'
+        run: node scripts/e2e/b00-browser-runtime.cjs
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        if: matrix.channel == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        if: matrix.channel == 'android'
+        with:
+          gradle-version: '8.9'
+      - name: Activer KVM
+        if: matrix.channel == 'android'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Qualifier le repository Auth Android et le Keystore
+        if: matrix.channel == 'android'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
+          script: cd android && gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.B00FamilyRuntimeInstrumentationTest
+      - name: Arrêter le serveur local
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/naxa-b00-runtime.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/naxa-b00-runtime.pid")" 2>/dev/null || true
+          fi
+      - name: Nettoyage du seul laboratoire
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/naxa-b00-local/supabase/config.toml" ]; then
+            cd "$RUNNER_TEMP/naxa-b00-local"
+            supabase stop --no-backup
+          fi
