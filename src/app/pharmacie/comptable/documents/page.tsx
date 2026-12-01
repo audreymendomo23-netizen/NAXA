@@ -11,20 +11,26 @@ export default async function DocumentsComptablePage() {
   const sb = supabaseServer();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) redirect("/connexion?retour=/pharmacie/comptable/documents");
-  const { data: profile, error: profileError } = await sb.from("profiles").select("id,actif,pharmacie_id")
-    .eq("id", auth.user.id).single();
-  if (profileError || !profile || profile.actif !== true || !profile.pharmacie_id) redirect("/pharmacie");
+  const [{ data: profile, error: profileError }, { data: activeRole, error: roleError }, { data: pharmacieId, error: pharmacyError }] = await Promise.all([
+    sb.from("profiles").select("actif").eq("id", auth.user.id).maybeSingle(),
+    sb.rpc("naxa_business_function"),
+    sb.rpc("naxa_active_role_pharmacy"),
+  ]);
+  if (profileError || roleError || pharmacyError || !profile || profile.actif !== true
+    || activeRole !== "comptable" || typeof pharmacieId !== "string" || !pharmacieId) {
+    redirect("/pharmacie");
+  }
   const { data: allowed, error: permissionError } = await sb.rpc("naxa_can", {
-    p_privilege: "MANAGE_ACCOUNTING", p_pharmacie: profile.pharmacie_id, p_target: null,
+    p_privilege: "MANAGE_ACCOUNTING", p_pharmacie: pharmacieId, p_target: null,
   });
   if (permissionError || allowed !== true) redirect("/pharmacie");
 
   const [reportsResult, recallsResult, receiptsResult] = await Promise.all([
     sb.from("rapports").select("id,periode,du,au,texte,created_at")
-      .eq("scope_type", "PHARMACIE").eq("scope_pharmacie_id", profile.pharmacie_id)
+      .eq("scope_type", "PHARMACIE").eq("scope_pharmacie_id", pharmacieId)
       .order("created_at", { ascending: false }).limit(50),
     sb.from("rappels_lots").select("id,reference_rappel,motif,statut,date_rappel,created_at")
-      .eq("pharmacie_id", profile.pharmacie_id).order("created_at", { ascending: false }).limit(50),
+      .eq("pharmacie_id", pharmacieId).order("created_at", { ascending: false }).limit(50),
     sb.rpc("compta_lire_recus_abonnement", { p_debut: null, p_fin: null }),
   ]);
 

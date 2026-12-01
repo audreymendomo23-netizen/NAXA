@@ -61,17 +61,21 @@ export async function GET(request: Request) {
   const { data: auth, error: authError } = await sb.auth.getUser();
   if (authError || !auth.user) return NextResponse.json({ error: "authentification_requise" }, { status: 401 });
 
-  const { data: profile, error: profileError } = await sb.from("profiles")
-    .select("id,actif,pharmacie_id").eq("id", auth.user.id).single();
-  if (profileError || !profile || profile.actif !== true || !profile.pharmacie_id) {
+  const [{ data: profile, error: profileError }, { data: activeRole, error: roleError }, { data: pharmacieId, error: pharmacyError }] = await Promise.all([
+    sb.from("profiles").select("actif").eq("id", auth.user.id).maybeSingle(),
+    sb.rpc("naxa_business_function"),
+    sb.rpc("naxa_active_role_pharmacy"),
+  ]);
+  if (profileError || roleError || pharmacyError || !profile || profile.actif !== true
+    || activeRole !== "comptable" || typeof pharmacieId !== "string" || !pharmacieId) {
     return NextResponse.json({ error: "acces_refuse" }, { status: 403 });
   }
   const { data: allowed, error: permissionError } = await sb.rpc("naxa_can", {
-    p_privilege: "MANAGE_ACCOUNTING", p_pharmacie: profile.pharmacie_id, p_target: null,
+    p_privilege: "MANAGE_ACCOUNTING", p_pharmacie: pharmacieId, p_target: null,
   });
-  const { data: pharmacy } = await sb.from("pharmacies").select("nom").eq("id", profile.pharmacie_id).maybeSingle();
-  const pharmacyName = pharmacy?.nom ?? "Pharmacie non renseignée";
   if (permissionError || allowed !== true) return NextResponse.json({ error: "acces_refuse" }, { status: 403 });
+  const { data: pharmacy } = await sb.from("pharmacies").select("nom").eq("id", pharmacieId).maybeSingle();
+  const pharmacyName = pharmacy?.nom ?? "Pharmacie non renseignée";
 
   const url = new URL(request.url);
   const type = url.searchParams.get("type") as ExportType | null;
@@ -99,17 +103,17 @@ export async function GET(request: Request) {
     dateField = "created_at";
     columns = ["Date création", "Date paiement", "Référence vente", "Statut", "Brut FCFA", "Remise FCFA", "Net FCFA", "Mode de paiement", "Référence paiement"];
     query = sb.from("ventes").select("created_at,paid_at,numero_vente,statut,total_brut,remise,total_net,mode_paiement,paiement_ref")
-      .eq("pharmacie_id", profile.pharmacie_id).order("created_at", { ascending: true }).limit(limit);
+      .eq("pharmacie_id", pharmacieId).order("created_at", { ascending: true }).limit(limit);
   } else if (type === "depenses") {
     dateField = "date_depense";
     columns = ["Date dépense", "Référence", "Montant FCFA", "Statut", "Créée le"];
     query = sb.from("depenses").select("date_depense,reference,montant,statut,created_at")
-      .eq("pharmacie_id", profile.pharmacie_id).order("date_depense", { ascending: true }).limit(limit);
+      .eq("pharmacie_id", pharmacieId).order("date_depense", { ascending: true }).limit(limit);
   } else if (type === "tresorerie") {
     dateField = "date_operation";
     columns = ["Date opération", "Nature", "Montant FCFA", "Référence", "Type source", "Référence source"];
     query = sb.from("tresorerie_mouvements").select("date_operation,nature,montant,reference,source_type,source_id")
-      .eq("pharmacie_id", profile.pharmacie_id).order("date_operation", { ascending: true }).limit(limit);
+      .eq("pharmacie_id", pharmacieId).order("date_operation", { ascending: true }).limit(limit);
   } else {
     dateField = "date_ecriture";
     if (type === "grand_livre") {
@@ -120,7 +124,7 @@ export async function GET(request: Request) {
       columns = ["Date écriture", "Journal", "Référence source", "Libellé", "Type source", "Identifiant source"];
     }
     query = sb.from("compta_ecriture").select("id,date_ecriture,journal_code,reference_source,libelle,source_type,source_id")
-      .eq("pharmacie_id", profile.pharmacie_id).order("date_ecriture", { ascending: true }).limit(limit);
+      .eq("pharmacie_id", pharmacieId).order("date_ecriture", { ascending: true }).limit(limit);
   }
   const dateOnly = type === "depenses" || type === "ecritures" || type === "grand_livre" || type === "balance";
   if (debut) query = query.gte(dateField, dateOnly ? debut : debut + "T00:00:00+01:00");
@@ -132,7 +136,7 @@ export async function GET(request: Request) {
   if (error) {
     const admin = supabaseAdmin();
     await admin.rpc("compta_auditer", {
-      p_pharmacie: profile.pharmacie_id, p_acteur: auth.user.id,
+      p_pharmacie: pharmacieId, p_acteur: auth.user.id,
       p_action: "export_generation", p_objet_type: type, p_objet_id: type,
       p_resultat: "erreur", p_motif: "source_indisponible",
     });
@@ -144,14 +148,14 @@ export async function GET(request: Request) {
   if (type === "grand_livre" || type === "balance") {
     const entryIds = rows.map(row => String(row.id ?? "")).filter(Boolean);
     const lineResult = entryIds.length
-      ? await sb.from("compta_ligne").select("ecriture_id,compte_id,libelle,debit_fcfa,credit_fcfa").eq("pharmacie_id", profile.pharmacie_id).in("ecriture_id", entryIds).limit(limit)
+      ? await sb.from("compta_ligne").select("ecriture_id,compte_id,libelle,debit_fcfa,credit_fcfa").eq("pharmacie_id", pharmacieId).in("ecriture_id", entryIds).limit(limit)
       : { data: [], error: null };
     if (lineResult.error) return NextResponse.json({ error: "lignes_comptables_indisponibles" }, { status: 503 });
     const lineRows = (lineResult.data ?? []) as Row[];
     sourceTruncated = sourceTruncated || lineRows.length === limit;
     const accountIds = [...new Set(lineRows.map(line => String(line.compte_id ?? "")).filter(Boolean))];
     const accountResult = accountIds.length
-      ? await sb.from("compta_plan_comptable").select("id,code,libelle,classe,statut").eq("pharmacie_id", profile.pharmacie_id).in("id", accountIds)
+      ? await sb.from("compta_plan_comptable").select("id,code,libelle,classe,statut").eq("pharmacie_id", pharmacieId).in("id", accountIds)
       : { data: [], error: null };
     if (accountResult.error) return NextResponse.json({ error: "plan_comptable_indisponible" }, { status: 503 });
     const accounts = new Map(((accountResult.data ?? []) as Row[]).map(account => [String(account.id), account]));
@@ -193,7 +197,7 @@ export async function GET(request: Request) {
   const metadata = [
     ["Rapport NAXA — état préparé à contrôler par votre expert-comptable"],
     ["Pharmacie", pharmacyName],
-    ["Identifiant pharmacie", profile.pharmacie_id],
+    ["Identifiant pharmacie", pharmacieId],
     ["Généré le", new Date().toISOString()],
     ["Période début", debut ?? "Non précisée"],
     ["Période fin", fin ?? "Non précisée"],
@@ -207,7 +211,7 @@ export async function GET(request: Request) {
   const finalizeExport = async (bytes: Uint8Array, contentType: string, extension: string) => {
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     const audit = await supabaseAdmin().rpc("compta_auditer", {
-      p_pharmacie: profile.pharmacie_id,
+      p_pharmacie: pharmacieId,
       p_acteur: auth.user.id,
       p_action: "export_generation",
       p_objet_type: type,

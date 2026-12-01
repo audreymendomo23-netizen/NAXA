@@ -12,10 +12,16 @@ export default async function JournalAuditComptablePage({ searchParams }: { sear
   const sb = supabaseServer();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) redirect("/connexion?retour=/pharmacie/comptable/journal-audit");
-  const { data: profile, error: profileError } = await sb.from("profiles")
-    .select("id,actif,pharmacie_id").eq("id", auth.user.id).single();
-  if (profileError || !profile || profile.actif !== true || !profile.pharmacie_id) redirect("/pharmacie");
-  const { data: allowed, error: permissionError } = await sb.rpc("compta_scope_autorise", { p_pharmacie: profile.pharmacie_id });
+  const [{ data: profile, error: profileError }, { data: activeRole, error: roleError }, { data: pharmacieId, error: pharmacyError }] = await Promise.all([
+    sb.from("profiles").select("actif").eq("id", auth.user.id).maybeSingle(),
+    sb.rpc("naxa_business_function"),
+    sb.rpc("naxa_active_role_pharmacy"),
+  ]);
+  if (profileError || roleError || pharmacyError || !profile || profile.actif !== true
+    || activeRole !== "comptable" || typeof pharmacieId !== "string" || !pharmacieId) {
+    redirect("/pharmacie");
+  }
+  const { data: allowed, error: permissionError } = await sb.rpc("compta_scope_autorise", { p_pharmacie: pharmacieId });
   if (permissionError || allowed !== true) redirect("/pharmacie");
 
   const validDate = (v?: string) => {
@@ -30,7 +36,7 @@ export default async function JournalAuditComptablePage({ searchParams }: { sear
   const invalid = Boolean(debut && fin && debut > fin);
   let query = sb.from("compta_audit")
     .select("sequence_no,acteur_id,action,objet_type,objet_id,resultat,motif,horodatage")
-    .eq("pharmacie_id", profile.pharmacie_id)
+    .eq("pharmacie_id", pharmacieId)
     .order("horodatage", { ascending: false }).limit(200);
   if (debut) query = query.gte("horodatage", debut + "T00:00:00+01:00");
   if (fin) query = query.lt("horodatage", new Date(Date.parse(fin + "T00:00:00+01:00") + 86400000).toISOString());
@@ -39,7 +45,7 @@ export default async function JournalAuditComptablePage({ searchParams }: { sear
   const rows = result.data ?? [];
   const integrity = invalid
     ? { data: null, error: { message: "Période invalide" } }
-    : await sb.rpc("compta_verifier_audit", { p_pharmacie: profile.pharmacie_id });
+    : await sb.rpc("compta_verifier_audit", { p_pharmacie: pharmacieId });
 
   return <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 pb-16">
     <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-naxa-green-900 p-5 text-white">

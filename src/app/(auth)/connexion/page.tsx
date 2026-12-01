@@ -422,8 +422,8 @@ function Formulaire() {
         }
       }
 
-      router.push(destination);
-      router.refresh();
+      // The login route sets SSR cookies; remount session-dependent providers.
+      window.location.replace(destination);
     } catch {
       setError("Connexion impossible. Vérifiez votre connexion internet et réessayez.");
     } finally {

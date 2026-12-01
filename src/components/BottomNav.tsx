@@ -59,14 +59,17 @@ export function BottomNav() {
  useEffect(()=>{let timer:number|undefined;const battre=()=>{if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;setBattementFavoris(true);if(timer)window.clearTimeout(timer);timer=window.setTimeout(()=>setBattementFavoris(false),4000)};window.addEventListener("naxa:favori-ajoute",battre);return()=>{window.removeEventListener("naxa:favori-ajoute",battre);if(timer)window.clearTimeout(timer)}},[]);
  useEffect(()=>{
   let actif=true;
+  let revision=0;
+  let authTimer:number|undefined;
   const sb=supabaseBrowser();
   type UtilisateurProfil={id:string;user_metadata?:Record<string,unknown>;email?:string|null;phone?:string|null};
   const chargerProfil=async(utilisateurForce?:UtilisateurProfil|null)=>{
+   const version=++revision;
    const utilisateur=utilisateurForce===undefined?(await sb.auth.getUser()).data.user:utilisateurForce;
-   if(!actif)return;
+   if(!actif||version!==revision)return;
    if(!utilisateur){setAvatarUrl(null);setInitiales("C");setProfileVerified(false);return;}
    const [{data:profile},{data:prefs}]=await Promise.all([sb.from("profiles").select("first_name,last_name").eq("id",utilisateur.id).maybeSingle(),sb.from("client_preferences").select("adresse_defaut").eq("user_id",utilisateur.id).maybeSingle()]);
-   if(!actif)return;
+   if(!actif||version!==revision)return;
    const meta=utilisateur.user_metadata??{};
    const prenom=typeof profile?.first_name==="string"&&profile.first_name.trim()?profile.first_name.trim():typeof meta.first_name==="string"?meta.first_name.trim():typeof meta.given_name==="string"?meta.given_name.trim():"";
    const nom=typeof profile?.last_name==="string"&&profile.last_name.trim()?profile.last_name.trim():typeof meta.last_name==="string"?meta.last_name.trim():typeof meta.family_name==="string"?meta.family_name.trim():"";
@@ -95,13 +98,18 @@ export function BottomNav() {
    setProfileVerified(isProfileVerified({address,phone,photo}));
   };
   void chargerProfil();
-  const {data:{subscription}}=sb.auth.onAuthStateChange((_event,session)=>{void chargerProfil(session?.user??null)});
+  const {data:{subscription}}=sb.auth.onAuthStateChange((event)=>{
+   ++revision;
+   if(authTimer!==undefined)window.clearTimeout(authTimer);
+   setAvatarUrl(null);setInitiales("C");setProfileVerified(false);
+   if(event!=="SIGNED_OUT")authTimer=window.setTimeout(()=>{if(actif)void chargerProfil().catch(()=>{})},0);
+  });
   const refreshProfile=()=>{void chargerProfil()};
   const refreshStorage=(event:StorageEvent)=>{if(!event.key||event.key.startsWith("naxa-client-profile-photo-v1:")||event.key==="naxa-client-addresses-v1")refreshProfile()};
   window.addEventListener("naxa-profile-updated",refreshProfile);
   window.addEventListener("naxa-addresses-updated",refreshProfile);
   window.addEventListener("storage",refreshStorage);
-  return()=>{actif=false;subscription.unsubscribe();window.removeEventListener("naxa-profile-updated",refreshProfile);window.removeEventListener("naxa-addresses-updated",refreshProfile);window.removeEventListener("storage",refreshStorage)};
+  return()=>{actif=false;++revision;if(authTimer!==undefined)window.clearTimeout(authTimer);subscription.unsubscribe();window.removeEventListener("naxa-profile-updated",refreshProfile);window.removeEventListener("naxa-addresses-updated",refreshProfile);window.removeEventListener("storage",refreshStorage)};
  },[]);
  useEffect(()=>{const media=window.matchMedia("(prefers-reduced-motion: reduce)");const sync=()=>setReducedMotion(media.matches);sync();media.addEventListener("change",sync);return()=>media.removeEventListener("change",sync)},[]);
  useEffect(()=>{if(reducedMotion){setRotating(0);return}const id=window.setInterval(()=>setRotating(v=>(v+1)%3),3000);return()=>window.clearInterval(id)},[reducedMotion]);

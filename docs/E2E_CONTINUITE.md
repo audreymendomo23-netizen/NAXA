@@ -1786,3 +1786,33 @@ Les 112 unités proposées initialement (19/26/38/29) constituent un inventaire 
 4. **BULK 4 — interopérabilité et qualification** : scanners, OCR, biométrie, push natif/FCM et couverture résiduelle (Web Push Chrome J-3 acquis), audio/partage écran résiduels, GPS livraison, IA, caméras, dispositifs/21 interopérabilités, Bluetooth, mesures/consentement, offline/conflits, restauration, Auth B00, isolation et parité Web/PWA/Android. Sources NAXA, WIDEMEET, LOYABLE, NAXA SECURITY, JOBLY, NAXA SERVICES, ZIPPLE. Ne pas déclarer de preuve physique à partir d'un émulateur.
 
 **Exécution :** audit → récupération et adaptation des seuls écarts démontrés → correction par contradiction → recettes applicatives, techniques, métier globales simultanées si isolées → correction et relance → preuve → continuité. Les quatre BULKS de construction complètent B00–B16, ne les remplacent pas. Aucun déploiement, aucune mutation Production, aucune nouvelle branche. Aucun taux de complétude métier sans dénominateur exhaustif. Ce commit documentaire ne relance pas la CI.
+
+
+---
+
+## 01/12/2026 — BULK 1 CTO : consolidation des fonctionnalités transversales (exécution 1)
+Base inspectée : 6eb5ac1b1d60b1fd3c9baa401236f1627375e494. Cahier des charges v3.7 (atlas F01/F02/F04/F23/F40/F41/F42/F44/F45/F52/F54/F69 et sections 4, 7B, 8). Périmètre : les 19 unités de travail proposées ; les acquis PASS ne sont pas reconstruits. Contrôle ciblé des routes et appels métiers existants, sans certification exhaustive.
+
+| Unité B1 | Constat / action | Statut avant CI |
+|---|---|---|
+| 1 Profil/session | Shell et navigation déclenchaient des requêtes sous callback Auth, courses concurrentes ; connexion SSR conservait layout. Déférer, invalider lectures obsolètes, recharger après login. | Corrigé, à prouver |
+| 2 Rôles/permissions | Documents, journal et API export Comptable utilisaient pharmacie_id historique au lieu du poste actif. Aligner sur RPC du layout, refuser profil inactif/rôle hors périmètre, conserver privilèges. | Corrigé, à prouver |
+| 3 Invitations/révocations | PASS historiques Pharmacie/Centre ; extension multi-org non certifiée. | Partiel |
+| 4 Navigation/univers | Diagnostic précédent shell=false ; correction candidat ci-dessus, garder tests B01 et gardes serveur. | Corrigé, à prouver |
+| 5 Notifications internes | NotificationGlobale et écran notifications présents, Web Push J-3 historique PASS ; matrice interne à qualifier. | Partiel |
+| 6 Documents | Page Comptable reliée aux rapports/rappels/reçus ; scope corrigé, pas de coffre PDF central démontré. | Partiel |
+| 7 Reçus PDF/images | Reçu Promoteur confirmé et imprimable existant ; image et parité non prouvées. | Partiel |
+| 8 Exports PDF/Excel | API réelle XLSX/CSV/PDF et audit SHA ; scope corrigé. PDF explicitement résumé, export officiel bilan/TVA/paie refusé faute de mapping ; ne pas créer de faux états. | Partiel |
+| 9 FAQ | FaqInteractive présente, recherche/interface ; interactions à qualifier. | Partiel |
+| 10 Historiques | Achats/réservations déjà partiellement prouvés ; journal scope corrigé, couverture à étendre. | Partiel |
+| 11 Administration comptes | Tests admin existants et contrats d'accès ; pas de nouvelle construction sans écart prouvé. | Partiel |
+| 12 Suspension partenaires | Actions existantes ; cycle et refus à vérifier. | Partiel |
+| 13 Abonnements | Soumission partenaire et confirmation/refus Admin réels ; cycle et droits à vérifier. | Partiel |
+| 14 Géolocalisation | API locale et fallback OSM/rate-limit ; preuve complète à établir. | Partiel |
+| 15 Messagerie | RPC envoyer_message_reservation et pages Client/Pharmacie/Centre ; Support Desktop acquis, autres parcours à qualifier. | Partiel |
+| 16 Performance Livreurs | RPC naxa_delivery_my_performance ; interface présente, preuve par rôle attendue. | Partiel |
+| 17 Commandes/livraisons | RPC naxa_delivery_my_missions, transitions historiques PASS ciblés ; parcours intégral à qualifier. | Partiel |
+| 18 Rappels/échéances | RappelsPosologieGlobaux utilise stockage local par identité et intervalle actif ; hors application non garanti. | Partiel |
+| 19 Pharmacies de garde | API et page existantes, navigation Promoteur historiquement PASS ; cas garde et disponibilité à vérifier. | Partiel |
+
+Corrections versionnées ensemble : ParcoursClientShell, BottomNav, login SSR, documents/journal-audit/exports Comptable. Tests statiques nouveaux 6 assertions de contrat via npm test ; ne remplacent pas tests navigateur. Le blocage potentiel onAuthStateChange est documenté par Supabase (https://supabase.com/kb/troubleshooting/why-is-my-supabase-api-call-not-returning-PGzXw0). Cause précise du FAIL B01 à confirmer au runtime ; aucun contournement des rôles. B00 révocation de famille reste BULK 4. Aucun changement SQL, aucun déploiement, aucun autre dépôt modifié. Campagne globale via filtres existants qualité, Replay, navigation, Android, secret scan. Navigation et Replay sérialisés par verrou existant ; support Web/Android partagent des fixtures et ne doivent pas se chevaucher sans preuve d'isolation. Sources candidates conservées, aucune récupération externe déclarée sans comparaison. Résultats à relever sur SHA de cette campagne.

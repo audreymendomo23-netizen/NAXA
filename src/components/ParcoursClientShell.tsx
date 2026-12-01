@@ -37,31 +37,55 @@ export function ParcoursClientShell({ children }: { children: React.ReactNode })
   useEffect(() => {
     const supabase = supabaseBrowser();
     let actif = true;
-    async function synchroniserCompte(user: { id: string } | null) {
+    let revision = 0;
+    let timer: number | undefined;
+    const resetCompte = () => {
       setClientConnecte(false); setClientIdActif(null); setProfessionnelIdActif(null);
-      if (!user) return;
-      const [{ data: profile, error }, { data: activeRole, error: activeRoleError }] = await Promise.all([
-        supabase.from("profiles").select("role,actif").eq("id", user.id).maybeSingle(),
-        supabase.rpc("naxa_business_function"),
-      ]);
-      if (!actif || error || activeRoleError || !profile || profile.actif !== true) return;
-      if (profile.role === "client" && activeRole === "client") {
-        setClientConnecte(true); setClientIdActif(user.id); return;
-      }
-      if (profile.role !== "admin" && activeRole && activeRole !== "admin" && activeRole !== "client") {
-        setProfessionnelIdActif(user.id);
+    };
+    const courant = (version: number) => actif && version === revision;
+
+    async function synchroniserCompte(version: number) {
+      try {
+        // Revalidate the identity from Auth, not from cached event metadata.
+        const { data, error: authError } = await supabase.auth.getUser();
+        if (!courant(version) || authError || !data.user) return;
+        const user = data.user;
+        const [{ data: profile, error }, { data: activeRole, error: activeRoleError }] = await Promise.all([
+          supabase.from("profiles").select("role,actif").eq("id", user.id).maybeSingle(),
+          supabase.rpc("naxa_business_function"),
+        ]);
+        if (!courant(version) || error || activeRoleError || !profile || profile.actif !== true) return;
+        if (profile.role === "client" && activeRole === "client") {
+          setClientConnecte(true); setClientIdActif(user.id); return;
+        }
+        if (profile.role !== "admin" && activeRole && activeRole !== "admin" && activeRole !== "client") {
+          setProfessionnelIdActif(user.id);
+        }
+      } catch {
+        // Fail closed if the session, profile or role cannot be verified.
+        if (courant(version)) resetCompte();
+      } finally {
+        if (courant(version)) setSessionReady(true);
       }
     }
-    void supabase.auth.getUser().then(({ data, error }) => {
-      if (!actif) return;
-      void synchroniserCompte(!error ? data.user : null).finally(() => { if (actif) setSessionReady(true); });
+    function programmerSynchronisation(deconnecte = false) {
+      const version = ++revision;
+      if (timer !== undefined) window.clearTimeout(timer);
+      resetCompte();
+      setSessionReady(deconnecte);
+      if (deconnecte) return;
+      // Never call Supabase from inside its auth-event callback/lock.
+      timer = window.setTimeout(() => { void synchroniserCompte(version); }, 0);
+    }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (actif) programmerSynchronisation(event === "SIGNED_OUT");
     });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!actif) return;
-      setSessionReady(false);
-      void synchroniserCompte(session?.user ?? null).finally(() => { if (actif) setSessionReady(true); });
-    });
-    return () => { actif = false; subscription.unsubscribe(); };
+    programmerSynchronisation();
+    return () => {
+      actif = false; ++revision;
+      if (timer !== undefined) window.clearTimeout(timer);
+      subscription.unsubscribe();
+    };
   }, []);
   const parcoursClient = appartientAuParcoursClient(pathname);
   const parcoursClientAuthentifie = sessionReady && clientConnecte && parcoursClient;
