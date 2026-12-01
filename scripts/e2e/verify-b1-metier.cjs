@@ -153,12 +153,35 @@ async function main(){
     }
     const r=await client.ctx.request.get(origin+"/admin/abonnements-partenaires",{maxRedirects:0});assert.ok([302,303,307,308].includes(r.status()));
    }),
-   checkRoles("ADMIN_DISCIPLINE_AND_RECALL_DENIAL",["CLIENT"],async()=>{
-    // Explicitly invalid target; no real pharmacy sanction or network broadcast.
-    const r=await client.client.rpc("admin_suspendre_promoteur_disciplinaire",{p_promoteur:randomUUID(),p_observations:"Refus fictif E2E"});
-    assert.ok(r.error&&r.error.code!=="PGRST202","nonadmin discipline must fail");
-    const notice=await client.client.rpc("admin_avis_rappel_lot_diffuser",{p_produit_nom:"Test E2E",p_numero_lot:"TEST",p_reference_avis:"E2E",p_motif:"Motif fictif",p_consigne:"Consigne fictive"});
-    assert.ok(notice.error&&notice.error.code!=="PGRST202","nonadmin network notice must fail");
+   checkRoles("ADMIN_DISCIPLINE_AND_RECALL_DENIAL",["CLIENT","PROMOTEUR","COMPTABLE","LIVREUR","ADMIN"],async()=>{
+    // No real target or valid broadcast payload: even Admin must reject input.
+    // Compare the Admin's validation failure with the non-Admin's authorization
+    // failure. An absent RPC, generic input failure or no-op is NOT a pass.
+    const nonexistent=randomUUID();
+    const specs=[
+     {name:"admin_suspendre_promoteur_disciplinaire",args:{p_promoteur:nonexistent,p_observations:"Refus fictif E2E"},adminValidation:/promoteur introuvable/i},
+     {name:"admin_lever_suspension_promoteur",args:{p_suspension:nonexistent,p_motif:"Refus fictif E2E"},adminValidation:/suspension disciplinaire introuvable/i},
+     {name:"admin_avis_rappel_lot_diffuser",args:{p_produit_nom:"",p_numero_lot:"",p_reference_avis:null,p_motif:"",p_consigne:""},adminValidation:/produit requis/i},
+    ];
+    const failures=[];
+    for(const spec of specs){
+     for(const [key,session] of [["CLIENT",client],["PROMOTEUR",promoter],["COMPTABLE",accountant],["LIVREUR",courier],["ADMIN",admin]]){
+      try{
+       const r=await session.client.rpc(spec.name,spec.args);
+       const code=typeof r.error?.code==="string"&&/^[A-Z0-9]{5,10}$/.test(r.error.code)?r.error.code:"none";
+       const message=String(r.error?.message??"");
+       const missing=["PGRST202","42883"].includes(code);
+       const deniedByRole=Boolean(r.error)&&!missing&&(
+        code==="42501"||/administrateur (actif )?requis|(?:réservée?|reservee?) à l.administration NAXA|accès administrateur|admin(?:istrateur)? (?:actif )?required|admin required|accès refusé/i.test(message));
+       const invalidInput=Boolean(r.error)&&!missing&&spec.adminValidation.test(message);
+       const outcome=missing?"RPC_MISSING":!r.error?"UNEXPECTED_SUCCESS":deniedByRole?"ROLE_DENIED":invalidInput?"INVALID_TARGET_OR_PAYLOAD":"OTHER_ERROR";
+       const ok=key==="ADMIN"?invalidInput:deniedByRole;
+       console.log("B1_DISCIPLINE_GUARD "+spec.name+" "+key+" code="+code+" http="+r.status+" outcome="+outcome+" "+(ok?"PASS":"FAIL"));
+       if(!ok)failures.push(spec.name+"/"+key+"/"+outcome+"/"+code);
+      }catch(e){failures.push(spec.name+"/"+key+"/TRANSPORT_ERROR");console.error("B1_DISCIPLINE_GUARD "+spec.name+" "+key+" TRANSPORT_ERROR");}
+     }
+    }
+    assert.equal(failures.length,0,"discipline/recall guard failures: "+failures.join("; "));
    }),
    checkRoles("F04_GARDE_ADMIN_AND_PUBLIC",["CLIENT","ADMIN"],async()=>{
     assert.equal((await client.ctx.request.get(origin+"/api/admin/gardes")).status(),403);
