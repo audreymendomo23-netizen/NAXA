@@ -19,6 +19,10 @@ assert.ok(other&&other!==pharmacy);
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const publicDb=createClient(replay,anon,opts);
 const cases=[];
+const sessionsByRole=new Map();
+function roleLabel(v){return typeof v==="string"&&/^[a-z_]{1,48}$/.test(v)?v:"invalid_or_missing";}
+function requireRoles(...keys){for(const key of keys)assert.ok(sessionsByRole.has(key),"prerequisite session unavailable: "+key);}
+function checkRoles(name,keys,fn){return check(name,async()=>{requireRoles(...keys);await fn();});}
 async function data(p,label){const r=await p;if(r.error)throw Error(label+" — SQL "+(r.error.code||"unknown"));return r.data;}
 async function check(name,fn){try{await fn();cases.push(true);console.log("B1_METIER "+name+" PASS");}catch(e){cases.push(false);console.error("B1_METIER "+name+" FAIL — "+String(e.message).split("\n")[0].slice(0,180));}}
 async function denied(p,label){const r=await p;assert.ok(r.error||r.data===false,label+" unexpectedly accepted");if(r.error)assert.ok(r.error.code!=="PGRST202"&&r.error.code!=="42883",label+" RPC missing");}
@@ -55,18 +59,31 @@ async function cleanup(){
 }
 async function login(browser,key,username,space,expected){
  const ctx=await browser.newContext();
+ let token;
  try{
   await ctx.addCookies([{name:"naxa-age-status-v2",value:"adult",url:origin}]);
-  const pwd=fs.readFileSync(process.env["NAXA_STORAGE_E2E_"+key+"_PASSWORD_FILE"],"utf8");
+  const file=process.env["NAXA_STORAGE_E2E_"+key+"_PASSWORD_FILE"];
+  assert.ok(file&&fs.existsSync(file),key+" fixture password file unavailable");
+  const pwd=fs.readFileSync(file,"utf8");assert.ok(pwd,key+" fixture password empty");
   const r=await ctx.request.post(origin+"/api/auth/login",{data:{username,password:pwd,remember:false,espace:space},timeout:45000});
   assert.equal(r.status(),200,key+" login HTTP "+r.status());
-  const token=readAccessTokenFromCookies(await ctx.cookies());
+  token=readAccessTokenFromCookies(await ctx.cookies());
   const sess=await ctx.request.get(origin+"/api/v1/auth/session",{headers:{Authorization:"Bearer "+token}});
   assert.equal(sess.status(),200,key+" bootstrap");
-  const profile=await sess.json();assert.equal(profile.profile.activeRole,expected);
+  const profile=await sess.json();
   const client=createClient(replay,anon,{...opts,global:{headers:{Authorization:"Bearer "+token}}});
+  assert.equal(profile.ok,true,key+" bootstrap ok flag");
+  const resolved=await data(client.rpc("naxa_business_function"),key+" JWT business role");
+  console.log("B1_METIER_SESSION "+key+" expected="+expected+" rpc="+roleLabel(resolved)+" bootstrap="+roleLabel(profile.profile?.activeRole)+" workspace="+roleLabel(profile.profile?.activeWorkspace));
+  assert.equal(resolved,expected,key+" JWT business role expected "+expected+" observed "+roleLabel(resolved));
+  assert.equal(profile.profile?.activeRole,expected,key+" bootstrap role expected "+expected+" observed "+roleLabel(profile.profile?.activeRole));
+  const identity=await client.auth.getUser(token);assert.ok(!identity.error&&identity.data.user,key+" JWT identity");
+  assert.equal(profile.user?.id,identity.data.user.id,key+" bootstrap JWT identity mismatch");
+  assert.equal(profile.profile?.active,true,key+" inactive bootstrap profile");
+  if(key==="COMPTABLE"||key==="LIVREUR")assert.equal(profile.profile.activePharmacyId,pharmacy,key+" bootstrap pharmacy mismatch");
+  console.log("B1_METIER_SESSION "+key+" PASS");
   return {ctx,token,client,id:profile.user.id,profile:profile.profile};
- }catch(e){await ctx.close();throw e;}
+ }catch(e){try{if(token)await fetch(replay+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:anon,Authorization:"Bearer "+token}});}finally{await ctx.close();}throw e;}
 }
 async function messaging(client,promoter){
  const clientId=await validateFixture();assert.equal(client.id,clientId);
@@ -97,18 +114,21 @@ async function main(){
  const browser=await chromium.launch({headless:true});const sessions=[];
  try{
   // Exactly five logins; independent authenticated contexts.
-  for(const spec of [["CLIENT","naxa_e2e_acheteur","client","client"],["PROMOTEUR","naxa_e2e_promoteur","pharmacie","promoteur"],["COMPTABLE","naxa_e2e_comptable","pharmacie","comptable"],["LIVREUR","naxa_e2e_livreur","pharmacie","livreur"],["ADMIN","e2e_admin_261104",null,"admin"]])sessions.push(await login(browser,...spec));
-  const [client,promoter,accountant,courier,admin]=sessions;
+  for(const spec of [["CLIENT","naxa_e2e_acheteur","client","client"],["PROMOTEUR","naxa_e2e_promoteur","pharmacie","promoteur"],["COMPTABLE","naxa_e2e_comptable","pharmacie","comptable"],["LIVREUR","naxa_e2e_livreur","pharmacie","livreur"],["ADMIN","e2e_admin_261104",null,"admin"]]){
+   try{const session=await login(browser,...spec);sessions.push(session);sessionsByRole.set(spec[0],session);}
+   catch(e){console.error("B1_METIER_SESSION "+spec[0]+" FAIL — "+String(e.message).split("\n")[0].slice(0,180));}
+  }
+  const [client,promoter,accountant,courier,admin]=["CLIENT","PROMOTEUR","COMPTABLE","LIVREUR","ADMIN"].map(k=>sessionsByRole.get(k));
   await Promise.all([
-   check("F23_F41_NOTIFICATION_AND_MESSAGING",()=>messaging(client,promoter)),
-   check("F02_ACCOUNTING_SCOPE",async()=>{
+   checkRoles("F23_F41_NOTIFICATION_AND_MESSAGING",["CLIENT","PROMOTEUR"],()=>messaging(client,promoter)),
+   checkRoles("F02_ACCOUNTING_SCOPE",["CLIENT","COMPTABLE"],async()=>{
     assert.equal(accountant.profile.activePharmacyId,pharmacy);
     assert.equal(await data(accountant.client.rpc("compta_scope_autorise",{p_pharmacie:pharmacy}),"accounting scope"),true);
     assert.equal(await data(accountant.client.rpc("compta_scope_autorise",{p_pharmacie:other}),"cross pharmacy scope"),false);
     assert.equal(await data(client.client.rpc("compta_scope_autorise",{p_pharmacie:pharmacy}),"client accounting scope"),false);
     const forbidden=await client.ctx.request.get(origin+"/api/pharmacie/comptable/exports?type=ventes&format=pdf");assert.equal(forbidden.status(),403);
    }),
-   check("F42_AUDIT_EXPORT_INTEGRITY",async()=>{
+   checkRoles("F42_AUDIT_EXPORT_INTEGRITY",["COMPTABLE"],async()=>{
     const r=await accountant.ctx.request.get(origin+"/api/pharmacie/comptable/exports?type=ventes&format=xlsx");
     assert.equal(r.status(),200);const bytes=await r.body();
     assert.equal(bytes.subarray(0,2).toString(),"PK");
@@ -118,7 +138,7 @@ async function main(){
     assert.equal(a.length,1);assert.equal(a[0].pharmacie_id,pharmacy);
     const outside=await data(accountant.client.from("compta_audit").select("pharmacie_id").eq("pharmacie_id",other).limit(1),"audit isolation");assert.equal(outside.length,0);
    }),
-   check("F54_COURIER_ROLE_DATA",async()=>{
+   checkRoles("F54_COURIER_ROLE_DATA",["CLIENT","LIVREUR"],async()=>{
     assert.equal(courier.profile.activePharmacyId,pharmacy);
     const missions=await data(courier.client.rpc("naxa_delivery_my_missions",{p_include_history:true}),"courier missions");
     assert.ok(Array.isArray(missions),"courier missions must be a list");
@@ -126,28 +146,28 @@ async function main(){
     const forbidden=await client.client.rpc("naxa_delivery_my_missions",{p_include_history:true});
     assert.ok(forbidden.error||Array.isArray(forbidden.data)&&forbidden.data.length===0,"client must not see courier missions");
    }),
-   check("F44_F45_ADMIN_SUBSCRIPTION_DENIAL",async()=>{
+   checkRoles("F44_F45_ADMIN_SUBSCRIPTION_DENIAL",["CLIENT","ADMIN"],async()=>{
     const nonexistent=randomUUID();
     for(const [name,args] of [["admin_confirmer_reglement_partenaire",{p_reglement:nonexistent,p_admin:admin.id}],["admin_refuser_reglement_partenaire",{p_reglement:nonexistent,p_admin:admin.id,p_motif:"Refus fictif E2E"}]]){
      const r=await client.client.rpc(name,args);assert.equal(r.error?.code,"42501","nonadmin denial "+name);
     }
     const r=await client.ctx.request.get(origin+"/admin/abonnements-partenaires",{maxRedirects:0});assert.ok([302,303,307,308].includes(r.status()));
    }),
-   check("ADMIN_DISCIPLINE_AND_RECALL_DENIAL",async()=>{
+   checkRoles("ADMIN_DISCIPLINE_AND_RECALL_DENIAL",["CLIENT"],async()=>{
     // Explicitly invalid target; no real pharmacy sanction or network broadcast.
     const r=await client.client.rpc("admin_suspendre_promoteur_disciplinaire",{p_promoteur:randomUUID(),p_observations:"Refus fictif E2E"});
     assert.ok(r.error&&r.error.code!=="PGRST202","nonadmin discipline must fail");
     const notice=await client.client.rpc("admin_avis_rappel_lot_diffuser",{p_produit_nom:"Test E2E",p_numero_lot:"TEST",p_reference_avis:"E2E",p_motif:"Motif fictif",p_consigne:"Consigne fictive"});
     assert.ok(notice.error&&notice.error.code!=="PGRST202","nonadmin network notice must fail");
    }),
-   check("F04_GARDE_ADMIN_AND_PUBLIC",async()=>{
+   checkRoles("F04_GARDE_ADMIN_AND_PUBLIC",["CLIENT","ADMIN"],async()=>{
     assert.equal((await client.ctx.request.get(origin+"/api/admin/gardes")).status(),403);
     const r=await admin.ctx.request.get(origin+"/api/admin/gardes");assert.equal(r.status(),200);assert.ok(Array.isArray((await r.json()).pharmacies));
     const bad=await admin.ctx.request.post(origin+"/api/admin/gardes",{data:{pharmacyId:pharmacy,action:"publier",debut:"invalid",fin:"invalid",sourceUrl:"invalid"}});assert.equal(bad.status(),400);
     const pub=await fetch(origin+"/api/pharmacies/gardes");assert.equal(pub.status,200);const payload=await pub.json();assert.equal(payload.ok,true);assert.ok(Array.isArray(payload.pharmacies));
     assert.ok(payload.pharmacies.every(row=>row.id!==pharmacy),"demo pharmacy must not be published");
    }),
-   check("GEO_LOCAL_REFERENCE_AND_ADMIN_DENIAL",async()=>{
+   checkRoles("GEO_LOCAL_REFERENCE_AND_ADMIN_DENIAL",["CLIENT","ADMIN"],async()=>{
     assert.equal((await client.ctx.request.get(origin+"/api/admin/geolocalisation-osm")).status(),403);
     assert.equal((await admin.ctx.request.get(origin+"/api/admin/geolocalisation-osm")).status(),200);
     const r=await fetch(origin+"/api/geolocalisation/recherche?q=x");assert.equal(r.status,400);
@@ -160,6 +180,6 @@ async function main(){
   await browser.close();
  }
  const pass=cases.filter(Boolean).length;console.log("B1_METIER_SUMMARY "+pass+"/"+cases.length+" — targeted effects/guards, not whole CDC");
- assert.equal(cases.length,8);assert.equal(pass,8);
+ assert.equal(cases.length,8,"all eight business controls must report");assert.equal(sessionsByRole.size,5,"all five real sessions required");assert.equal(pass,8,"all eight business controls must pass");
 }
-(process.argv.includes("--cleanup")?cleanup():main()).catch(e=>{console.error("B1_METIER_FATAL "+String(e.message).split("\n")[0].slice(0,180));process.exitCode=1;});
+(process.argv.includes("--cleanup")?cleanup():main()).catch(e=>{console.error("B1_METIER_FATAL "+String(e.message).split("\n")[0].slice(0,180));const frame=String(e.stack||"").split("\n").find(line=>line.includes("verify-b1-metier.cjs:"));if(frame)console.error("B1_METIER_FATAL_LOCATION "+frame.trim().slice(0,220));process.exitCode=1;});
