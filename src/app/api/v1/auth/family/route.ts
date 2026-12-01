@@ -7,7 +7,7 @@ export async function POST(request:Request){
   const operation=new URL(request.url).searchParams.get("operation")??"";
   try{
     if(["password","signup","verify","pkce"].includes(operation)){
-      const gate=await rateLimit("family_auth_ip",trustedRequestIp(request),"attempt",20,600,30,900);
+      const gate=await rateLimit("ip_login",trustedRequestIp(request),"attempt",5,600,30,900);
       if(!gate.allowed)return Response.json({error_code:"over_request_rate_limit"},{status:429,headers:{"Cache-Control":"no-store","Retry-After":String(gate.retryAfter)}});
     }
     return exchangeFamily(operation,await request.text(),request.headers.get("authorization"));

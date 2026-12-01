@@ -64,8 +64,31 @@ jobs:
           NAXA_FAMILY_ENCRYPTION_KEY="$(openssl rand -hex 32)"
           export NAXA_FAMILY_ENCRYPTION_KEY
           export NAXA_FAMILY_AUTH_ENABLED=true
+          export NEXT_PUBLIC_NAXA_FAMILY_AUTH_ENABLED=true
+          export NAXA_FAMILY_GATEWAY_ORIGIN=http://127.0.0.1:3000
+          NAXA_RATE_LIMIT_SECRET="$(openssl rand -hex 32)"
+          export NAXA_RATE_LIMIT_SECRET
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f docs/security/b00-recovery/product-family-rate-fixture.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261117224500_naxa_rate_limit_allow_password_reset_scope.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261117224600_naxa_rate_limit_password_reset_scope_constraint.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c 'revoke all on function public.naxa_rate_limit_v1(text,text,text,integer,integer,integer,integer) from public,anon,authenticated; grant execute on function public.naxa_rate_limit_v1(text,text,text,integer,integer,integer,integer) to service_role; notify pgrst, '\''reload schema'\'';'
           ./node_modules/.bin/esbuild src/lib/auth/family-gateway.ts --bundle --platform=node --format=cjs --outfile="$RUNNER_TEMP/family-gateway.cjs"
           node scripts/e2e/b00-product-family.cjs "$RUNNER_TEMP/family-gateway.cjs"
+          ./node_modules/.bin/next dev --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/naxa-b00-next.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 2 http://127.0.0.1:3000/api/v1/auth/family -o /dev/null; then
+              ready=true; break
+            fi
+            # GET is intentionally unsupported; 405 is the readiness signal.
+            status="$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/auth/family || true)"
+            if [ "$status" = 405 ]; then ready=true; break; fi
+            sleep 2
+          done
+          if [ "$ready" != true ]; then echo "::error::Next HTTP route did not become ready"; exit 1; fi
+          NAXA_B00_HTTP_BASE=http://127.0.0.1:3000 node scripts/e2e/b00-product-family.cjs "$RUNNER_TEMP/family-gateway.cjs"
       - name: Nettoyage du seul laboratoire
         if: always()
         shell: bash
