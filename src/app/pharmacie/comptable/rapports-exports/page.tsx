@@ -19,12 +19,14 @@ export default async function RapportsExportsPage({ searchParams }: { searchPara
   const sb = supabaseServer();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) redirect("/connexion?retour=/pharmacie/comptable/rapports-exports");
-  const { data: profile, error: profileError } = await sb.from("profiles")
-    .select("id,actif,pharmacie_id").eq("id", auth.user.id).single();
-  if (profileError || !profile || profile.actif !== true || !profile.pharmacie_id) redirect("/pharmacie");
-  const { data: allowed, error: permissionError } = await sb.rpc("naxa_can", {
-    p_privilege: "MANAGE_ACCOUNTING", p_pharmacie: profile.pharmacie_id, p_target: null,
-  });
+  const [{ data: profile, error: profileError }, { data: activeRole, error: roleError }, { data: pharmacieId, error: pharmacyError }] = await Promise.all([
+    sb.from("profiles").select("actif").eq("id", auth.user.id).maybeSingle(),
+    sb.rpc("naxa_business_function"),
+    sb.rpc("naxa_active_role_pharmacy"),
+  ]);
+  if (profileError || roleError || pharmacyError || !profile || profile.actif !== true
+    || activeRole !== "comptable" || typeof pharmacieId !== "string" || !pharmacieId) redirect("/pharmacie");
+  const { data: allowed, error: permissionError } = await sb.rpc("compta_scope_autorise", { p_pharmacie: pharmacieId });
   if (permissionError || allowed !== true) redirect("/pharmacie");
 
   const debut = validDate(filters?.debut);
@@ -34,13 +36,13 @@ export default async function RapportsExportsPage({ searchParams }: { searchPara
   const toTimestamp = fin ? endExclusive(fin) : null;
 
   let salesQuery = sb.from("ventes").select("statut,total_net,created_at,paid_at")
-    .eq("pharmacie_id", profile.pharmacie_id).order("created_at", { ascending: false }).limit(5000);
+    .eq("pharmacie_id", pharmacieId).order("created_at", { ascending: false }).limit(5000);
   let expensesQuery = sb.from("depenses").select("montant,date_depense,statut")
-    .eq("pharmacie_id", profile.pharmacie_id).order("date_depense", { ascending: false }).limit(5000);
+    .eq("pharmacie_id", pharmacieId).order("date_depense", { ascending: false }).limit(5000);
   let cashQuery = sb.from("tresorerie_mouvements").select("montant,date_operation,nature")
-    .eq("pharmacie_id", profile.pharmacie_id).order("date_operation", { ascending: false }).limit(5000);
+    .eq("pharmacie_id", pharmacieId).order("date_operation", { ascending: false }).limit(5000);
   let entriesQuery = sb.from("compta_ecriture").select("id,date_ecriture")
-    .eq("pharmacie_id", profile.pharmacie_id).order("date_ecriture", { ascending: false }).limit(5000);
+    .eq("pharmacie_id", pharmacieId).order("date_ecriture", { ascending: false }).limit(5000);
   if (fromTimestamp) {
     salesQuery = salesQuery.gte("created_at", fromTimestamp);
     expensesQuery = expensesQuery.gte("date_depense", debut);
@@ -58,12 +60,12 @@ export default async function RapportsExportsPage({ searchParams }: { searchPara
     : await Promise.all([salesQuery, expensesQuery, cashQuery, entriesQuery]);
   const { data: scheduledReports, error: scheduledReportsError } = await sb.from("rapports")
     .select("id,periode,du,au,texte,created_at,contenu")
-    .eq("scope_type", "PHARMACIE").eq("scope_pharmacie_id", profile.pharmacie_id)
+    .eq("scope_type", "PHARMACIE").eq("scope_pharmacie_id", pharmacieId)
     .not("contenu->compta_naxa", "is", null)
     .order("created_at", { ascending: false }).limit(12);
   const { data: exportHistory, error: exportHistoryError } = await sb.from("compta_audit")
     .select("sequence_no,acteur_id,action,objet_type,objet_id,resultat,motif,horodatage")
-    .eq("pharmacie_id", profile.pharmacie_id).eq("action", "export_generation")
+    .eq("pharmacie_id", pharmacieId).eq("action", "export_generation")
     .order("horodatage", { ascending: false }).limit(50);
 
   const sales = salesResult.data ?? [];

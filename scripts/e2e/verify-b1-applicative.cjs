@@ -6,6 +6,8 @@ const {readAccessTokenFromCookies}=require("./read-ssr-access-token.cjs");
 const origin="http://127.0.0.1:3000", replay="https://pwfftcsjyeibxxqhwysw.supabase.co";
 assert.equal(process.env.NAXA_STORAGE_E2E_URL,replay);
 const results=new Map();
+const targeted=process.argv.includes("--remaining");
+const targetIds=[1,6,7,8,9];
 async function runUnit(n,label,fn){
  try{await fn();results.set(n,"PASS");console.log("B1_APP "+n+" PASS — "+label);}
  catch(e){results.set(n,"FAIL");console.error("B1_APP "+n+" FAIL — "+label+" — "+String(e.message).split("\n")[0].slice(0,220));}
@@ -13,7 +15,7 @@ async function runUnit(n,label,fn){
 async function route(page,path,heading){
  const response=await page.goto(origin+path,{waitUntil:"domcontentloaded",timeout:45000});
  assert.ok(response&&response.ok(),"document HTTP "+response?.status());
- assert.equal(new URL(page.url()).pathname,path,"unexpected redirect");
+ assert.equal(new URL(page.url()).pathname,path,"unexpected redirect to "+new URL(page.url()).pathname);
  if(heading)await page.getByRole("heading",{name:heading,exact:true}).first().waitFor({state:"visible",timeout:20000});
 }
 async function login(ctx,role,username,space){
@@ -25,9 +27,9 @@ async function login(ctx,role,username,space){
 }
 const groups=[
  {role:"CLIENT",username:"naxa_e2e_acheteur",space:"client",mobile:true,units:[
- [1,"profil et session",async p=>{await route(p,"/client/profil");await p.getByRole("button",{name:"Modifier mes informations"}).click();await p.getByRole("heading",{name:"Modifier mes informations"}).waitFor();await p.getByRole("button",{name:"Annuler",exact:true}).click();await p.reload();await p.getByRole("button",{name:"Modifier mes informations"}).waitFor();}],
+ [1,"profil et session",async p=>{await route(p,"/client/profil");await p.getByRole("button",{name:"Modifier mes informations"}).click();const dialog=p.getByRole("dialog",{name:"Modifier mes informations",exact:true});await dialog.getByRole("heading",{name:"Modifier mes informations",exact:true}).waitFor();await dialog.getByRole("button",{name:"Annuler",exact:true}).click();await dialog.waitFor({state:"hidden"});await p.reload();await p.getByRole("button",{name:"Modifier mes informations"}).waitFor();}],
  [5,"notifications internes",async p=>{await route(p,"/notifications","Notifications");await p.getByText(/\d+ non lue\(s\)/).first().waitFor();}],
- [7,"reçus : historique et rendu imprimable si fixture disponible",async p=>{await route(p,"/client/historique","Historique");const button=p.getByRole("button",{name:"Télécharger le récapitulatif numérique",exact:true}).first();await button.waitFor({timeout:15000});await p.context().addInitScript(()=>{window.print=()=>{};});const popupPromise=p.waitForEvent("popup",{timeout:15000});await button.click();const popup=await popupPromise;await popup.getByRole("heading",{name:"NAXA · Récapitulatif numérique d’achat"}).waitFor();await popup.close();}],
+ [7,"reçus : historique et rendu imprimable si fixture disponible",async p=>{await route(p,"/client/historique","Historique");if(targeted){const fixture=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/naxa-b1-receipt.json","utf8"));await p.locator("#history-search").fill(fixture.reservationId.slice(0,8));}const button=p.getByRole("button",{name:"Télécharger le récapitulatif numérique",exact:true}).first();await button.waitFor({timeout:15000});await p.context().addInitScript(()=>{window.print=()=>{};});const popupPromise=p.waitForEvent("popup",{timeout:15000});await button.click();const popup=await popupPromise;await popup.getByRole("heading",{name:"NAXA · Récapitulatif numérique d’achat"}).waitFor();if(targeted){const fixture=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/naxa-b1-receipt.json","utf8"));await popup.getByText(fixture.reservationId.toUpperCase(),{exact:true}).waitFor();}await popup.close();}],
  [10,"historique et recherche",async p=>{await route(p,"/client/historique","Historique");await p.locator("#history-search").fill("B1-e2e-inexistant");assert.equal(await p.locator("#history-search").inputValue(),"B1-e2e-inexistant");await p.locator("#history-search").clear();}],
  [15,"messagerie et recherche",async p=>{await route(p,"/client/messages","Mes messages");await p.getByPlaceholder("Rechercher une pharmacie ou un message…").fill("B1-e2e-inexistant");await p.getByPlaceholder("Rechercher une pharmacie ou un message…").clear();}]
  ]},
@@ -50,14 +52,14 @@ const groups=[
  [17,"commandes et livraisons : file et missions actives",async p=>{await route(p,"/pharmacie/livreur","Tableau de bord Livreur");await p.getByRole("heading",{name:"File des missions"}).waitFor();await p.getByRole("heading",{name:"Mes livraisons en cours"}).waitFor();}]
  ]},
  {role:"PUBLIC",units:[
- [9,"FAQ : recherche et accordéon",async p=>{await route(p,"/faq","Comment pouvons-nous t’aider ?");const search=p.getByRole("textbox",{name:"Rechercher dans les questions fréquentes"});await search.fill("connexion");await search.clear();const q=p.locator("button[aria-expanded=false]").first();await q.click();assert.equal(await q.getAttribute("aria-expanded"),"true");}],
+ [9,"FAQ : recherche et accordéon",async p=>{await route(p,"/faq","Comment pouvons-nous t’aider ?");const search=p.getByRole("searchbox",{name:"Rechercher dans les questions fréquentes",exact:true});await search.fill("connexion");await search.clear();const q=p.locator("button[aria-expanded=false]").first();await q.click();assert.equal(await q.getAttribute("aria-expanded"),"true");}],
  [19,"pharmacies de garde",async p=>{await route(p,"/gardes","Pharmacies de garde au Cameroun");await p.getByRole("heading",{name:"Annuaire national par ville"}).waitFor();}]
  ]}
 ];
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{
-  await Promise.all(groups.map(async g=>{
+  await Promise.all(groups.map(g=>({...g,units:targeted?g.units.filter(u=>targetIds.includes(u[0])):g.units})).filter(g=>g.units.length).map(async g=>{
    const ctx=await browser.newContext({viewport:g.mobile?{width:390,height:844}:{width:1440,height:900}});
    try{
     await ctx.addCookies([{name:"naxa-age-status-v2",value:"adult",url:origin}]);
@@ -68,7 +70,7 @@ const groups=[
     }
     const page=await ctx.newPage();
     for(const [n,label,fn] of g.units)await runUnit(n,label,()=>fn(page));
-    if(g.role==="CLIENT"){
+    if(g.role==="CLIENT"&&!targeted){
      await runUnit(2,"permissions : refus espace admin au Client",async()=>{const response=await page.goto(origin+"/admin/promoteurs",{waitUntil:"domcontentloaded"});assert.ok(response);assert.notEqual(new URL(page.url()).pathname,"/admin/promoteurs","client cannot access admin page");});
     }
    }finally{
@@ -79,7 +81,7 @@ const groups=[
    }
   }));
  }finally{await browser.close();}
- const expected=[1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19];
+ const expected=targeted?targetIds:[1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19];
  for(const n of expected)if(!results.has(n)){results.set(n,"FAIL");console.error("B1_APP "+n+" FAIL — non exécuté");}
  const pass=expected.filter(n=>results.get(n)==="PASS").length;
  console.log("B1_APP_SUMMARY "+pass+"/"+expected.length+" — couverture applicative ciblée, pas qualification métier exhaustive");

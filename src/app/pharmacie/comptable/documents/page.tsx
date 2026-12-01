@@ -20,9 +20,7 @@ export default async function DocumentsComptablePage() {
     || activeRole !== "comptable" || typeof pharmacieId !== "string" || !pharmacieId) {
     redirect("/pharmacie");
   }
-  const { data: allowed, error: permissionError } = await sb.rpc("naxa_can", {
-    p_privilege: "MANAGE_ACCOUNTING", p_pharmacie: pharmacieId, p_target: null,
-  });
+  const { data: allowed, error: permissionError } = await sb.rpc("compta_scope_autorise", { p_pharmacie: pharmacieId });
   if (permissionError || allowed !== true) redirect("/pharmacie");
 
   const [reportsResult, recallsResult, receiptsResult] = await Promise.all([

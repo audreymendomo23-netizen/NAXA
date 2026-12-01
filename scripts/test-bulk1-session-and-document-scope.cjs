@@ -25,13 +25,14 @@ test("B1 : connexion SSR remonte le contexte authentifié après réception des 
   assert.match(s, /const retour = safeInternalPath\(/);
   assert.match(s, /window\.location\.replace\(destination\)/);
 });
-for (const p of ["src/app/pharmacie/comptable/documents/page.tsx","src/app/pharmacie/comptable/journal-audit/page.tsx","src/app/api/pharmacie/comptable/exports/route.ts"]) {
+for (const p of ["src/app/pharmacie/comptable/documents/page.tsx","src/app/pharmacie/comptable/rapports-exports/page.tsx","src/app/pharmacie/comptable/journal-audit/page.tsx","src/app/api/pharmacie/comptable/exports/route.ts"]) {
   test("B1 : documents et export utilisent le poste Comptable actif : " + p, () => {
     const s=read(p);
     assert.match(s, /sb\.rpc\("naxa_active_role_pharmacy"\)/);
     assert.match(s, /activeRole !== "comptable"/);
     assert.match(s, /profile\.actif !== true/);
     assert.doesNotMatch(s, /profile\.pharmacie_id/);
+    assert.match(s, /sb\.rpc\("compta_scope_autorise"/);
     assert.match(s, /p_pharmacie: pharmacieId/);
     assert.match(s, /permissionError \|\| allowed !== true/);
   });

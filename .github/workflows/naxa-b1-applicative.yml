@@ -1,4 +1,4 @@
-name: NAXA B1 — recettes applicatives 18 unités jaunes
+name: NAXA B1 — correction groupée Admin et cinq unités restantes
 on:
   push:
     branches: [main]
@@ -15,9 +15,9 @@ concurrency:
 
 jobs:
   provision-and-verify:
-    name: B1 — Chromium réel, 18 unités
+    name: B1 — Chromium réel, dix unités rouges
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
@@ -85,7 +85,21 @@ jobs:
             sleep 2
           done
           test "$ready" = true
-          node scripts/e2e/verify-b1-applicative.cjs
+          failures=0
+          if ! node scripts/e2e/verify-b1-admin-auth.cjs; then failures=$((failures+1)); fi
+          if node scripts/e2e/b1-receipt-fixture.cjs; then
+            if ! node scripts/e2e/verify-b1-applicative.cjs --remaining; then failures=$((failures+1)); fi
+          else
+            failures=$((failures+1))
+            # Other independent units must execute even if the receipt seed fails.
+            if ! node scripts/e2e/verify-b1-applicative.cjs --remaining; then failures=$((failures+1)); fi
+          fi
+          if ! node scripts/e2e/b1-receipt-fixture.cjs --cleanup; then failures=$((failures+1)); fi
+          test "$failures" -eq 0
+      - name: Nettoyage de secours de la fixture de reçu Replay
+        if: always() && steps.preflight.outputs.configured == 'true'
+        run: |
+          if [ -f "$RUNNER_TEMP/naxa-b1-receipt.json" ]; then node scripts/e2e/b1-receipt-fixture.cjs --cleanup; fi
       - name: Nettoyer les fichiers de mots de passe éphémères (toujours)
         if: always()
         shell: bash

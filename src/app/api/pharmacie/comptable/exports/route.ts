@@ -70,9 +70,7 @@ export async function GET(request: Request) {
     || activeRole !== "comptable" || typeof pharmacieId !== "string" || !pharmacieId) {
     return NextResponse.json({ error: "acces_refuse" }, { status: 403 });
   }
-  const { data: allowed, error: permissionError } = await sb.rpc("naxa_can", {
-    p_privilege: "MANAGE_ACCOUNTING", p_pharmacie: pharmacieId, p_target: null,
-  });
+  const { data: allowed, error: permissionError } = await sb.rpc("compta_scope_autorise", { p_pharmacie: pharmacieId });
   if (permissionError || allowed !== true) return NextResponse.json({ error: "acces_refuse" }, { status: 403 });
   const { data: pharmacy } = await sb.from("pharmacies").select("nom").eq("id", pharmacieId).maybeSingle();
   const pharmacyName = pharmacy?.nom ?? "Pharmacie non renseignée";
