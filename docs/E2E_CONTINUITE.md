@@ -1716,3 +1716,19 @@ B01 : déplacer l'appel API authentifié avant l'attente du bouton « Autres ser
 
 ### Déclenchement global demandé
 Les chemins existants déclenchent qualité générale, Replay Promoteur, navigation Promoteur, Android natif et secret scan. Les deux workflows Promoteur partagent le groupe de concurrence existant : exécuter sans chevauchement d'écritures. Android (build, variantes, émulateur) et qualité/sécurité peuvent s'exécuter en parallèle. Storage avec matrice obligatoire est déjà intégré à Replay. Support Web et Android utilisent les mêmes comptes de fixture et/ou files d'agents que Replay : ne pas les superposer sans isolation prouvée ; les reprendre après la campagne mutante précédente. Sauvegarde Storage Replay ne doit pas capturer des fixtures transitoires. Les autres scénarios B03–B16 sans harnais global exécutable ne sont pas déclarés lancés. Les comptes physiques, PWA installée et preuves terrain restent distincts. Registre des runs et résultats à compléter à partir des preuves GitHub.
+
+
+### Registre des déclenchements vérifiés — 01/12/2026
+Révision d'exécution commune : `c6231588cbb3d35f1f6dd3ae4a485a56231874c8` (commit de campagne sur main).
+
+| Campagne | Run | Dernier état observé |
+|---|---|---|
+| Qualité globale Web | [46626636733](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46626636733) | IN_PROGRESS |
+| Replay Promoteur, Auth, crédit, Push, Centre et Storage | [46626636767](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46626636767) | IN_PROGRESS |
+| Android natif, émulateur et variantes | [46626636808](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46626636808) | IN_PROGRESS |
+| Navigation Promoteur Replay | [46626636823](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46626636823) | PENDING (verrou partagé) |
+| Secret scan | [46626636829](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/46626636829) | IN_PROGRESS |
+
+**Limites de couverture :** 5 workflows réellement déclenchés, aucun résultat terminal au contrôle. Support Web/Android non déclenchés (fixtures et file partagées) ; aucune exécution intégrale B03–B16, SQL exhaustif, PWA installée ou appareils physiques revendiquée. Le connecteur ne dispose pas de dispatch de workflow ; les déclenchements sont issus des filtres push existants. Aucun pipeline de publication déclenché volontairement. La présente mise à jour est documentaire uniquement et utilise [skip ci] pour ne pas annuler la qualité active (cancel-in-progress) ni créer un run doublon. Les preuves restent attachées au SHA d'exécution.
+
+**Reprise exacte :** lire les cinq runs par ID, traiter chaque échec démontré ; pour B01 exploiter le diagnostic shell/ARIA ; B00 vérifier réglage Auth et réception Push ; B02 compléter organisations et promoteurs. Déclencher les recettes Support sur le SHA courant une fois les fixtures disponibles et compléter les recettes non encore automatisées du catalogue maître. Ne jamais assimiler une suite partielle à une clôture de B00–B16.
