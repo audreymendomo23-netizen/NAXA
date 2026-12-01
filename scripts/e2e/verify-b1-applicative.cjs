@@ -6,8 +6,8 @@ const {readAccessTokenFromCookies}=require("./read-ssr-access-token.cjs");
 const origin="http://127.0.0.1:3000", replay="https://pwfftcsjyeibxxqhwysw.supabase.co";
 assert.equal(process.env.NAXA_STORAGE_E2E_URL,replay);
 const results=new Map();
-const targeted=process.argv.includes("--remaining");
-const targetIds=[1,6,7,8,9];
+const targeted=process.argv.includes("--remaining")||process.argv.includes("--last-two");
+const targetIds=process.argv.includes("--last-two")?[7,9]:[1,6,7,8,9];
 async function runUnit(n,label,fn){
  try{await fn();results.set(n,"PASS");console.log("B1_APP "+n+" PASS — "+label);}
  catch(e){results.set(n,"FAIL");console.error("B1_APP "+n+" FAIL — "+label+" — "+String(e.message).split("\n")[0].slice(0,220));}
@@ -29,7 +29,43 @@ const groups=[
  {role:"CLIENT",username:"naxa_e2e_acheteur",space:"client",mobile:true,units:[
  [1,"profil et session",async p=>{await route(p,"/client/profil");await p.getByRole("button",{name:"Modifier mes informations"}).click();const dialog=p.getByRole("dialog",{name:"Modifier mes informations",exact:true});await dialog.getByRole("heading",{name:"Modifier mes informations",exact:true}).waitFor();await dialog.getByRole("button",{name:"Annuler",exact:true}).click();await dialog.waitFor({state:"hidden"});await p.reload();await p.getByRole("button",{name:"Modifier mes informations"}).waitFor();}],
  [5,"notifications internes",async p=>{await route(p,"/notifications","Notifications");await p.getByText(/\d+ non lue\(s\)/).first().waitFor();}],
- [7,"reçus : historique et rendu imprimable si fixture disponible",async p=>{await route(p,"/client/historique","Historique");if(targeted){const fixture=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/naxa-b1-receipt.json","utf8"));await p.locator("#history-search").fill(fixture.reservationId.slice(0,8));}const button=p.getByRole("button",{name:"Télécharger le récapitulatif numérique",exact:true}).first();await button.waitFor({timeout:15000});await p.context().addInitScript(()=>{window.print=()=>{};});const popupPromise=p.waitForEvent("popup",{timeout:15000});await button.click();const popup=await popupPromise;await popup.getByRole("heading",{name:"NAXA · Récapitulatif numérique d’achat"}).waitFor();if(targeted){const fixture=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/naxa-b1-receipt.json","utf8"));await popup.getByText(fixture.reservationId.toUpperCase(),{exact:true}).waitFor();}await popup.close();}],
+ [7,"reçus : historique et rendu imprimable si fixture disponible",async p=>{
+   let stage="history",popup;
+   try {
+    await route(p,"/client/historique","Historique");
+    let fixture;
+    if(targeted){
+     fixture=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/naxa-b1-receipt.json","utf8"));
+     await p.locator("#history-search").fill(fixture.reservationId.slice(0,8));
+    }
+    stage="receipt-button";
+    const button=p.getByRole("button",{name:"Télécharger le récapitulatif numérique",exact:true}).first();
+    await button.waitFor({timeout:15000});
+    console.log("B1_RECEIPT_BUTTON_PASS");
+    stage="popup-open";
+    await p.context().addInitScript(()=>{window.print=()=>{};});
+    const popupPromise=p.waitForEvent("popup",{timeout:15000});
+    await button.click();
+    popup=await popupPromise;
+    stage="popup-heading";
+    await popup.getByRole("heading",{name:"NAXA · Récapitulatif numérique d’achat",exact:true}).waitFor({timeout:15000});
+    console.log("B1_RECEIPT_HEADING_PASS");
+    if(fixture){
+     stage="purchase-reference";
+     const field=popup.locator(".meta > div").filter({has:popup.getByText("Référence achat",{exact:true})});
+     assert.equal(await field.count(),1,"purchase reference field must be unique");
+     assert.ok((await field.innerText()).includes(fixture.reservationId.toUpperCase()),"rendered purchase reference does not match the fixture");
+     console.log("B1_RECEIPT_REFERENCE_PASS");
+    }
+    stage="printable-document";
+    await popup.getByRole("button",{name:"Imprimer / Enregistrer en PDF",exact:true}).waitFor({timeout:15000});
+    const pdf=await popup.pdf({format:"A4",printBackground:true});
+    assert.equal(pdf.subarray(0,4).toString(),"%PDF","Chromium did not render a PDF");
+    assert.ok(pdf.length>1000,"printable receipt PDF empty");
+    console.log("B1_RECEIPT_PRINTABLE_PDF_PASS");
+   } catch(e){throw Error("receipt stage="+stage+" — "+String(e.message).split("\n")[0]);}
+   finally{if(popup)await popup.close();}
+ }],
  [10,"historique et recherche",async p=>{await route(p,"/client/historique","Historique");await p.locator("#history-search").fill("B1-e2e-inexistant");assert.equal(await p.locator("#history-search").inputValue(),"B1-e2e-inexistant");await p.locator("#history-search").clear();}],
  [15,"messagerie et recherche",async p=>{await route(p,"/client/messages","Mes messages");await p.getByPlaceholder("Rechercher une pharmacie ou un message…").fill("B1-e2e-inexistant");await p.getByPlaceholder("Rechercher une pharmacie ou un message…").clear();}]
  ]},
@@ -52,7 +88,29 @@ const groups=[
  [17,"commandes et livraisons : file et missions actives",async p=>{await route(p,"/pharmacie/livreur","Tableau de bord Livreur");await p.getByRole("heading",{name:"File des missions"}).waitFor();await p.getByRole("heading",{name:"Mes livraisons en cours"}).waitFor();}]
  ]},
  {role:"PUBLIC",units:[
- [9,"FAQ : recherche et accordéon",async p=>{await route(p,"/faq","Comment pouvons-nous t’aider ?");const search=p.getByRole("searchbox",{name:"Rechercher dans les questions fréquentes",exact:true});await search.fill("connexion");await search.clear();const q=p.locator("button[aria-expanded=false]").first();await q.click();assert.equal(await q.getAttribute("aria-expanded"),"true");}],
+ [9,"FAQ : recherche et accordéon",async p=>{
+   await route(p,"/faq","Comment pouvons-nous t’aider ?");
+   const search=p.getByRole("searchbox",{name:"Rechercher dans les questions fréquentes",exact:true});
+   await search.fill("B1-e2e-question-inexistante");
+   await p.getByText("Aucune réponse trouvée",{exact:true}).waitFor();
+   await search.clear();
+   await p.getByRole("heading",{name:"Questions fréquentes",exact:true}).waitFor();
+   const initial=p.locator("article button[aria-expanded]").first();
+   await initial.waitFor({state:"visible"});
+   const question=(await initial.innerText()).trim().replace(/\s*[+−]\s*$/,"").trim();
+   assert.ok(question);
+   const stable=p.locator("article").filter({has:p.getByRole("button",{name:question,exact:true})});
+   // The question's accessible name is stable, the aria-expanded state is not.
+   const q=stable.getByRole("button",{name:question,exact:true});
+   assert.equal(await q.count(),1,"question must be unique");
+   assert.equal(await q.getAttribute("aria-expanded"),"false");
+   await q.click();
+   await stable.locator("button[aria-expanded=true]").waitFor({state:"visible"});
+   await stable.locator("p").waitFor({state:"visible"});
+   await q.click();
+   await stable.locator("button[aria-expanded=false]").waitFor({state:"visible"});
+   await stable.locator("p").waitFor({state:"hidden"});
+ }],
  [19,"pharmacies de garde",async p=>{await route(p,"/gardes","Pharmacies de garde au Cameroun");await p.getByRole("heading",{name:"Annuaire national par ville"}).waitFor();}]
  ]}
 ];
