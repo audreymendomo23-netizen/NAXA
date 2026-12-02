@@ -13,7 +13,6 @@ on:
       - "src/app/pharmacie/promoteur/layout.tsx"
       - "src/app/pharmacie/promoteur/livraisons/page.tsx"
       - "src/components/pharmacie/NavPromoteur.tsx"
-      - "src/middleware.ts"
       - "src/app/api/pharmacies/gardes/route.ts"
       - "src/components/BottomNav.tsx"
       - "src/components/AccueilClient.tsx"
@@ -25,6 +24,7 @@ on:
       - "src/app/commande/nouvelle/page.tsx"
       - "src/app/commande/bebe-maman/page.tsx"
       - "supabase/migrations/**"
+      # Middleware et harnais support professionnel : campagne quatre BULKS consolidée.
   workflow_dispatch:
 
 permissions:

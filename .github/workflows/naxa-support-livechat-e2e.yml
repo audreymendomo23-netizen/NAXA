@@ -7,7 +7,6 @@ on:
       - ".github/workflows/naxa-support-livechat-e2e.yml"
       - "scripts/e2e/naxa-support-livechat-browser.cjs"
       - "scripts/test-client-naxa-assistance.cjs"
-      - "scripts/e2e/naxa-professional-support-browser.cjs"
       - "scripts/e2e/naxa-support-agent-browser.cjs"
       - "scripts/test-support-audio.cjs"
       - "scripts/test-native-support-api-contract.cjs"
@@ -21,7 +20,6 @@ on:
       - "src/app/activation-agent/**"
       - "src/components/admin/AdminSupportAgents.tsx"
       - "src/components/support/**"
-      - "src/middleware.ts"
       - "src/components/NaxaSupportWidget.tsx"
       - "src/components/ParcoursClientShell.tsx"
       - "src/components/admin/AdminInbox.tsx"
@@ -35,6 +33,7 @@ on:
       - "supabase/tests/*naxa*support*"
       - "package.json"
       - "package-lock.json"
+      # Middleware et harnais support professionnel : campagne quatre BULKS consolidée.
   workflow_dispatch:
 
 permissions:
