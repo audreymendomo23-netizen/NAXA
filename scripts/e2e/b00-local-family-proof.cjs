@@ -47,7 +47,17 @@ async function main(){
   const ancestor=await refresh(initial.refresh_token);
   assert.equal(ancestor.status,400);
   assert.equal(readAuthErrorCode(ancestor.data),"refresh_token_already_used");
+  // Read-only diagnostics, restricted to the synthetic session on the local stack.
+  // Never print token values or change the expected verdict.
+  function familyState(stage){
+    try{
+      const state=sql("select json_build_object('session_exists',exists(select 1 from auth.sessions where id='"+a.session_id+"'),'total',count(*),'revoked',count(*) filter(where revoked),'active',count(*) filter(where not revoked)) from auth.refresh_tokens where session_id='"+a.session_id+"';");
+      console.log("B00_NATIVE_STATE "+stage+" "+state);
+    }catch{console.log("B00_NATIVE_STATE "+stage+" unavailable");}
+  }
+  familyState("after_ancestor_replay");
   const descendant=await refresh(r2.data.refresh_token);
+  familyState("after_descendant_attempt");
   assert.ok(isTerminalRefreshRejection(descendant),"B00 native family still accepted: HTTP "+descendant.status+" / "+readAuthErrorCode(descendant.data));
   console.log("NAXA_B00_NATIVE_FAMILY_REVOKED_PASS — real local Auth, both ancestor and descendant refused");
   return;

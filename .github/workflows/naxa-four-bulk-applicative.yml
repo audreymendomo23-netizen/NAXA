@@ -12,6 +12,7 @@ on:
       - 'src/app/pharmacie/comptable/**'
       - 'scripts/e2e/naxa-professional-support-browser.cjs'
       - 'scripts/test-four-bulk-corrective-scope.cjs'
+      - 'scripts/e2e/b00-local-family-proof.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -744,19 +745,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/naxa-sm01-local"
-          cd "$RUNNER_TEMP/naxa-sm01-local"
+          mkdir -p "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cd "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           supabase init
-          sed -i 's/^project_id = .*/project_id = "naxa-sm01-ci"/' supabase/config.toml
+          python3 "$GITHUB_WORKSPACE/scripts/e2e/test-configure-local-lab.py"
+          python3 "$GITHUB_WORKSPACE/scripts/e2e/configure-local-lab.py" supabase/config.toml four-sm01
           supabase start -x studio,imgproxy,inbucket,logflare,vector,supavisor
-          supabase status -o env > "$RUNNER_TEMP/naxa-sm01-local.env"
-          chmod 600 "$RUNNER_TEMP/naxa-sm01-local.env"
+          supabase status -o env > "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.env"
+          chmod 600 "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.env"
       - name: Installer les migrations SM-01 réelles sur les dépendances de recette
         shell: bash
         run: |
           set -euo pipefail
           set -a
-          source "$RUNNER_TEMP/naxa-sm01-local.env"
+          source "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.env"
           set +a
           case "$DB_URL" in postgresql://*127.0.0.1:*|postgresql://*localhost:*) ;; *) exit 1;; esac
           case "$API_URL" in http://127.0.0.1:*|http://localhost:*) ;; *) exit 1;; esac
@@ -767,9 +769,9 @@ jobs:
           src=Path("supabase/migration_212_reservation_holds_stock_service_inventory.sql").read_text()
           matches=re.findall(r"create or replace function public\.restore_stock\(p_resa uuid\)[\s\S]*?\$function\$;",src)
           assert len(matches)==1
-          Path(os.environ["RUNNER_TEMP"],"sm01-restore-stock.sql").write_text(matches[0])
+          Path(os.environ["RUNNER_TEMP"],"naxa-four-sm01-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"]+"-restore-stock.sql").write_text(matches[0])
           PY
-          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/sm01-restore-stock.sql"
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-restore-stock.sql"
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261027020000_promoteur_suspension_disciplinaire.sql
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261027030000_sm01_reservations_disciplinaire_et_garde_rpc.sql
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
@@ -778,7 +780,7 @@ jobs:
         run: |
           set -euo pipefail
           set -a
-          source "$RUNNER_TEMP/naxa-sm01-local.env"
+          source "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.env"
           set +a
           node scripts/e2e/verify-sm01-local.cjs
       - name: Détruire uniquement le laboratoire
@@ -786,11 +788,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f "$RUNNER_TEMP/naxa-sm01-local/supabase/config.toml" ]; then
-            cd "$RUNNER_TEMP/naxa-sm01-local"
+          if [ -f "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/supabase/config.toml" ]; then
+            cd "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
             supabase stop --no-backup
           fi
-          rm -f "$RUNNER_TEMP/naxa-sm01-local.env" "$RUNNER_TEMP/sm01-restore-stock.sql"
+          rm -f "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.env" "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-restore-stock.sql"
 
   b4-auth-local:
     name: B4 B00 — laboratoire ${{ matrix.proof }}
@@ -814,26 +816,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/naxa-b00-local"
-          cd "$RUNNER_TEMP/naxa-b00-local"
+          mkdir -p "$RUNNER_TEMP/naxa-four-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}"
+          cd "$RUNNER_TEMP/naxa-four-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}"
           supabase init
-          python3 - <<'PY'
-          import re,tomllib
-          from pathlib import Path
-          p=Path("supabase/config.toml")
-          s=p.read_text()
-          for key,val in [("project_id",'"naxa-b00-ci"'),("enable_refresh_token_rotation","true"),("refresh_token_reuse_interval","10")]:
-              s,n=re.subn(r"(?m)^"+key+r"\s*=.*$",key+" = "+val,s)
-              assert n==1,key
-          cfg=tomllib.loads(s)
-          assert cfg["project_id"]=="naxa-b00-ci"
-          assert cfg["auth"]["enable_refresh_token_rotation"] is True
-          assert cfg["auth"]["refresh_token_reuse_interval"]==10
-          p.write_text(s)
-          PY
+          python3 "$GITHUB_WORKSPACE/scripts/e2e/test-configure-local-lab.py"
+          python3 "$GITHUB_WORKSPACE/scripts/e2e/configure-local-lab.py" supabase/config.toml "four-${{ matrix.proof }}"
           supabase start -x studio,imgproxy,inbucket,logflare,vector,supavisor
-          supabase status -o env > "$RUNNER_TEMP/naxa-b00-local.env"
-          chmod 600 "$RUNNER_TEMP/naxa-b00-local.env"
+          supabase status -o env > "$RUNNER_TEMP/naxa-four-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}.env"
+          chmod 600 "$RUNNER_TEMP/naxa-four-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}.env"
       - name: Prouver le mécanisme indépendant
         env:
           B00_PROOF: ${{ matrix.proof }}
@@ -841,7 +831,7 @@ jobs:
         run: |
           set -euo pipefail
           set -a
-          source "$RUNNER_TEMP/naxa-b00-local.env"
+          source "$RUNNER_TEMP/naxa-four-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}.env"
           set +a
           case "$DB_URL" in postgresql://*127.0.0.1:*|postgresql://*localhost:*) ;; *) exit 1;; esac
           case "$API_URL" in http://127.0.0.1:*|http://localhost:*) ;; *) exit 1;; esac
@@ -853,7 +843,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if [ -f "$RUNNER_TEMP/naxa-b00-local/supabase/config.toml" ]; then
-            cd "$RUNNER_TEMP/naxa-b00-local"
+          if [ -f "$RUNNER_TEMP/naxa-four-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}/supabase/config.toml" ]; then
+            cd "$RUNNER_TEMP/naxa-four-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}"
             supabase stop --no-backup
           fi
