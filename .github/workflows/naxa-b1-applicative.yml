@@ -64,8 +64,7 @@ jobs:
       - name: Installer Chromium et construire NAXA
         run: |
           npm ci --no-audit --no-fund
-          npm install --no-save --package-lock=false playwright@1.65.1
-          npx playwright install --with-deps chromium
+          bash scripts/e2e/install-playwright-isolated.sh --with-deps
           npm run build
       - name: Lancer simultanément les parcours des profils indépendants
         shell: bash
