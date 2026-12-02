@@ -97,7 +97,7 @@ async function runGroup(browser,g){
      const official=await ctx.request.get(exportPath+"?type=tva&format=pdf");assert.equal(official.status(),409);
      for(const format of ["csv","xlsx","pdf"]){
       const response=await ctx.request.get(exportPath+"?type=ventes&format="+format,{timeout:60000});assert.equal(response.status(),200,format+" export HTTP "+response.status());
-      const bytes=await response.body();assert.ok(bytes.length>0);const headers=response.headers();assert.equal(headers["x-naxa-export-sha256"],createHash("sha256").update(bytes).digest("hex"));assert.match(headers["x-naxa-export-rows"],/^\\d+$/);assert.match(headers["x-naxa-export-truncated"],/^(true|false)$/);
+      const bytes=await response.body();assert.ok(bytes.length>0);const headers=response.headers();assert.equal(headers["x-naxa-export-sha256"],createHash("sha256").update(bytes).digest("hex"));assert.match(headers["x-naxa-export-rows"],/^\d+$/);assert.match(headers["x-naxa-export-truncated"],/^(true|false)$/);
       if(format==="pdf")assert.equal(bytes.subarray(0,5).toString(),"%PDF-");else if(format==="xlsx")assert.equal(bytes.subarray(0,2).toString(),"PK");else assert.ok(bytes.toString("utf8").includes("Pharmacie"));
      }
     }
