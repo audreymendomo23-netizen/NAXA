@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { cartOwner } from "@/lib/panier-owner";
 import { IllustrationPageClient } from "@/components/IllustrationPageClient";
 import { useRouter } from "next/navigation";
 import { MAX_QTE, usePanier } from "@/lib/panier";
@@ -14,7 +15,7 @@ export default function Panier() {
   const medicaments = lignes.filter(line => line.type_article !== "bebe-maman");
   const groupesPharmacies = new Map<string, (typeof medicaments)[number][]>();
   medicaments.forEach((line) => {
-    const ownerId = line.pharmacie_id ?? (line.owner_type === "pharmacie" ? line.owner_id : undefined);
+    const ownerId = cartOwner(line).type === "pharmacie" ? cartOwner(line).id : undefined;
     if (!ownerId || (line.owner_type && line.owner_type !== "pharmacie")) return;
     const group = groupesPharmacies.get(ownerId) ?? [];
     group.push(line);
@@ -22,7 +23,7 @@ export default function Panier() {
   });
   const pharmacies = Array.from(groupesPharmacies.entries());
   const lignesSansPharmacie = medicaments.filter(line => {
-    const ownerId = line.pharmacie_id ?? (line.owner_type === "pharmacie" ? line.owner_id : undefined);
+    const ownerId = cartOwner(line).type === "pharmacie" ? cartOwner(line).id : undefined;
     return !ownerId || (line.owner_type && line.owner_type !== "pharmacie");
   });
   const chercherPharmacies = () => {

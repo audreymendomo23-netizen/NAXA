@@ -11,9 +11,9 @@ const product=env.NAXA_STORAGE_E2E_CREDIT_PRODUCT_ID, expectedStock=env.NAXA_STO
 assert.equal(env.NAXA_STORAGE_E2E_URL,origin,"Replay only");
 assert.equal(env.NAXA_STORAGE_E2E_CREDIT_PHARMACY_ID,pharmacy,"unexpected fixture pharmacy");
 assert.ok(anon&&admin&&uuid.test(product||"")&&uuid.test(expectedStock||""),"provisioned fixture required");
-const refs=["NAXA-E2E-B2-COUNT-"+randomUUID(),"NAXA-E2E-B2-CANCEL-"+randomUUID()];
+const refs=["NAXA-E2E-B2-COUNT-"+randomUUID(),"NAXA-E2E-B2-CANCEL-"+randomUUID(),"NAXA-E2E-B2-DELTA-"+randomUUID(),"NAXA-E2E-B2-RESTORE-"+randomUUID()];
 const sessions=[];
-let stock,client,baseline,mutationStarted=false,cleanupUnsafe=false,failed=false;
+let stock,client,baseline,mutationStarted=false,cleanupUnsafe=false,failed=false,deltaAttempted=false;
 async function call(path,{method="GET",body,token,key=anon}={}){
  const headers={apikey:key,"Content-Type":"application/json"};
  if(token)headers.Authorization="Bearer "+token;
@@ -45,6 +45,17 @@ async function start(ref){
  assert.match(String(id),uuid);
  const row=await ownInventory(ref);assert.equal(row?.id,id);assert.equal(row?.statut,"en_cours");return id;
 }
+async function countTo(ref,target,expected){
+ const id=await start(ref);assert.equal(await success(stock,"gestionnaire_stock_inventaire_ajouter_produit",{p_inventaire:id,p_produit:product}),1);
+ const lines=await read(stock,"inventaire_lignes?select=id,produit_id,lot_id,quantite_theorique,quantite_comptee,cout_unitaire,valeur_theorique&inventaire_id=eq."+id);
+ assert.equal(lines.length,1);const line=lines[0];assert.equal(line.produit_id,product);assert.equal(line.lot_id,null);assert.equal(Number(line.quantite_theorique),expected);
+ assert.equal(await success(stock,"gestionnaire_stock_inventaire_compter",{p_ligne:line.id,p_quantite:target}),true);
+ await success(stock,"inventaire_cloturer",{p_inventaire:id});
+ assert.equal((await ownInventory(ref))?.statut,"cloture");assert.equal(await quantity(),target);
+ const adjustments=await read(stock,"inventaire_ajustements?select=ligne_id,ecart&inventaire_id=eq."+id);assert.equal(adjustments.length,1);assert.equal(adjustments[0].ligne_id,line.id);assert.equal(Number(adjustments[0].ecart),target-expected);
+ const closed=await read(stock,"inventaire_lignes?select=cout_unitaire,valeur_theorique,valeur_comptee&id=eq."+line.id);
+ assert.equal(closed.length,1);return closed[0];
+}
 async function main(){
  const ph=await read(null,"pharmacies?select=id,actif,archivee_le,visible_recherche,est_demo&id=eq."+pharmacy,admin);
  assert.equal(ph.length,1);assert.equal(ph[0].actif,true);assert.equal(ph[0].archivee_le,null);assert.equal(ph[0].visible_recherche,false);assert.equal(ph[0].est_demo,false);
@@ -72,6 +83,13 @@ async function main(){
  const cancelled=await start(refs[1]);assert.equal(await success(stock,"gestionnaire_stock_inventaire_annuler",{p_inventaire:cancelled}),true);assert.equal((await ownInventory(refs[1]))?.statut,"annule");
  assert.equal(await quantity(),baseline);
  console.log("B2_INVENTORY_CANCEL PASS — no stock movement");
+ const costs=await read(null,"stocks_couts?select=cout_unitaire&"+productScope,admin);assert.equal(costs.length,1);assert.equal(Number(costs[0].cout_unitaire),500);
+ deltaAttempted=true;
+ const down=await countTo(refs[2],baseline-1,baseline);
+ const up=await countTo(refs[3],baseline,baseline-1);
+ console.log("B2_INVENTORY_NONZERO_DELTA PASS — two opposing real adjustments; original quantity restored");
+ for(const [row,q,t] of [[down,baseline,baseline-1],[up,baseline-1,baseline]]){assert.equal(Number(row.cout_unitaire),500,"inventory must freeze source purchase cost");assert.equal(Number(row.valeur_theorique),q*500);assert.equal(Number(row.valeur_comptee),t*500);}
+ console.log("B2_INVENTORY_VALUATION PASS — exact frozen purchase cost and values");
 }
 (async()=>{
  try{await main();}catch(e){failed=true;console.error("B2_INVENTORY FAIL — "+String(e.message).split("\n")[0].slice(0,200));}
@@ -79,6 +97,8 @@ async function main(){
   if(mutationStarted){
    try{
     for(const ref of refs){const row=await ownInventory(ref);if(row&&["brouillon","en_cours"].includes(row.statut)){assert.equal(await success(stock,"gestionnaire_stock_inventaire_annuler",{p_inventaire:row.id}),true);assert.equal((await ownInventory(ref))?.statut,"annule");}}
+    const current=await quantity();
+    if(deltaAttempted&&current===baseline-1&&!await ownInventory(refs[3])){await countTo(refs[3],baseline,current);}
     assert.equal(await quantity(),baseline,"stock drift");
     const open=await read(stock,"inventaires?select=id&"+scope+"&statut=in.(brouillon,en_cours)");assert.equal(open.length,0,"inventory left open");
     console.log("B2_INVENTORY_CLEANUP PASS — only named fixtures closed/cancelled, stock unchanged; audit retained");

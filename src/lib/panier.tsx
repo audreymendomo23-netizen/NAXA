@@ -1,6 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+
+import { cartOwner } from "@/lib/panier-owner";
 
 export type LignePanier = {
   produit_id: string;
@@ -41,7 +43,7 @@ type Ctx = {
 
 const C = createContext<Ctx | null>(null);
 
-function lire(): LignePanier[] {
+function lire(fallback: LignePanier[] = []): LignePanier[] {
   try {
     const x = JSON.parse(localStorage.getItem(CLE) || "[]");
     return Array.isArray(x)
@@ -59,37 +61,45 @@ function lire(): LignePanier[] {
           .slice(0, MAX_LIGNES)
       : [];
   } catch {
-    return [];
+    return fallback;
   }
 }
 
 const typeProprietaire = (ligne: LignePanier): LignePanier["owner_type"] =>
-  ligne.owner_type ?? (ligne.pharmacie_id ? "pharmacie" : ligne.partner_id ? "parapharmacie" : undefined);
+  cartOwner(ligne).type;
 
 const idProprietaire = (ligne: LignePanier): string | undefined =>
-  ligne.owner_id ?? ligne.pharmacie_id ?? ligne.partner_id;
+  cartOwner(ligne).id;
 
 export function PanierProvider({ children }: { children: React.ReactNode }) {
   const [lignes, setLignes] = useState<LignePanier[]>([]);
   const [pret, setPret] = useState(false);
+  const current = useRef<LignePanier[]>([]);
+  const storageAvailable = useRef(true);
+  const latest = useCallback(() => storageAvailable.current ? lire(current.current) : current.current, []);
 
   useEffect(() => {
-    setLignes(lire());
+    current.current=lire();
+    setLignes(current.current);
     setPret(true);
   }, []);
 
   const save = useCallback((next: LignePanier[]) => {
+    current.current=next;
     setLignes(next);
     try {
       localStorage.setItem(CLE, JSON.stringify(next));
+      storageAvailable.current=true;
     } catch {
+      storageAvailable.current=false;
       // Le panier reste disponible en mémoire si le stockage local est indisponible.
     }
   }, []);
 
   const ajouter = useCallback(
     (ligne: Omit<LignePanier, "quantite">, quantite = 1, origine?: DOMRect): boolean => {
-      const panier = lire();
+      const panier = latest().map(item=>({...item}));
+      if(cartOwner(ligne).conflicting) return false;
       const type = typeProprietaire(ligne as LignePanier);
       const ownerId = idProprietaire(ligne as LignePanier);
       const existante = panier.find(
@@ -134,7 +144,7 @@ export function PanierProvider({ children }: { children: React.ReactNode }) {
       }
       return true;
     },
-    [save],
+    [latest, save],
   );
 
   const changerQuantite = useCallback(
@@ -146,7 +156,7 @@ export function PanierProvider({ children }: { children: React.ReactNode }) {
       ownerId?: string,
     ) => {
       save(
-        lire().map((ligne) => {
+        latest().map((ligne) => {
           const typeMatch =
             !ownerType ||
             typeProprietaire(ligne) === ownerType;
@@ -163,13 +173,13 @@ export function PanierProvider({ children }: { children: React.ReactNode }) {
         }),
       );
     },
-    [save],
+    [latest, save],
   );
 
   const retirer = useCallback(
     (id: string, ownerType?: LignePanier["owner_type"], ownerId?: string) => {
       save(
-        lire().filter((ligne) => {
+        latest().filter((ligne) => {
           if (ligne.produit_id !== id) return true;
           if (ownerType && typeProprietaire(ligne) !== ownerType) return true;
           if (ownerId && idProprietaire(ligne) !== ownerId) return true;
@@ -177,7 +187,7 @@ export function PanierProvider({ children }: { children: React.ReactNode }) {
         }),
       );
     },
-    [save],
+    [latest, save],
   );
 
   const vider = useCallback(() => save([]), [save]);
