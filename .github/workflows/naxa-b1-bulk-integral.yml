@@ -6,6 +6,9 @@ on:
       - '.github/workflows/naxa-b1-bulk-integral.yml'
       - 'src/app/api/v1/auth/session/route.ts'
       - 'scripts/test-b1-session-exam-eligibility.cjs'
+      - 'scripts/e2e/verify-replay-expiry-webpush.cjs'
+      - 'scripts/e2e/audit-replay-sm01-schema.cjs'
+      - 'src/components/ActiverPushNaxa.tsx'
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,6 +53,13 @@ jobs:
             *) echo "::error::Ce workflow est strictement limité à NAXA Replay ; Production est refusée."; exit 1 ;;
           esac
           echo "configured=true" >> "$GITHUB_OUTPUT"
+      - name: Auditer et réparer seulement les RPC disciplinaires Replay si dépendances prouvées
+        if: steps.preflight.outputs.configured == 'true'
+        continue-on-error: true
+        env:
+          NAXA_REPLAY_AUTH_MANAGEMENT_TOKEN: ${{ secrets.NAXA_REPLAY_AUTH_MANAGEMENT_TOKEN }}
+          NAXA_REPLAY_DATABASE_URL: ${{ secrets.NAXA_REPLAY_DATABASE_URL }}
+        run: node scripts/e2e/audit-replay-sm01-schema.cjs
       - name: Créer ou reprendre le Promoteur E2E sur Replay
         if: steps.preflight.outputs.configured == 'true'
         run: node scripts/e2e/provision-replay-promoteur-safe-v2.cjs

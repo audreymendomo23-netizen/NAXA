@@ -67,8 +67,25 @@ export function ActiverPushNaxa(){
       if(!response.ok)throw new Error("Les notifications serveur ne sont pas encore configurées.");
       const {publicKey}=await response.json() as {publicKey:string};
       const registration=await navigator.serviceWorker.register("/naxa-push-sw.js",{scope:"/naxa-push/"});
-      const subscription=await registration.pushManager.getSubscription()??await registration.pushManager.subscribe({
-        userVisibleOnly:true,applicationServerKey:decoderCle(publicKey)
+      const key=decoderCle(publicKey);
+      let subscription=await registration.pushManager.getSubscription();
+      if(subscription){
+        const previousKey=subscription.options.applicationServerKey;
+        const bytes=previousKey?new Uint8Array(previousKey):null;
+        const sameKey=bytes!==null&&bytes.length===key.length&&bytes.every((v,i)=>v===key[i]);
+        const {data:registered,error:readError}=await sb.from("naxa_push_subscriptions")
+          .select("endpoint").eq("user_id",auth.user.id).eq("endpoint",subscription.endpoint).maybeSingle();
+        if(readError)throw readError;
+        // A deleted server endpoint (provider 404/410), a different user or
+        // a changed VAPID key must not silently re-register a stale endpoint.
+        if(!sameKey||!registered){
+          await subscription.unsubscribe();
+          if(await registration.pushManager.getSubscription())throw new Error("Impossible de renouveler la souscription. Réessayez.");
+          subscription=null;
+        }
+      }
+      if(!subscription)subscription=await registration.pushManager.subscribe({
+        userVisibleOnly:true,applicationServerKey:key
       });
       const {error}=await sb.from("naxa_push_subscriptions").upsert({
         endpoint:subscription.endpoint,user_id:auth.user.id,subscription:subscription.toJSON(),

@@ -244,7 +244,7 @@ async function run(env = process.env) {
       throw new Error("Le dispatcher n'a pas ciblé le rôle actif : " + item.label + ".");
     }
 
-    for (const identity of identities) {
+    async function subscribe(identity) {
       // Un contexte privé non persistant ne permet pas de valider les Push ; utiliser Chrome stable avec un profil persistant.
       // Push subscriptions are denied in that profile mode even when Notifications
       // permission is granted. Give each test identity its own persistent temp profile.
@@ -311,7 +311,7 @@ async function run(env = process.env) {
         || stored.subscription?.keys?.auth !== subscription.subscription.keys?.auth) {
         throw new Error("Souscription stockée différente de la souscription Chrome pour " + identity.label + ".");
       }
-      // Une seule livraison par souscription : le worker NAXA est le test réel.
+      // Une seule livraison réussie par notification : le worker NAXA est le test réel.
       // La lecture REST ci-dessus confirme que l'endpoint et les clés stockées
       // correspondent exactement à la souscription créée par Chromium.
       const endpointUrl = new URL(subscription.subscription.endpoint);
@@ -319,34 +319,71 @@ async function run(env = process.env) {
         .update(subscription.subscription.endpoint).digest("hex").slice(0, 12);
       process.stdout.write("PASS — souscription Chrome stable persistée et relue pour " + identity.label
         + " (hôte " + endpointUrl.hostname + ", empreinte " + endpointFingerprint + ").\\n");
-      subscriptions.push({ userId: identity.session.id, endpoint: subscription.subscription.endpoint, page, notification: identity.notification, label: identity.label });
+      const item={ userId: identity.session.id, endpoint: subscription.subscription.endpoint, page, notification: identity.notification, label: identity.label, context };
+      subscriptions.push(item);
+      return item;
     }
 
-    for (const item of subscriptions) {
-      const sent = await fetchJson(ORIGIN + "/api/cron/notifications/push?notification_id=" + encodeURIComponent(item.notification.id), {
+    const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    async function send(item) {
+      return fetchJson(ORIGIN + "/api/cron/notifications/push?notification_id=" + encodeURIComponent(item.notification.id), {
         method: "GET", headers: { Authorization: "Bearer " + cronSecret },
       });
-      if (!sent.ok || sent.data?.claimed !== 1 || sent.data?.sent !== 1 || sent.data?.webPushSent !== 1) {
-        const counters = ["claimed", "sent", "noDevice", "retried", "failed", "webPushSent", "fcmSent", "webPushFailures"]
-          .map((key) => key + "=" + String(Number(sent.data?.[key] ?? 0))).join(", ")
-          + " ; webPushErrorCodes=" + JSON.stringify(sent.data?.webPushErrorCodes ?? [])
-          + " ; webPushFailureDetails=" + JSON.stringify(sent.data?.webPushFailureDetails ?? []);
-        const workerError = typeof sent.data?.error === "string" ? " · " + sent.data.error.slice(0, 120) : "";
-        throw new Error(
-          "Le worker NAXA n'a pas confirmé un envoi Web Push ciblé pour " + item.label
-          + " (HTTP " + sent.status + " ; " + counters + workerError + ")."
-        );
-      }
-      await item.page.waitForFunction(async () => {
-        const registrations = await navigator.serviceWorker.getRegistrations();
-        for (const registration of registrations) {
-          const shown = await registration.getNotifications();
-          if (shown.some(notification => notification.data?.type === "lot_expiry_reminder"
-            && notification.title.toLowerCase().includes("péremption"))) return true;
-        }
-        return false;
-      }, { timeout: 25000 });
     }
+    const delivered=r=>r.ok&&r.data?.claimed===1&&r.data?.sent===1&&r.data?.webPushSent===1;
+    function expired(r) {
+      return r.ok&&r.data?.claimed===1&&r.data?.sent===0&&r.data?.retried===1
+        &&r.data?.webPushFailures===1&&Array.isArray(r.data?.webPushErrorCodes)
+        &&r.data.webPushErrorCodes.length===1&&["404","410"].includes(r.data.webPushErrorCodes[0]);
+    }
+    const deliveryFailures=[];
+    for (const identity of identities) {
+      try {
+        let item=await subscribe(identity);
+        let sent=await send(item);
+        // One bounded recovery only, only after proven provider rejection and
+        // confirmed endpoint deletion. Never reset, insert or bypass the outbox.
+        if (expired(sent)) {
+          const remaining=await admin("/rest/v1/naxa_push_subscriptions?select=endpoint&user_id=eq."+encodeURIComponent(item.userId)+"&endpoint=eq."+encodeURIComponent(item.endpoint));
+          if(!Array.isArray(remaining)||remaining.length!==0)throw new Error("Souscription expirée non supprimée par le worker.");
+          const oldEndpoint=item.endpoint;
+          await item.context.close();
+          item=await subscribe(identity);
+          if(item.endpoint===oldEndpoint)throw new Error("Le fournisseur a réutilisé l'endpoint expiré.");
+          console.log("WEB_PUSH_RENEWAL "+item.label+" — suppression confirmée et nouvel endpoint ; attente du backoff normal");
+          const deadline=Date.now()+150000;
+          do {
+            await pause(3000);
+            sent=await send(item);
+            if(!sent.ok||sent.data?.claimed!==0)break;
+          } while(Date.now()<deadline);
+        }
+        if (!delivered(sent)) {
+          const counters = ["claimed", "sent", "noDevice", "retried", "failed", "webPushSent", "fcmSent", "webPushFailures"]
+            .map((key) => key + "=" + String(Number(sent.data?.[key] ?? 0))).join(", ")
+            + " ; webPushErrorCodes=" + JSON.stringify(sent.data?.webPushErrorCodes ?? [])
+            + " ; webPushFailureDetails=" + JSON.stringify(sent.data?.webPushFailureDetails ?? []);
+          throw new Error("Le worker NAXA n'a pas confirmé un envoi Web Push ciblé pour " + item.label + " (HTTP " + sent.status + " ; " + counters + ").");
+        }
+        await item.page.waitForFunction(async tag => {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          for (const registration of registrations) {
+            const shown = await registration.getNotifications({tag});
+            if (shown.some(notification => notification.tag===tag
+              && notification.data?.type === "lot_expiry_reminder"
+              && notification.title.toLowerCase().includes("péremption"))) return true;
+          }
+          return false;
+        }, "naxa-notification-"+item.notification.id, { timeout: 25000 });
+        console.log("WEB_PUSH_REAL_RECEIPT "+item.label+" PASS");
+        await item.context.close();
+      } catch(error) {
+        const detail=String(error?.message||"échec").split("\n")[0].slice(0,400);
+        deliveryFailures.push(identity.label);
+        console.error("WEB_PUSH_REAL_RECEIPT "+identity.label+" FAIL — "+detail);
+      }
+    }
+    if(deliveryFailures.length)throw new Error("Échecs Web Push : "+deliveryFailures.join(", "));
 
     process.stdout.write("PASS — dispatcher J-3 : Promoteur, Gestionnaire Stock et Responsable.\n");
     process.stdout.write("PASS — 3 souscriptions authentifiées créées par Chrome stable.\n");
