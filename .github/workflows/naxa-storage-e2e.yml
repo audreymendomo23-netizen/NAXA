@@ -1,13 +1,10 @@
 name: NAXA Replay Storage E2E
 
 on:
-  # Also run once when this workflow's own configuration changes on main.
-  # Normal application pushes remain unaffected; workflow_dispatch stays available.
+  # Dependency changes retain the specialized gate; source/config changes use the master.
   push:
     branches: [main]
     paths:
-      - ".github/workflows/naxa-storage-e2e.yml"
-      - "scripts/storage-e2e.cjs"
       - "package.json"
       - "package-lock.json"
   workflow_dispatch:
@@ -20,6 +17,12 @@ on:
 
 permissions:
   contents: read
+
+# Storage source changes are qualified by the four-BULK master.
+# Standalone dispatch shares the lock of all common Replay role fixtures.
+concurrency:
+  group: naxa-replay-promoteur-secret-safe-v2
+  cancel-in-progress: false
 
 jobs:
   storage-e2e:

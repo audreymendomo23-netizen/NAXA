@@ -13,6 +13,12 @@ on:
       - 'scripts/e2e/naxa-professional-support-browser.cjs'
       - 'scripts/test-four-bulk-corrective-scope.cjs'
       - 'scripts/e2e/b00-local-family-proof.cjs'
+      - '.github/workflows/naxa-storage-e2e.yml'
+      - '.github/workflows/naxa-replay-promoteur-secret-safe-v2.yml'
+      - 'scripts/storage-e2e.cjs'
+      - 'scripts/e2e/storage-qualification.cjs'
+      - 'scripts/test-storage-qualification.cjs'
+      - 'scripts/e2e/audit-replay-sm01-schema.cjs'
   workflow_dispatch:
 permissions:
   contents: read
