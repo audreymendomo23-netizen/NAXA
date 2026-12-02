@@ -15,17 +15,22 @@ export default async function RapprochementsPage({ searchParams }: { searchParam
   const sb = supabaseServer();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) redirect("/connexion?retour=/pharmacie/comptable/rapprochements");
-  const { data: profile, error: profileError } = await sb.from("profiles").select("id,actif,pharmacie_id").eq("id", auth.user.id).single();
-  if (profileError || !profile || profile.actif !== true || !profile.pharmacie_id) redirect("/pharmacie");
-  const { data: allowed, error: permissionError } = await sb.rpc("compta_scope_autorise", { p_pharmacie: profile.pharmacie_id });
+  const [{ data: profile, error: profileError }, { data: activeRole, error: roleError }, { data: pharmacieId, error: pharmacyRoleError }] = await Promise.all([
+    sb.from("profiles").select("id,actif").eq("id", auth.user.id).single(),
+    sb.rpc("naxa_business_function"),
+    sb.rpc("naxa_active_role_pharmacy"),
+  ]);
+  if (profileError || roleError || pharmacyRoleError || !profile || profile.actif !== true
+    || activeRole !== "comptable" || typeof pharmacieId !== "string" || !pharmacieId) redirect("/pharmacie");
+  const { data: allowed, error: permissionError } = await sb.rpc("compta_scope_autorise", { p_pharmacie: pharmacieId });
   if (permissionError || allowed !== true) redirect("/pharmacie");
 
   const debutParam = filters?.debut ?? "";
   const finParam = filters?.fin ?? "";
   const debut = /^\d{4}-\d{2}-\d{2}$/.test(debutParam) ? debutParam : "";
   const fin = /^\d{4}-\d{2}-\d{2}$/.test(finParam) ? finParam : "";
-  let mouvementsQuery = sb.from("tresorerie_mouvements").select("id,nature,montant,libelle,reference,source_type,source_id,date_operation,compte_id").eq("pharmacie_id", profile.pharmacie_id).order("date_operation", { ascending: false }).limit(200);
-  let ventesQuery = sb.from("ventes").select("id,numero_vente,total_net,mode_paiement,paid_at,created_at,paiement_ref").eq("pharmacie_id", profile.pharmacie_id).eq("statut", "payee").order("paid_at", { ascending: false }).limit(200);
+  let mouvementsQuery = sb.from("tresorerie_mouvements").select("id,nature,montant,libelle,reference,source_type,source_id,date_operation,compte_id").eq("pharmacie_id", pharmacieId).order("date_operation", { ascending: false }).limit(200);
+  let ventesQuery = sb.from("ventes").select("id,numero_vente,total_net,mode_paiement,paid_at,created_at,paiement_ref").eq("pharmacie_id", pharmacieId).eq("statut", "payee").order("paid_at", { ascending: false }).limit(200);
   if (debut) { mouvementsQuery = mouvementsQuery.gte("date_operation", debut + "T00:00:00"); ventesQuery = ventesQuery.gte("paid_at", debut + "T00:00:00"); }
   if (fin) { mouvementsQuery = mouvementsQuery.lt("date_operation", fin + "T23:59:59.999"); ventesQuery = ventesQuery.lt("paid_at", fin + "T23:59:59.999"); }
   const [movementResult, saleResult] = await Promise.all([mouvementsQuery, ventesQuery]);

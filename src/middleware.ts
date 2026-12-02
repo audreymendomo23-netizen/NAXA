@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isExamDraftSetupPath, hasExamDraftSetupAccess } from "@/lib/examens/draft-access";
 
 const onboardingExempt = [
   "/completer-profil",
@@ -25,6 +26,7 @@ const protectedPrefixes = [
   "/parapharmacie",
   "/bebe-maman",
   "/examens",
+  "/centre-examens",
   "/prestations",
   "/suivi",
 ];
@@ -93,10 +95,12 @@ export async function middleware(req: NextRequest) {
       universVerrouillable = { prefix: "/partenaire/catalogue", slug: ecosystemeCatalogue };
     }
   }
+  let lockedExamDraftSetup = false;
   if (universVerrouillable) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     let enabled = false;
+    let explicitlyDisabled = false;
     try {
       if (!supabaseUrl || !anonKey) throw new Error("public_supabase_not_configured");
       const statusUrl = new URL("/rest/v1/rpc/get_universe_public_status", supabaseUrl);
@@ -113,6 +117,10 @@ export async function middleware(req: NextRequest) {
       });
       if (!statusResponse.ok) throw new Error("universe_status_unavailable");
       const rows: unknown = await statusResponse.json();
+      const matchingRows = Array.isArray(rows) ? rows.filter(
+        row => row && typeof row === "object" && "slug" in row && row.slug === universVerrouillable.slug
+      ) : [];
+      explicitlyDisabled = matchingRows.length === 1 && matchingRows[0].enabled === false;
       enabled = Array.isArray(rows) && rows.some(
         (row) => row && typeof row === "object"
           && "slug" in row && row.slug === universVerrouillable.slug
@@ -123,7 +131,9 @@ export async function middleware(req: NextRequest) {
       enabled = false;
     }
 
-    if (!enabled) {
+    if (!enabled && explicitlyDisabled && isExamDraftSetupPath(path)) {
+      lockedExamDraftSetup = true;
+    } else if (!enabled) {
       const target = req.nextUrl.clone();
       target.pathname = "/";
       target.search = "";
@@ -167,8 +177,17 @@ export async function middleware(req: NextRequest) {
     return privateResponse(response);
   };
 
+  const lockedExamRedirect = () => {
+    const target = req.nextUrl.clone();
+    target.pathname = "/";
+    target.search = "";
+    target.searchParams.set("choisirEcosysteme", "1");
+    target.searchParams.set("universVerrouille", "examens");
+    return redirectWithSession(target);
+  };
   const { data } = await supabase.auth.getUser();
   if (!data.user) {
+    if (lockedExamDraftSetup) return lockedExamRedirect();
     const target = req.nextUrl.clone();
     target.pathname = "/connexion";
     target.search = "";
@@ -213,7 +232,7 @@ export async function middleware(req: NextRequest) {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("role,username,first_name,last_name,phone,date_of_birth,age_verified,consent_accepted_at")
+    .select("role,actif,username,first_name,last_name,phone,date_of_birth,age_verified,consent_accepted_at")
     .eq("id", data.user.id)
     .maybeSingle();
 
@@ -243,6 +262,12 @@ export async function middleware(req: NextRequest) {
     !profile.username || !profile.first_name || !profile.last_name || !profile.phone
     || !profile.date_of_birth || !profile.age_verified || !profile.consent_accepted_at
   );
+  if (lockedExamDraftSetup) {
+    if (profile.role !== "client" || profile.actif !== true || incompleteClient
+      || !await hasExamDraftSetupAccess(supabase, data.user.id, req.nextUrl.searchParams.get("centre"))) {
+      return lockedExamRedirect();
+    }
+  }
   if (incompleteClient && isGoogleUser) {
     const target = req.nextUrl.clone();
     target.pathname = "/completer-profil";

@@ -28,20 +28,24 @@ export default async function CloturesComptablesPage({
   const sb = supabaseServer();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) redirect("/connexion?retour=/pharmacie/comptable/clotures");
-  const { data: profile, error: profileError } = await sb.from("profiles")
-    .select("id,actif,pharmacie_id").eq("id", auth.user.id).single();
-  if (profileError || !profile || profile.actif !== true || !profile.pharmacie_id) redirect("/pharmacie");
-  const { data: allowed, error: permissionError } = await sb.rpc("compta_scope_autorise", { p_pharmacie: profile.pharmacie_id });
+  const [{ data: profile, error: profileError }, { data: activeRole, error: roleError }, { data: pharmacieId, error: pharmacyRoleError }] = await Promise.all([
+    sb.from("profiles").select("id,actif").eq("id", auth.user.id).single(),
+    sb.rpc("naxa_business_function"),
+    sb.rpc("naxa_active_role_pharmacy"),
+  ]);
+  if (profileError || roleError || pharmacyRoleError || !profile || profile.actif !== true
+    || activeRole !== "comptable" || typeof pharmacieId !== "string" || !pharmacieId) redirect("/pharmacie");
+  const { data: allowed, error: permissionError } = await sb.rpc("compta_scope_autorise", { p_pharmacie: pharmacieId });
   if (permissionError || allowed !== true) redirect("/pharmacie");
 
   const [periodResult, controlResult] = await Promise.all([
     sb.from("compta_periodes")
       .select("id,date_debut,date_fin,statut,cloturee_par,cloturee_le")
-      .eq("pharmacie_id", profile.pharmacie_id)
+      .eq("pharmacie_id", pharmacieId)
       .order("date_debut", { ascending: false }).limit(100),
     sb.from("compta_controles_cloture")
       .select("periode_id,controle_code,statut,reference_preuve,motif,controle_le,controle_par")
-      .eq("pharmacie_id", profile.pharmacie_id).limit(1000),
+      .eq("pharmacie_id", pharmacieId).limit(1000),
   ]);
   const periods = periodResult.data ?? [];
   const controls = controlResult.data ?? [];

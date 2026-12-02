@@ -73,7 +73,7 @@ async function contextFor(browser,session,viewport){
 }
 async function run(){
  const adminSession=await sessionFor(ADMIN_USERNAME,"admin","admin");
- const sessions=[];for(const fixture of PROFESSIONALS)sessions.push({fixture,session:await sessionFor(fixture.username,fixture.profileRole,fixture.role)});
+ const roleFailures=[];
  let browser,adminContext,adminPage;const contexts=[];
  try{
   browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
@@ -81,8 +81,11 @@ async function run(){
   await adminPage.goto(BASE_URL+"/admin/messagerie",{waitUntil:"domcontentloaded"});
   await adminPage.getByRole("heading",{name:"Messagerie",exact:true}).waitFor({state:"visible",timeout:30000});
   console.log("PASS — boîte Admin accessible.");
-  for(const {fixture,session} of sessions){
-   const ctx=await contextFor(browser,session,{width:390,height:844});contexts.push(ctx);const page=await ctx.newPage();
+  for(const fixture of PROFESSIONALS){
+   let session,ctx;
+   try{
+   session=await sessionFor(fixture.username,fixture.profileRole,fixture.role);
+   ctx=await contextFor(browser,session,{width:390,height:844});contexts.push(ctx);const page=await ctx.newPage();
    await page.goto(BASE_URL+fixture.route,{waitUntil:"domcontentloaded"});
    const trigger=page.getByRole("button",{name:"Ouvrir le livechat NAXA"});await trigger.waitFor({state:"visible",timeout:30000});await trigger.click();
    const dialog=page.getByRole("dialog",{name:"Livechat avec l’équipe NAXA"});await dialog.waitFor({state:"visible"});
@@ -105,9 +108,25 @@ async function run(){
    await dialog.getByRole("button",{name:"+ Nouveau"}).click();
    await dialog.getByLabel("Catégorie").selectOption(fixture.category);
    await dialog.getByLabel("Sujet").fill(subject);await dialog.getByLabel("Ton premier message").fill(first);
-   const rpcPromise=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith("/rest/v1/rpc/open_naxa_support_ticket"),{timeout:30000});
-   await dialog.getByRole("button",{name:"Démarrer la conversation"}).click();const rpc=await rpcPromise;const payload=await rpc.json().catch(()=>null);
-   assert.equal(rpc.status(),200,"RPC refusée pour "+fixture.role+" : "+JSON.stringify(payload));
+   async function submitTicket(){
+    const rpcPromise=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith("/rest/v1/rpc/open_naxa_support_ticket")&&r.request().method()==="POST",{timeout:30000});
+    await dialog.getByRole("button",{name:"Démarrer la conversation"}).click();
+    const rpc=await rpcPromise;return {status:rpc.status(),payload:await rpc.json().catch(()=>null)};
+   }
+   let {status,payload}=await submitTicket();
+   // A cancelled SQL statement rolls back its transaction. Confirm absence of
+   // the exact unique fixture before retrying the real browser action once.
+   if(status!==200&&payload?.code==="57014"){
+    const {data:existing,error:readError}=await admin.from("tickets_support").select("id")
+      .eq("auteur_profile_id",session.profile.id).eq("sujet",subject).eq("type","support_naxa").limit(2);
+    if(readError)throw readError;
+    assert.equal(existing?.length,0,"Timeout avec effet possible : nouvelle soumission interdite.");
+    console.log("PRO_SUPPORT_SQL_TIMEOUT "+fixture.role+" — absence de ticket confirmée ; une reprise réelle");
+    await new Promise(resolve=>setTimeout(resolve,1500));
+    ({status,payload}=await submitTicket());
+    if(status===200)console.log("PRO_SUPPORT_SQL_TIMEOUT_RECOVERED "+fixture.role);
+   }
+   assert.equal(status,200,"RPC refusée pour "+fixture.role+" : "+JSON.stringify(payload));
    const row=Array.isArray(payload)?payload[0]:payload;assert.ok(row?.ticket_id);item.ticketId=String(row.ticket_id);saveState();
    const {data:ticket,error:ticketError}=await admin.from("tickets_support").select("id,auteur_profile_id,type,pharmacie_id,categorie").eq("id",item.ticketId).single();if(ticketError)throw ticketError;
    assert.equal(ticket.auteur_profile_id,session.profile.id);assert.equal(ticket.type,"support_naxa");assert.equal(ticket.pharmacie_id,null);assert.equal(ticket.categorie,fixture.category);
@@ -177,11 +196,20 @@ async function run(){
    await page.getByRole("heading",{name:"Écrire à l’équipe NAXA"}).waitFor({state:"visible",timeout:20000});
    await page.getByRole("heading",{name:subject,exact:true}).waitFor({state:"visible",timeout:20000});
    console.log("PASS — suivi complet /assistance pour "+fixture.role+".");
-   await ctx.close();contexts.pop();
+   console.log("PRO_SUPPORT_ROLE "+fixture.role+" PASS");
+   }catch(error){
+    roleFailures.push(fixture.role);
+    console.error("PRO_SUPPORT_ROLE "+fixture.role+" FAIL — "+String(error?.message||error).split("\n")[0].slice(0,300));
+   }finally{
+    if(ctx){await ctx.close().catch(()=>{});const i=contexts.indexOf(ctx);if(i>=0)contexts.splice(i,1);}
+    if(session)await fetch(PROJECT_URL+"/auth/v1/logout?scope=local",{method:"POST",redirect:"error",headers:{apikey:anonKey,Authorization:"Bearer "+session.accessToken}}).catch(()=>null);
+    await cleanup();state={tickets:[]};
+   }
   }
-  console.log("RÉSULTAT — assistance professionnelle Promoteur + Livreur ↔ Admin : PASS sur Replay.");
+  if(roleFailures.length)throw new Error("Assistance professionnelle : "+roleFailures.length+"/"+PROFESSIONALS.length+" en échec ("+roleFailures.join(", ")+")");
+  console.log("RÉSULTAT — assistance professionnelle "+PROFESSIONALS.length+"/"+PROFESSIONALS.length+" : PASS sur Replay.");
  }finally{
-  for(const ctx of contexts)await ctx.close().catch(()=>{});if(adminContext)await adminContext.close().catch(()=>{});if(browser)await browser.close().catch(()=>{});await cleanup();
+  for(const ctx of contexts)await ctx.close().catch(()=>{});if(adminContext)await adminContext.close().catch(()=>{});if(browser)await browser.close().catch(()=>{});await fetch(PROJECT_URL+"/auth/v1/logout?scope=local",{method:"POST",redirect:"error",headers:{apikey:anonKey,Authorization:"Bearer "+adminSession.accessToken}}).catch(()=>null);await cleanup();
  }
 }
 if(process.argv.includes("--cleanup"))cleanup().catch(e=>{console.error("CLEANUP FAIL — "+e.message);process.exitCode=1;});

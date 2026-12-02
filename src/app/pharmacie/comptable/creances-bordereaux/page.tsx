@@ -16,17 +16,19 @@ export default async function CreancesBordereauxPage({ searchParams }: { searchP
   const sb = supabaseServer();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) redirect("/connexion?retour=/pharmacie/comptable/creances-bordereaux");
-  const { data: profile, error: profileError } = await sb.from("profiles")
-    .select("id,actif,pharmacie_id").eq("id", auth.user.id).single();
-  if (profileError || !profile || profile.actif !== true || !profile.pharmacie_id) redirect("/pharmacie");
-  const { data: allowed, error: permissionError } = await sb.rpc("naxa_can", {
-    p_privilege: "MANAGE_ACCOUNTING", p_pharmacie: profile.pharmacie_id, p_target: null,
-  });
+  const [{ data: profile, error: profileError }, { data: activeRole, error: roleError }, { data: pharmacieId, error: pharmacyRoleError }] = await Promise.all([
+    sb.from("profiles").select("id,actif").eq("id", auth.user.id).single(),
+    sb.rpc("naxa_business_function"),
+    sb.rpc("naxa_active_role_pharmacy"),
+  ]);
+  if (profileError || roleError || pharmacyRoleError || !profile || profile.actif !== true
+    || activeRole !== "comptable" || typeof pharmacieId !== "string" || !pharmacieId) redirect("/pharmacie");
+  const { data: allowed, error: permissionError } = await sb.rpc("compta_scope_autorise", { p_pharmacie: pharmacieId });
   if (permissionError || allowed !== true) redirect("/pharmacie");
 
   const [dossiersResult, insurersResult] = await Promise.all([
     sb.from("dossiers_assurance").select("id,statut,montant_total,montant_prise_en_charge,montant_client,reference_externe,soumis_at,traite_at,created_at,couverture_id")
-      .eq("pharmacie_id", profile.pharmacie_id).order("created_at", { ascending: false }).limit(200),
+      .eq("pharmacie_id", pharmacieId).order("created_at", { ascending: false }).limit(200),
     sb.from("assureurs").select("id,nom,code,actif").eq("actif", true).order("nom", { ascending: true }).limit(200),
   ]);
   const rows = (dossiersResult.data ?? []) as Dossier[];

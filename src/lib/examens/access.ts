@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
+import { examCenterStatusAllows } from "./draft-access";
 
 export type ExamRole = "directeur" | "accueil" | "caissier" | "comptable" | "technicien_laboratoire" | "biologiste" | "manipulateur_imagerie" | "radiologue" | "responsable_qualite" | "responsable_securite";
 export type ExamCapability = "center_manage" | "appointments_read" | "appointments_manage" | "staff_manage" | "staff_read" | "security_read" | "security_manage" | "incident_report" | "equipment_read" | "equipment_manage" | "finance_read" | "finance_write" | "finance_approve" | "communications_read" | "communications_write" | "ai_use" | "result_metadata_read" | "results_draft" | "results_read" | "results_validate" | "results_publish" | "result_files_read" | "quality_manage";
@@ -48,5 +49,8 @@ export async function requireExamCapability(centerId:string,capability:ExamCapab
   const context=await getExamUserContext();
   const assignment=context.activeAssignments.find(a=>a.center_id===centerId);
   if(!assignment || !examRoleHas(assignment.role_key,capability)) redirect("/centre-examens?erreur=habilitation");
+  const {data:center,error}=await context.sb.from("exam_centers").select("id,status").eq("id",centerId).maybeSingle();
+  if(error || !center || !examCenterStatusAllows(center.status,assignment.role_key,[capability]))
+    redirect("/centre-examens?erreur=habilitation");
   return {...context,assignment};
 }

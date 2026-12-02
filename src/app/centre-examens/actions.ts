@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { supabaseServer, supabaseAdmin } from "@/lib/supabase/server";
 import { EXAM_ROLE_CAPABILITIES, type ExamCapability, type ExamRole } from "@/lib/examens/access";
+import { examCenterStatusAllows } from "@/lib/examens/draft-access";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ROLE_KEYS=["accueil","caissier","comptable","technicien_laboratoire","biologiste","manipulateur_imagerie","radiologue","responsable_qualite","responsable_securite"] as const;
@@ -42,6 +43,8 @@ async function requireActor(centerId:string,capabilities:ExamCapability[],return
     return capabilities.every(cap=>allowed.includes(cap));
   });
   if(error||!assignment) fail(returnPath,centerId);
+  const {data:center,error:centerError}=await sb.from("exam_centers").select("id,status").eq("id",centerId).maybeSingle();
+  if(centerError||!center||!examCenterStatusAllows(center.status,assignment.role_key,capabilities))fail(returnPath,centerId);
   return {sb,user:auth.user,assignment,centerId};
 }
 

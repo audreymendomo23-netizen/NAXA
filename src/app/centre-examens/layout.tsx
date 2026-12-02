@@ -22,22 +22,23 @@ export default async function CentreExamensLayout({children}:{children:React.Rea
   const centerIds=[...new Set(context.assignments.map((assignment)=>assignment.center_id))];
   const {data:centers,error}=await context.sb
     .from("exam_centers")
-    .select("id,display_name,address_label,city")
+    .select("id,display_name,address_label,city,status")
     .in("id",centerIds);
 
   if(error||!centers?.length) redirect("/partenaire/examens?erreur=centre");
 
-  const assignments=context.assignments.map((assignment)=>({
+  const assignments=context.assignments.filter(a=>centers.some(c=>c.id===a.center_id&&(c.status==="active"||(c.status==="draft"&&a.role_key==="directeur")))).map((assignment)=>({
     id:assignment.id,
     center_id:assignment.center_id,
     role_key:assignment.role_key,
     role_label:EXAM_ROLE_LABELS[assignment.role_key],
     active_role:assignment.active_role,
     links:navItems
-      .filter((item)=>examRoleHas(assignment.role_key,item.capability))
+      .filter((item)=>examRoleHas(assignment.role_key,item.capability) && (centers.find(c=>c.id===assignment.center_id)?.status==="active" || item.capability==="staff_manage"))
       .map(({href,label})=>({href,label}))
   }));
 
+  if(!assignments.some(a=>a.active_role))redirect("/partenaire/examens?erreur=affectation");
   return (
     <ExamCenterWorkspace
       assignments={assignments}

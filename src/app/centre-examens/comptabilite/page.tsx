@@ -2,7 +2,8 @@ import { getExamUserContext, requireExamCapability, examRoleHas } from "@/lib/ex
 import { createExamAccountingEvent, postExamAccountingEvent } from "../actions";
 
 const fcfa=(n:number)=>Number(n||0).toLocaleString("fr-FR")+" FCFA";
-export default async function ComptaExamensPage({searchParams}:{searchParams:{centre?:string;ok?:string}}){
+export default async function ComptaExamensPage({searchParams:rawSearchParams}:{searchParams:Promise<{centre?:string;ok?:string}>}){
+  const searchParams=await rawSearchParams;
   const context=await getExamUserContext();const centerId=searchParams.centre||context.activeAssignments[0]?.center_id||"";
   const {sb,assignment}=await requireExamCapability(centerId,"finance_read");
   const {data:events,error}=await sb.from("exam_accounting_events").select("id,direction,category,label,amount_fcfa,payment_method,event_date,status,reference,created_at").eq("center_id",centerId).order("event_date",{ascending:false}).limit(500);

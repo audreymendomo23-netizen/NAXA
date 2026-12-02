@@ -16,19 +16,29 @@ const groups=mode==="screens"?[
  ["B2","CASH_RECONCILIATION","/pharmacie/comptable/rapprochements","Trésorerie & rapprochements",["Mouvements de trésorerie"]],
  ["B2","CLOSING","/pharmacie/comptable/clotures","Clôtures comptables",["Ouvrir une période comptable"]],
  ["B2","REJECTIONS","/pharmacie/comptable/rejets-relances","Rejets & relances",[]],
- ["B2","SUPPLIERS_READ_ONLY","/pharmacie/comptable/referentiels","Référentiels & commandes",["Commandes fournisseurs","Fournisseurs visibles","Assureurs actifs"]]
+ ["B2","SUPPLIERS_READ_ONLY","/pharmacie/comptable/referentiels","Référentiels & commandes",["Commandes fournisseurs","Fournisseurs visibles","Assureurs actifs"]],
+ ["B2","SALES_JOURNAL","/pharmacie/comptable/journal-ventes","Journal des ventes",[]],
+ ["B2","ACCOUNTANT_PROFILE","/pharmacie/comptable/profil","Profil & session",["Compte"]],
+ ["B2","ACCOUNTANT_SERVICE","/pharmacie/comptable/service","Prise / fin de service",[]]
  ]},
  {role:"CLIENT",username:"naxa_e2e_acheteur",space:"client",mobile:true,checks:[
  ["B4","DOSAGE_MODE","/client/posologie","Configurer une posologie",["Votre schéma posologique"],"dosage"],
  ["B3","PARTNER_CATALOGUE_DENIAL","/partenaire/catalogue",null,[],"deny"],
  ["B3","HOME_PROVIDER_DENIAL","/partenaire/prestations",null,[],"deny"],
- ["B2","ACCOUNTING_DENIAL","/pharmacie/comptable/rapprochements",null,[],"deny"]
+ ["B2","ACCOUNTING_DENIAL","/pharmacie/comptable/rapprochements",null,[],"deny"],
+ ["B2","CLAIMS_DENIAL","/pharmacie/comptable/creances-bordereaux",null,[],"deny"],
+ ["B2","REJECTIONS_DENIAL","/pharmacie/comptable/rejets-relances",null,[],"deny"],
+ ["B3","CLIENT_CENTRE_DENIAL","/centre-examens",null,[],"deny"],
+ ["B3","CLIENT_CENTRE_PERSONNEL_DENIAL","/centre-examens/personnel",null,[],"deny"]
  ]},
 ]:[
  {role:"EXAM_DIRECTOR",username:"naxa_e2e_exam_director",space:"client",checks:[
  ["B3","DIRECTOR_DRAFT_DASHBOARD","/centre-examens","Constituez l’équipe avant l’ouverture du centre.",[]],
  ["B3","DIRECTOR_STAFF_SETUP","/centre-examens/personnel","Personnel et affectations",["Ajout direct d’un collaborateur"]],
- ["B3","DRAFT_FINANCE_DENIAL","/centre-examens/comptabilite",null,[],"deny"]
+ ["B3","DRAFT_FINANCE_DENIAL","/centre-examens/comptabilite",null,[],"deny"],
+ ["B3","DRAFT_AGENDA_DENIAL","/centre-examens/agenda",null,[],"deny"],
+ ["B3","DRAFT_RESULTS_DENIAL","/centre-examens/resultats",null,[],"deny"],
+ ["B3","DRAFT_EQUIPMENT_DENIAL","/centre-examens/equipements",null,[],"deny"]
  ]}
 ];
 const totals={B2:{pass:0,fail:0},B3:{pass:0,fail:0},B4:{pass:0,fail:0}};
@@ -59,6 +69,8 @@ async function runGroup(browser,g){
      await page.getByRole("heading",{name:heading,exact:true}).first().waitFor({timeout:20000});
      for(const section of sections)await page.getByRole("heading",{name:section,exact:true}).first().waitFor({timeout:15000});
      assert.ok(!await page.getByText(/Application error|Internal Server Error|Catalogue temporairement indisponible/i).count(),"error rendered");
+     if(id==="CLAIMS"||id==="REJECTIONS")assert.ok(!await page.getByText(/Une source est indisponible|Source indisponible/i).count(),"source assurance indisponible");
+     if(id==="DIRECTOR_DRAFT_DASHBOARD")assert.equal(await page.getByRole("link",{name:"Comptabilité",exact:true}).count(),0,"finance visible in draft navigation");
      if(action==="dosage"){
       const interval=page.getByRole("button",{name:"Intervalle",exact:true});
       await interval.click();assert.equal(await interval.getAttribute("aria-pressed"),"true");

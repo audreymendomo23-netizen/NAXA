@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { getExamUserContext, EXAM_ROLE_LABELS, examRoleHas } from "@/lib/examens/access";
 
-export default async function CentreExamensHome({searchParams}:{searchParams:{centre?:string}}){
+export default async function CentreExamensHome({searchParams:rawSearchParams}:{searchParams:Promise<{centre?:string}>}){
+  const searchParams=await rawSearchParams;
   const {sb,assignments,activeAssignments}=await getExamUserContext();
   const centerIds=[...new Set(assignments.map(a=>a.center_id))];
   const {data:centers}=await sb.from("exam_centers").select("id,display_name,address_label,city,status").in("id",centerIds);

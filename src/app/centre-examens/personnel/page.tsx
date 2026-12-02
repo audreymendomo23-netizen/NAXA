@@ -5,7 +5,8 @@ import ExamStaffInvitePanel from "@/components/ExamStaffInvitePanel";
 
 const roles=Object.entries(EXAM_ROLE_LABELS).filter(([key])=>key!=="directeur");
 
-export default async function PersonnelExamensPage({searchParams}:{searchParams:{centre?:string;ok?:string;erreur?:string}}){
+export default async function PersonnelExamensPage({searchParams:rawSearchParams}:{searchParams:Promise<{centre?:string;ok?:string;erreur?:string}>}){
+  const searchParams=await rawSearchParams;
   const context=await getExamUserContext();
   const centerId=searchParams.centre||context.activeAssignments[0]?.center_id||"";
   const {sb,user}=await requireExamCapability(centerId,"staff_manage");
