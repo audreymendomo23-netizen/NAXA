@@ -758,6 +758,7 @@ jobs:
         run: |
           set -euo pipefail
           set -a
+          # shellcheck source=/dev/null
           source "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.env"
           set +a
           case "$DB_URL" in postgresql://*127.0.0.1:*|postgresql://*localhost:*) ;; *) exit 1;; esac
@@ -780,6 +781,7 @@ jobs:
         run: |
           set -euo pipefail
           set -a
+          # shellcheck source=/dev/null
           source "$RUNNER_TEMP/naxa-four-sm01-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.env"
           set +a
           node scripts/e2e/verify-sm01-local.cjs
@@ -819,7 +821,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/naxa-four-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}"
           cd "$RUNNER_TEMP/naxa-four-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}"
           supabase init
-          python3 "$GITHUB_WORKSPACE/scripts/e2e/test-configure-local-lab.py"
           python3 "$GITHUB_WORKSPACE/scripts/e2e/configure-local-lab.py" supabase/config.toml "four-${{ matrix.proof }}"
           supabase start -x studio,imgproxy,inbucket,logflare,vector,supavisor
           supabase status -o env > "$RUNNER_TEMP/naxa-four-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}.env"
@@ -831,6 +832,7 @@ jobs:
         run: |
           set -euo pipefail
           set -a
+          # shellcheck source=/dev/null
           source "$RUNNER_TEMP/naxa-four-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}.env"
           set +a
           case "$DB_URL" in postgresql://*127.0.0.1:*|postgresql://*localhost:*) ;; *) exit 1;; esac

@@ -46,6 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           set -a
+          # shellcheck source=/dev/null
           source "$RUNNER_TEMP/naxa-standalone-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}.env"
           set +a
           case "$DB_URL" in postgresql://*127.0.0.1:*|postgresql://*localhost:*) ;; *) exit 1;; esac

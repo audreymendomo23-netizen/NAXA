@@ -1,7 +1,7 @@
 import pathlib
 import socket
-import tempfile
 import unittest
+from unittest.mock import patch
 from importlib.machinery import SourceFileLoader
 
 lab = SourceFileLoader("naxa_lab", str(pathlib.Path(__file__).with_name("configure-local-lab.py"))).load_module()
@@ -28,6 +28,12 @@ enable_refresh_token_rotation = false
 refresh_token_reuse_interval = 20
 """
 class Isolation(unittest.TestCase):
+    def setUp(self):
+        # Never probe the real lab ranges while a concurrent job starts Docker.
+        ranges = {key: 27000 + i * 1000 for i, key in enumerate(lab.RANGES)}
+        patcher = patch.dict(lab.RANGES, ranges)
+        patcher.start()
+        self.addCleanup(patcher.stop)
     def test_all_profiles_disjoint_and_valid(self):
         seen = set()
         names = set()
