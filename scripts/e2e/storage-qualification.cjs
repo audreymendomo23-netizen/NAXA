@@ -11,8 +11,11 @@ async function retryFixtureUpsert(write, pause = ms => new Promise(resolve => se
 }
 function denialIsProof(status, payload, allowHiddenRead = false) {
   if (status === 401 || status === 403) return true;
-  if (status === 404 && allowHiddenRead) return /not.?found|does not exist/i.test(String(payload?.error ?? "")+" "+String(payload?.message ?? "")+" "+String(payload?.code ?? ""));
+  const reason = String(payload?.error ?? "")+" "+String(payload?.message ?? "")+" "+String(payload?.code ?? "");
+  // Legacy Storage can map a hidden existing object to HTTP 400 (rather
+  // than 404). This is admissible only for a separately proven read fixture.
+  if ((status === 400 || status === 404) && allowHiddenRead && /not.?found|does not exist/i.test(reason)) return true;
   if (status !== 400) return false;
-  return /row.level.security|permission denied|unauthori[sz]ed|access.denied|forbidden|not authorized|insufficient.privilege|invalid.jwt/i.test(String(payload?.error ?? "")+" "+String(payload?.message ?? "")+" "+String(payload?.code ?? ""));
+  return /row.level.security|permission denied|unauthori[sz]ed|access.denied|forbidden|not authorized|insufficient.privilege|invalid.jwt/i.test(reason);
 }
 module.exports = { retryFixtureUpsert, denialIsProof };

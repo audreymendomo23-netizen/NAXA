@@ -241,7 +241,7 @@ async function expectDenied(response, label, allowHiddenRead = false) {
   if (response.ok) throw new Error("ÉCHEC sécurité : " + label + " a été accepté (HTTP " + response.status + ").");
   const payload = await json(response);
   if (!denialIsProof(response.status, payload, allowHiddenRead))
-    throw new Error("Refus de sécurité non prouvé : " + label + " (HTTP " + response.status + ").");
+    throw new Error("Refus de sécurité non prouvé : " + label + " (HTTP " + response.status + ", code=" + (/^[A-Za-z][A-Za-z0-9_]{0,50}$/.test(String(payload?.code ?? "")) ? payload.code : "non fourni") + ").");
 }
 
 async function expectBytes(response, expected, label) {

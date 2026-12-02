@@ -19,5 +19,7 @@ test("service outages, duplicates and generic errors never count as security den
  assert.equal(denialIsProof(400,{message:"new row violates row-level security policy"}),true);
  assert.equal(denialIsProof(404,{message:"Object not found"},false),false);
  assert.equal(denialIsProof(404,{message:"Object not found"},true),true);
+ assert.equal(denialIsProof(400,{error:"Object not found"},true),true);
+ assert.equal(denialIsProof(400,{error:"Object not found"},false),false);
  assert.equal(denialIsProof(403,{}),true);
 });
