@@ -1,0 +1,79 @@
+name: NAXA B1 — SM-01 laboratoire disciplinaire local
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/naxa-b1-sm01-local.yml'
+      - 'scripts/e2e/verify-sm01-local.cjs'
+      - 'scripts/e2e/fixtures/sm01-local-schema.sql'
+      - 'supabase/migrations/20261027020000_promoteur_suspension_disciplinaire.sql'
+      - 'supabase/migrations/20261027030000_sm01_reservations_disciplinaire_et_garde_rpc.sql'
+      - 'supabase/migration_212_reservation_holds_stock_service_inventory.sql'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  discipline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.75.0
+      - name: Démarrer la pile locale jetable sans secrets distants
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/naxa-sm01-local"
+          cd "$RUNNER_TEMP/naxa-sm01-local"
+          supabase init
+          sed -i 's/^project_id = .*/project_id = "naxa-sm01-ci"/' supabase/config.toml
+          supabase start -x studio,imgproxy,inbucket,logflare,vector,supavisor
+          supabase status -o env > "$RUNNER_TEMP/naxa-sm01-local.env"
+          chmod 600 "$RUNNER_TEMP/naxa-sm01-local.env"
+      - name: Installer les migrations SM-01 réelles sur les dépendances de recette
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source "$RUNNER_TEMP/naxa-sm01-local.env"
+          set +a
+          case "$DB_URL" in postgresql://*127.0.0.1:*|postgresql://*localhost:*) ;; *) exit 1;; esac
+          case "$API_URL" in http://127.0.0.1:*|http://localhost:*) ;; *) exit 1;; esac
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f scripts/e2e/fixtures/sm01-local-schema.sql
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,re
+          src=Path("supabase/migration_212_reservation_holds_stock_service_inventory.sql").read_text()
+          matches=re.findall(r"create or replace function public\.restore_stock\(p_resa uuid\)[\s\S]*?\$function\$;",src)
+          assert len(matches)==1
+          Path(os.environ["RUNNER_TEMP"],"sm01-restore-stock.sql").write_text(matches[0])
+          PY
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/sm01-restore-stock.sql"
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261027020000_promoteur_suspension_disciplinaire.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261027030000_sm01_reservations_disciplinaire_et_garde_rpc.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
+      - name: Recettes réelles Auth, RPC, Marketplace, réservations, POS et audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source "$RUNNER_TEMP/naxa-sm01-local.env"
+          set +a
+          node scripts/e2e/verify-sm01-local.cjs
+      - name: Détruire uniquement le laboratoire
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f "$RUNNER_TEMP/naxa-sm01-local/supabase/config.toml" ]; then
+            cd "$RUNNER_TEMP/naxa-sm01-local"
+            supabase stop --no-backup
+          fi
+          rm -f "$RUNNER_TEMP/naxa-sm01-local.env" "$RUNNER_TEMP/sm01-restore-stock.sql"
