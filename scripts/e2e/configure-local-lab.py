@@ -10,6 +10,7 @@ import tomllib
 RANGES = {
     "four-sm01": 21000, "four-native": 22000, "four-application": 23000,
     "standalone-sm01": 24000, "standalone-native": 25000, "standalone-application": 26000,
+    "four-native-v2": 27000, "standalone-native-v2": 28000,
 }
 PORT_RE = re.compile(r"(?m)^([ \t]*(?:port|shadow_port|smtp_port|pop3_port|inspector_port)[ \t]*=[ \t]*)(\d+)([ \t]*(?:#.*)?)$")
 

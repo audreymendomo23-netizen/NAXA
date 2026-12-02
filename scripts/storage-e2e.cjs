@@ -22,6 +22,7 @@
  */
 
 const { randomUUID } = require("node:crypto");
+const { retryFixtureUpsert, denialIsProof } = require("./e2e/storage-qualification.cjs");
 
 const PROJECT_REF = "pwfftcsjyeibxxqhwysw";
 const BUCKET_CREDIT = "credit-marketplace-justificatifs";
@@ -236,8 +237,11 @@ const PNG = Buffer.from(
   "base64"
 );
 
-async function expectDenied(response, label) {
+async function expectDenied(response, label, allowHiddenRead = false) {
   if (response.ok) throw new Error("ÉCHEC sécurité : " + label + " a été accepté (HTTP " + response.status + ").");
+  const payload = await json(response);
+  if (!denialIsProof(response.status, payload, allowHiddenRead))
+    throw new Error("Refus de sécurité non prouvé : " + label + " (HTTP " + response.status + ").");
 }
 
 async function expectBytes(response, expected, label) {
@@ -252,6 +256,7 @@ async function run() {
   const roleSessions = [];
   const passed = [];
   const skipped = [];
+  const independentFailures = [];
   const suffix = randomUUID();
   const pdf = makePdf();
   let userA;
@@ -261,6 +266,14 @@ async function run() {
     await callback();
     passed.push(name);
     process.stdout.write("PASS — " + name + "\n");
+  }
+
+  async function independent(name, callback) {
+    try { await check(name, callback); }
+    catch (error) {
+      independentFailures.push(name);
+      console.error("FAIL — " + name + " : " + String(error.message).slice(0,180));
+    }
   }
 
   let runError = null;
@@ -281,17 +294,20 @@ async function run() {
     });
 
     await check("téléchargement refusé à un autre utilisateur", async () => {
-      await expectDenied(await download(BUCKET_CREDIT, privatePath, userB.token), "lecture inter-utilisateurs");
+      await expectDenied(await download(BUCKET_CREDIT, privatePath, userB.token), "lecture inter-utilisateurs", true);
     });
 
     await check("upload refusé dans le dossier d'un autre utilisateur", async () => {
-      const response = await upload(BUCKET_CREDIT, privatePath, pdf, "application/pdf", userB.token);
+      // A fresh path avoids a duplicate-object error being mistaken for RLS.
+      const foreignPath = userA.id + "/naxa-storage-e2e-denial-" + suffix + ".pdf";
+      cleanupObjects.push([BUCKET_CREDIT, foreignPath]);
+      const response = await upload(BUCKET_CREDIT, foreignPath, pdf, "application/pdf", userB.token);
       await expectDenied(response, "écriture inter-utilisateurs");
     });
 
     await check("lecture privée refusée sans session", async () => {
       const response = await http(objectPath(BUCKET_CREDIT, privatePath, "authenticated"), {});
-      await expectDenied(response, "lecture anonyme du bucket privé");
+      await expectDenied(response, "lecture anonyme du bucket privé", true);
     });
 
     await check("URL signée consommable par le propriétaire", async () => {
@@ -322,7 +338,7 @@ async function run() {
         contentType: "application/json",
         body: JSON.stringify({ expiresIn: 60 }),
       });
-      await expectDenied(response, "signature inter-utilisateurs");
+      await expectDenied(response, "signature inter-utilisateurs", true);
     });
 
     await check("type MIME interdit rejeté", async () => {
@@ -332,6 +348,9 @@ async function run() {
         cleanupObjects.push([BUCKET_CREDIT, badPath]);
         throw new Error("Le bucket privé a accepté un type MIME non autorisé.");
       }
+      const detail = await json(response);
+      if (![400,415].includes(response.status) || !/mime|media.type|content.type|file.type/i.test(String(detail?.message ?? "")+" "+String(detail?.error ?? "")+" "+String(detail?.code ?? "")))
+        throw new Error("Refus MIME non prouvé (HTTP " + response.status + ").");
     });
 
     await check("accès direct refusé aux buckets réservés aux services et à l'administration", async () => {
@@ -349,6 +368,7 @@ async function run() {
           cleanupObjects.push([bucket, path]);
           throw new Error("Un compte client a pu déposer un fichier dans " + bucket + ".");
         }
+        await expectDenied(response, "dépôt Client dans " + bucket);
       }
     });
 
@@ -382,21 +402,21 @@ async function run() {
         await expectBytes(await download(BUCKET_PHARMACY_DOCS, docPath, admin.token), pdf, "Lecture Admin du document");
       });
 
-      await check("Admin actif : remplacement et lecture publique d'une photo médicament", async () => {
+      await independent("Admin actif : remplacement et lecture publique d'une photo médicament", async () => {
         const first = await upload(BUCKET_MEDICAMENTS, medicinePath, PNG, "image/png", admin.token);
         if (!first.ok) throw new Error("Le premier dépôt Admin médicament a échoué (HTTP " + first.status + ").");
         const replacement = Buffer.concat([PNG, Buffer.from([0])]);
-        const replaced = await http(objectPath(BUCKET_MEDICAMENTS, medicinePath), {
+        const replaced = await retryFixtureUpsert(() => http(objectPath(BUCKET_MEDICAMENTS, medicinePath), {
           method: "POST", accessToken: admin.token, contentType: "image/png",
           extraHeaders: { "x-upsert": "true" }, body: replacement,
-        });
+        }));
         if (!replaced.ok) throw new Error("Le remplacement Admin médicament a échoué (HTTP " + replaced.status + ").");
         const publicRead = await http(objectPath(BUCKET_MEDICAMENTS, medicinePath, "public"), {});
         await expectBytes(publicRead, replacement, "Lecture publique après remplacement");
       });
 
       await check("non-Admin : lecture des documents de pharmacie refusée", async () => {
-        await expectDenied(await download(BUCKET_PHARMACY_DOCS, docPath, userA.token), "lecture document Admin");
+        await expectDenied(await download(BUCKET_PHARMACY_DOCS, docPath, userA.token), "lecture document Admin", true);
       });
     } else {
       skipped.push("matrice Admin active (identifiants Admin non configurés)");
@@ -419,12 +439,12 @@ async function run() {
         if (!response.ok) throw new Error("Le dépôt Promoteur dans sa pharmacie a échoué (HTTP " + response.status + ").");
       });
 
-      await check("Promoteur actif : remplacement dans sa pharmacie liée", async () => {
+      await independent("Promoteur actif : remplacement dans sa pharmacie liée", async () => {
         const replacement = Buffer.concat([PNG, Buffer.from([0])]);
-        const response = await http(objectPath(BUCKET_PHARMACY_PHOTOS, ownPath), {
+        const response = await retryFixtureUpsert(() => http(objectPath(BUCKET_PHARMACY_PHOTOS, ownPath), {
           method: "POST", accessToken: promoter.token, contentType: "image/png",
           extraHeaders: { "x-upsert": "true" }, body: replacement,
-        });
+        }));
         if (!response.ok) throw new Error("Le remplacement du logo a échoué (HTTP " + response.status + ").");
         await expectBytes(
           await http(objectPath(BUCKET_PHARMACY_PHOTOS, ownPath, "public"), {}),
@@ -449,6 +469,7 @@ async function run() {
     forgetCleanupObject(cleanupObjects, BUCKET_CREDIT, privatePath);
     process.stdout.write("PASS — suppression du fichier privé par son propriétaire\n");
     passed.push("suppression du fichier privé par son propriétaire");
+    if (independentFailures.length) throw new Error("Contrôles indépendants en échec : " + independentFailures.join(" ; "));
   } catch (error) {
     runError = error;
     throw error;

@@ -15,12 +15,15 @@ function localUrl(value,protocol) {
 async function main(){
   const base=localUrl(process.env.API_URL,"http:").replace(/\/$/,"");
   const db=localUrl(process.env.DB_URL,"postgresql:");
+  const direct=process.env.B00_DIRECT_AUTH_URL?localUrl(process.env.B00_DIRECT_AUTH_URL,"http:").replace(/\/$/,""):null;
+  assert.equal(Boolean(direct),process.env.B00_REQUIRE_V2==="1","direct Auth only for the v2 comparison");
   const anon=process.env.ANON_KEY, admin=process.env.SERVICE_ROLE_KEY;
   assert.ok(anon && admin,"Local keys required");
   const mode=process.argv[2];
   assert.ok(["native","application"].includes(mode),"Explicit independent proof mode required");
   async function call(path, body, token=anon, key=anon,method="POST"){
-    const r=await fetch(base+path,{method,redirect:"error",headers:{apikey:key,Authorization:"Bearer "+token,"Content-Type":"application/json"},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+    const target=direct&&path.startsWith("/auth/v1/")?direct+path.slice("/auth/v1".length):base+path;
+    const r=await fetch(target,{method,redirect:"error",headers:{apikey:key,Authorization:"Bearer "+token,"Content-Type":"application/json"},...(body!==undefined?{body:JSON.stringify(body)}:{})});
     const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null}catch{}
     return {ok:r.ok,status:r.status,data};
   }
@@ -38,6 +41,12 @@ async function main(){
   const refresh=token=>call("/auth/v1/token?grant_type=refresh_token",{refresh_token:token});
   if(mode==="native"){
   const initial=await login(), a=claims(initial.access_token);
+  const sibling=direct?await login():null;
+  if(direct){
+    assert.equal(sql("select count(*) from auth.sessions where id='"+a.session_id+"' and refresh_token_counter is not null"),"1","native v2 counter not active");
+    assert.notEqual(claims(sibling.access_token).session_id,a.session_id);
+    console.log("B00_NATIVE_V2_ACTIVE — verified server-side counter");
+  }
   const r1=await refresh(initial.refresh_token);assert.ok(r1.ok);
   const r2=await refresh(r1.data.refresh_token);assert.ok(r2.ok);
   assert.notEqual(initial.refresh_token,r1.data.refresh_token);
@@ -59,7 +68,8 @@ async function main(){
   const descendant=await refresh(r2.data.refresh_token);
   familyState("after_descendant_attempt");
   assert.ok(isTerminalRefreshRejection(descendant),"B00 native family still accepted: HTTP "+descendant.status+" / "+readAuthErrorCode(descendant.data));
-  console.log("NAXA_B00_NATIVE_FAMILY_REVOKED_PASS — real local Auth, both ancestor and descendant refused");
+  if(sibling){const r=await refresh(sibling.refresh_token);assert.ok(r.ok,"independent session must remain active");}
+  console.log("NAXA_B00_NATIVE_FAMILY_REVOKED_PASS — real local Auth, both ancestor and descendant refused"+(direct?", v2 and independent session verified":""));
   return;
   }
 

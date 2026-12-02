@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        proof: [native, application]
+        proof: [native, application, native-v2]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -54,7 +54,11 @@ jobs:
           if [ "$B00_PROOF" = application ]; then
             psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f docs/security/b00-recovery/session-family.sql
           fi
-          node scripts/e2e/b00-local-family-proof.cjs "$B00_PROOF"
+          if [ "$B00_PROOF" = native-v2 ]; then
+            python3 scripts/e2e/b00-native-v2-local.py "$RUNNER_TEMP/naxa-standalone-b00-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.proof }}/supabase/config.toml"
+          else
+            node scripts/e2e/b00-local-family-proof.cjs "$B00_PROOF"
+          fi
       - name: Nettoyage du seul laboratoire
         if: always()
         shell: bash

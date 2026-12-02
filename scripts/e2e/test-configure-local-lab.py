@@ -30,7 +30,7 @@ refresh_token_reuse_interval = 20
 class Isolation(unittest.TestCase):
     def setUp(self):
         # Never probe the real lab ranges while a concurrent job starts Docker.
-        ranges = {key: 27000 + i * 1000 for i, key in enumerate(lab.RANGES)}
+        ranges = {key: 37000 + i * 1000 for i, key in enumerate(lab.RANGES)}
         patcher = patch.dict(lab.RANGES, ranges)
         patcher.start()
         self.addCleanup(patcher.stop)
