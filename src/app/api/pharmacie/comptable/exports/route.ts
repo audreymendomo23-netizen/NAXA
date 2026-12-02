@@ -1,3 +1,4 @@
+import { accountingPeriod, accountingSourceIncomplete } from "@/lib/compta/accounting-period";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import * as XLSX from "xlsx";
@@ -9,11 +10,6 @@ export const runtime = "nodejs";
 type ExportType = "ventes" | "depenses" | "tresorerie" | "ecritures" | "grand_livre" | "balance" | "bilan" | "resultat" | "tva" | "paie";
 type Row = Record<string, string | number | boolean | null>;
 
-const validDate = (value: string | null) => {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const parsed = new Date(value + "T00:00:00Z");
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
-};
 const safeCell = (value: unknown): string | number => {
   if (typeof value === "number") return value;
   const raw = value == null ? "" : String(value);
@@ -87,12 +83,12 @@ export async function GET(request: Request) {
   if (!type || !["ventes", "depenses", "tresorerie", "ecritures", "grand_livre", "balance"].includes(type)) {
     return NextResponse.json({ error: "type_export_invalide" }, { status: 400 });
   }
-  const debut = validDate(url.searchParams.get("debut"));
-  const fin = validDate(url.searchParams.get("fin"));
-  if ((url.searchParams.get("debut") && !debut) || (url.searchParams.get("fin") && !fin) || (debut && fin && debut > fin)) {
+  const period = accountingPeriod(url.searchParams.get("debut"), url.searchParams.get("fin"));
+  const { debut, fin } = period;
+  if (period.invalid) {
     return NextResponse.json({ error: "periode_invalide" }, { status: 400 });
   }
-  const endExclusive = fin ? new Date(Date.parse(fin + "T00:00:00+01:00") + 86400000).toISOString() : null;
+  const endExclusive = period.until;
   const limit = 5000;
   let query: any;
   let dateField: string;
@@ -100,17 +96,17 @@ export async function GET(request: Request) {
   if (type === "ventes") {
     dateField = "created_at";
     columns = ["Date création", "Date paiement", "Référence vente", "Statut", "Brut FCFA", "Remise FCFA", "Net FCFA", "Mode de paiement", "Référence paiement"];
-    query = sb.from("ventes").select("created_at,paid_at,numero_vente,statut,total_brut,remise,total_net,mode_paiement,paiement_ref")
+    query = sb.from("ventes").select("created_at,paid_at,numero_vente,statut,total_brut,remise,total_net,mode_paiement,paiement_ref", { count: "exact" })
       .eq("pharmacie_id", pharmacieId).order("created_at", { ascending: true }).limit(limit);
   } else if (type === "depenses") {
     dateField = "date_depense";
     columns = ["Date dépense", "Référence", "Montant FCFA", "Statut", "Créée le"];
-    query = sb.from("depenses").select("date_depense,reference,montant,statut,created_at")
+    query = sb.from("depenses").select("date_depense,reference,montant,statut,created_at", { count: "exact" })
       .eq("pharmacie_id", pharmacieId).order("date_depense", { ascending: true }).limit(limit);
   } else if (type === "tresorerie") {
     dateField = "date_operation";
     columns = ["Date opération", "Nature", "Montant FCFA", "Référence", "Type source", "Référence source"];
-    query = sb.from("tresorerie_mouvements").select("date_operation,nature,montant,reference,source_type,source_id")
+    query = sb.from("tresorerie_mouvements").select("date_operation,nature,montant,reference,source_type,source_id", { count: "exact" })
       .eq("pharmacie_id", pharmacieId).order("date_operation", { ascending: true }).limit(limit);
   } else {
     dateField = "date_ecriture";
@@ -121,16 +117,16 @@ export async function GET(request: Request) {
     } else {
       columns = ["Date écriture", "Journal", "Référence source", "Libellé", "Type source", "Identifiant source"];
     }
-    query = sb.from("compta_ecriture").select("id,date_ecriture,journal_code,reference_source,libelle,source_type,source_id")
+    query = sb.from("compta_ecriture").select("id,date_ecriture,journal_code,reference_source,libelle,source_type,source_id", { count: "exact" })
       .eq("pharmacie_id", pharmacieId).order("date_ecriture", { ascending: true }).limit(limit);
   }
   const dateOnly = type === "depenses" || type === "ecritures" || type === "grand_livre" || type === "balance";
-  if (debut) query = query.gte(dateField, dateOnly ? debut : debut + "T00:00:00+01:00");
+  if (debut) query = query.gte(dateField, dateOnly ? debut : period.from!);
   if (dateOnly && fin) query = query.lte(dateField, fin);
   else if (type === "depenses" && fin) query = query.lte(dateField, fin);
   else if (endExclusive) query = query.lt(dateField, endExclusive);
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) {
     const admin = supabaseAdmin();
     await admin.rpc("compta_auditer", {
@@ -141,23 +137,25 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "source_indisponible" }, { status: 503 });
   }
   const rows = (data ?? []) as Row[];
-  let sourceTruncated = rows.length === limit;
+  let sourceTruncated = accountingSourceIncomplete(count, rows.length);
   let records: (string | number)[][];
   if (type === "grand_livre" || type === "balance") {
     const entryIds = rows.map(row => String(row.id ?? "")).filter(Boolean);
     const lineResult = entryIds.length
-      ? await sb.from("compta_ligne").select("ecriture_id,compte_id,libelle,debit_fcfa,credit_fcfa").eq("pharmacie_id", pharmacieId).in("ecriture_id", entryIds).limit(limit)
-      : { data: [], error: null };
+      ? await sb.from("compta_ligne").select("ecriture_id,compte_id,libelle,debit_fcfa,credit_fcfa", { count: "exact" }).eq("pharmacie_id", pharmacieId).in("ecriture_id", entryIds).limit(limit)
+      : { data: [], error: null, count: 0 };
     if (lineResult.error) return NextResponse.json({ error: "lignes_comptables_indisponibles" }, { status: 503 });
     const lineRows = (lineResult.data ?? []) as Row[];
-    sourceTruncated = sourceTruncated || lineRows.length === limit;
+    sourceTruncated = sourceTruncated || accountingSourceIncomplete(lineResult.count, lineRows.length);
     const accountIds = [...new Set(lineRows.map(line => String(line.compte_id ?? "")).filter(Boolean))];
     const accountResult = accountIds.length
-      ? await sb.from("compta_plan_comptable").select("id,code,libelle,classe,statut").eq("pharmacie_id", pharmacieId).in("id", accountIds)
-      : { data: [], error: null };
+      ? await sb.from("compta_plan_comptable").select("id,code,libelle,classe,statut", { count: "exact" }).eq("pharmacie_id", pharmacieId).in("id", accountIds)
+      : { data: [], error: null, count: 0 };
     if (accountResult.error) return NextResponse.json({ error: "plan_comptable_indisponible" }, { status: 503 });
     const accounts = new Map(((accountResult.data ?? []) as Row[]).map(account => [String(account.id), account]));
     const entries = new Map(rows.map(entry => [String(entry.id), entry]));
+    sourceTruncated = sourceTruncated || accountingSourceIncomplete(accountResult.count, accounts.size) || accounts.size !== accountIds.length;
+    if (sourceTruncated) return NextResponse.json({ error: "source_comptable_incomplete", detail: "Resserrez la période : aucune balance ni grand livre partiel ne sera présenté comme complet." }, { status: 409 });
     if (type === "grand_livre") {
       records = lineRows.map(line => {
         const entry = entries.get(String(line.ecriture_id));

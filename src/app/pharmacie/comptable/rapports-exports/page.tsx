@@ -1,3 +1,4 @@
+import { accountingPeriod, accountingSourceIncomplete } from "@/lib/compta/accounting-period";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -7,12 +8,7 @@ export const dynamic = "force-dynamic";
 const fcfa = (value: number) => new Intl.NumberFormat("fr-CM", {
   style: "currency", currency: "XAF", maximumFractionDigits: 0,
 }).format(value);
-const validDate = (value: string | undefined) => {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
-  const parsed = new Date(value + "T00:00:00Z");
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : "";
-};
-const endExclusive = (value: string) => new Date(Date.parse(value + "T00:00:00+01:00") + 86400000).toISOString();
+
 
 export default async function RapportsExportsPage({ searchParams }: { searchParams?: Promise<{ debut?: string; fin?: string }> }) {
   const filters = await searchParams;
@@ -29,19 +25,20 @@ export default async function RapportsExportsPage({ searchParams }: { searchPara
   const { data: allowed, error: permissionError } = await sb.rpc("compta_scope_autorise", { p_pharmacie: pharmacieId });
   if (permissionError || allowed !== true) redirect("/pharmacie");
 
-  const debut = validDate(filters?.debut);
-  const fin = validDate(filters?.fin);
-  const invalidPeriod = Boolean(debut && fin && debut > fin);
-  const fromTimestamp = debut ? debut + "T00:00:00+01:00" : null;
-  const toTimestamp = fin ? endExclusive(fin) : null;
+  const period = accountingPeriod(filters?.debut, filters?.fin);
+  const debut = period.debut ?? "";
+  const fin = period.fin ?? "";
+  const invalidPeriod = period.invalid;
+  const fromTimestamp = period.from;
+  const toTimestamp = period.until;
 
-  let salesQuery = sb.from("ventes").select("statut,total_net,created_at,paid_at")
+  let salesQuery = sb.from("ventes").select("statut,total_net,created_at,paid_at", { count: "exact" })
     .eq("pharmacie_id", pharmacieId).order("created_at", { ascending: false }).limit(5000);
-  let expensesQuery = sb.from("depenses").select("montant,date_depense,statut")
+  let expensesQuery = sb.from("depenses").select("montant,date_depense,statut", { count: "exact" })
     .eq("pharmacie_id", pharmacieId).order("date_depense", { ascending: false }).limit(5000);
-  let cashQuery = sb.from("tresorerie_mouvements").select("montant,date_operation,nature")
+  let cashQuery = sb.from("tresorerie_mouvements").select("montant,date_operation,nature", { count: "exact" })
     .eq("pharmacie_id", pharmacieId).order("date_operation", { ascending: false }).limit(5000);
-  let entriesQuery = sb.from("compta_ecriture").select("id,date_ecriture")
+  let entriesQuery = sb.from("compta_ecriture").select("id,date_ecriture", { count: "exact" })
     .eq("pharmacie_id", pharmacieId).order("date_ecriture", { ascending: false }).limit(5000);
   if (fromTimestamp) {
     salesQuery = salesQuery.gte("created_at", fromTimestamp);
@@ -56,7 +53,7 @@ export default async function RapportsExportsPage({ searchParams }: { searchPara
     entriesQuery = entriesQuery.lte("date_ecriture", fin!);
   }
   const [salesResult, expensesResult, cashResult, entriesResult] = invalidPeriod
-    ? [{ data: null, error: { message: "Période invalide" } }, { data: null, error: { message: "Période invalide" } }, { data: null, error: { message: "Période invalide" } }, { data: null, error: { message: "Période invalide" } }] as const
+    ? [{ data: null, error: { message: "Période invalide" }, count: null }, { data: null, error: { message: "Période invalide" }, count: null }, { data: null, error: { message: "Période invalide" }, count: null }, { data: null, error: { message: "Période invalide" }, count: null }] as const
     : await Promise.all([salesQuery, expensesQuery, cashQuery, entriesQuery]);
   const { data: scheduledReports, error: scheduledReportsError } = await sb.from("rapports")
     .select("id,periode,du,au,texte,created_at,contenu")
@@ -74,10 +71,10 @@ export default async function RapportsExportsPage({ searchParams }: { searchPara
   const entries = entriesResult.data ?? [];
   const hasErrors = Boolean(salesResult.error || expensesResult.error || cashResult.error || entriesResult.error);
   const paidSales = sales.filter(row => row.statut === "payee");
-  const totalPaid = paidSales.reduce((sum, row) => sum + (row.total_net ?? 0), 0);
-  const expenseTotal = expenses.reduce((sum, row) => sum + (row.montant ?? 0), 0);
-  const movementTotal = movements.reduce((sum, row) => sum + (row.montant ?? 0), 0);
-  const truncated = [sales, expenses, movements, entries].some(rows => rows.length === 5000);
+  const totalPaid = paidSales.reduce((sum, row) => sum + Number(row.total_net ?? 0), 0);
+  const expenseTotal = expenses.reduce((sum, row) => sum + Number(row.montant ?? 0), 0);
+  const movementTotal = movements.reduce((sum, row) => sum + Number(row.montant ?? 0), 0);
+  const truncated = [salesResult, expensesResult, cashResult, entriesResult].some(result => accountingSourceIncomplete(result.count, result.data?.length ?? 0));
   const qs = (type: string, format: string) => {
     const params = new URLSearchParams({ type, format });
     if (debut) params.set("debut", debut);
@@ -95,15 +92,15 @@ export default async function RapportsExportsPage({ searchParams }: { searchPara
       <label className="text-sm font-medium text-slate-700">Fin de période<input name="fin" type="date" defaultValue={fin} className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 px-3" /></label>
       <div className="flex items-end gap-2"><button className="min-h-11 rounded-xl bg-naxa-green-900 px-4 font-semibold text-white">Appliquer</button><Link href="/pharmacie/comptable/rapports-exports" className="rounded-xl border border-slate-300 px-4 py-3 text-sm">Réinitialiser</Link></div>
     </form>
-    {invalidPeriod && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">La date de début doit être antérieure ou égale à la date de fin.</p>}
+    {invalidPeriod && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">Période invalide : vérifiez les dates et leur ordre.</p>}
     {hasErrors && !invalidPeriod && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Certaines sources ne sont pas accessibles. Les indicateurs concernés ne doivent pas être interprétés comme des zéros ou comme un état complet.</p>}
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <article className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-600">Ventes payées chargées</p><p className="mt-2 text-2xl font-extrabold">{sales.filter(row => row.statut === "payee").length}</p><p className="mt-1 text-sm text-slate-600">{fcfa(totalPaid)}</p><p className="text-xs text-slate-500">Total net des ventes payées chargées</p></article>
-      <article className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-600">Dépenses enregistrées</p><p className="mt-2 text-2xl font-extrabold">{expenses.length}</p><p className="mt-1 text-sm text-slate-600">{fcfa(expenseTotal)}</p><p className="text-xs text-slate-500">Toutes les dépenses chargées, sans déduction de statut</p></article>
-      <article className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-600">Mouvements de trésorerie</p><p className="mt-2 text-2xl font-extrabold">{movements.length}</p><p className="mt-1 text-sm text-slate-600">{fcfa(movementTotal)}</p><p className="text-xs text-slate-500">Somme brute des mouvements, entrées et sorties non compensées</p></article>
-      <article className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-600">Écritures comptables</p><p className="mt-2 text-2xl font-extrabold">{entries.length}</p><p className="mt-1 text-xs text-slate-500">Écritures enregistrées sur la période</p></article>
+      <article className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-600">Ventes payées chargées</p><p className="mt-2 text-2xl font-extrabold">{salesResult.error ? "—" : paidSales.length}</p><p className="mt-1 text-sm text-slate-600">{salesResult.error ? "—" : fcfa(totalPaid)}</p><p className="text-xs text-slate-500">Total net des ventes payées chargées</p></article>
+      <article className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-600">Dépenses enregistrées</p><p className="mt-2 text-2xl font-extrabold">{expensesResult.error ? "—" : expenses.length}</p><p className="mt-1 text-sm text-slate-600">{expensesResult.error ? "—" : fcfa(expenseTotal)}</p><p className="text-xs text-slate-500">Toutes les dépenses chargées, sans déduction de statut</p></article>
+      <article className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-600">Mouvements de trésorerie</p><p className="mt-2 text-2xl font-extrabold">{cashResult.error ? "—" : movements.length}</p><p className="mt-1 text-sm text-slate-600">{cashResult.error ? "—" : fcfa(movementTotal)}</p><p className="text-xs text-slate-500">Somme brute des mouvements, entrées et sorties non compensées</p></article>
+      <article className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-600">Écritures comptables</p><p className="mt-2 text-2xl font-extrabold">{entriesResult.error ? "—" : entries.length}</p><p className="mt-1 text-xs text-slate-500">Écritures enregistrées sur la période</p></article>
     </section>
-    {truncated && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Au moins une source atteint la limite de 5 000 lignes. Les indicateurs affichés sont partiels ; resserrez la période et vérifiez l’en-tête de l’export avant de l’utiliser.</p>}
+    {truncated && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Au moins une source est incomplète ou son nombre total est indisponible. Les indicateurs affichés sont partiels ; resserrez la période et vérifiez l’en-tête de l’export avant de l’utiliser.</p>}
     <section className="rounded-2xl border border-slate-200 bg-white p-4">
       <h2 className="text-lg font-bold">Générer un rapport</h2>
       <p className="mt-1 text-sm text-slate-600">Choisissez une source et un format. Les téléchargements recontrôlent la session, le privilège et la pharmacie côté serveur. L’empreinte SHA-256 est renvoyée dans l’en-tête de réponse et conservée dans le journal d’audit.</p>
