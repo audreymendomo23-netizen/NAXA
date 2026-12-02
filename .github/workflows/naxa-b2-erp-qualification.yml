@@ -6,6 +6,7 @@ on:
       - '.github/workflows/naxa-b2-erp-qualification.yml'
       - 'scripts/e2e/verify-bulk234-applicative.cjs'
       - 'scripts/test-b2-accounting-period.cjs'
+      - 'scripts/e2e/verify-b2-inventory-runtime.cjs'
       - 'src/lib/compta/accounting-period.ts'
       - 'src/app/pharmacie/comptable/**'
       - 'src/app/api/pharmacie/comptable/exports/route.ts'
@@ -103,6 +104,14 @@ jobs:
             else echo "::error::B2_SUITE $label FAIL"; failures=$((failures+1)); fi
           }
           run_suite UI_EXPORTS node scripts/e2e/verify-bulk234-applicative.cjs b2
+          if node scripts/e2e/verify-b2-inventory-runtime.cjs; then
+            echo "B2_SUITE INVENTORY_RUNTIME PASS"
+          else
+            inventory_rc=$?
+            echo "::error::B2_SUITE INVENTORY_RUNTIME FAIL"
+            if [ "$inventory_rc" -eq 2 ]; then exit 1; fi
+            failures=$((failures+1))
+          fi
           run_suite CREDIT_REFUND node scripts/e2e/verify-credit-refund-runtime.cjs
           run_suite CREDIT_POS node scripts/e2e/verify-credit-pos-browser.cjs
           run_suite CREDIT_MARKETPLACE node scripts/e2e/verify-credit-marketplace-browser.cjs
