@@ -1,0 +1,419 @@
+name: NAXA — quatre BULKS applicatifs audités
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/naxa-four-bulk-applicative.yml'
+      - 'scripts/e2e/verify-bulk234-applicative.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: naxa-replay-promoteur-secret-safe-v2
+  cancel-in-progress: false
+
+jobs:
+  provision-and-verify:
+    name: B1 B2 B3 B4 — parcours navigateur Replay (fixtures communes protégées)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      SUPABASE_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+      NAXA_STORAGE_E2E_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      NAXA_STORAGE_E2E_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      NAXA_STORAGE_E2E_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+      NAXA_STORAGE_E2E_ADMIN_EMAIL: naxa.e2e.20261104.admin@example.invalid
+      NAXA_STORAGE_E2E_PROMOTEUR_EMAIL: naxa.e2e.promoteur@example.invalid
+      NAXA_STORAGE_E2E_REQUIRE_ROLE_MATRIX: "1"
+    steps:
+      - name: Checkout source main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "22"
+      - name: Vérifier les secrets et épingler Replay
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$NAXA_STORAGE_E2E_URL"
+          test -n "$NAXA_STORAGE_E2E_ADMIN_KEY"
+          test -n "$NAXA_STORAGE_E2E_ANON_KEY"
+          case "$NAXA_STORAGE_E2E_URL" in
+            https://pwfftcsjyeibxxqhwysw.supabase.co) ;;
+            *) echo "::error::Ce workflow est strictement limité à NAXA Replay ; Production est refusée."; exit 1 ;;
+          esac
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+      - name: Créer ou reprendre le Promoteur E2E sur Replay
+        if: steps.preflight.outputs.configured == 'true'
+        run: node scripts/e2e/provision-replay-promoteur-safe-v2.cjs
+      - name: Préparer la fixture Admin E2E existante sans exposer son secret
+        if: steps.preflight.outputs.configured == 'true'
+        run: node scripts/e2e/provision-replay-admin-safe.cjs
+      - name: Préparer la fixture Client/Livreur via le parcours invitation sur Replay
+        if: steps.preflight.outputs.configured == 'true'
+        run: node scripts/e2e/provision-replay-livreur-safe.cjs
+      - name: Préparer Client, Caisse, Stock, Comptable et Pharmacien sur Replay
+        if: steps.preflight.outputs.configured == 'true'
+        run: node scripts/e2e/provision-replay-pharmacy-staff-safe.cjs
+      - name: Créer la pharmacie technique masquée et affecter le Responsable par le Promoteur
+        if: steps.preflight.outputs.configured == 'true'
+        run: node scripts/e2e/provision-replay-expiry-pharmacy-safe.cjs
+      - name: Provisionner la fixture crédit isolée existante
+        if: steps.preflight.outputs.configured == 'true'
+        run: node scripts/e2e/provision-replay-credit-pharmacy-safe.cjs
+      - name: Installer Chromium et construire NAXA
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false playwright@1.65.1
+          npx playwright install --with-deps chromium
+      - name: Générer un secret cron et des clés VAPID éphémères pour ce run
+        if: always() && steps.preflight.outputs.configured == 'true'
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const crypto = require("node:crypto");
+          const webpush = require("web-push");
+          const vapid = webpush.generateVAPIDKeys();
+          const cron = crypto.randomBytes(32).toString("hex");
+          fs.appendFileSync(process.env.GITHUB_ENV,
+            "CRON_SECRET=" + cron + "\n" +
+            "NAXA_VAPID_PUBLIC_KEY=" + vapid.publicKey + "\n" +
+            "NAXA_VAPID_PRIVATE_KEY=" + vapid.privateKey + "\n",
+            { encoding: "utf8", mode: 0o600 }
+          );
+          process.stdout.write("::add-mask::" + cron + "\n");
+          process.stdout.write("::add-mask::" + vapid.privateKey + "\n");
+          NODE
+      - name: Construire et vérifier la qualité sans régression
+        id: build
+        run: npm run build
+      - name: Exécuter les parcours B1 B2 B3 B4 audités
+        if: steps.build.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SUPABASE_SECRET_KEY="$NAXA_STORAGE_E2E_ADMIN_KEY"
+          NAXA_RATE_LIMIT_SECRET="$(openssl rand -hex 32)"
+          export NAXA_RATE_LIMIT_SECRET
+          echo "::add-mask::$NAXA_RATE_LIMIT_SECRET"
+          npm run start -- --hostname 127.0.0.1 > "$RUNNER_TEMP/naxa-b1-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in $(seq 1 60); do
+            echo "Readiness $attempt/60"
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then ready=true; break; fi
+            sleep 2
+          done
+          test "$ready" = true
+          failures=0
+          run_suite() {
+            local label="$1"; shift
+            if "$@"; then echo "::notice::B1_BULK $label PASS"
+            else echo "::error::B1_BULK $label FAIL"; failures=$((failures+1)); fi
+          }
+          run_suite RECEIPT_SEED node scripts/e2e/b1-receipt-fixture.cjs
+          run_suite APP_18 node scripts/e2e/verify-b1-applicative.cjs
+          run_suite RECEIPT_EXACT_AND_FAQ node scripts/e2e/verify-b1-applicative.cjs --last-two
+          run_suite RECEIPT_CLEANUP node scripts/e2e/b1-receipt-fixture.cjs --cleanup
+          run_suite APP_4_UNIVERSES node scripts/e2e/verify-universe-menu-browser.cjs
+          # B4 push first: credit changes the expiry-stock fixture's active role.
+          run_suite B4_WEB_PUSH node scripts/e2e/verify-replay-expiry-webpush.cjs
+          # B2, B3 and B4 read-only screens share a browser, but distinct users
+          # run in parallel. Mutating scenarios follow on the same locked runner.
+          run_suite B234_UI node scripts/e2e/verify-bulk234-applicative.cjs screens
+          run_suite B2_CREDIT_POS node scripts/e2e/verify-credit-pos-browser.cjs
+          run_suite B2_CREDIT_MARKETPLACE node scripts/e2e/verify-credit-marketplace-browser.cjs
+          run_suite B2_CREDIT_ACCOUNTING node scripts/e2e/verify-credit-accounting-browser.cjs
+          echo "BULK_APP_SHARED_FAILURES=$failures"
+          test "$failures" -eq 0
+      - name: B3 — provisionnement du centre existant, hors exploitation
+        id: centre
+        if: always() && steps.preflight.outputs.configured == 'true' && steps.build.outcome == 'success'
+        run: node scripts/e2e/provision-replay-exam-center-staff.cjs
+      - name: B3 — parcours navigateur Directeur et refus exploitation du centre en attente
+        if: always() && steps.centre.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SUPABASE_SECRET_KEY="$NAXA_STORAGE_E2E_ADMIN_KEY"
+          NAXA_RATE_LIMIT_SECRET="$(openssl rand -hex 32)"
+          export NAXA_RATE_LIMIT_SECRET
+          echo "::add-mask::$NAXA_RATE_LIMIT_SECRET"
+          npm start -- --hostname 127.0.0.1 > "$RUNNER_TEMP/naxa-b3-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then ready=true; break; fi
+            sleep 2
+          done
+          test "$ready" = true
+          node scripts/e2e/verify-bulk234-applicative.cjs centre
+      - name: Nettoyage de secours de la fixture de reçu Replay
+        if: always() && steps.preflight.outputs.configured == 'true'
+        run: |
+          if [ -f "$RUNNER_TEMP/naxa-b1-receipt.json" ]; then node scripts/e2e/b1-receipt-fixture.cjs --cleanup; fi
+      - name: Nettoyer les fichiers de mots de passe éphémères (toujours)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -z "${NAXA_STORAGE_E2E_ADMIN_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_ADMIN_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_PROMOTEUR_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_PROMOTEUR_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_LIVREUR_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_LIVREUR_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_EXPIRY_STOCK_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_EXPIRY_STOCK_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_EXPIRY_RESPONSABLE_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_EXPIRY_RESPONSABLE_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_EXPIRY_RESPONSABLE_OVERFLOW_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_EXPIRY_RESPONSABLE_OVERFLOW_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_CLIENT_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_CLIENT_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_CAISSE_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_CAISSE_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_STOCK_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_STOCK_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_COMPTABLE_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_COMPTABLE_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_PHARMACIEN_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_PHARMACIEN_PASSWORD_FILE"
+          [ -z "${NAXA_STORAGE_E2E_EXAM_DIRECTOR_PASSWORD_FILE:-}" ] || rm -f "$NAXA_STORAGE_E2E_EXAM_DIRECTOR_PASSWORD_FILE"
+
+  support-livechat-browser:
+    name: B1 — Assistance et messagerie, Chromium sur Replay
+    needs: provision-and-verify
+    if: always() && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      NAXA_STORAGE_E2E_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      NAXA_STORAGE_E2E_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      NAXA_STORAGE_E2E_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      SUPABASE_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Installer Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Vérifier les secrets et refuser Production
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$NAXA_STORAGE_E2E_URL"
+          test -n "$NAXA_STORAGE_E2E_ANON_KEY"
+          test -n "$NAXA_STORAGE_E2E_ADMIN_KEY"
+          test "$NAXA_STORAGE_E2E_URL" = "https://pwfftcsjyeibxxqhwysw.supabase.co"
+      - name: Installer les dépendances verrouillées
+        run: npm ci --no-audit --no-fund
+      - name: Installer Playwright et Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.65.1
+          npx playwright install chromium
+      - name: Démarrer TURN éphémère pour la preuve WebRTC
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y coturn
+          # Debian peut démarrer le service système au post-install. On l'arrête
+          # avant de lancer l'instance de recette avec notre secret éphémère.
+          sudo systemctl stop coturn.service 2>/dev/null || true
+          sudo service coturn stop 2>/dev/null || true
+          sudo pkill -x turnserver 2>/dev/null || true
+          TURN_SECRET="$(openssl rand -hex 32)"
+          TURN_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+          echo "::add-mask::$TURN_SECRET"
+          {
+            echo "NAXA_TURN_URLS=turn:127.0.0.1:$TURN_PORT?transport=udp"
+            echo "NAXA_TURN_SHARED_SECRET=$TURN_SECRET"
+            echo "NAXA_TURN_CREDENTIAL_TTL_SECONDS=300"
+          } >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/coturn.conf" <<EOF
+          listening-ip=127.0.0.1
+          relay-ip=127.0.0.1
+          listening-port=$TURN_PORT
+          min-port=49160
+          max-port=49200
+          realm=naxa-replay-e2e.local
+          fingerprint
+          use-auth-secret
+          static-auth-secret=$TURN_SECRET
+          allow-loopback-peers
+          no-multicast-peers
+          no-cli
+          no-tls
+          no-dtls
+          simple-log
+          log-file=$RUNNER_TEMP/coturn.log
+          EOF
+          turnserver -c "$RUNNER_TEMP/coturn.conf" > "$RUNNER_TEMP/coturn.stdout.log" 2>&1 &
+          TURN_PID=$!
+          echo "$TURN_PID" > "$RUNNER_TEMP/coturn.pid"
+          ready=0
+          for _ in $(seq 1 30); do
+            if kill -0 "$TURN_PID" 2>/dev/null; then
+              SOCKETS="$(ss -H -lunp "sport = :$TURN_PORT" 2>/dev/null || true)"
+              if echo "$SOCKETS" | grep -q "pid=$TURN_PID"; then
+                ready=1
+                break
+              fi
+            else
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "PID attendu : $TURN_PID ; port attendu : $TURN_PORT"
+            pgrep -a -x turnserver || true
+            ss -lntup || true
+            cat "$RUNNER_TEMP/coturn.stdout.log" "$RUNNER_TEMP/coturn.log" 2>/dev/null || true
+            echo "::error::L'instance TURN personnalisée n'est pas propriétaire de son socket UDP."
+            exit 1
+          fi
+          echo "TURN éphémère prêt : port UDP $TURN_PORT, PID $TURN_PID."
+      - name: Construire NAXA avec la configuration Replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SUPABASE_SECRET_KEY="$NAXA_STORAGE_E2E_ADMIN_KEY"
+          NAXA_RATE_LIMIT_SECRET="$(openssl rand -hex 32)"
+          export NAXA_RATE_LIMIT_SECRET
+          echo "::add-mask::$SUPABASE_SECRET_KEY"
+          echo "::add-mask::$NAXA_RATE_LIMIT_SECRET"
+          npm run build
+      - name: Démarrer le serveur local de recette
+        id: support_server
+        env:
+          NAXA_E2E_WEB_BASE_URL: http://127.0.0.1:3000
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SUPABASE_SECRET_KEY="$NAXA_STORAGE_E2E_ADMIN_KEY"
+          NAXA_RATE_LIMIT_SECRET="$(openssl rand -hex 32)"
+          export NAXA_RATE_LIMIT_SECRET
+          npm start -- --hostname 127.0.0.1 > "$RUNNER_TEMP/naxa-support-server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/naxa-support-server.pid"
+          ready=0
+          for _ in $(seq 1 60); do
+            if curl --silent --show-error --fail http://127.0.0.1:3000/connexion >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            tail -n 160 "$RUNNER_TEMP/naxa-support-server.log" || true
+            echo "::error::Le serveur local NAXA n'a pas démarré."
+            exit 1
+          fi
+      - name: Recette réelle Client ↔ Admin, Realtime, statuts, fichiers et /aide
+        if: always() && steps.support_server.outcome == 'success'
+        env:
+          NAXA_E2E_WEB_BASE_URL: http://127.0.0.1:3000
+        run: node scripts/e2e/naxa-support-livechat-browser.cjs
+      - name: Recette navigateur Promoteur et Livreur ↔ Admin
+        if: always() && steps.support_server.outcome == 'success'
+        env:
+          NAXA_E2E_WEB_BASE_URL: http://127.0.0.1:3000
+        run: node scripts/e2e/naxa-professional-support-browser.cjs
+      - name: Recette navigateur Agents NAXA — comptes, permissions, RLS, Livechat et cycle de vie
+        if: always() && steps.support_server.outcome == 'success'
+        env:
+          NAXA_E2E_WEB_BASE_URL: http://127.0.0.1:3000
+        run: node scripts/e2e/naxa-support-agent-browser.cjs
+      - name: Nettoyage de secours des comptes et tickets Agents Replay
+        if: always()
+        run: node scripts/e2e/naxa-support-agent-browser.cjs --cleanup
+      - name: Nettoyage de secours des recettes professionnelles Replay
+        if: always()
+        run: node scripts/e2e/naxa-professional-support-browser.cjs --cleanup
+      - name: Nettoyage de secours Replay
+        if: always()
+        run: node scripts/e2e/naxa-support-livechat-browser.cjs --cleanup
+      - name: Logs serveur si échec
+        if: failure()
+        shell: bash
+        run: |
+          echo "::group::Logs serveur NAXA Support E2E"
+          tail -n 160 "$RUNNER_TEMP/naxa-support-server.log" || true
+          echo "::group::Logs relais TURN"
+          tail -n 160 "$RUNNER_TEMP/coturn.stdout.log" "$RUNNER_TEMP/coturn.log" 2>/dev/null || true
+          echo "::endgroup::"
+          echo "::endgroup::"
+      - name: Arrêter le serveur local
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/naxa-support-server.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/naxa-support-server.pid")" 2>/dev/null || true
+          fi
+          if [ -f "$RUNNER_TEMP/coturn.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/coturn.pid")" 2>/dev/null || true
+          fi
+
+  b4-native-emulator:
+    name: B4 — Android instrumentation réelle sur émulateur isolé
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      NAXA_BASE_URL: http://10.0.2.2:3000
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.9 (AGP 8.7.3)
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Vérifier que l'émulateur est strictement connecté à Replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$SUPABASE_URL" = "https://pwfftcsjyeibxxqhwysw.supabase.co" || { echo "::error::Android E2E refuse tout projet autre que Replay"; exit 1; }
+          test -n "$SUPABASE_ANON_KEY" || { echo "::error::Clé publique Replay absente"; exit 1; }
+          test "$NAXA_BASE_URL" = "http://10.0.2.2:3000" || { echo "::error::Android E2E refuse le backend NAXA Production"; exit 1; }
+
+      - name: Run encrypted queue and WorkManager tests on API 35 emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            set -eu
+            test -n "$SUPABASE_URL"
+            test -n "$SUPABASE_ANON_KEY"
+            cd android && gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest
+
+      - name: Publish emulator instrumentation reports
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: naxa-android-emulator-instrumentation-reports
+          path: |
+            android/app/build/reports/androidTests/
+            android/app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+          retention-days: 7
