@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/naxa-four-bulk-applicative.yml'
       - 'scripts/e2e/verify-bulk234-applicative.cjs'
+      - 'scripts/e2e/install-playwright-isolated.sh'
       - 'src/middleware.ts'
       - 'src/lib/examens/**'
       - 'src/app/centre-examens/**'
@@ -74,10 +75,10 @@ jobs:
         if: steps.preflight.outputs.configured == 'true'
         run: node scripts/e2e/provision-replay-credit-pharmacy-safe.cjs
       - name: Installer Chromium et construire NAXA
+        id: browser_tools
         run: |
           npm ci --no-audit --no-fund
-          npm install --no-save --package-lock=false playwright@1.65.1
-          npx playwright install --with-deps chromium
+          bash scripts/e2e/install-playwright-isolated.sh --with-deps
       - name: Générer un secret cron et des clés VAPID éphémères pour ce run
         if: always() && steps.preflight.outputs.configured == 'true'
         run: |
@@ -243,9 +244,9 @@ jobs:
       - name: Installer les dépendances verrouillées
         run: npm ci --no-audit --no-fund
       - name: Installer Playwright et Chromium
+        id: browser_tools
         run: |
-          npm install --no-save --package-lock=false playwright@1.65.1
-          npx playwright install chromium
+          bash scripts/e2e/install-playwright-isolated.sh --chromium
       - name: Démarrer TURN éphémère pour la preuve WebRTC
         shell: bash
         run: |
@@ -359,13 +360,13 @@ jobs:
           NAXA_E2E_WEB_BASE_URL: http://127.0.0.1:3000
         run: node scripts/e2e/naxa-support-agent-browser.cjs
       - name: Nettoyage de secours des comptes et tickets Agents Replay
-        if: always()
+        if: always() && steps.browser_tools.outcome == 'success'
         run: node scripts/e2e/naxa-support-agent-browser.cjs --cleanup
       - name: Nettoyage de secours des recettes professionnelles Replay
-        if: always()
+        if: always() && steps.browser_tools.outcome == 'success'
         run: node scripts/e2e/naxa-professional-support-browser.cjs --cleanup
       - name: Nettoyage de secours Replay
-        if: always()
+        if: always() && steps.browser_tools.outcome == 'success'
         run: node scripts/e2e/naxa-support-livechat-browser.cjs --cleanup
       - name: Logs serveur si échec
         if: failure()
@@ -482,9 +483,9 @@ jobs:
       - name: Installer les dépendances
         run: npm ci --no-audit --no-fund
       - name: Installer Playwright et Chromium
+        id: browser_tools
         run: |
-          npm install --no-save --package-lock=false playwright@1.65.1
-          npx playwright install --with-deps chromium
+          bash scripts/e2e/install-playwright-isolated.sh --with-deps
       - name: Construire NAXA avec la configuration Replay
         run: npm run build
       - name: Démarrer le serveur local de test
@@ -520,7 +521,7 @@ jobs:
           NAXA_E2E_ALLOW_TEMP_FIXTURES: "true"
         run: node .github/e2e/naxa-navigation-runtime.cjs
       - name: Nettoyage de secours des fixtures Replay
-        if: always()
+        if: always() && steps.browser_tools.outcome == 'success'
         run: node .github/e2e/naxa-navigation-runtime.cjs --cleanup
       - name: Logs serveur Next.js en cas d'échec
         if: failure()
@@ -581,11 +582,11 @@ jobs:
           test -n "$NAXA_STORAGE_E2E_ADMIN_KEY"
           test "$NAXA_BASE_URL" = "http://10.0.2.2:3000"
       - name: Installer Node et Chromium
+        id: browser_tools
         run: |
           set -euo pipefail
           npm ci --no-audit --no-fund
-          npm install --no-save --package-lock=false playwright@1.65.1
-          npx playwright install chromium
+          bash scripts/e2e/install-playwright-isolated.sh --chromium
       - name: Démarrer TURN éphémère accessible depuis l’émulateur
         shell: bash
         run: |
@@ -702,7 +703,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Nettoyer les fixtures Replay
-        if: always()
+        if: always() && steps.browser_tools.outcome == 'success'
         run: node scripts/e2e/naxa-support-native-android-e2e.cjs --cleanup
       - name: Logs serveur/TURN si échec
         if: failure()
