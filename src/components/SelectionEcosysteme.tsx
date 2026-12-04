@@ -53,11 +53,11 @@ export function SelectionEcosysteme({ onSelect }: Props) {
   }, []);
 
   return (
-    <main className="min-h-[100dvh] bg-[#F7FAF8] px-4 pb-10 pt-[max(24px,env(safe-area-inset-top,0px))] text-slate-900">
-      <div className="mx-auto w-full max-w-3xl">
-        <div className="mb-7 text-center">
+    <main data-naxa-public-selector className="flex min-h-screen min-h-[100dvh] w-full min-w-0 flex-col justify-center bg-[#F7FAF8] px-4 pb-6 pt-[max(24px,env(safe-area-inset-top,0px))] text-slate-900 sm:px-8 lg:px-12 lg:py-10 xl:px-16">
+      <div className="mx-auto flex w-full min-w-0 flex-1 flex-col justify-center">
+        <div className="mb-7 text-center lg:mb-10">
           <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#0A6B3A]">NAXA · Un seul compte, plusieurs espaces</p>
-          <h1 className="mt-2 text-3xl font-black tracking-tight text-[#123D2C] sm:text-4xl">Choisissez votre écosystème</h1>
+          <h1 className="mt-2 text-3xl font-black tracking-tight text-[#123D2C] sm:text-4xl lg:text-5xl">Choisissez votre écosystème</h1>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-600">
             Quatre écosystèmes autonomes et deux espaces connectés. Les six choix restent visibles ; le cadenas indique qu’un accès n’est pas activé.
           </p>
@@ -74,7 +74,7 @@ export function SelectionEcosysteme({ onSelect }: Props) {
           </p>
         )}
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div data-naxa-universe-grid className="grid w-full min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
           {ECOSYSTEMES.map((item) => {
             const enabled = availability?.[item.id] === true;
             const waiting = loading && item.id !== "pharmacie";
@@ -86,7 +86,7 @@ export function SelectionEcosysteme({ onSelect }: Props) {
                 type="button"
                 disabled={waiting || locked}
                 onClick={() => onSelect(item.id)}
-                className="group relative isolate flex min-h-[158px] items-start gap-4 overflow-hidden rounded-2xl border p-4 text-left text-white shadow-md transition duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-75 disabled:hover:translate-y-0 disabled:hover:shadow-md"
+                className="group relative isolate flex min-h-[158px] min-w-0 items-start gap-4 overflow-hidden rounded-2xl border p-4 text-left lg:min-h-[clamp(11rem,25dvh,18rem)] lg:p-6 text-white shadow-md transition duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-75 disabled:hover:translate-y-0 disabled:hover:shadow-md"
                 style={{
                   borderColor: locked ? "#CBD5E1" : item.softColor,
                   backgroundColor: item.color,
@@ -104,7 +104,7 @@ export function SelectionEcosysteme({ onSelect }: Props) {
                   {item.symbol}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-2 font-extrabold text-white drop-shadow-sm">
+                  <span className="flex flex-wrap items-center gap-2 font-extrabold text-white drop-shadow-sm lg:text-lg">
                     {item.label}
                     <span className="rounded-full border border-white/25 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white/90">
                       {item.nature === "connecte" ? "Espace connecté" : "Autonome"}
@@ -112,7 +112,7 @@ export function SelectionEcosysteme({ onSelect }: Props) {
                     {locked && <span className="rounded-full border border-white/30 bg-slate-950/35 px-2 py-1 text-[10px] font-bold text-white">Verrouillé</span>}
                     {waiting && <span className="text-[10px] font-semibold text-white/85">Vérification…</span>}
                   </span>
-                  <span className="mt-1 block text-sm font-medium leading-5 text-white/95 drop-shadow-sm">{item.description}</span>
+                  <span className="mt-1 block text-sm font-medium leading-5 text-white/95 drop-shadow-sm lg:text-base">{item.description}</span>
                   {locked && <span className="mt-2 block text-xs font-semibold text-white/90">Accès fermé par l’administration NAXA</span>}
                   {enabled && <span className="mt-2 block text-xs font-bold" style={{ color: item.color }}>Accéder à cet espace <span aria-hidden="true">→</span></span>}
                 </span>
