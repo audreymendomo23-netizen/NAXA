@@ -72,9 +72,9 @@ export function EnTeteAccueil({
   }
 
   return (
-    <header className={`relative z-20 isolate shrink-0 overflow-visible bg-naxa-green-900 pt-4 text-white ${publicWide ? "w-full px-3 sm:px-8 lg:px-12 xl:px-16" : "px-5"}`} style={{ backgroundImage: 'linear-gradient(90deg, #064B2AF2 0%, #064B2AD9 62%, #064B2A99 100%), url("/images/ecosystemes/ecosystemes.webp")', backgroundSize: "100% 100%, 300% 200%", backgroundPosition: "center, 0% 0%" }}>
+    <header className={`relative z-20 isolate shrink-0 overflow-visible pt-4 ${publicWide ? "w-full px-3 text-[#064B2A] sm:px-8 lg:px-12 xl:px-16" : "bg-naxa-green-900 px-5 text-white"}`} style={publicWide ? undefined : { backgroundImage: 'linear-gradient(90deg, #064B2AF2 0%, #064B2AD9 62%, #064B2A99 100%), url("/images/ecosystemes/ecosystemes.webp")', backgroundSize: "100% 100%, 300% 200%", backgroundPosition: "center, 0% 0%" }}>
       <div className={`mx-auto flex items-center justify-between gap-2 ${publicWide ? "w-full min-w-0 sm:gap-4" : "max-w-xl gap-3"}`}>
-        {publicWide ? <div className="w-[clamp(6rem,30vw,10rem)] shrink-0 [&_img]:h-auto [&_img]:w-full"><Logo /></div> : <Logo />}
+        {publicWide ? <div className="w-[clamp(6rem,30vw,10rem)] shrink-0 [&_img]:h-auto [&_img]:w-full"><Logo clair={false} /></div> : <Logo />}
 
         <div className="flex min-w-0 items-center gap-2">
           <Link href="/connexion?espace=client" className="inline-flex min-h-10 items-center justify-center rounded-full bg-naxa-canari px-3 text-xs font-extrabold text-naxa-green-900 shadow-sm transition hover:bg-naxa-canari-dark sm:px-4 sm:text-sm">
@@ -88,12 +88,12 @@ export function EnTeteAccueil({
             aria-expanded={ouvert}
             aria-controls="menu-accueil"
             onClick={() => setOuvert((v) => !v)}
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/40 text-white transition-colors hover:bg-white/10"
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors ${publicWide ? "border-[#064B2A]/40 text-[#064B2A] hover:bg-white/60" : "border-white/40 text-white hover:bg-white/10"}`}
           >
             <span className="flex w-5 flex-col gap-1" aria-hidden="true">
-              <span className={`h-0.5 w-5 rounded bg-white transition-transform duration-200 ${ouvert ? "translate-y-1.5 rotate-45" : ""}`} />
-              <span className={`h-0.5 w-5 rounded bg-white transition-opacity duration-200 ${ouvert ? "opacity-0" : ""}`} />
-              <span className={`h-0.5 w-5 rounded bg-white transition-transform duration-200 ${ouvert ? "-translate-y-1.5 -rotate-45" : ""}`} />
+              <span className={`h-0.5 w-5 rounded bg-current transition-transform duration-200 ${ouvert ? "translate-y-1.5 rotate-45" : ""}`} />
+              <span className={`h-0.5 w-5 rounded bg-current transition-opacity duration-200 ${ouvert ? "opacity-0" : ""}`} />
+              <span className={`h-0.5 w-5 rounded bg-current transition-transform duration-200 ${ouvert ? "-translate-y-1.5 -rotate-45" : ""}`} />
             </span>
           </button>
 
@@ -166,10 +166,10 @@ export function EnTeteAccueil({
       <h1 className={`mx-auto mt-4 font-extrabold leading-[1.1] ${publicWide ? "w-full text-[clamp(1.7rem,4vw,4rem)] sm:mt-8 lg:mt-12" : "max-w-xl text-[clamp(1.7rem,5.5dvh,2.5rem)]"}`}>
         {t.titreLigne1}
         <br />
-        <span className="text-naxa-canari">{t.titreLigne2}</span>
+        <span className={publicWide ? "text-[#064B2A]" : "text-naxa-canari"}>{t.titreLigne2}</span>
       </h1>
 
-      <svg
+      {!publicWide && <svg
         viewBox="0 0 340 40"
         preserveAspectRatio="none"
         className={`mt-3 block h-8 w-full ${publicWide ? "lg:mt-8 lg:h-12" : ""}`}
@@ -179,7 +179,7 @@ export function EnTeteAccueil({
           d="M0 40 L0 22 Q85 0 170 18 T340 10 L340 40 Z"
           className="fill-naxa-green-50"
         />
-      </svg>
+      </svg>}
       </>}
     </header>
   );
