@@ -21,7 +21,7 @@ import {
 type EtatPosition = "inconnue" | "recherche" | "active" | "indisponible";
 
 const puce =
-  "inline-flex min-h-11 items-center gap-2 rounded-full border border-naxa-green-100 bg-white px-3 text-sm font-semibold text-naxa-green-900 hover:bg-naxa-green-100";
+  "inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-full border border-naxa-green-100 bg-white px-3 text-sm font-semibold text-naxa-green-900 hover:bg-naxa-green-100 lg:px-5 lg:text-base";
 
 const lienPied =
   "inline-flex min-h-11 items-center underline underline-offset-2 hover:text-naxa-canari-dark";
@@ -280,20 +280,22 @@ export default function Accueil() {
 
   return (
     <>
-    {startupReady && !ageGate && !selectionEcosystemeVisible && <main>
-      <EnTeteAccueil langue={langue} setLangue={setLangue} />
+    {startupReady && !ageGate && !selectionEcosystemeVisible && <main data-naxa-public-home className="flex min-h-screen min-h-[100dvh] w-full min-w-0 flex-col">
+      <EnTeteAccueil langue={langue} setLangue={setLangue} publicWide />
 
-      <div className="relative z-10 mx-auto -mt-5 w-full max-w-xl shrink-0 px-4">
-        <section aria-label="Recherche publique" className="rounded-3xl border border-[#DDF3E6] bg-white p-4 shadow-[0_14px_40px_rgba(6,75,42,0.09)] sm:p-5">
+      <div className="grid w-full min-w-0 flex-1 grid-cols-1 content-start items-start gap-4 px-4 pb-6 pt-4 sm:gap-6 sm:px-8 sm:pb-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:content-center lg:gap-10 lg:px-12 lg:py-12 xl:px-16">
+
+      <div data-naxa-public-search className="relative z-10 w-full min-w-0">
+        <section aria-label="Recherche publique" className="rounded-3xl border border-[#DDF3E6] bg-white p-4 shadow-[0_14px_40px_rgba(6,75,42,0.09)] sm:p-6 lg:p-8">
           <div className="mb-3 flex items-start gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#E5F5EB] text-[#064B2A]" aria-hidden="true"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
-            <div><h2 className="font-extrabold text-[#064B2A]">Que recherchez-vous ?</h2><p className="mt-0.5 text-xs leading-5 text-slate-500">Médicaments, pharmacies et pharmacies de garde.</p></div>
+            <div><h2 className="font-extrabold text-[#064B2A] sm:text-xl lg:text-2xl">Que recherchez-vous ?</h2><p className="mt-0.5 text-xs leading-5 text-slate-500 sm:text-sm lg:text-base">Médicaments, pharmacies et pharmacies de garde.</p></div>
           </div>
           <Recherche langue={langue} />
         </section>
       </div>
 
-      <div className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col gap-3 px-4 py-3">
+      <div data-naxa-public-quick className="flex w-full min-w-0 flex-col gap-3 sm:gap-5 lg:gap-6 lg:py-2">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -320,7 +322,7 @@ export default function Accueil() {
         </p>
 
         <section>
-          <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-naxa-green-900">
+          <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-naxa-green-900 sm:text-sm lg:text-base">
             {t.recherchesFrequentes}
           </h2>
           <div className="flex flex-wrap gap-2">
@@ -336,14 +338,14 @@ export default function Accueil() {
           </div>
         </section>
 
-        <ol className="mt-3 flex items-start justify-between gap-1 [@media(max-height:600px)]:hidden">
+        <ol className="mt-3 flex flex-wrap items-start justify-between gap-1 sm:gap-3">
           {t.etapes.map((etape, i) => {
             const Icone = iconesEtapes[i];
             return (
               <Fragment key={etape}>
                 <li className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center text-naxa-green-900">
                   <Icone />
-                  <span className="text-xs font-semibold">{etape}</span>
+                  <span className="text-xs font-semibold sm:text-sm">{etape}</span>
                 </li>
                 {i < t.etapes.length - 1 && (
                   <li aria-hidden="true" className="shrink-0 pt-1.5 text-naxa-green-700">
@@ -358,8 +360,9 @@ export default function Accueil() {
         </ol>
       </div>
 
-      <footer className="mt-2 w-full shrink-0 bg-naxa-green-900 px-5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3 text-naxa-canari">
-        <div className="mx-auto flex max-w-xl flex-col gap-1 text-xs">
+      </div>
+      <footer className="mt-auto w-full shrink-0 bg-naxa-green-900 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-4 text-naxa-canari sm:px-8 lg:px-12 lg:pt-6 xl:px-16">
+        <div className="flex w-full min-w-0 flex-col gap-2 text-xs lg:text-sm">
           <p>{t.avertissement}</p>
           <div className="flex flex-wrap items-center gap-x-4">
             <a className={lienPied} href="tel:117">Police 117</a>
@@ -384,8 +387,8 @@ export default function Accueil() {
     {selectionEcosystemeVisible && !ageGate && (
       <SelectionEcosysteme onSelect={choisirEcosysteme} />
     )}
-    {ageGate && <div className="fixed inset-0 z-[2147483645] flex items-center justify-center bg-[#064B2A] p-4" role="dialog" aria-modal="true" aria-labelledby="naxa-age-gate-title">
-      <section className="w-full max-w-md rounded-3xl border border-white/15 bg-white p-6 shadow-2xl sm:p-8">
+    {ageGate && <div className="fixed inset-0 z-[2147483645] flex overflow-y-auto bg-[#064B2A] p-4" role="dialog" aria-modal="true" aria-labelledby="naxa-age-gate-title">
+      <section className="m-auto w-full max-w-md rounded-3xl border border-white/15 bg-white p-6 shadow-2xl sm:p-8">
         <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F2FAF5] text-[#064B2A]" aria-hidden="true">
           <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.3 2.3 4.8-5"/></svg>
         </div>
