@@ -3,7 +3,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { EnTeteAccueil } from "@/components/EnTeteAccueil";
-import { IntroNaxa } from "@/components/IntroNaxa";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Recherche } from "@/components/Recherche";
 import { SelectionEcosysteme } from "@/components/SelectionEcosysteme";
@@ -84,7 +83,8 @@ const iconesEtapes = [IconeRecherche, IconeTrouve, IconeCompare, IconeReserve];
 
 export default function Accueil() {
   const [langue, setLangue] = useState<Langue>("fr");
-  const [introVisible, setIntroVisible] = useState(true);
+  const [startupReady, setStartupReady] = useState(false);
+  const startupStarted = useRef(false);
   const [ageGate, setAgeGate] = useState<"required" | "minor" | null>(null);
   const [selectionEcosystemeVisible, setSelectionEcosystemeVisible] = useState(false);
 
@@ -129,15 +129,6 @@ export default function Accueil() {
     if (confirmed) setSelectionEcosystemeVisible(true);
   }
 
-  useEffect(() => {
-    // L'animation d'ouverture précède systématiquement le contrôle d'âge.
-    // Le contrôle d'âge et le choix d'écosystème sont déclenchés à la fin du splash.
-    const age = ageStatus();
-    if (age === "adult") enregistrerCookieAge(true);
-    if (age === "minor") enregistrerCookieAge(false);
-    setAgeGate(null);
-    setIntroVisible(true);
-  }, []);
   const langueInitialisee = useRef(false);
   const [position, setPosition] = useState<EtatPosition>("inconnue");
   const t = textes[langue];
@@ -192,14 +183,14 @@ export default function Accueil() {
     }
   }
 
-  async function terminerAnimationOuverture() {
-    setIntroVisible(false);
+  async function initialiserAccueil() {
     const age = ageStatus();
     if (age === "missing") {
       setAgeGate("required");
       return;
     }
     if (age === "minor") {
+      enregistrerCookieAge(false);
       setAgeGate("minor");
       return;
     }
@@ -238,6 +229,8 @@ export default function Accueil() {
       return;
     }
 
+    // La pharmacie publique est immédiatement accessible après le contrôle local.
+    setStartupReady(true);
     try {
       const sb = supabaseBrowser();
       const { data: { session } } = await sb.auth.getSession();
@@ -255,6 +248,13 @@ export default function Accueil() {
       // L'accueil public Pharmacie reste accessible en cas de lecture de session indisponible.
     }
   }
+
+  useEffect(() => {
+    if (startupStarted.current) return;
+    startupStarted.current = true;
+    // Aucun splash ni délai artificiel : le contrôle d'âge et le routage restent obligatoires.
+    void initialiserAccueil().finally(() => setStartupReady(true));
+  }, []);
 
   function localiser() {
     if (!navigator.geolocation) {
@@ -280,7 +280,7 @@ export default function Accueil() {
 
   return (
     <>
-    {!selectionEcosystemeVisible && <main>
+    {startupReady && !ageGate && !selectionEcosystemeVisible && <main>
       <EnTeteAccueil langue={langue} setLangue={setLangue} />
 
       <div className="relative z-10 mx-auto -mt-5 w-full max-w-xl shrink-0 px-4">
@@ -400,7 +400,6 @@ export default function Accueil() {
         <p className="mt-5 text-xs leading-5 text-slate-500">Cette déclaration est une indication fournie par l’utilisateur et ne constitue pas, à elle seule, une vérification d’identité ou d’âge.</p>
       </section>
     </div>}
-    {introVisible && !ageGate && <IntroNaxa onFinish={terminerAnimationOuverture} />}
     </>
   );
 }
