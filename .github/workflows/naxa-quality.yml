@@ -75,6 +75,7 @@ jobs:
             -v "$GITHUB_WORKSPACE:/repo:ro" postgres:17
           ready=false
           for attempt in $(seq 1 60); do
+            echo "B2 PostgreSQL readiness $attempt/60"
             if docker exec "$lab" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then ready=true; break; fi
             sleep 1
           done
