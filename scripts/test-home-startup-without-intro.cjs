@@ -61,3 +61,21 @@ test('public home omits requested footer links, attribution and process strip bu
   assert.match(source,/t\.avertissement/);
   assert.match(source,/href="\/gardes"/);
 });
+
+test('HexaMotion replaces public decorative cards without weakening the universe gate',()=>{
+  const header=readFileSync('src/components/EnTeteAccueil.tsx','utf8');
+  const selector=readFileSync('src/components/SelectionEcosysteme.tsx','utf8');
+  const motion=readFileSync('src/components/HexaMotionBackground.tsx','utf8');
+  assert.match(source,/<HexaMotionBackground active=\{startupReady && !ageGate\}/);
+  assert.match(source,/aria-label="Recherche publique" className="min-w-0 py-4/);
+  assert.match(header,/style=\{publicWide \? undefined : \{ backgroundImage:/);
+  assert.doesNotMatch(selector,/backgroundImage|shadow-md|rounded-2xl/);
+  assert.match(selector,/disabled=\{waiting \|\| locked\}/);
+  assert.match(selector,/onClick=\{\(\) => onSelect\(item.id\)\}/);
+  assert.match(motion,/data-naxa-hexa-motion aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10/);
+  assert.match(motion,/prefers-reduced-motion: reduce/);
+  assert.match(motion,/!document.hidden/);
+  assert.match(motion,/cancelAnimationFrame/);
+  assert.match(motion,/data-naxa-motion-toggle/);
+  assert.match(motion,/1000\/24/);
+});
