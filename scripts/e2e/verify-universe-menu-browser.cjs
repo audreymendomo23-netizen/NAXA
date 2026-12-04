@@ -113,14 +113,11 @@ async function run(env = process.env) {
         at: Date.now(),
       }));
     });
-    await publicPage.goto(webBase + "/?choisirEcosysteme=1", { waitUntil: "domcontentloaded" });
-    await publicPage.locator("#naxa-intro-overlay").waitFor({ state: "attached", timeout: 15000 });
-    await publicPage.waitForTimeout(100);
     const selectorStatus = publicPage.waitForResponse(response =>
       new URL(response.url()).pathname === "/api/universes/status"
         && response.request().method() === "GET",
     { timeout: 30000 });
-    await publicPage.keyboard.press("Escape");
+    await publicPage.goto(webBase + "/?choisirEcosysteme=1", { waitUntil: "domcontentloaded" });
     await publicPage.getByRole("heading", { name: "Choisissez votre écosystème", exact: true })
       .waitFor({ state: "visible", timeout: 30000 });
     const selectorResponse = await selectorStatus;
@@ -146,6 +143,33 @@ async function run(env = process.env) {
       throw new Error("Le sélecteur public doit afficher exactement six cartes.");
     }
     process.stdout.write("PASS — sélecteur public : six cartes visibles, Pharmacie seule activée.\n");
+    // Preserve real Replay availability checks, then qualify viewport geometry.
+    if (await publicPage.locator("#naxa-intro-overlay").count()) throw new Error("Startup animation still mounted");
+    for (const [width,height,columns] of [[320,568,1],[390,844,1],[768,1024,2],[1440,900,3],[1920,1080,3]]) {
+      await publicPage.setViewportSize({width,height});
+      const geometry = await publicPage.locator("[data-naxa-public-selector]").evaluate(el => ({
+        width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,
+        scroll:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,
+        columns:getComputedStyle(el.querySelector("[data-naxa-universe-grid]")).gridTemplateColumns.split(" ").length
+      }));
+      if (Math.abs(geometry.width-geometry.viewport)>2 || geometry.height<height-2 || geometry.scroll>geometry.viewport+2 || geometry.columns!==columns)
+        throw new Error("Selector viewport "+width+"x"+height+": "+JSON.stringify(geometry));
+      process.stdout.write("PASS — sélecteur responsive "+width+"x"+height+" / "+columns+" colonnes.\n");
+    }
+    await publicPage.locator('[data-universe-id="pharmacie"]').click();
+    await publicPage.locator("[data-naxa-public-home]").waitFor({state:"visible"});
+    for (const [width,height] of [[320,568],[390,844],[768,1024],[1440,900],[1920,1080]]) {
+      await publicPage.setViewportSize({width,height});
+      const g=await publicPage.locator("[data-naxa-public-home]").evaluate(el=>{
+        const rect=s=>el.querySelector(s).getBoundingClientRect().toJSON();
+        return {page:el.getBoundingClientRect().toJSON(),header:rect("header"),footer:rect("footer"),search:rect("[data-naxa-public-search]"),quick:rect("[data-naxa-public-quick]"),scroll:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth};
+      });
+      if(g.scroll>g.viewport+2||Math.abs(g.page.width-g.viewport)>2||g.page.height<height-2||Math.abs(g.header.width-g.page.width)>2||Math.abs(g.footer.width-g.page.width)>2)
+        throw new Error("Home viewport "+width+"x"+height+": "+JSON.stringify(g));
+      if(width>=1024 ? g.quick.x<g.search.right-2 : g.quick.y<g.search.bottom-2)
+        throw new Error("Home column placement "+width+"x"+height);
+      process.stdout.write("PASS — accueil responsive "+width+"x"+height+".\n");
+    }
     await publicPage.close();
 
     // 2. Connexion Client réelle : la navigation du menu doit refléter le même RPC.
