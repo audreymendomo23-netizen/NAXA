@@ -1,0 +1,43 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { test } = require('node:test');
+const ts = require('typescript');
+const source = readFileSync('src/app/page.tsx', 'utf8');
+const file = ts.createSourceFile('page.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const home = file.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'Accueil');
+const startup = home.body.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'initialiserAccueil');
+const code = ts.transpileModule(startup.getText(file), {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+function fixture({age='adult', destination=null, selected='pharmacie', query='', role=null, available=true}={}) {
+  const events=[];
+  const fn = new Function('ageStatus','enregistrerCookieAge','setAgeGate','destinationApresAge','window','setSelectionEcosystemeVisible','lireEcosystemeSelectionne','fetch','ECOSYSTEME_PAR_ID','setStartupReady','supabaseBrowser',code+';return initialiserAccueil;')(
+    ()=>age, value=>events.push(['cookie',value]), value=>events.push(['age',value]), ()=>destination,
+    {location:{search:query,replace:value=>events.push(['redirect',value])}},
+    value=>events.push(['selector',value]), ()=>selected,
+    async()=>({ok:true,json:async()=>({universes:{[selected]:available}})}),{examens:{href:'/examens'}},
+    value=>events.push(['ready',value]),
+    ()=>({auth:{getSession:async()=>({data:{session:role?{user:{id:'fixture'}}:null}})},from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{role}})})})})})
+  );
+  return {events,run:fn};
+}
+test('startup has no animation overlay or timer; effect calls initialization directly',()=>{
+  assert.ok(!/IntroNaxa|introVisible|terminerAnimationOuverture|setTimeout|requestAnimationFrame/.test(source));
+  assert.match(source,/void initialiserAccueil\(\)\.finally/);
+  assert.match(source,/startupReady && !ageGate && !selectionEcosystemeVisible && <main>/);
+});
+test('missing and minor declarations still block access',async()=>{
+  for (const age of ['missing','minor']) {
+    const f=fixture({age}); await f.run();
+    assert.deepEqual(f.events,age==='minor'?[['cookie',false],['age','minor']]:[['age','required']]);
+  }
+});
+test('adult redirect and forced or initial universe selection are preserved',async()=>{
+  for (const [options,expected] of [[{destination:'/resultats?q=test'},['redirect','/resultats?q=test']],[{query:'?choisirEcosysteme=1'},['selector',true]],[{selected:null},['selector',true]]]) {
+    const f=fixture(options); await f.run(); assert.deepEqual(f.events,[['cookie',true],expected]);
+  }
+});
+test('saved universe is checked and public pharmacy is immediately ready',async()=>{
+  for (const [options,expected] of [[{selected:'examens'},['redirect','/examens']],[{selected:'examens',available:false},['selector',true]],[{},['ready',true]],[{role:'client'},['ready',true]]]) {
+    const f=fixture(options); await f.run();
+    assert.deepEqual(f.events,[['cookie',true],expected,...(options.role?[['redirect','/client']]:[])]);
+  }
+});
