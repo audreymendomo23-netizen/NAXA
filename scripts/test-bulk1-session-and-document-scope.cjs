@@ -21,7 +21,8 @@ test("B1 : le profil de navigation ne lance pas de requête Supabase sous le ver
   assert.match(s, /event!=="SIGNED_OUT"/);
 });
 test("B1 : connexion SSR remonte le contexte authentifié après réception des cookies", () => {
-  const s = read("src/app/(auth)/connexion/page.tsx");
+  const s = read("src/components/auth/ConnexionFormulaire.tsx");
+  assert.match(read("src/app/(auth)/connexion/page.tsx"), /export \{ default \} from "\.\.\/\.\.\/page"/);
   assert.match(s, /const retour = safeInternalPath\(/);
   assert.match(s, /window\.location\.replace\(destination\)/);
 });
@@ -53,6 +54,6 @@ test("B1 : navigation Promoteur sans préchargement massif de pages dynamiques",
 });
 test("B1 : changements Auth et menu déclenchent leur vraie recette Replay", () => {
   const s=read(".github/workflows/naxa-replay-promoteur-secret-safe-v2.yml");
-  for(const p of ["src/components/ParcoursClientShell.tsx","src/components/BottomNav.tsx","src/app/(auth)/connexion/page.tsx"])assert.ok(s.includes('      - "'+p+'"'));
+  for(const p of ["src/components/ParcoursClientShell.tsx","src/components/BottomNav.tsx","src/app/(auth)/connexion/page.tsx","src/components/auth/ConnexionFormulaire.tsx","src/app/page.tsx"])assert.ok(s.includes('      - "'+p+'"'));
   assert.match(s, /run_browser_check scripts\/e2e\/verify-universe-menu-browser\.cjs/);
 });
