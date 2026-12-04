@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { NaxaBrandMark } from "@/components/NaxaBrandMark";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -64,7 +64,7 @@ export function Logo({ clair = true, taille = 40 }: { clair?: boolean; taille?: 
   }, [pathname]);
 
   const destinationFinale = pathname.startsWith("/client") ? "/" : destination;
-  const libelle = destinationFinale === "/" ? "Accueil NAXA" : "Tableau de bord NAXA";
+  const libelle = destinationFinale === "/" ? "Accueil NAXA+" : "Tableau de bord NAXA+";
 
   return (
     <>
@@ -76,13 +76,7 @@ export function Logo({ clair = true, taille = 40 }: { clair?: boolean; taille?: 
         // Le logo reste un lien normal vers l'accueil.
       }
     }}>
-      <Image
-        src={clair ? "/naxa-logo.png" : "/naxa-logo-sombre.png"}
-        alt="NAXA"
-        width={Math.round(taille * 3.95)}
-        height={taille}
-        priority
-      />
+      <NaxaBrandMark clair={clair} taille={taille} />
     </Link>
     </>
   );

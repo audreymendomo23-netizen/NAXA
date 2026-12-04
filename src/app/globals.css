@@ -1308,3 +1308,14 @@ html:is(.naxa-dark,[data-theme="nuit"]) [data-naxa-motion-toggle] { background:#
 html:is(.naxa-dark,[data-theme="nuit"]) [role="dialog"][aria-labelledby="naxa-age-gate-title"] { background:rgba(6,25,15,.92) !important; }
 html:is(.naxa-dark,[data-theme="nuit"]) [role="dialog"][aria-labelledby="naxa-age-gate-title"] :is(h2,p) { color:#e7f3ea !important; }
 html:is(.naxa-dark,[data-theme="nuit"]) [role="dialog"][aria-labelledby="naxa-age-gate-title"] .bg-amber-50 { color:#78350f !important; }
+
+/* NAXA+ — logo-only animation; never re-enable page startup animations. */
+.naxa-brand-mark { display:block; overflow:visible; }
+.naxa-brand-dark { --naxa-brand-word:#064B2A; --naxa-brand-cross:#168A47; }
+.naxa-brand-light { --naxa-brand-word:#C8F5D7; --naxa-brand-cross:#4ADE80; }
+.naxa-brand-word { fill:var(--naxa-brand-word); }
+.naxa-brand-plus { fill:var(--naxa-brand-cross); transform-box:fill-box; transform-origin:center; }
+html:is(.naxa-dark,[data-theme="nuit"]) .naxa-brand-dark { --naxa-brand-word:#C8F5D7; --naxa-brand-cross:#4ADE80; }
+@keyframes naxa-brand-pharmacy-pulse { 0%,100% { transform:scale(1); filter:none; } 50% { transform:scale(1.055); filter:drop-shadow(0 0 3px #22C55E); } }
+@media (prefers-reduced-motion:no-preference) { .naxa-brand-motion .naxa-brand-plus { animation:naxa-brand-pharmacy-pulse 4s ease-in-out 1 both !important; } }
+@media print { .naxa-brand-plus { animation:none !important; filter:none !important; transform:none !important; } .naxa-brand-mark { --naxa-brand-word:#064B2A; --naxa-brand-cross:#168A47; } }
