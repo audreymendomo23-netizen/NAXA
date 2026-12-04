@@ -271,12 +271,8 @@ export default function Accueil() {
 
       <div data-naxa-public-quick data-naxa-public-login className="relative z-10 w-full min-w-0 py-4 sm:py-6 lg:py-8">
         <section aria-label="Connexion" className="mx-auto w-full min-w-0 max-w-lg">
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <Link href="/connexion?espace=client" className={puce}>{t.espaceClient}</Link>
-            <Link href="/connexion?espace=pharmacie&professionnel=1" className={puce}>{t.espacePharmacie}</Link>
-          </div>
           <Suspense fallback={<p role="status">Chargement de la connexion…</p>}>
-            <ConnexionFormulaire />
+            <ConnexionFormulaire langue={langue} />
           </Suspense>
         </section>
       </div>

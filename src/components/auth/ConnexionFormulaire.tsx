@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { CocheValidation } from "@/components/CocheValidation";
+import { textes, type Langue } from "@/lib/accueil-textes";
 
 const d = (n: number) => ({ "--i": n } as React.CSSProperties);
 
@@ -45,10 +46,21 @@ function GoogleIcon() {
   );
 }
 
-export function ConnexionFormulaire() {
+export function ConnexionFormulaire({ langue }: { langue: Langue }) {
   const router = useRouter();
   const search = useSearchParams();
   const retour = safeInternalPath(search.get("retour"));
+  const t = textes[langue];
+  function espaceHref(espace: "client" | "pharmacie") {
+    const params = new URLSearchParams(search.toString());
+    params.delete("redirectionRole");
+    params.delete("retourAge");
+    params.delete("choisirEcosysteme");
+    params.set("espace", espace);
+    if (espace === "pharmacie") params.set("professionnel", "1");
+    else params.delete("professionnel");
+    return `/connexion?${params.toString()}`;
+  }
   const professionnel = search.get("professionnel") === "1" || search.get("espace") === "pharmacie";
   const [username, setUsername] = useState("");
   const [usernameRecognition, setUsernameRecognition] = useState<"idle" | "checking" | "recognized">("idle");
@@ -212,6 +224,9 @@ export function ConnexionFormulaire() {
       onSubmit={login}
       className="w-full min-w-0 space-y-3 text-naxa-green-900"
     >
+      <nav aria-label={langue === "en" ? "Sign-in area" : "Espace de connexion"} className="flex flex-wrap gap-2 pb-2">
+        {(["client", "pharmacie"] as const).map(espace => <Link key={espace} href={espaceHref(espace)} aria-current={search.get("espace") === espace ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full border border-naxa-green-100 px-3 text-sm font-semibold ${search.get("espace") === espace ? "bg-naxa-green-900 text-white" : "bg-white text-naxa-green-900"}`}>{espace === "client" ? t.espaceClient : t.espacePharmacie}</Link>)}
+      </nav>
       <div className="connexion-titre text-left">
         <h2
           className="!m-0 !p-0 text-left text-2xl font-extrabold text-naxa-green-900 !leading-[1.05] sm:text-3xl"

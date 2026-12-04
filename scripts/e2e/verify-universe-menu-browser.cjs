@@ -169,6 +169,10 @@ async function run(env = process.env) {
     process.stdout.write("PASS — HexaMotion canvas non-interactive, reduced motion static, no legacy universe card images.\n");
     await publicPage.locator('[data-universe-id="pharmacie"]').click();
     await publicPage.locator("[data-naxa-public-home]").waitFor({state:"visible"});
+    await publicPage.locator("[data-naxa-public-login] #username").waitFor({state:"visible"});
+    await publicPage.locator("[data-naxa-public-login] #password").waitFor({state:"visible"});
+    await publicPage.locator("[data-naxa-public-search]").waitFor({state:"visible"});
+    process.stdout.write("PASS — recherche publique et formulaire de connexion partagent le portail.\n");
     for (const [width,height] of [[320,568],[390,844],[768,1024],[1440,900],[1920,1080]]) {
       await publicPage.setViewportSize({width,height});
       const g=await publicPage.locator("[data-naxa-public-home]").evaluate(el=>{

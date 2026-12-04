@@ -87,7 +87,7 @@ test('direct sign-in URL preserves auth query and never redirects via a saved un
 test('public pharmacy search and the original authentication form share a single portal',()=>{
   const login=readFileSync('src/components/auth/ConnexionFormulaire.tsx','utf8');
   const legacy=readFileSync('src/app/(auth)/connexion/page.tsx','utf8');
-  assert.match(source,/<ConnexionFormulaire\s*\/>/);
+  assert.match(source,/<ConnexionFormulaire langue=\{langue\} \/>/);
   assert.match(source,/<Recherche langue=\{langue\} \/>/);
   assert.match(legacy,/export \{ default \} from "\.\.\/\.\.\/page"/);
   assert.match(login,/fetch\("\/api\/auth\/login"/);
