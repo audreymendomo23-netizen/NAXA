@@ -7,10 +7,10 @@ const root = path.join(__dirname, "..");
 const header = fs.readFileSync(path.join(root, "src/components/EnTeteAccueil.tsx"), "utf8");
 const home = fs.readFileSync(path.join(root, "src/app/page.tsx"), "utf8");
 
-test("le menu public reste au-dessus du panneau de recherche qui chevauche le header", () => {
-  assert.match(header, /<header className="relative z-20 isolate[^"]*overflow-visible/);
+test("le menu public reste au-dessus du panneau de recherche responsive", () => {
+  assert.match(header, /<header className=\{`relative z-20 isolate[^`]*overflow-visible/);
   assert.match(header, /id="menu-accueil"[\s\S]*?className="absolute right-0 top-full z-50/);
-  assert.match(home, /<div className="relative z-10 mx-auto -mt-5/);
+  assert.match(home, /<div data-naxa-public-search className="relative z-10 w-full min-w-0"/);
 });
 
 test("les deux entrées du menu public gardent leurs destinations de connexion", () => {
