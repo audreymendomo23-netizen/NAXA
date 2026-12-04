@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { EnTeteAccueil } from "@/components/EnTeteAccueil";
+import { HexaMotionBackground } from "@/components/HexaMotionBackground";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Recherche } from "@/components/Recherche";
 import { SelectionEcosysteme } from "@/components/SelectionEcosysteme";
@@ -220,17 +221,18 @@ export default function Accueil() {
           : null;
 
   return (
-    <>
+    <div className="relative isolate min-h-screen min-h-[100dvh] w-full min-w-0">
+    <HexaMotionBackground active={startupReady && !ageGate} langue={langue} />
     {startupReady && !ageGate && !selectionEcosystemeVisible && <main data-naxa-public-home className="flex min-h-screen min-h-[100dvh] w-full min-w-0 flex-col">
       <EnTeteAccueil langue={langue} setLangue={setLangue} publicWide />
 
       <div className="grid w-full min-w-0 flex-1 grid-cols-1 content-start items-start gap-4 px-4 pb-6 pt-4 sm:gap-6 sm:px-8 sm:pb-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:content-center lg:gap-10 lg:px-12 lg:py-12 xl:px-16">
 
       <div data-naxa-public-search className="relative z-10 w-full min-w-0">
-        <section aria-label="Recherche publique" className="rounded-3xl border border-[#DDF3E6] bg-white p-4 shadow-[0_14px_40px_rgba(6,75,42,0.09)] sm:p-6 lg:p-8">
+        <section aria-label="Recherche publique" className="min-w-0 py-4 sm:py-6 lg:py-8">
           <div className="mb-3 flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#E5F5EB] text-[#064B2A]" aria-hidden="true"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
-            <div><h2 className="font-extrabold text-[#064B2A] sm:text-xl lg:text-2xl">Que recherchez-vous ?</h2><p className="mt-0.5 text-xs leading-5 text-slate-500 sm:text-sm lg:text-base">Médicaments, pharmacies et pharmacies de garde.</p></div>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center text-[#064B2A]" aria-hidden="true"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
+            <div><h2 className="font-extrabold text-[#064B2A] sm:text-xl lg:text-2xl">Que recherchez-vous ?</h2><p className="mt-0.5 text-xs leading-5 text-slate-700 sm:text-sm lg:text-base">Médicaments, pharmacies et pharmacies de garde.</p></div>
           </div>
           <Recherche langue={langue} />
         </section>
@@ -265,7 +267,7 @@ export default function Accueil() {
       </div>
 
       </div>
-      <footer className="mt-auto w-full shrink-0 bg-naxa-green-900 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-4 text-naxa-canari sm:px-8 lg:px-12 lg:pt-6 xl:px-16">
+      <footer className="mt-auto w-full shrink-0 px-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] pt-4 text-[#064B2A] sm:px-8 lg:px-12 lg:pt-6 xl:px-16">
         <div className="flex w-full min-w-0 flex-col gap-2 text-xs lg:text-sm">
           <p>{t.avertissement}</p>
         </div>
@@ -274,9 +276,9 @@ export default function Accueil() {
     {selectionEcosystemeVisible && !ageGate && (
       <SelectionEcosysteme onSelect={choisirEcosysteme} />
     )}
-    {ageGate && <div className="fixed inset-0 z-[2147483645] flex overflow-y-auto bg-[#064B2A] p-4" role="dialog" aria-modal="true" aria-labelledby="naxa-age-gate-title">
-      <section className="m-auto w-full max-w-md rounded-3xl border border-white/15 bg-white p-6 shadow-2xl sm:p-8">
-        <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F2FAF5] text-[#064B2A]" aria-hidden="true">
+    {ageGate && <div className="fixed inset-0 z-[2147483645] flex overflow-y-auto bg-white/80 p-4" role="dialog" aria-modal="true" aria-labelledby="naxa-age-gate-title">
+      <section className="m-auto w-full max-w-md p-4 sm:p-8">
+        <div className="mb-5 flex h-12 w-12 items-center justify-center text-[#064B2A]" aria-hidden="true">
           <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.3 2.3 4.8-5"/></svg>
         </div>
         <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#0A6B3A]">NAXA · Santé & proximité</p>
@@ -290,6 +292,6 @@ export default function Accueil() {
         <p className="mt-5 text-xs leading-5 text-slate-500">Cette déclaration est une indication fournie par l’utilisateur et ne constitue pas, à elle seule, une vérification d’identité ou d’âge.</p>
       </section>
     </div>}
-    </>
+    </div>
   );
 }
