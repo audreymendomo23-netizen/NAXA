@@ -13,7 +13,6 @@ import {
   type EcosystemeId,
 } from "@/lib/ecosystemes";
 import {
-  recherchesFrequentes,
   textes,
   type Langue,
 } from "@/lib/accueil-textes";
@@ -262,23 +261,6 @@ export default function Accueil() {
         <p className="min-h-4 text-xs text-slate-600" aria-live="polite">
           {messagePosition}
         </p>
-
-        <section>
-          <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-naxa-green-900 sm:text-sm lg:text-base">
-            {t.recherchesFrequentes}
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {recherchesFrequentes.map((item) => (
-              <Link
-                key={item.fr}
-                href={`/resultats?q=${encodeURIComponent(item.fr)}`}
-                className={puce}
-              >
-                {item[langue]}
-              </Link>
-            ))}
-          </div>
-        </section>
 
       </div>
 
