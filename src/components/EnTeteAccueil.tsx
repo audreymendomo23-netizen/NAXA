@@ -74,7 +74,7 @@ export function EnTeteAccueil({
   return (
     <header className={`relative z-20 isolate shrink-0 overflow-visible pt-4 ${publicWide ? "w-full px-3 text-[#064B2A] sm:px-8 lg:px-12 xl:px-16" : "bg-naxa-green-900 px-5 text-white"}`} style={publicWide ? undefined : { backgroundImage: 'linear-gradient(90deg, #064B2AF2 0%, #064B2AD9 62%, #064B2A99 100%), url("/images/ecosystemes/ecosystemes.webp")', backgroundSize: "100% 100%, 300% 200%", backgroundPosition: "center, 0% 0%" }}>
       <div className={`mx-auto flex items-center justify-between gap-2 ${publicWide ? "w-full min-w-0 sm:gap-4" : "max-w-xl gap-3"}`}>
-        {publicWide ? <div className="w-[clamp(6rem,30vw,10rem)] shrink-0 [&_img]:h-auto [&_img]:w-full"><Logo clair={false} /></div> : <Logo />}
+        {publicWide ? <div className="w-[clamp(6rem,30vw,10rem)] shrink-0 [&_svg]:h-auto [&_svg]:w-full"><Logo clair={false} /></div> : <Logo />}
 
         <div className="flex min-w-0 items-center gap-2">
           <Link href="/connexion?espace=client" className="inline-flex min-h-10 items-center justify-center rounded-full bg-naxa-canari px-3 text-xs font-extrabold text-naxa-green-900 shadow-sm transition hover:bg-naxa-canari-dark sm:px-4 sm:text-sm">

@@ -81,7 +81,7 @@ export function NavPromoteur({ entries, logoutAction }: Props) {
         <button type="button" onClick={() => setOpen((value) => !value)} aria-label={open ? "Réduire la navigation" : "Ouvrir le menu de navigation"} aria-expanded={open} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-naxa-green-900 hover:bg-naxa-green-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-naxa-canari lg:hidden">
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d={open ? "m6 6 12 12M18 6 6 18" : "M4 6h16M4 12h16M4 18h16"} /></svg>
         </button>
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center"><NaxaBrandMark taille={9} /></span>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center"><NaxaBrandMark compact taille={28} /></span>
         <div className="nav-promoteur-label min-w-0"><p className="text-sm font-extrabold text-naxa-green-900">Espace Promoteur</p><p className="text-xs font-semibold text-naxa-green-700">Réseau · Niveau N1</p></div>
       </div>
       <div className="px-3 pb-2"><EspaceNaxaSwitcher current="pharmacie" /></div>
