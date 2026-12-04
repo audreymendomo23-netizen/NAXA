@@ -5,6 +5,7 @@
     <application
         android:allowBackup="false"
         android:label="NAXA Paiement"
+        android:icon="@drawable/naxa_brand_icon" android:roundIcon="@drawable/naxa_brand_icon"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">

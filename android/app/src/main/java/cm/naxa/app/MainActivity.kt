@@ -490,7 +490,7 @@ private fun NativeHome(
     }, containerColor = NaxaBackground) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("NAXA", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = NaxaGreen)
+                NaxaBrandWordmark()
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onOpenNotifications) {
                     Icon(Icons.Default.Notifications, contentDescription = "Notifications")

@@ -79,7 +79,7 @@ internal fun NativeCourierWorkspaceScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("NAXA  /  LIVRAISON", color = CourierGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("NAXA+  /  LIVRAISON", color = CourierGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text("Espace Livreur", color = CourierInk, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Missions transmises après préparation par Stock", color = CourierInk.copy(alpha = .68f), fontSize = 12.sp)
                 }

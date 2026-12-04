@@ -139,7 +139,7 @@ internal fun NativeAdminWorkspaceScreen(
                     Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text("NAXA / ADMINISTRATION", color = Color(0xFF087A55), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("NAXA+ / ADMINISTRATION", color = Color(0xFF087A55), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text(section.title, color = Color(0xFF17342B), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
                     Text(section.subtitle, color = Color(0xFF52675E), fontSize = 13.sp)
                     Row(

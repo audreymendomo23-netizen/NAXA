@@ -17,7 +17,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <application android:name=".NaxaApplication" android:allowBackup="false" android:label="NAXA"
+    <application android:name=".NaxaApplication" android:allowBackup="false" android:label="NAXA+" android:icon="@drawable/naxa_brand_icon" android:roundIcon="@drawable/naxa_brand_icon"
         android:supportsRtl="true" android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <service android:name=".NaxaMediaProjectionService"

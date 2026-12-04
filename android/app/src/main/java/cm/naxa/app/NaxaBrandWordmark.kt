@@ -1,0 +1,30 @@
+package cm.naxa.app
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+@Composable
+internal fun NaxaBrandWordmark() {
+    val pulse = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        pulse.animateTo(1.055f, tween(2000))
+        pulse.animateTo(1f, tween(2000))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "NAXA+" }) {
+        Image(painterResource(R.drawable.naxa_brand_word), contentDescription = null, modifier = Modifier.size(81.dp, 25.dp))
+        Image(painterResource(R.drawable.naxa_brand_plus), contentDescription = null, modifier = Modifier.size(20.dp, 25.dp).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value })
+    }
+}
