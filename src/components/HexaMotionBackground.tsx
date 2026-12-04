@@ -11,7 +11,7 @@ function noise(a: number, b: number) {
 }
 
 function makeTiles(width: number, height: number): Tile[] {
-  const radius = Math.max(20, Math.min(42, Math.max(width, height) / 42));
+  const radius = Math.max(20, Math.max(width, height) / 42);
   const stepX = radius * 1.5;
   const stepY = radius * Math.sqrt(3);
   const horizon = height * .73;
@@ -58,8 +58,8 @@ function polygon(ctx: CanvasRenderingContext2D, points: Point[], color: string) 
   ctx.closePath(); ctx.fillStyle=color; ctx.fill();
 }
 
-function paint(ctx: CanvasRenderingContext2D, tiles: Tile[], width: number, height: number, time: number, motion: boolean) {
-  ctx.fillStyle="#bfc6c9"; ctx.fillRect(0,0,width,height);
+function paint(ctx: CanvasRenderingContext2D, tiles: Tile[], width: number, height: number, time: number, motion: boolean, dark: boolean) {
+  ctx.fillStyle=dark?"#14251d":"#bfc6c9"; ctx.fillRect(0,0,width,height);
   for (const tile of tiles) {
     const depth=(tile.depth+(motion&&tile.moving ? 5*(1+Math.sin(time*.0012+tile.phase)) : 0))*tile.scale;
     const dx=tile.floor ? 0 : -depth*.30;
@@ -68,14 +68,14 @@ function paint(ctx: CanvasRenderingContext2D, tiles: Tile[], width: number, heig
     // Six independent faces give a physical bevel and projected extrusion, not a flat pattern.
     for(let i=0;i<6;i++){
       const j=(i+1)%6;
-      polygon(ctx,[tile.points[i],tile.points[j],top[j],top[i]],i<3?"#aab2b5":"#c9ced0");
+      polygon(ctx,[tile.points[i],tile.points[j],top[j],top[i]],dark?(i<3?"#0d1c14":"#283a31"):(i<3?"#aab2b5":"#c9ced0"));
     }
-    polygon(ctx,top,tile.color);
+    polygon(ctx,top,dark && tile.color!=="#064B2A" && tile.color!=="#FFE33D" ? "#24372c" : tile.color);
     ctx.beginPath(); ctx.moveTo(top[3].x,top[3].y); ctx.lineTo(top[4].x,top[4].y); ctx.lineTo(top[5].x,top[5].y);
-    ctx.strokeStyle="rgba(255,255,255,.65)";ctx.lineWidth=.8;ctx.stroke();
+    ctx.strokeStyle=dark?"rgba(255,255,255,.08)":"rgba(255,255,255,.65)";ctx.lineWidth=.8;ctx.stroke();
   }
   const light=ctx.createRadialGradient(width*.5,height*.43,0,width*.5,height*.43,Math.max(width,height)*.62);
-  light.addColorStop(0,"rgba(255,255,255,.82)");light.addColorStop(.58,"rgba(255,255,255,.45)");light.addColorStop(1,"rgba(255,255,255,.10)");
+  light.addColorStop(0,dark?"rgba(5,19,12,.86)":"rgba(255,255,255,.82)");light.addColorStop(.58,dark?"rgba(5,19,12,.48)":"rgba(255,255,255,.45)");light.addColorStop(1,dark?"rgba(5,19,12,.18)":"rgba(255,255,255,.10)");
   ctx.fillStyle=light;ctx.fillRect(0,0,width,height);
 }
 
@@ -91,29 +91,31 @@ export function HexaMotionBackground({ active, langue }: { active: boolean; lang
     const memory=(navigator as Navigator & { deviceMemory?: number }).deviceMemory;
     const limited=(navigator.hardwareConcurrency>0 && navigator.hardwareConcurrency<=2)||(typeof memory==="number" && memory<=2);
     let frame=0,last=0,width=0,height=0,tiles:Tile[]=[];
+    const dark=()=>document.documentElement.classList.contains("naxa-dark")||document.documentElement.getAttribute("data-theme")==="nuit";
     function allowed(){return active&&!paused&&!reduced.matches&&!limited&&!document.hidden;}
     function stop(){window.cancelAnimationFrame(frame);frame=0;}
     function tick(now:number){
       if(!allowed()){stop();return;}
-      if(now-last>=1000/24){paint(ctx!,tiles,width,height,now,true);last=now;}
+      if(now-last>=1000/24){paint(ctx!,tiles,width,height,now,true,dark());last=now;}
       frame=window.requestAnimationFrame(tick);
     }
     function sync(){
       stop();setStaticOnly(reduced.matches||limited);
       if(allowed()){last=0;frame=window.requestAnimationFrame(tick);}
-      else paint(ctx!,tiles,width,height,0,false);
+      else paint(ctx!,tiles,width,height,0,false,dark());
     }
     function resize(){
       const rect=node!.getBoundingClientRect();width=Math.max(1,rect.width);height=Math.max(1,rect.height);
       const ratio=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(2500000/(width*height)));
       node!.width=Math.round(width*ratio);node!.height=Math.round(height*ratio);
       ctx!.setTransform(ratio,0,0,ratio,0,0);
-      tiles=makeTiles(width,height);paint(ctx!,tiles,width,height,0,false);sync();
+      tiles=makeTiles(width,height);paint(ctx!,tiles,width,height,0,false,dark());sync();
     }
     resize();
     const observer=new ResizeObserver(resize);observer.observe(node);
+    const themeObserver=new MutationObserver(sync);themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme","class"]});
     reduced.addEventListener("change",sync);document.addEventListener("visibilitychange",sync);
-    return()=>{stop();observer.disconnect();reduced.removeEventListener("change",sync);document.removeEventListener("visibilitychange",sync);};
+    return()=>{stop();observer.disconnect();themeObserver.disconnect();reduced.removeEventListener("change",sync);document.removeEventListener("visibilitychange",sync);};
   },[active,paused]);
   return <>
     <canvas ref={canvas} data-naxa-hexa-motion aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 h-full w-full bg-[#eef1f0]" />
