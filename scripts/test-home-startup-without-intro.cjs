@@ -53,3 +53,11 @@ test('public layout uses viewport height and responsive desktop columns without 
   assert.match(selector,/grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3/);
   assert.doesNotMatch(selector,/max-w-3xl/);
 });
+
+test('public home omits requested footer links, attribution and process strip but retains search and warning',()=>{
+  assert.doesNotMatch(source,/tel:11[789]|wa\.me\/237681972237|t\.pharmacienCta|t\.builtWith|iconesEtapes|t\.etapes|<ol\b/);
+  assert.match(source,/<Recherche langue=\{langue\} \/>/);
+  assert.match(source,/t\.recherchesFrequentes/);
+  assert.match(source,/t\.avertissement/);
+  assert.match(source,/href="\/gardes"/);
+});
