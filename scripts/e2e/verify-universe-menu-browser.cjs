@@ -156,6 +156,17 @@ async function run(env = process.env) {
         throw new Error("Selector viewport "+width+"x"+height+": "+JSON.stringify(geometry));
       process.stdout.write("PASS — sélecteur responsive "+width+"x"+height+" / "+columns+" colonnes.\n");
     }
+    // Reduced motion is an actual browser preference, not a hidden splash.
+    await publicPage.emulateMedia({ reducedMotion: "reduce" });
+    const canvas=publicPage.locator("canvas[data-naxa-hexa-motion]");
+    await canvas.waitFor({state:"visible"});
+    await publicPage.locator("[data-naxa-motion-toggle]").waitFor({state:"detached"});
+    const staticFrame=await canvas.evaluate(el=>el.toDataURL());
+    await publicPage.waitForTimeout(350);
+    if(staticFrame!==await canvas.evaluate(el=>el.toDataURL())) throw new Error("Reduced-motion background is not static");
+    if(await canvas.evaluate(el=>getComputedStyle(el).pointerEvents)!=="none") throw new Error("HexaMotion intercepts input");
+    if(await publicPage.locator('main [data-universe-id]').evaluateAll(nodes=>nodes.some(el=>getComputedStyle(el).backgroundImage!=="none"))) throw new Error("Legacy universe card image remains");
+    process.stdout.write("PASS — HexaMotion canvas non-interactive, reduced motion static, no legacy universe card images.\n");
     await publicPage.locator('[data-universe-id="pharmacie"]').click();
     await publicPage.locator("[data-naxa-public-home]").waitFor({state:"visible"});
     for (const [width,height] of [[320,568],[390,844],[768,1024],[1440,900],[1920,1080]]) {
