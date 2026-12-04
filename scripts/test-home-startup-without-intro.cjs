@@ -57,7 +57,7 @@ test('public layout uses viewport height and responsive desktop columns without 
 test('public home omits requested footer links, attribution and process strip but retains search and warning',()=>{
   assert.doesNotMatch(source,/tel:11[789]|wa\.me\/237681972237|t\.pharmacienCta|t\.builtWith|iconesEtapes|t\.etapes|<ol\b/);
   assert.match(source,/<Recherche langue=\{langue\} \/>/);
-  assert.match(source,/t\.recherchesFrequentes/);
+  assert.doesNotMatch(source,/recherchesFrequentes/);
   assert.match(source,/t\.avertissement/);
   assert.match(source,/href="\/gardes"/);
 });
