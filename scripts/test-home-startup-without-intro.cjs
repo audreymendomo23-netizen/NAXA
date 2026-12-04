@@ -22,7 +22,7 @@ function fixture({age='adult', destination=null, selected='pharmacie', query='',
 test('startup has no animation overlay or timer; effect calls initialization directly',()=>{
   assert.ok(!/IntroNaxa|introVisible|terminerAnimationOuverture|setTimeout|requestAnimationFrame/.test(source));
   assert.match(source,/void initialiserAccueil\(\)\.finally/);
-  assert.match(source,/startupReady && !ageGate && !selectionEcosystemeVisible && <main>/);
+  assert.match(source,/startupReady && !ageGate && !selectionEcosystemeVisible && <main data-naxa-public-home/);
 });
 test('missing and minor declarations still block access',async()=>{
   for (const age of ['missing','minor']) {
@@ -40,4 +40,16 @@ test('saved universe is checked and public pharmacy is immediately ready',async(
     const f=fixture(options); await f.run();
     assert.deepEqual(f.events,[['cookie',true],expected,...(options.role?[['redirect','/client']]:[])]);
   }
+});
+
+test('public layout uses viewport height and responsive desktop columns without mobile-only width caps',()=>{
+  const header=readFileSync('src/components/EnTeteAccueil.tsx','utf8');
+  const selector=readFileSync('src/components/SelectionEcosysteme.tsx','utf8');
+  assert.match(source,/data-naxa-public-home className="flex min-h-screen min-h-\[100dvh\] w-full/);
+  assert.match(source,/lg:grid-cols-\[minmax\(0,1\.2fr\)_minmax\(0,1fr\)\]/);
+  assert.match(source,/setLangue=\{setLangue\} publicWide/);
+  assert.match(source,/<footer className="mt-auto w-full/);
+  assert.match(header,/publicWide \? "w-full min-w-0/);
+  assert.match(selector,/grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3/);
+  assert.doesNotMatch(selector,/max-w-3xl/);
 });
