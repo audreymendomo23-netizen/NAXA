@@ -231,14 +231,22 @@ export default function Accueil() {
     <HexaMotionBackground active={startupReady && !ageGate} langue={langue} inlineControl={startupReady && !ageGate && !selectionEcosystemeVisible} />
     {startupReady && !ageGate && !selectionEcosystemeVisible && <main data-naxa-public-home className="flex min-h-screen min-h-[100dvh] w-full min-w-0 flex-col naxa-family-portal">
       <EnTeteAccueil langue={langue} setLangue={setLangue} publicWide />
+      <nav aria-label={langue === "en" ? "Skip to a section" : "Accès direct"} className="mx-auto flex w-full max-w-[1040px] flex-wrap gap-x-5 px-4 sm:px-8 lg:sr-only lg:focus-within:not-sr-only">
+        <a href="#recherche-pharmacie" className="inline-flex min-h-11 items-center text-sm font-semibold text-[#064B2A] underline underline-offset-4">
+          {langue === "en" ? "Search medicines" : "Rechercher un médicament"}
+        </a>
+        <a href="#connexion-naxa" className="inline-flex min-h-11 items-center text-sm font-semibold text-[#064B2A] underline underline-offset-4">
+          {langue === "en" ? "Sign in" : "Se connecter"}
+        </a>
+      </nav>
 
       <div data-naxa-centered-workspace className="mx-auto grid w-full max-w-[1040px] min-w-0 flex-1 grid-cols-1 content-center items-start gap-5 px-4 py-5 sm:gap-7 sm:px-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-10 lg:px-10 lg:py-8">
 
-      <div data-naxa-public-search className="relative z-10 w-full min-w-0">
-        <section aria-label="Recherche publique" className="min-w-0 py-4 sm:py-6 lg:py-8">
+      <div data-naxa-public-search className="relative z-10 w-full min-w-0" id="recherche-pharmacie" tabIndex={-1}>
+        <section aria-label={langue === "en" ? "Public search" : "Recherche publique"} className="min-w-0 py-4 sm:py-6 lg:py-8">
           <div className="mb-3 flex items-start gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center text-[#064B2A]" aria-hidden="true"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
-            <div><h2 className="naxa-family-heading text-[#064B2A]">Que recherchez-vous ?</h2><p className="mt-1 text-sm font-semibold leading-relaxed text-slate-700">Médicaments, pharmacies et pharmacies de garde.</p></div>
+            <div><h2 className="naxa-family-heading text-[#064B2A]">{langue === "en" ? "What are you looking for?" : "Que recherchez-vous ?"}</h2><p className="mt-1 text-sm font-semibold leading-relaxed text-slate-700">{langue === "en" ? "Medicines, pharmacies and on-duty pharmacies." : "Médicaments, pharmacies et pharmacies de garde."}</p></div>
           </div>
           <Recherche langue={langue} flat />
         </section>
@@ -272,8 +280,8 @@ export default function Accueil() {
       </div>
 
       <div data-naxa-public-quick data-naxa-public-login className="relative z-10 w-full min-w-0 py-4 sm:py-6 lg:py-8">
-        <section aria-label="Connexion" className="mx-auto w-full min-w-0 max-w-lg">
-          <Suspense fallback={<p role="status">Chargement de la connexion…</p>}>
+        <section aria-label={langue === "en" ? "Sign in" : "Connexion"} className="mx-auto w-full min-w-0 max-w-lg" id="connexion-naxa" tabIndex={-1}>
+          <Suspense fallback={<p role="status">{langue === "en" ? "Loading sign-in…" : "Chargement de la connexion…"}</p>}>
             <ConnexionFormulaire langue={langue} />
           </Suspense>
         </section>

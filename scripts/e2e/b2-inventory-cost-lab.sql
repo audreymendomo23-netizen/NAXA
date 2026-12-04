@@ -75,7 +75,9 @@ $baseline$;
 create temporary table b2_acl_before as
  select oid,proacl,proowner,prosecdef,proconfig from pg_proc where oid in
  ('public.gestionnaire_stock_inventaire_demarrer(uuid,public.inventaire_type,text)'::regprocedure,'public.gestionnaire_stock_inventaire_ajouter_produit(uuid,uuid)'::regprocedure);
-\ir ../../docs/recettes/B2_INVENTORY_COST_PATCH_CANDIDATE.sql
+\ir ../../supabase/migrations/20261204174500_naxa_inventory_freeze_purchase_cost.sql
+-- A repeated deployment must preserve the already patched definitions.
+\ir ../../supabase/migrations/20261204174500_naxa_inventory_freeze_purchase_cost.sql
 do $checks$
 declare p constant uuid:='00000000-0000-0000-0000-000000000011'; a constant uuid:='00000000-0000-0000-0000-000000000021'; b constant uuid:='00000000-0000-0000-0000-000000000022'; c constant uuid:='00000000-0000-0000-0000-000000000023'; inv uuid; line uuid; denied boolean;
 begin

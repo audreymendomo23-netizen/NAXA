@@ -67,7 +67,11 @@ test('HexaMotion replaces public decorative cards without weakening the universe
   const selector=readFileSync('src/components/SelectionEcosysteme.tsx','utf8');
   const motion=readFileSync('src/components/HexaMotionBackground.tsx','utf8');
   assert.match(source,/<HexaMotionBackground active=\{startupReady && !ageGate\}/);
-  assert.match(source,/aria-label="Recherche publique" className="min-w-0 py-4/);
+  assert.match(source,/aria-label=\{langue === "en" \? "Public search" : "Recherche publique"\} className="min-w-0 py-4/);
+  for (const target of ["recherche-pharmacie", "connexion-naxa"]) {
+    assert.ok(source.includes(`href="#${target}"`), `Missing shortcut to ${target}`);
+    assert.ok(source.includes(`id="${target}" tabIndex={-1}`), `Target cannot receive focus: ${target}`);
+  }
   assert.match(header,/style=\{publicWide \? undefined : \{ backgroundImage:/);
   assert.doesNotMatch(selector,/backgroundImage|shadow-md|rounded-2xl/);
   assert.match(selector,/disabled=\{waiting \|\| locked\}/);
