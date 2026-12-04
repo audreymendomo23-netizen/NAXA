@@ -1294,3 +1294,17 @@ small,
 .naxa-luciole.luciole-fairy-fluttering .luciole-fairy-wings {
   animation: luciole-companion-wing-flutter 105ms ease-in-out infinite alternate !important;
 }
+
+/* HexaMotion: decorative canvas and contrast local to the public ERP portal. */
+html[data-theme="nuit"] [data-naxa-public-home] :is(header,section,footer,button),
+html[data-theme="nuit"] [data-naxa-public-selector] :is(h1,p,button,span),
+html.naxa-dark [data-naxa-public-home] :is(header,section,footer,button),
+html.naxa-dark [data-naxa-public-selector] :is(h1,p,button,span) { color:#e7f3ea; }
+html:is(.naxa-dark,[data-theme="nuit"]) :is([data-naxa-public-home],[data-naxa-public-selector]) [class*="text-[#064B2A]"],
+html:is(.naxa-dark,[data-theme="nuit"]) [data-naxa-public-selector] :is(.text-slate-700,.text-slate-800) { color:#e7f3ea !important; }
+html:is(.naxa-dark,[data-theme="nuit"]) [data-naxa-public-home] header img { filter:brightness(0) invert(1); }
+html:is(.naxa-dark,[data-theme="nuit"]) [data-naxa-public-home] header :is(.bg-naxa-canari,.bg-naxa-canari *) { color:#064b2a !important; }
+html:is(.naxa-dark,[data-theme="nuit"]) [data-naxa-motion-toggle] { background:#13251a !important; color:#e7f3ea; border-color:#7fae91; }
+html:is(.naxa-dark,[data-theme="nuit"]) [role="dialog"][aria-labelledby="naxa-age-gate-title"] { background:rgba(6,25,15,.92) !important; }
+html:is(.naxa-dark,[data-theme="nuit"]) [role="dialog"][aria-labelledby="naxa-age-gate-title"] :is(h2,p) { color:#e7f3ea !important; }
+html:is(.naxa-dark,[data-theme="nuit"]) [role="dialog"][aria-labelledby="naxa-age-gate-title"] .bg-amber-50 { color:#78350f !important; }
