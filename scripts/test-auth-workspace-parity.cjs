@@ -78,7 +78,7 @@ test("les postes Comptable, Pharmacien et Gestionnaire Stock sont dirigés vers 
 });
 
 test("la connexion Web route tous les profils selon le rôle métier actif, pas le rôle racine Client", () => {
-  const login = read("src/app/(auth)/connexion/page.tsx");
+  const login = read("src/components/auth/ConnexionFormulaire.tsx");
   assert.ok(login.includes('sb.rpc("naxa_business_function")'));
   assert.ok(login.includes('livreur: "/pharmacie/livreur"'));
   assert.ok(login.includes('comptable: "/pharmacie/comptable"'));

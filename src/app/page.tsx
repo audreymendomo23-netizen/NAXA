@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { ConnexionFormulaire } from "@/components/auth/ConnexionFormulaire";
 import Link from "next/link";
 import { EnTeteAccueil } from "@/components/EnTeteAccueil";
 import { HexaMotionBackground } from "@/components/HexaMotionBackground";
@@ -68,7 +69,7 @@ export default function Accueil() {
       }
     }
     setAgeGate(confirmed ? null : "minor");
-    if (confirmed) setSelectionEcosystemeVisible(true);
+    if (confirmed) void initialiserAccueil(true).finally(() => setStartupReady(true));
   }
 
   const langueInitialisee = useRef(false);
@@ -125,8 +126,8 @@ export default function Accueil() {
     }
   }
 
-  async function initialiserAccueil() {
-    const age = ageStatus();
+  async function initialiserAccueil(confirmed = false) {
+    const age = confirmed ? "adult" : ageStatus();
     if (age === "missing") {
       setAgeGate("required");
       return;
@@ -144,16 +145,19 @@ export default function Accueil() {
       return;
     }
 
+    // /connexion is an explicit authentication entry; keep its return/role/OAuth query intact.
+    if (window.location.pathname === "/connexion") {
+      setStartupReady(true);
+      return;
+    }
+
     if (new URLSearchParams(window.location.search).get("choisirEcosysteme") === "1") {
       setSelectionEcosystemeVisible(true);
       return;
     }
 
-    const selected = lireEcosystemeSelectionne();
-    if (!selected) {
-      setSelectionEcosystemeVisible(true);
-      return;
-    }
+    // Pharmacie is the default public ERP entry; legacy explicit universe links remain guarded.
+    const selected = lireEcosystemeSelectionne() ?? "pharmacie";
 
     if (selected !== "pharmacie") {
       try {
@@ -236,9 +240,7 @@ export default function Accueil() {
           </div>
           <Recherche langue={langue} />
         </section>
-      </div>
-
-      <div data-naxa-public-quick className="flex w-full min-w-0 flex-col gap-3 sm:gap-5 lg:gap-6 lg:py-2">
+        <div className="flex w-full min-w-0 flex-col gap-2 pb-4">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -264,6 +266,19 @@ export default function Accueil() {
           {messagePosition}
         </p>
 
+        </div>
+      </div>
+
+      <div data-naxa-public-quick data-naxa-public-login className="relative z-10 w-full min-w-0 py-4 sm:py-6 lg:py-8">
+        <section aria-label="Connexion" className="mx-auto w-full min-w-0 max-w-lg">
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <Link href="/connexion?espace=client" className={puce}>{t.espaceClient}</Link>
+            <Link href="/connexion?espace=pharmacie&professionnel=1" className={puce}>{t.espacePharmacie}</Link>
+          </div>
+          <Suspense fallback={<p role="status">Chargement de la connexion…</p>}>
+            <ConnexionFormulaire />
+          </Suspense>
+        </section>
       </div>
 
       </div>

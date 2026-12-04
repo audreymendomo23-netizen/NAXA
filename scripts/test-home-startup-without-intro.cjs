@@ -7,11 +7,11 @@ const file = ts.createSourceFile('page.tsx', source, ts.ScriptTarget.Latest, tru
 const home = file.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'Accueil');
 const startup = home.body.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'initialiserAccueil');
 const code = ts.transpileModule(startup.getText(file), {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-function fixture({age='adult', destination=null, selected='pharmacie', query='', role=null, available=true}={}) {
+function fixture({age='adult', destination=null, selected='pharmacie', query='', role=null, available=true, pathname='/'}={}) {
   const events=[];
   const fn = new Function('ageStatus','enregistrerCookieAge','setAgeGate','destinationApresAge','window','setSelectionEcosystemeVisible','lireEcosystemeSelectionne','fetch','ECOSYSTEME_PAR_ID','setStartupReady','supabaseBrowser',code+';return initialiserAccueil;')(
     ()=>age, value=>events.push(['cookie',value]), value=>events.push(['age',value]), ()=>destination,
-    {location:{search:query,replace:value=>events.push(['redirect',value])}},
+    {location:{pathname,search:query,replace:value=>events.push(['redirect',value])}},
     value=>events.push(['selector',value]), ()=>selected,
     async()=>({ok:true,json:async()=>({universes:{[selected]:available}})}),{examens:{href:'/examens'}},
     value=>events.push(['ready',value]),
@@ -31,12 +31,12 @@ test('missing and minor declarations still block access',async()=>{
   }
 });
 test('adult redirect and forced or initial universe selection are preserved',async()=>{
-  for (const [options,expected] of [[{destination:'/resultats?q=test'},['redirect','/resultats?q=test']],[{query:'?choisirEcosysteme=1'},['selector',true]],[{selected:null},['selector',true]]]) {
+  for (const [options,expected] of [[{destination:'/resultats?q=test'},['redirect','/resultats?q=test']],[{query:'?choisirEcosysteme=1'},['selector',true]]]) {
     const f=fixture(options); await f.run(); assert.deepEqual(f.events,[['cookie',true],expected]);
   }
 });
 test('saved universe is checked and public pharmacy is immediately ready',async()=>{
-  for (const [options,expected] of [[{selected:'examens'},['redirect','/examens']],[{selected:'examens',available:false},['selector',true]],[{},['ready',true]],[{role:'client'},['ready',true]]]) {
+  for (const [options,expected] of [[{selected:'examens'},['redirect','/examens']],[{selected:'examens',available:false},['selector',true]],[{selected:null},['ready',true]],[{},['ready',true]],[{role:'client'},['ready',true]]]) {
     const f=fixture(options); await f.run();
     assert.deepEqual(f.events,[['cookie',true],expected,...(options.role?[['redirect','/client']]:[])]);
   }
@@ -78,4 +78,21 @@ test('HexaMotion replaces public decorative cards without weakening the universe
   assert.match(motion,/cancelAnimationFrame/);
   assert.match(motion,/data-naxa-motion-toggle/);
   assert.match(motion,/1000\/24/);
+});
+
+test('direct sign-in URL preserves auth query and never redirects via a saved universe',async()=>{
+  const f=fixture({pathname:'/connexion',selected:'examens',query:'?retour=%2Fadmin&espace=pharmacie&redirectionRole=1'});
+  await f.run(); assert.deepEqual(f.events,[['cookie',true],['ready',true]]);
+});
+test('public pharmacy search and the original authentication form share a single portal',()=>{
+  const login=readFileSync('src/components/auth/ConnexionFormulaire.tsx','utf8');
+  const legacy=readFileSync('src/app/(auth)/connexion/page.tsx','utf8');
+  assert.match(source,/<ConnexionFormulaire\s*\/>/);
+  assert.match(source,/<Recherche langue=\{langue\} \/>/);
+  assert.match(legacy,/export \{ default \} from "\.\.\/\.\.\/page"/);
+  assert.match(login,/fetch\("\/api\/auth\/login"/);
+  assert.match(login,/naxa_business_function/);
+  assert.match(login,/\/api\/auth\/google\?next=/);
+  assert.match(login,/mot-de-passe-oublie\?retour=/);
+  assert.match(login,/window.location.replace\(destination\)/);
 });
