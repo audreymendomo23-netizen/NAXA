@@ -2236,3 +2236,6 @@ Verdict antérieur : six suites et 15/15 UI verts ; 682/682 qualité. Restes jau
 ### Demande UI — simplification ciblée accueil public ERP NAXA
 - 24bc8e61 : suppression des liens Police 117, Pompiers 118, SAMU 119, Rejoindre NAXA (WhatsApp), attribution Built with ❤️ by Team M et bandeau Rechercher/Trouver/Comparer/Réserver, uniquement dans src/app/page.tsx (FR/EN). Nettoyage des helpers et imports orphelins. Avertissement existant, recherche réelle, pharmacies de garde, localisation, recherches fréquentes, contrôles d'âge et routage conservés. Aucun changement global des services d'urgence.
 - f1272ac9 : contrat de non-régression ciblé ajouté. CI à contrôler. Aucun déploiement de cette version effectué à ce stade.
+
+### Demande UI — retrait des recherches fréquentes du portail public
+- c8f134f7 : bloc « Recherches fréquentes » et cinq liens médicamenteux retirés de l'accueil FR/EN, sans suppression des données du catalogue ni changement du moteur de recherche, des pharmacies de garde et de la localisation. Bandeau Rechercher/Trouver/Comparer/Réserver déjà absent. 322be51c : contrat ciblé actualisé pour empêcher réintroduction. CI à contrôler ; Preview uniquement, Production inchangée.
