@@ -96,3 +96,14 @@ test('public pharmacy search and the original authentication form share a single
   assert.match(login,/mot-de-passe-oublie\?retour=/);
   assert.match(login,/window.location.replace\(destination\)/);
 });
+
+test('family footer uses distinct pharmacy and institutional marks and exact Loyable typography',()=>{
+  const css=readFileSync('src/app/globals.css','utf8');
+  assert.match(source,/data-naxa-centered-workspace className="mx-auto grid w-full max-w-\[1040px\]/);
+  assert.match(source,/data-naxa-family-footer[\s\S]*?<NaxaBrandMark taille=\{34\} animate=\{false\}[\s\S]*?Copyright © 2026 NAXA, All rights reserved[\s\S]*?src="\/naxa-sticker-logo.png" alt="NAXA"/);
+  assert.match(css,/@font-face\{font-family:Manrope;src:url\('\/fonts\/loyable-manrope.ttf'\)/);
+  assert.match(css,/\.naxa-family-footer\{direction:ltr;display:grid;grid-template-columns:minmax\(0,1fr\) auto minmax\(0,1fr\)/);
+  assert.ok(readFileSync('public/fonts/loyable-manrope.ttf').length>100000);
+  assert.ok(readFileSync('public/naxa-sticker-logo.png').length>10000);
+  assert.match(source,/id="naxa-motion-control"/);
+});

@@ -5,6 +5,8 @@ import { ConnexionFormulaire } from "@/components/auth/ConnexionFormulaire";
 import Link from "next/link";
 import { EnTeteAccueil } from "@/components/EnTeteAccueil";
 import { HexaMotionBackground } from "@/components/HexaMotionBackground";
+import { NaxaBrandMark } from "@/components/NaxaBrandMark";
+import Image from "next/image";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Recherche } from "@/components/Recherche";
 import { SelectionEcosysteme } from "@/components/SelectionEcosysteme";
@@ -226,17 +228,17 @@ export default function Accueil() {
 
   return (
     <div className="relative isolate min-h-screen min-h-[100dvh] w-full min-w-0">
-    <HexaMotionBackground active={startupReady && !ageGate} langue={langue} />
-    {startupReady && !ageGate && !selectionEcosystemeVisible && <main data-naxa-public-home className="flex min-h-screen min-h-[100dvh] w-full min-w-0 flex-col">
+    <HexaMotionBackground active={startupReady && !ageGate} langue={langue} inlineControl={startupReady && !ageGate && !selectionEcosystemeVisible} />
+    {startupReady && !ageGate && !selectionEcosystemeVisible && <main data-naxa-public-home className="flex min-h-screen min-h-[100dvh] w-full min-w-0 flex-col naxa-family-portal">
       <EnTeteAccueil langue={langue} setLangue={setLangue} publicWide />
 
-      <div className="grid w-full min-w-0 flex-1 grid-cols-1 content-start items-start gap-4 px-4 pb-6 pt-4 sm:gap-6 sm:px-8 sm:pb-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:content-center lg:gap-10 lg:px-12 lg:py-12 xl:px-16">
+      <div data-naxa-centered-workspace className="mx-auto grid w-full max-w-[1040px] min-w-0 flex-1 grid-cols-1 content-center items-start gap-5 px-4 py-5 sm:gap-7 sm:px-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-10 lg:px-10 lg:py-8">
 
       <div data-naxa-public-search className="relative z-10 w-full min-w-0">
         <section aria-label="Recherche publique" className="min-w-0 py-4 sm:py-6 lg:py-8">
           <div className="mb-3 flex items-start gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center text-[#064B2A]" aria-hidden="true"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
-            <div><h2 className="font-extrabold text-[#064B2A] sm:text-xl lg:text-2xl">Que recherchez-vous ?</h2><p className="mt-0.5 text-xs leading-5 text-slate-700 sm:text-sm lg:text-base">Médicaments, pharmacies et pharmacies de garde.</p></div>
+            <div><h2 className="naxa-family-heading text-[#064B2A]">Que recherchez-vous ?</h2><p className="mt-1 text-sm font-semibold leading-relaxed text-slate-700">Médicaments, pharmacies et pharmacies de garde.</p></div>
           </div>
           <Recherche langue={langue} />
         </section>
@@ -278,10 +280,14 @@ export default function Accueil() {
       </div>
 
       </div>
-      <footer className="mt-auto w-full shrink-0 px-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] pt-4 text-[#064B2A] sm:px-8 lg:px-12 lg:pt-6 xl:px-16">
-        <div className="flex w-full min-w-0 flex-col gap-2 text-xs lg:text-sm">
-          <p>{t.avertissement}</p>
-        </div>
+      <div className="naxa-family-bottom-note mx-auto flex w-full max-w-[1040px] flex-wrap items-center justify-center gap-x-4 gap-y-2 px-4 pb-2 sm:px-8">
+        <p className="min-w-0 flex-1 basis-[260px] text-center text-xs font-semibold leading-relaxed text-[#064B2A]">{t.avertissement}</p>
+        <div id="naxa-motion-control" className="flex justify-center" />
+      </div>
+      <footer className="mt-auto w-full naxa-family-footer" data-naxa-family-footer>
+        <div className="naxa-family-footer-product"><NaxaBrandMark taille={34} animate={false} /></div>
+        <span>Copyright © 2026 NAXA, All rights reserved</span>
+        <Image className="naxa-family-footer-corporate" src="/naxa-sticker-logo.png" alt="NAXA" width={474} height={120} />
       </footer>
     </main>}
     {selectionEcosystemeVisible && !ageGate && (

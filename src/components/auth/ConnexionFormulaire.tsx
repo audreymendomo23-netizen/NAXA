@@ -224,12 +224,12 @@ export function ConnexionFormulaire({ langue }: { langue: Langue }) {
       onSubmit={login}
       className="w-full min-w-0 space-y-3 text-naxa-green-900"
     >
-      <nav aria-label={langue === "en" ? "Sign-in area" : "Espace de connexion"} className="flex flex-wrap gap-2 pb-2">
+      <nav aria-label={langue === "en" ? "Sign-in area" : "Espace de connexion"} className="flex flex-wrap justify-center gap-2 pb-2">
         {(["client", "pharmacie"] as const).map(espace => <Link key={espace} href={espaceHref(espace)} aria-current={search.get("espace") === espace ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full border border-naxa-green-100 px-3 text-sm font-semibold ${search.get("espace") === espace ? "bg-naxa-green-900 text-white" : "bg-white text-naxa-green-900"}`}>{espace === "client" ? t.espaceClient : t.espacePharmacie}</Link>)}
       </nav>
-      <div className="connexion-titre text-left">
+      <div className="connexion-titre text-center">
         <h2
-          className="!m-0 !p-0 text-left text-2xl font-extrabold text-naxa-green-900 !leading-[1.05] sm:text-3xl"
+          className="naxa-family-heading !m-0 !p-0 text-center text-naxa-green-900"
           style={d(1)}
         >
           Connexion
@@ -246,7 +246,7 @@ export function ConnexionFormulaire({ langue }: { langue: Langue }) {
         <input
           id="username"
           placeholder=" "
-          className="champ peer w-full pr-12 !min-h-[62px] !pt-6 !pb-1 !border-naxa-green-100"
+          className="champ peer w-full pr-12 !min-h-[60px] !pt-6 !pb-1 !border-naxa-green-100"
           required
           value={username}
           onChange={(e) => setUsername(e.target.value.toLowerCase())}
@@ -265,7 +265,7 @@ export function ConnexionFormulaire({ langue }: { langue: Langue }) {
         <input
           id="password"
           placeholder=" "
-          className="champ peer w-full pr-20 !min-h-[62px] !pt-6 !pb-1 !border-naxa-green-100"
+          className="champ peer w-full pr-20 !min-h-[60px] !pt-6 !pb-1 !border-naxa-green-100"
           required
           type={show ? "text" : "password"}
           value={password}
@@ -313,7 +313,7 @@ export function ConnexionFormulaire({ langue }: { langue: Langue }) {
         className={`overflow-hidden transition-all duration-200 ease-out ${showLoginButton ? "max-h-24 translate-y-0 opacity-100" : "max-h-0 -translate-y-1 opacity-0"}`}
       >
         <button
-          className="btn btn-canari w-full !min-h-[54px] !mt-5"
+          className="btn btn-canari w-full !min-h-[60px] !mt-5"
           data-naxa-ambulance="true"
           style={d(6)}
           disabled={busy || !showLoginButton}
@@ -333,7 +333,7 @@ export function ConnexionFormulaire({ langue }: { langue: Langue }) {
       <button
         type="button"
         onClick={google}
-        className="btn btn-clair w-full !min-h-[54px]"
+        className="btn btn-clair w-full !min-h-[60px]"
         style={d(8)}
         disabled={busy}
       >

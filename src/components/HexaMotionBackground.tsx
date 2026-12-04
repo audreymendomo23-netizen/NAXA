@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 type Point = { x: number; y: number };
 type Tile = { points: Point[]; depth: number; phase: number; moving: boolean; color: string; scale: number; floor: boolean };
@@ -79,10 +80,12 @@ function paint(ctx: CanvasRenderingContext2D, tiles: Tile[], width: number, heig
   ctx.fillStyle=light;ctx.fillRect(0,0,width,height);
 }
 
-export function HexaMotionBackground({ active, langue }: { active: boolean; langue: "fr" | "en" }) {
+export function HexaMotionBackground({ active, langue, inlineControl = false }: { active: boolean; langue: "fr" | "en"; inlineControl?: boolean }) {
   const canvas=useRef<HTMLCanvasElement>(null);
   const [paused,setPaused]=useState(false);
   const [staticOnly,setStaticOnly]=useState(true);
+  const [controlTarget,setControlTarget]=useState<HTMLElement|null>(null);
+  useEffect(()=>{setControlTarget(inlineControl ? document.getElementById("naxa-motion-control") : null);},[inlineControl]);
   useEffect(()=>{
     const node=canvas.current;
     const ctx=node?.getContext("2d",{alpha:false});
@@ -117,12 +120,13 @@ export function HexaMotionBackground({ active, langue }: { active: boolean; lang
     reduced.addEventListener("change",sync);document.addEventListener("visibilitychange",sync);
     return()=>{stop();observer.disconnect();themeObserver.disconnect();reduced.removeEventListener("change",sync);document.removeEventListener("visibilitychange",sync);};
   },[active,paused]);
-  return <>
-    <canvas ref={canvas} data-naxa-hexa-motion aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 h-full w-full bg-[#eef1f0]" />
-    {active&&!staticOnly&&<button data-naxa-motion-toggle type="button" aria-pressed={paused} onClick={()=>setPaused(v=>!v)}
-      className="fixed bottom-[max(12px,env(safe-area-inset-bottom,0px))] right-3 z-30 min-h-11 rounded-full border border-[#064B2A] bg-white px-3 text-xs font-bold text-[#064B2A] sm:right-5"
+  const control = active&&!staticOnly ? <button data-naxa-motion-toggle type="button" aria-pressed={paused} onClick={()=>setPaused(v=>!v)}
+      className={`${controlTarget ? "" : "fixed bottom-[max(12px,env(safe-area-inset-bottom,0px))] right-3 z-30 sm:right-5"} min-h-11 rounded-full border border-[#064B2A] bg-white px-3 text-xs font-bold text-[#064B2A]`}
       aria-label={langue==="fr"?"Suspendre ou reprendre le mouvement du fond":"Pause or resume background motion"}>
       {langue==="fr"?(paused?"Reprendre le fond":"Suspendre le fond"):(paused?"Resume background":"Pause background")}
-    </button>}
+    </button> : null;
+  return <>
+    <canvas ref={canvas} data-naxa-hexa-motion aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 h-full w-full bg-[#eef1f0]" />
+    {controlTarget ? createPortal(control,controlTarget) : control}
   </>;
 }

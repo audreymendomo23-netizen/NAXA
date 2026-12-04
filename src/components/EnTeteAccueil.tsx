@@ -163,7 +163,7 @@ export function EnTeteAccueil({
       </div>
 
       {!compact && <>
-      <h1 className={`mx-auto mt-4 font-extrabold leading-[1.1] ${publicWide ? "w-full text-[clamp(1.7rem,4vw,4rem)] sm:mt-8 lg:mt-12" : "max-w-xl text-[clamp(1.7rem,5.5dvh,2.5rem)]"}`}>
+      <h1 className={`mx-auto mt-4 font-extrabold leading-[1.1] ${publicWide ? "naxa-family-heading w-full text-center sm:mt-6 lg:mt-8" : "max-w-xl text-[clamp(1.7rem,5.5dvh,2.5rem)]"}`}>
         {t.titreLigne1}
         <br />
         <span className={publicWide ? "text-[#064B2A]" : "text-naxa-canari"}>{t.titreLigne2}</span>

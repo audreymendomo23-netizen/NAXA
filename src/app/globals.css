@@ -1319,3 +1319,22 @@ html:is(.naxa-dark,[data-theme="nuit"]) .naxa-brand-dark { --naxa-brand-word:#C8
 @keyframes naxa-brand-pharmacy-pulse { 0%,100% { transform:scale(1); filter:none; } 50% { transform:scale(1.055); filter:drop-shadow(0 0 3px #22C55E); } }
 @media (prefers-reduced-motion:no-preference) { .naxa-brand-motion .naxa-brand-plus { animation:naxa-brand-pharmacy-pulse 4s ease-in-out 1 both !important; } }
 @media print { .naxa-brand-plus { animation:none !important; filter:none !important; transform:none !important; } .naxa-brand-mark { --naxa-brand-word:#064B2A; --naxa-brand-cross:#168A47; } }
+
+/* Exact Manrope family from LOYABLE 91bb794a; shared footer structure LOYABLE/BOOTIK.
+   Scope: merged public pharmacy/sign-in portal only. No global dashboard typography changes. */
+@font-face{font-family:Manrope;src:url('/fonts/loyable-manrope.ttf') format('truetype');font-weight:200 800;font-display:swap}
+.naxa-family-portal{font-family:Manrope,sans-serif}
+.naxa-family-portal :is(input,button,textarea,select){font-family:inherit}
+.naxa-family-portal .naxa-family-heading{font-size:clamp(1.65rem,3vw,2.45rem);font-weight:800;line-height:1.15;letter-spacing:-.025em}
+.naxa-family-portal [data-naxa-public-login] form{display:grid;gap:14px}
+.naxa-family-portal [data-naxa-public-login] form>*{margin-block-start:0!important}
+.naxa-family-portal [data-naxa-public-login] .btn{font-weight:750;font-size:1.05rem}
+.naxa-family-portal [data-naxa-public-login] .champ{font-size:1rem}
+.naxa-family-footer{direction:ltr;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;inline-size:100%;padding:12px clamp(16px,4vw,48px) max(18px,env(safe-area-inset-bottom,0px));color:#064B2A;font-size:.69rem;font-weight:650;text-align:center}
+.naxa-family-footer-product{inline-size:clamp(60px,12vw,140px);justify-self:start;min-inline-size:0}
+.naxa-family-footer-product svg{display:block;inline-size:100%;block-size:auto}
+.naxa-family-footer-corporate{display:block;inline-size:clamp(52px,10vw,115px);block-size:auto;max-block-size:42px;object-fit:contain;justify-self:end;max-inline-size:100%}
+.naxa-family-footer span{min-inline-size:0;overflow-wrap:anywhere}
+html:is(.naxa-dark,[data-theme="nuit"]) .naxa-family-footer-corporate{filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px #fff)}
+html:is(.naxa-dark,[data-theme="nuit"]) .naxa-family-bottom-note p{color:#e7f3ea!important}
+@media(max-width:600px){.naxa-family-footer{gap:6px;font-size:.62rem;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);padding-inline:12px}.naxa-family-portal [data-naxa-public-login] form{gap:12px}.naxa-family-portal [data-naxa-public-login] :is(.champ,.btn){min-height:54px!important}}
