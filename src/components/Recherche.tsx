@@ -98,7 +98,7 @@ function rechercherDansCache(query: string): MedicamentRecherche[] {
   }));
 }
 
-export function Recherche({ langue, mode = "recherche" }: { langue: "fr" | "en"; mode?: "recherche" | "scanner" }) {
+export function Recherche({ langue, mode = "recherche", flat = false }: { langue: "fr" | "en"; mode?: "recherche" | "scanner"; flat?: boolean }) {
   const router = useRouter();
   const t = textes[langue];
   const [q, setQ] = useState("");
@@ -400,30 +400,30 @@ export function Recherche({ langue, mode = "recherche" }: { langue: "fr" | "en";
   }
 
   return (
-    <div className="w-full space-y-3">
+    <div data-naxa-flat-search={flat ? "true" : undefined} className="w-full min-w-0 space-y-3">
       <form onSubmit={(e) => { e.preventDefault(); if (q.trim()) aller([q.trim()]); }} className="flex gap-2">
         <input className="champ min-w-0 flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder={langue === "fr" ? "Ex. Paracétamol, Coartem, amoxicilline" : "E.g. Paracetamol, Coartem, amoxicillin"} aria-label={langue === "fr" ? "Médicament recherché" : "Medicine searched"} />
         <BoutonNAXA importance="importante" className="btn-canari shrink-0 !px-5" type="submit" data-naxa-ambulance="true">{langue === "fr" ? "Chercher" : "Search"}</BoutonNAXA>
       </form>
 
       {rechercheActive && (
-        <section className="max-h-[45dvh] space-y-3 overflow-y-auto rounded-xl border border-naxa-green-100 bg-white p-3" aria-live="polite" aria-label="Résultats du catalogue médicaments">
+        <section className={`max-h-[45dvh] space-y-3 overflow-y-auto ${flat ? "border-t border-naxa-green-100 py-3" : "rounded-xl border border-naxa-green-100 bg-white p-3"}`} aria-live="polite" aria-label="Résultats du catalogue médicaments">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-extrabold text-naxa-green-900">Résultats du catalogue</h2>\n            {horsConnexion && <span className="text-xs font-semibold text-amber-800">Hors connexion</span>}
             {rechercheCatalogue === "chargement" && <span className="inline-flex items-center gap-1.5 text-xs text-slate-500" role="status"><svg viewBox="0 0 24 24" className="h-4 w-4 animate-spin motion-reduce:animate-none" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" strokeDasharray="31 12"/><path d="m15.5 15.5 4 4" strokeLinecap="round"/></svg>Recherche…</span>}
           </div>
-          {rechercheCatalogue === "erreur" && <><p className="text-sm text-slate-600">{horsConnexion ? "Aucun résultat correspondant n’a été enregistré sur cet appareil. Reconnectez-vous pour enrichir le catalogue hors ligne." : "Le catalogue externe est momentanément indisponible. Vous pouvez toujours lancer la recherche dans les stocks partenaires."}</p><BulleErreur message={horsConnexion ? "Aucun résultat hors ligne en cache." : "Le catalogue externe est momentanément indisponible."} /></>}\n          {resultatsEnCache && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Résultats enregistrés sur cet appareil. Stocks et prix ne sont pas actualisés hors connexion.</p>}
+          {rechercheCatalogue === "erreur" && <><p className="text-sm text-slate-600">{horsConnexion ? "Aucun résultat correspondant n’a été enregistré sur cet appareil. Reconnectez-vous pour enrichir le catalogue hors ligne." : "Le catalogue externe est momentanément indisponible. Vous pouvez toujours lancer la recherche dans les stocks partenaires."}</p><BulleErreur message={horsConnexion ? "Aucun résultat hors ligne en cache." : "Le catalogue externe est momentanément indisponible."} /></>}\n          {resultatsEnCache && <p className={flat ? "border-l-2 border-amber-600 pl-3 text-xs text-amber-900" : "rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900"}>Résultats enregistrés sur cet appareil. Stocks et prix ne sont pas actualisés hors connexion.</p>}
           {rechercheCatalogue === "repos" && medicaments.length === 0 && <p className="text-sm text-slate-600">Aucun résultat confirmé par les sources interrogées. Essayez le nom de la substance active.</p>}
           <ul className="space-y-3">
             {medicaments.map((medicament) => (
-              <li key={medicament.id} className="rounded-lg border border-slate-100 p-3">
-                <div className="flex items-start gap-3">
-                  <div className="flex shrink-0 gap-1.5">
+              <li key={medicament.id} className={flat ? "border-b border-naxa-green-100 py-3" : "rounded-lg border border-slate-100 p-3"}>
+                <div className={flat ? "flex flex-wrap items-start gap-3" : "flex items-start gap-3"}>
+                  <div className={flat ? "flex max-w-full flex-wrap gap-1.5" : "flex shrink-0 gap-1.5"}>
                     <img
                       src={medicament.imageUrl || PHOTO_MEDICAMENT_PAR_DEFAUT}
                       onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = PHOTO_MEDICAMENT_PAR_DEFAUT; }}
                       alt={medicament.imageUrl ? "Photo de référence sous licence, vérifier la correspondance avec le conditionnement local" : "Photo non disponible"}
-                      className="h-20 w-20 rounded-lg border border-slate-200 bg-slate-50 object-contain"
+                      className={flat ? "h-16 w-16 max-w-full object-contain sm:h-20 sm:w-20" : "h-20 w-20 rounded-lg border border-slate-200 bg-slate-50 object-contain"}
                       loading="lazy" decoding="async"
                     />
                     {medicament.imageVariants?.comprime?.url && medicament.imageVariants.comprime.url !== medicament.imageUrl && (
@@ -431,7 +431,7 @@ export function Recherche({ langue, mode = "recherche" }: { langue: "fr" | "en";
                         src={medicament.imageVariants.comprime.url}
                         alt={"Photo de référence du catalogue local NAXA"}
                         title={"Photo locale · " + medicament.imageVariants.comprime.licence}
-                        className="h-20 w-20 rounded-lg border border-slate-200 bg-slate-50 object-contain"
+                        className={flat ? "h-16 w-16 max-w-full object-contain sm:h-20 sm:w-20" : "h-20 w-20 rounded-lg border border-slate-200 bg-slate-50 object-contain"}
                         loading="lazy" decoding="async"
                       />
                     )}
@@ -440,7 +440,7 @@ export function Recherche({ langue, mode = "recherche" }: { langue: "fr" | "en";
                         src={medicament.imageVariants.boite.url}
                         alt="Référence visuelle de la boîte — vérifier la présentation locale"
                         title={"Boîte · " + medicament.imageVariants.boite.licence}
-                        className="h-20 w-20 rounded-lg border border-slate-200 bg-slate-50 object-contain"
+                        className={flat ? "h-16 w-16 max-w-full object-contain sm:h-20 sm:w-20" : "h-20 w-20 rounded-lg border border-slate-200 bg-slate-50 object-contain"}
                         loading="lazy" decoding="async"
                       />
                     )}
@@ -455,7 +455,7 @@ export function Recherche({ langue, mode = "recherche" }: { langue: "fr" | "en";
                 {medicament.definition && <p className="mt-2 text-sm text-slate-700"><span className="font-semibold">Définition :</span> {medicament.definition}</p>}
                 {medicament.indications && <p className="mt-2 text-sm text-slate-700"><span className="font-semibold">Indications générales :</span> {medicament.indications}</p>}
                 {medicament.safetyInformation && (medicament.safetyInformation.warnings || medicament.safetyInformation.adverseReactions || medicament.safetyInformation.contraindications || medicament.safetyInformation.precautions) && (
-                  <details className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                  <details className={flat ? "mt-2 border-l-2 border-amber-500 pl-3" : "mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3"}>
                     <summary className="cursor-pointer text-sm font-bold text-amber-950">Informations de sécurité disponibles</summary>
                     <p className="mt-1 text-xs text-amber-900">Notice de référence étrangère : les rubriques peuvent ne pas correspondre à la présentation vendue au Cameroun. Demandez confirmation à un pharmacien.</p>
                     {medicament.safetyInformation.warnings && <p className="mt-2 text-sm text-slate-800"><strong>Avertissements :</strong> {medicament.safetyInformation.warnings}</p>}
@@ -486,7 +486,7 @@ export function Recherche({ langue, mode = "recherche" }: { langue: "fr" | "en";
                   <a href={medicament.cameroonRegulatoryReference} target="_blank" rel="noreferrer" className="inline-block text-xs font-semibold text-naxa-green-800 underline">Vérifier l’autorisation au Cameroun (DPML)</a>
                 </div>
                 <p className="mt-2 text-xs text-slate-600">Sources des informations : {medicament.source.join(", ") || "source de données non confirmée"}. Les données médicales sont informatives et ne remplacent pas l’avis d’un pharmacien.</p>
-                <div className="mt-1 rounded-md bg-slate-50 p-2 text-xs text-slate-600"><p className="font-semibold">Provenance et vérification</p><ul className="mt-1 list-disc space-y-1 pl-4">{(medicament.sourceDetails && medicament.sourceDetails.length > 0 ? medicament.sourceDetails : [{ name: "DPML Cameroun", role: "référence à consulter pour vérifier l’autorisation locale", url: "https://dpml.cm/repertoireDesAmm/index.php" }]).map((source) => <li key={source.name}><a href={source.url} target="_blank" rel="noreferrer" className="underline">{source.name}</a> — {source.role}{source.updatedAt ? " · date du jeu : " + source.updatedAt : ""}</li>)}</ul></div>
+                <div className={flat ? "mt-1 border-l border-naxa-green-100 pl-2 text-xs text-slate-600" : "mt-1 rounded-md bg-slate-50 p-2 text-xs text-slate-600"}><p className="font-semibold">Provenance et vérification</p><ul className="mt-1 list-disc space-y-1 pl-4">{(medicament.sourceDetails && medicament.sourceDetails.length > 0 ? medicament.sourceDetails : [{ name: "DPML Cameroun", role: "référence à consulter pour vérifier l’autorisation locale", url: "https://dpml.cm/repertoireDesAmm/index.php" }]).map((source) => <li key={source.name}><a href={source.url} target="_blank" rel="noreferrer" className="underline">{source.name}</a> — {source.role}{source.updatedAt ? " · date du jeu : " + source.updatedAt : ""}</li>)}</ul></div>
                 {medicament.availability === "indisponible" && medicament.localProductId && (
                   <AlerteDisponibilite produitId={medicament.localProductId} langue={langue} />
                 )}
@@ -515,12 +515,12 @@ export function Recherche({ langue, mode = "recherche" }: { langue: "fr" | "en";
 
       {choixScanner && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"
+          className={flat ? "naxa-flat-search-dialog fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4" : "fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"}
           role="dialog"
           aria-modal="true"
           aria-labelledby="choix-ordonnance"
         >
-          <div className="carte w-full max-w-sm space-y-4">
+          <div className={flat ? "w-full max-w-sm space-y-4 py-6" : "carte w-full max-w-sm space-y-4"}>
             <h2 id="choix-ordonnance" className="text-xl font-extrabold">{t.scanner}</h2>
             <p className="text-sm text-slate-600">
               {langue === "fr"
@@ -551,12 +551,12 @@ export function Recherche({ langue, mode = "recherche" }: { langue: "fr" | "en";
 
       {lecture && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"
+          className={flat ? "naxa-flat-search-dialog fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4" : "fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center"}
           role="dialog"
           aria-modal="true"
           aria-label={t.verifierLecture}
         >
-          <div className="carte max-h-[85dvh] w-full max-w-xl space-y-3 overflow-y-auto">
+          <div className={flat ? "max-h-[85dvh] w-full max-w-xl space-y-3 overflow-y-auto py-6" : "carte max-h-[85dvh] w-full max-w-xl space-y-3 overflow-y-auto"}>
             <h2 className="font-semibold">{t.verifierLecture}</h2>
             <p className="text-sm text-slate-600">
               {t.confianceLecture} : {lecture.confiance} %.{" "}

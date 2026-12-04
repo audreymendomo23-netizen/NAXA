@@ -64,12 +64,12 @@ export function SelectionEcosysteme({ onSelect }: Props) {
         </div>
 
         {lockedNotice && (
-          <p role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          <p role="alert" className="mb-4 border-l-2 border-amber-600 pl-3 text-sm text-amber-950">
             {lockedNotice}
           </p>
         )}
         {availabilityError && (
-          <p role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          <p role="status" className="mb-4 border-l-2 border-amber-600 pl-3 text-sm text-amber-950">
             Les six choix restent affichés. Seul l’espace Pharmacie reste accessible tant que le contrôle central ne répond pas.
           </p>
         )}

@@ -101,7 +101,7 @@ export function EnTeteAccueil({
             <nav
               id="menu-accueil"
               aria-label={t.menu}
-              className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-naxa-green-100 bg-white p-3 text-naxa-green-900 shadow-lg"
+              className={`absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] bg-white p-3 text-naxa-green-900 ${publicWide ? "border-b-2 border-naxa-green-100" : "rounded-2xl border border-naxa-green-100 shadow-lg"}`}
             >
               <div className="flex items-center justify-between gap-3 px-1 pb-3">
                 <span className="text-sm font-semibold">{t.langue}</span>

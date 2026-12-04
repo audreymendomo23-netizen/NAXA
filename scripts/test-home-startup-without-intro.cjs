@@ -56,7 +56,7 @@ test('public layout uses viewport height and responsive desktop columns without 
 
 test('public home omits requested footer links, attribution and process strip but retains search and warning',()=>{
   assert.doesNotMatch(source,/tel:11[789]|wa\.me\/237681972237|t\.pharmacienCta|t\.builtWith|iconesEtapes|t\.etapes|<ol\b/);
-  assert.match(source,/<Recherche langue=\{langue\} \/>/);
+  assert.match(source,/<Recherche langue=\{langue\} flat \/>/);
   assert.doesNotMatch(source,/recherchesFrequentes/);
   assert.match(source,/t\.avertissement/);
   assert.match(source,/href="\/gardes"/);
@@ -88,7 +88,7 @@ test('public pharmacy search and the original authentication form share a single
   const login=readFileSync('src/components/auth/ConnexionFormulaire.tsx','utf8');
   const legacy=readFileSync('src/app/(auth)/connexion/page.tsx','utf8');
   assert.match(source,/<ConnexionFormulaire langue=\{langue\} \/>/);
-  assert.match(source,/<Recherche langue=\{langue\} \/>/);
+  assert.match(source,/<Recherche langue=\{langue\} flat \/>/);
   assert.match(legacy,/export \{ default \} from "\.\.\/\.\.\/page"/);
   assert.match(login,/fetch\("\/api\/auth\/login"/);
   assert.match(login,/naxa_business_function/);
@@ -106,4 +106,15 @@ test('family footer uses distinct pharmacy and institutional marks and exact Loy
   assert.ok(readFileSync('public/fonts/loyable-manrope.ttf').length>100000);
   assert.ok(readFileSync('public/naxa-sticker-logo.png').length>10000);
   assert.match(source,/id="naxa-motion-control"/);
+});
+
+test('public entry has no presentation cards, including conditional catalog and scanner surfaces',()=>{
+  const search=readFileSync('src/components/Recherche.tsx','utf8');
+  const css=readFileSync('src/app/globals.css','utf8');
+  assert.match(source,/<Recherche langue=\{langue\} flat \/>/);
+  assert.doesNotMatch(source,/className="carte\b/);
+  assert.match(search,/flat \? "border-b border-naxa-green-100 py-3"/);
+  assert.match(search,/flat \? "w-full max-w-sm space-y-4 py-6" : "carte/);
+  assert.match(search,/flat \? "max-h-\[85dvh\] w-full max-w-xl space-y-3 overflow-y-auto py-6" : "carte/);
+  assert.match(css,/\[data-naxa-public-home\] :is\(\[data-naxa-centered-workspace\][^\n]*background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important/);
 });

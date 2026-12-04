@@ -240,7 +240,7 @@ export default function Accueil() {
             <span className="flex h-10 w-10 shrink-0 items-center justify-center text-[#064B2A]" aria-hidden="true"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
             <div><h2 className="naxa-family-heading text-[#064B2A]">Que recherchez-vous ?</h2><p className="mt-1 text-sm font-semibold leading-relaxed text-slate-700">Médicaments, pharmacies et pharmacies de garde.</p></div>
           </div>
-          <Recherche langue={langue} />
+          <Recherche langue={langue} flat />
         </section>
         <div className="flex w-full min-w-0 flex-col gap-2 pb-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -305,7 +305,7 @@ export default function Accueil() {
           <button type="button" className="btn btn-canari w-full" onClick={() => declarerAge(true)}>J’ai 18 ans ou plus</button>
           <button type="button" className="btn btn-clair w-full" onClick={() => declarerAge(false)}>J’ai moins de 18 ans</button>
         </div>}
-        {ageGate === "minor" && <p className="mt-5 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">La recherche publique et les actions de la plateforme ne sont pas accessibles après cette déclaration.</p>}
+        {ageGate === "minor" && <p className="mt-5 border-l-2 border-amber-600 pl-3 text-sm font-semibold text-amber-900">La recherche publique et les actions de la plateforme ne sont pas accessibles après cette déclaration.</p>}
         <p className="mt-5 text-xs leading-5 text-slate-500">Cette déclaration est une indication fournie par l’utilisateur et ne constitue pas, à elle seule, une vérification d’identité ou d’âge.</p>
       </section>
     </div>}

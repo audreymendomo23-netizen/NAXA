@@ -1338,3 +1338,9 @@ html:is(.naxa-dark,[data-theme="nuit"]) .naxa-brand-dark { --naxa-brand-word:#C8
 html:is(.naxa-dark,[data-theme="nuit"]) .naxa-family-footer-corporate{filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px #fff)}
 html:is(.naxa-dark,[data-theme="nuit"]) .naxa-family-bottom-note p{color:#e7f3ea!important}
 @media(max-width:600px){.naxa-family-footer{gap:6px;font-size:.62rem;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);padding-inline:12px}.naxa-family-portal [data-naxa-public-login] form{gap:12px}.naxa-family-portal [data-naxa-public-login] :is(.champ,.btn){min-height:54px!important}}
+
+/* No presentation cards in the unified public entry; controls and safety text remain. */
+[data-naxa-public-home] :is([data-naxa-centered-workspace],[data-naxa-public-search],[data-naxa-public-login],section[aria-label="Recherche publique"],section[aria-label="Connexion"]){background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;backdrop-filter:none!important}
+[data-naxa-flat-search="true"] .naxa-flat-search-dialog{background:#f4f6f4}
+html:is(.naxa-dark,[data-theme="nuit"]) [data-naxa-flat-search="true"] .naxa-flat-search-dialog{background:#13251a;color:#e7f3ea}
+[data-naxa-flat-search="true"] .naxa-flat-search-dialog>div{background:transparent;border:0;border-radius:0;box-shadow:none}
