@@ -88,8 +88,9 @@ test("la pharmacie de recette reste active et masquée au catalogue public", () 
 });
 
 test("la recette navigateur respecte les deux preuves locales de déclaration d’âge", () => {
+  assert.match(source, /if \(await ageGate\.isVisible\(\)\) await ageGate\.click\(\)/);
   assert.match(source, /naxa-age-status-v2/);
-  assert.match(source, /naxa-age-declaration-v1/);
+  assert.match(source, /naxa-home-age-declaration-v1/);
   assert.match(source, /waitFor\(\{ state: "visible", timeout: 30000 \}\)/);
 });
 

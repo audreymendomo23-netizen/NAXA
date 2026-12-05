@@ -142,6 +142,13 @@ async function run(env = process.env) {
         + (response?.status() ?? "inconnu") + ", URL " + diagnostic.url
         + ", titre " + diagnostic.title + ", contenu " + diagnostic.body + ").");
     }
+    const declaredAge = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("naxa-home-age-declaration-v1") || "null"));
+    const ageCookie = (await page.context().cookies(webBase))
+      .find(cookie => cookie.name === "naxa-age-status-v2");
+    if (declaredAge?.confirmed !== true || ageCookie?.value !== "adult") {
+      throw new Error("La déclaration d’âge n’a pas été enregistrée par le portail.");
+    }
     await page.locator("#username").fill(username);
     await page.locator("#password").fill(password);
     const loginResponsePromise = page.waitForResponse(response =>
