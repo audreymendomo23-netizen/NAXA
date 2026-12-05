@@ -153,6 +153,9 @@ test("Lot B2 exécute le vrai parcours Client Marketplace de bout en bout sur Re
   assert.match(runtime, /Client B ne peut pas finaliser la quantité demandée/);
   assert.match(runtime, /Sélection incomplète : quantité insuffisante/);
   assert.match(runtime, /marketplaceAvailableQuantity/);
+  assert.match(runtime, /const quantity = Math\.floor\(available \/ 2\) \+ 1/);
+  assert.match(runtime, /p_quantities: \[quantity\]/);
+  assert.match(runtime, /assert\.equal\(afterHold, b2Fixture\.available - b2Fixture\.quantity\)/);
   assert.match(runtime, /marketplaceInitialAvailable/);
   assert.match(runtime, /historique réel du Client/i);
   assert.match(runtime, /cleanupClientMarketplaceFixture/);
