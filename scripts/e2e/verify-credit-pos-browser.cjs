@@ -123,24 +123,13 @@ async function run(env = process.env) {
   }
 
   async function pageLogin(page, username, password, espace, retour) {
-    // Le middleware protège aussi /connexion par la déclaration d’âge.
-    // Le compte est provisionné majeur ; on reproduit les deux marqueurs de cette déclaration
-    // dans ce contexte de navigateur isolé, sans désactiver les contrôles applicatifs.
-    await page.context().addCookies([{
-      name: "naxa-age-status-v2",
-      value: "adult",
-      url: webBase + "/",
-      sameSite: "Lax",
-    }]);
-    await page.addInitScript(() => {
-      window.localStorage.setItem("naxa-age-declaration-v1", JSON.stringify({
-        confirmed: true,
-        at: Date.now(),
-      }));
-    });
     const response = await page.goto(webBase + "/connexion?espace=" + espace + "&retour=" + encodeURIComponent(retour), {
       waitUntil: "domcontentloaded",
     });
+    const ageGate = page.getByRole("button", { name: "J’ai 18 ans ou plus", exact: true });
+    const usernameField = page.locator("#username");
+    await ageGate.or(usernameField).first().waitFor({ state: "visible", timeout: 30000 });
+    if (await ageGate.isVisible()) await ageGate.click();
     try {
       await page.locator("#username").waitFor({ state: "visible", timeout: 30000 });
     } catch {

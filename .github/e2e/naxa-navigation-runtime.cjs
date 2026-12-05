@@ -506,18 +506,20 @@ async function prepareClientMarketplaceFixture(clientProfile, client) {
   if (publishError) throw publishError;
   assert.equal(published.visible_recherche, true);
 
-  const [available, visible, search] = await Promise.all([
+  const [available, visible] = await Promise.all([
     marketplaceAvailableQuantity(),
     admin.rpc("marketplace_produit_visible", { p_produit: MARKETPLACE_PRODUCT_ID }),
-    client.rpc("search_pharmacies_bulk", {
-      p_terms: ["crédit comptoir"], p_quantities: [MARKETPLACE_QUANTITY],
-      p_lat: 3.87, p_lng: 11.52, p_rayon_km: 35,
-    }),
   ]);
+  assert.ok(Number.isSafeInteger(available) && available >= MARKETPLACE_QUANTITY);
+  // Reserve strictly more than half without changing the shared fixture stock.
+  const quantity = Math.floor(available / 2) + 1;
+  const search = await client.rpc("search_pharmacies_bulk", {
+    p_terms: ["crédit comptoir"], p_quantities: [quantity],
+    p_lat: 3.87, p_lng: 11.52, p_rayon_km: 35,
+  });
   if (visible.error) throw visible.error;
   if (search.error) throw search.error;
   assert.ok(visible.data);
-  assert.ok(available >= MARKETPLACE_QUANTITY);
   assert.ok((search.data || []).some(row => row.pharmacie_id === MARKETPLACE_PHARMACY_ID
     && row.trouves === 1 && row.demandes === 1
     && Array.isArray(row.items) && row.items.some(item => item.produit_id === MARKETPLACE_PRODUCT_ID)),
@@ -525,7 +527,7 @@ async function prepareClientMarketplaceFixture(clientProfile, client) {
   state.marketplaceInitialAvailable = available;
   saveState();
   console.log("PASS préparation B2 — pharmacie publiée temporairement, produit visible, offre Yaoundé, stock public=" + available + ".");
-  return { available, quantity: MARKETPLACE_QUANTITY };
+  return { available, quantity };
 }
 
 async function waitForClientFavorite(client, expectedPresent) {

@@ -102,15 +102,13 @@ async function run(env = process.env) {
     return { id: data.user.id, token: data.access_token };
   }
   async function pageLogin(page, username, password, space, returnPath) {
-    await page.context().addCookies([{
-      name: "naxa-age-status-v2", value: "adult", url: webBase + "/", sameSite: "Lax",
-    }]);
-    await page.addInitScript(() => {
-      window.localStorage.setItem("naxa-age-declaration-v1", JSON.stringify({ confirmed: true, at: Date.now() }));
-    });
     const response = await page.goto(webBase + "/connexion?espace=" + space + "&retour=" + encodeURIComponent(returnPath), {
       waitUntil: "domcontentloaded",
     });
+    const ageGate = page.getByRole("button", { name: "J’ai 18 ans ou plus", exact: true });
+    const usernameField = page.locator("#username");
+    await ageGate.or(usernameField).first().waitFor({ state: "visible", timeout: 30000 });
+    if (await ageGate.isVisible()) await ageGate.click();
     try {
       await page.locator("#username").waitFor({ state: "visible", timeout: 30000 });
     } catch {

@@ -7,6 +7,8 @@ on:
       - 'scripts/e2e/verify-bulk234-applicative.cjs'
       - 'scripts/test-b2-accounting-period.cjs'
       - 'scripts/e2e/verify-b2-inventory-runtime.cjs'
+      - 'scripts/e2e/verify-credit-*-browser.cjs'
+      - 'supabase/migrations/*_naxa_inventory_freeze_purchase_cost.sql'
       - 'scripts/test-b2-transaction-scope.cjs'
       - 'src/lib/pharmacie/stock-workflow-scope.ts'
       - 'src/lib/panier-owner.ts'
