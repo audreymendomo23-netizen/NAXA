@@ -263,7 +263,18 @@ async function run(env = process.env) {
     });
     await clientPage.getByRole("heading", { name: PRODUCT_NAME, exact: true }).waitFor();
     await clientPage.getByRole("button", { name: /Ajouter NAXA E2E.*au panier/ }).click();
-    await clientPage.waitForURL(url => url.pathname === "/commande/nouvelle", { timeout: 60000 });
+    try {
+      await clientPage.waitForURL(url => url.pathname === "/commande/nouvelle"
+        && url.searchParams.get("pharmacie") === PHARMACY_ID, {
+        timeout: 30000,
+        waitUntil: "domcontentloaded",
+      });
+    } catch {
+      const dialog = await clientPage.getByRole("dialog").first().innerText({ timeout: 2000 })
+        .catch(() => "");
+      throw new Error("Ajout au panier Marketplace sans accès à la commande de la pharmacie : "
+        + new URL(clientPage.url()).pathname + (dialog ? " — " + dialog.slice(0, 240) : ""));
+    }
 
     const basket = await clientPage.evaluate(() => JSON.parse(window.localStorage.getItem("naxa-panier-v1") || "[]"));
     if (!Array.isArray(basket) || basket.length !== 1 || basket[0].produit_id !== PRODUCT_ID

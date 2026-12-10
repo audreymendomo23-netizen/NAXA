@@ -41,3 +41,13 @@ test("un échec POS/Marketplace n'interrompt pas les recettes navigateur indépe
   assert.match(block, /if \[ "\$auth_failures" -gt 0 \] \|\| \[ "\$browser_failures" -gt 0 \]; then/);
   assert.match(block, /Résultats navigateur — Auth: \$auth_failures.*Crédit: \$browser_failures/);
 });
+
+test("le bouton Marketplace reprend la déclaration du portail et conserve la vérification du compte", () => {
+  const action = fs.readFileSync(path.join(__dirname, "../src/components/ActionProtegee.tsx"), "utf8");
+  assert.match(action, /"naxa-home-age-declaration-v1", "naxa-age-declaration-v1"/);
+  assert.match(action, /parsed\.at > latest\.at/);
+  assert.match(action, /parsed\.at === latest\.at && !parsed\.confirmed/);
+  assert.match(action, /profile\?\.role==="client"&&!profile\.age_verified/);
+  assert.match(source, /url\.searchParams\.get\("pharmacie"\) === PHARMACY_ID/);
+  assert.match(source, /Ajout au panier Marketplace sans accès à la commande de la pharmacie/);
+});

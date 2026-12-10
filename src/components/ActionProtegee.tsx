@@ -4,23 +4,35 @@ import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 type Props={children:ReactNode;href:string;className?:string;external?:boolean;onAutorise?:()=>void|Promise<void>; "aria-hidden"?:boolean;tabIndex?:number;"aria-label"?:string};
-const AGE_KEY="naxa-age-declaration-v1";
-const AGE_TTL=30*24*60*60*1000;
+const AGE_KEYS = ["naxa-home-age-declaration-v1", "naxa-age-declaration-v1"] as const;
+const AGE_TTL = 30 * 24 * 60 * 60 * 1000;
 
 function declarationEtat(): "adulte" | "mineur" | "absente" {
- try {
-  const value=window.localStorage.getItem(AGE_KEY);
-  if(!value)return "absente";
-  const parsed=JSON.parse(value) as {confirmed?:boolean;at?:number};
-  if(typeof parsed.at!=="number"||Date.now()-parsed.at<0||Date.now()-parsed.at>=AGE_TTL)return "absente";
-  return parsed.confirmed===true?"adulte":"mineur";
- } catch { return "absente"; }
+ const now = Date.now();
+ let latest: { confirmed: boolean; at: number } | null = null;
+ for (const key of AGE_KEYS) {
+  try {
+   const raw = window.localStorage.getItem(key);
+   if (!raw) continue;
+   const parsed = JSON.parse(raw) as { confirmed?: boolean; at?: number } | null;
+   if (!parsed || typeof parsed.confirmed !== "boolean" || typeof parsed.at !== "number"
+       || !Number.isFinite(parsed.at) || parsed.at > now || now - parsed.at >= AGE_TTL) continue;
+   if (!latest || parsed.at > latest.at || (parsed.at === latest.at && !parsed.confirmed)) {
+    latest = { confirmed: parsed.confirmed, at: parsed.at };
+   }
+  } catch {
+   // A malformed or inaccessible entry does not invalidate the other key.
+  }
+ }
+ return latest ? (latest.confirmed ? "adulte" : "mineur") : "absente";
 }
 
-function memoriserDeclaration(){
- try { window.localStorage.setItem(AGE_KEY,JSON.stringify({confirmed:true,at:Date.now()})); } catch {
-  // La confirmation s'applique à l'action en cours même si le stockage est indisponible.
+function memoriserDeclaration(confirmed: boolean) {
+ const value = JSON.stringify({ confirmed, at: Date.now() });
+ for (const key of AGE_KEYS) {
+  try { window.localStorage.setItem(key, value); } catch { /* The current action still holds the declaration. */ }
  }
+ document.cookie = `naxa-age-status-v2=${confirmed ? "adult" : "minor"}; Max-Age=${AGE_TTL / 1000}; Path=/; SameSite=Lax`;
 }
 
 export function ActionProtegee({children,href,className="",external=false,onAutorise,"aria-hidden":ariaHidden,tabIndex,"aria-label":ariaLabel}:Props){
@@ -53,7 +65,7 @@ export function ActionProtegee({children,href,className="",external=false,onAuto
  }
 
  async function confirmerMajeur(){
-  memoriserDeclaration();
+  memoriserDeclaration(true);
   setMessage(null);
   await executerAction();
  }
@@ -67,5 +79,5 @@ export function ActionProtegee({children,href,className="",external=false,onAuto
   ?"Cette action nécessite un compte connecté. Après connexion, revenez à cette page et relancez l’action."
   :"Pour continuer avec votre compte, NAXA doit vérifier votre date de naissance et votre acceptation des documents.";
 
- return <><button type="button" className={className} onClick={continuer} disabled={busy||ariaHidden} aria-hidden={ariaHidden} tabIndex={tabIndex} aria-label={ariaLabel}>{children}</button>{message&&<div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-3 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="naxa-age-title"><div className="carte w-full max-w-sm space-y-4"><h2 id="naxa-age-title" className="text-xl font-extrabold">{titre}</h2><p className="text-sm leading-relaxed text-slate-600">{description}</p>{message==="age"&&<><button type="button" className="btn btn-canari w-full" onClick={()=>void confirmerMajeur()} disabled={busy}>{busy?"Vérification…":"Je confirme avoir 18 ans ou plus"}</button><button type="button" className="btn btn-clair w-full" onClick={()=>{try{window.localStorage.setItem(AGE_KEY,JSON.stringify({confirmed:false,at:Date.now()}))}catch{}setMessage("mineur")}}>J’ai moins de 18 ans</button></>}{message==="mineur"&&<button type="button" className="btn btn-clair w-full" onClick={()=>setMessage(null)}>Fermer</button>}{message==="connexion"&&<button type="button" className="btn btn-canari w-full" onClick={()=>router.push(`/connexion?retour=${encodeURIComponent(retour())}`)}>Se connecter</button>}{message==="age-compte"&&<button type="button" className="btn btn-canari w-full" onClick={()=>router.push(`/verification-age?retour=${encodeURIComponent(retour())}`)}>Valider mon âge</button>}{message!=="mineur"&&<button type="button" className="btn btn-clair w-full" onClick={()=>setMessage(null)}>Annuler</button>}</div></div>}</>
+ return <><button type="button" className={className} onClick={continuer} disabled={busy||ariaHidden} aria-hidden={ariaHidden} tabIndex={tabIndex} aria-label={ariaLabel}>{children}</button>{message&&<div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-3 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="naxa-age-title"><div className="carte w-full max-w-sm space-y-4"><h2 id="naxa-age-title" className="text-xl font-extrabold">{titre}</h2><p className="text-sm leading-relaxed text-slate-600">{description}</p>{message==="age"&&<><button type="button" className="btn btn-canari w-full" onClick={()=>void confirmerMajeur()} disabled={busy}>{busy?"Vérification…":"Je confirme avoir 18 ans ou plus"}</button><button type="button" className="btn btn-clair w-full" onClick={()=>{memoriserDeclaration(false);setMessage("mineur")}}>J’ai moins de 18 ans</button></>}{message==="mineur"&&<button type="button" className="btn btn-clair w-full" onClick={()=>setMessage(null)}>Fermer</button>}{message==="connexion"&&<button type="button" className="btn btn-canari w-full" onClick={()=>router.push(`/connexion?retour=${encodeURIComponent(retour())}`)}>Se connecter</button>}{message==="age-compte"&&<button type="button" className="btn btn-canari w-full" onClick={()=>router.push(`/verification-age?retour=${encodeURIComponent(retour())}`)}>Valider mon âge</button>}{message!=="mineur"&&<button type="button" className="btn btn-clair w-full" onClick={()=>setMessage(null)}>Annuler</button>}</div></div>}</>
 }
