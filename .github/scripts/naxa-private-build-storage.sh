@@ -9,7 +9,7 @@ base="repos/$GITHUB_REPOSITORY/releases"
 mode="$1"; shift
 if [[ "$mode" == prepare ]]; then
   scope="$1"
-  [[ "$scope" == android || "$scope" == support || "$scope" == probe ]]
+  [[ "$scope" == android-main || "$scope" == android-emulator || "$scope" == android-payment || "$scope" == support || "$scope" == probe ]]
   tag="naxa-internal-$scope-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
   release="$(gh api --method POST "$base" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -f name="NAXA internal $scope $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" -F draft=true -F prerelease=true -f body="Archive technique privée, NON distribuable en production. SHA: $GITHUB_SHA; run: $GITHUB_RUN_ID. Les APK debug ciblent exclusivement Replay.")"
   id="$(jq -er --arg tag "$tag" --arg sha "$GITHUB_SHA" 'select(.draft == true and .tag_name == $tag and .target_commitish == $sha) | .id' <<<"$release")"
