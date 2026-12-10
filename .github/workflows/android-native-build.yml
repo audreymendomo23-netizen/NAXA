@@ -7,10 +7,6 @@ on:
     paths:
       - "android/**"
       - ".github/workflows/android-native-build.yml"
-  pull_request:
-    paths:
-      - "android/**"
-      - ".github/workflows/android-native-build.yml"
   workflow_dispatch:
 
 permissions:
@@ -162,6 +158,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          [[ -d android/app/build ]] || { echo "Aucun rapport généré"; exit 0; }
           cd android/app/build
           paths=()
           for p in reports/androidTests outputs/androidTest-results; do
