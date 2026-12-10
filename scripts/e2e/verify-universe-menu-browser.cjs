@@ -190,21 +190,13 @@ async function run(env = process.env) {
     // 2. Connexion Client réelle : la navigation du menu doit refléter le même RPC.
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     clientPage = await context.newPage();
-    await context.addCookies([{
-      name: "naxa-age-status-v2",
-      value: "adult",
-      url: webBase + "/",
-      sameSite: "Lax",
-    }]);
-    await clientPage.addInitScript(() => {
-      window.localStorage.setItem("naxa-age-declaration-v1", JSON.stringify({
-        confirmed: true,
-        at: Date.now(),
-      }));
-    });
     await clientPage.goto(webBase + "/connexion?espace=client&retour="
       + encodeURIComponent("/client"), { waitUntil: "domcontentloaded" });
-    await clientPage.locator("#username").waitFor({ state: "visible", timeout: 30000 });
+    const ageGate = clientPage.getByRole("button", { name: "J’ai 18 ans ou plus", exact: true });
+    const usernameField = clientPage.locator("#username");
+    await ageGate.or(usernameField).first().waitFor({ state: "visible", timeout: 30000 });
+    if (await ageGate.isVisible()) await ageGate.click();
+    await usernameField.waitFor({ state: "visible", timeout: 30000 });
     await clientPage.locator("#username").fill(CLIENT_USERNAME);
     await clientPage.locator("#password").fill(clientPassword);
     const loginPromise = clientPage.waitForResponse(response =>
