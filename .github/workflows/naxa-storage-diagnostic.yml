@@ -1,30 +1,37 @@
-name: NAXA — diagnostic stockage Actions
+name: NAXA — qualification stockage privé APK
 on:
   push:
     branches: [main]
     paths: ['.github/workflows/naxa-storage-diagnostic.yml']
 permissions:
-  actions: read
-  contents: read
+  contents: write
 jobs:
-  inventory:
+  probe:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Inventaire paginé sans suppression
-        shell: bash
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Vérifier le script
+        run: bash -n .github/scripts/naxa-private-build-storage.sh
+      - name: Préparer une archive brouillon privée
+        id: archive
+        run: bash .github/scripts/naxa-private-build-storage.sh prepare probe
+      - name: Vérifier le stockage indépendant avec un fichier sans données
+        env:
+          RELEASE_ID: ${{ steps.archive.outputs.release_id }}
+        run: |
+          printf 'NAXA private storage test\n' > "$RUNNER_TEMP/probe.txt"
+          bash .github/scripts/naxa-private-build-storage.sh upload "$RELEASE_ID" naxa-storage-probe.txt "$RUNNER_TEMP/probe.txt"
+      - name: Supprimer exclusivement le brouillon de test
+        if: success()
+        env:
+          RELEASE_ID: ${{ steps.archive.outputs.release_id }}
         run: |
           set -euo pipefail
-          test "$GITHUB_REPOSITORY" = "audreymendomo23-netizen/NAXA"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" | jq -s '[.[].artifacts[] | select(.expired == false) | {id,name,size_in_bytes,created_at,expires_at,run: .workflow_run.id}] | sort_by(-.size_in_bytes) | {count:length,bytes:(map(.size_in_bytes)|add//0),artifacts:.}'
-      - name: Prepare tiny quota probe
-        run: printf 'NAXA storage probe\n' > "$RUNNER_TEMP/naxa-storage-probe.txt"
-      - name: Test the actual upload quota without uploading an APK
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        with:
-          name: naxa-storage-quota-probe
-          path: ${{ runner.temp }}/naxa-storage-probe.txt
-          retention-days: 1
-          if-no-files-found: error
+          base="repos/$GITHUB_REPOSITORY/releases"
+          gh api "$base/$RELEASE_ID" | jq -e --arg tag "naxa-internal-probe-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" '.draft == true and .tag_name == $tag' >/dev/null
+          gh api --method DELETE "$base/$RELEASE_ID"
