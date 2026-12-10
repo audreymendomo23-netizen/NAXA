@@ -382,7 +382,10 @@ private fun NaxaRoot(
                             entryProvider = entryProvider {
                                 entry<WorkspaceRoute> { workspace(patientCart) }
                                 entry<PatientCartRoute> {
-                                    if (patientCart != null) NativePatientCartScreen(patientCart, onBack = ::goBack)
+                                    if (patientCart != null) {
+                                        val reservations = remember(repository) { NativePatientReservationRepository(repository) }
+                                        NativePatientCartScreen(patientCart, reservations, onBack = ::goBack)
+                                    }
                                     else LaunchedEffect(Unit) { goBack() }
                                 }
                                 entry<SupportRoute> {

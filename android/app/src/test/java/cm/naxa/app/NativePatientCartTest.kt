@@ -47,6 +47,24 @@ class NativePatientCartTest {
         assertEquals(3, cart.lines.single().quantity)
     }
 
+    @Test
+    fun reusesRequestAndClearsOnlyTheConfirmedPharmacy() {
+        val cart = NativeCartState()
+        assertTrue(cart.add(medicine(), first))
+        assertTrue(cart.add(medicine(), second))
+        val draft = requireNotNull(cart.prepareReservation(first.pharmacyId))
+        val line = cart.lines.first()
+        cart.changeQuantity(line, 3)
+        cart.remove(line)
+        assertEquals(draft, cart.prepareReservation(first.pharmacyId))
+        assertEquals(line, cart.lines.first())
+        val reopened = NativeCartState(cart.lines, cart.drafts.values.toList())
+        assertEquals(draft, reopened.prepareReservation(first.pharmacyId))
+        reopened.finishReservation(draft)
+        assertEquals(second.pharmacyId, reopened.lines.single().pharmacyId)
+        assertTrue(reopened.drafts.isEmpty())
+    }
+
     private fun medicine() = NativeMedicine(
         id = product, name = "Produit", activeIngredient = null, form = null, definition = null,
         availability = "disponible", partnerPharmacyCount = 2, lowestPartnerPrice = 1200,

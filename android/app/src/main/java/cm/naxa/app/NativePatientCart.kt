@@ -13,6 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -27,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -38,10 +41,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.text.NumberFormat
 import java.util.Locale
+import java.util.UUID
 
 internal const val NativeCartLimit = 10
 
@@ -69,14 +75,43 @@ internal data class NativeCartLine(
             (unitPrice == null || unitPrice in 0..Int.MAX_VALUE.toLong())
 }
 
-internal class NativeCartState(initial: List<NativeCartLine> = emptyList()) {
+@Serializable
+private data class NativeCartSnapshot(val lines: List<NativeCartLine>, val drafts: List<NativeReservationDraft>)
+
+internal class NativeCartState(
+    initial: List<NativeCartLine> = emptyList(),
+    restoredDrafts: List<NativeReservationDraft> = emptyList()
+) {
     var lines by mutableStateOf(
         initial.filter { it.isValid() }.distinctBy { it.pharmacyId to it.productId }.take(NativeCartLimit)
     )
         private set
 
+    var drafts by mutableStateOf(restoredDrafts.associateBy { it.pharmacyId })
+        private set
+
+    fun prepareReservation(pharmacyId: String): NativeReservationDraft? {
+        drafts[pharmacyId]?.let { return it }
+        val group = lines.filter { it.pharmacyId == pharmacyId }
+        if (group.isEmpty()) return null
+        return NativeReservationDraft(UUID.randomUUID().toString(), pharmacyId, group).also { draft ->
+            drafts = drafts + (pharmacyId to draft)
+        }
+    }
+
+    fun finishReservation(draft: NativeReservationDraft) {
+        if (drafts[draft.pharmacyId] != draft) return
+        drafts = drafts - draft.pharmacyId
+        lines = lines.filterNot { it.pharmacyId == draft.pharmacyId }
+    }
+
+    fun releaseAfterStockRejection(draft: NativeReservationDraft) {
+        if (drafts[draft.pharmacyId] == draft) drafts = drafts - draft.pharmacyId
+    }
+
     fun add(medicine: NativeMedicine, offer: NativePartnerOffer): Boolean {
         val id = medicine.localProductId ?: return false
+        if (offer.pharmacyId in drafts) return false
         if (medicine.availability != "disponible" || offer !in medicine.partnerOffers) return false
         val existing = lines.firstOrNull { it.pharmacyId == offer.pharmacyId && it.productId == id }
         if (existing == null && lines.size >= NativeCartLimit) return false
@@ -91,6 +126,7 @@ internal class NativeCartState(initial: List<NativeCartLine> = emptyList()) {
     }
 
     fun changeQuantity(line: NativeCartLine, quantity: Int) {
+        if (line.pharmacyId in drafts) return
         lines = lines.map {
             if (it.pharmacyId == line.pharmacyId && it.productId == line.productId && quantity in 1..it.maxQuantity) {
                 it.copy(quantity = quantity)
@@ -99,21 +135,70 @@ internal class NativeCartState(initial: List<NativeCartLine> = emptyList()) {
     }
 
     fun remove(line: NativeCartLine) {
+        if (line.pharmacyId in drafts) return
         lines = lines.filterNot { it.pharmacyId == line.pharmacyId && it.productId == line.productId }
     }
 
     companion object {
         val saver = Saver<NativeCartState, String>(
-            save = { Json.encodeToString(it.lines) },
+            save = { Json.encodeToString(NativeCartSnapshot(it.lines, it.drafts.values.toList())) },
             restore = { serialized ->
-                NativeCartState(runCatching { Json.decodeFromString<List<NativeCartLine>>(serialized) }.getOrDefault(emptyList()))
+                runCatching { Json.decodeFromString<NativeCartSnapshot>(serialized) }
+                    .map { NativeCartState(it.lines, it.drafts) }
+                    .getOrElse {
+                        NativeCartState(runCatching { Json.decodeFromString<List<NativeCartLine>>(serialized) }.getOrDefault(emptyList()))
+                    }
             }
         )
     }
 }
 
 @Composable
-internal fun NativePatientCartScreen(cart: NativeCartState, onBack: () -> Unit) {
+internal fun NativePatientCartScreen(
+    cart: NativeCartState,
+    repository: NativePatientReservationRepository,
+    onBack: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var selectedPharmacy by remember { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    val confirmation = selectedPharmacy?.let { pharmacy -> cart.lines.filter { it.pharmacyId == pharmacy } }
+    if (!confirmation.isNullOrEmpty()) {
+        AlertDialog(
+            onDismissRequest = { selectedPharmacy = null },
+            title = { Text("Réserver à ${confirmation.first().pharmacyName} ?") },
+            text = { Text("Le stock est vérifié à la confirmation. Le paiement est à convenir avec la pharmacie.") },
+            confirmButton = {
+                Button(enabled = !sending, onClick = {
+                    val draft = cart.prepareReservation(confirmation.first().pharmacyId)
+                    selectedPharmacy = null
+                    if (draft != null) {
+                        sending = true
+                        status = null
+                        scope.launch {
+                            try {
+                                val receipt = repository.reserve(draft)
+                                cart.finishReservation(draft)
+                                status = "Réservation confirmée · ${receipt.id}"
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: NativeReservationStockUnavailable) {
+                                cart.releaseAfterStockRejection(draft)
+                                status = "Le stock a changé. Vérifiez les offres puis ajustez le panier."
+                            } catch (_: Exception) {
+                                status = "Confirmation indisponible. Reprenez la même demande."
+                            } finally {
+                                sending = false
+                            }
+                        }
+                    }
+                }) { Text("Confirmer la réservation") }
+            },
+            dismissButton = { TextButton(onClick = { selectedPharmacy = null }) { Text("Retour") } }
+        )
+    }
     val haptics = LocalHapticFeedback.current
     NaxaReadingPane(Modifier.fillMaxSize().navigationBarsPadding()) {
         Column(
@@ -124,12 +209,14 @@ internal fun NativePatientCartScreen(cart: NativeCartState, onBack: () -> Unit) 
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") }
                 Text("Mon panier", style = MaterialTheme.typography.headlineMedium)
             }
+            status?.let { Text(it, modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
             if (cart.lines.isEmpty()) {
                 Text("Votre panier est vide.", style = MaterialTheme.typography.bodyLarge)
                 OutlinedButton(onClick = onBack) { Text("Revenir au catalogue") }
             }
             if (cart.lines.isNotEmpty()) Text("Les quantités et prix sont à confirmer avant la commande.")
-            cart.lines.groupBy { it.pharmacyId }.values.forEach { items ->
+            cart.lines.groupBy { it.pharmacyId }.forEach { (pharmacyId, items) ->
+                val pending = pharmacyId in cart.drafts
                 Card(colors = CardDefaults.cardColors(containerColor = NaxaCard)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(items.first().pharmacyName, style = MaterialTheme.typography.titleLarge)
@@ -143,7 +230,7 @@ internal fun NativePatientCartScreen(cart: NativeCartState, onBack: () -> Unit) 
                                         cart.changeQuantity(line, line.quantity - 1)
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     },
-                                    enabled = line.quantity > 1, modifier = Modifier.heightIn(min = 48.dp)
+                                    enabled = !pending && line.quantity > 1, modifier = Modifier.heightIn(min = 48.dp)
                                 ) { Text("−", modifier = Modifier.cartActionLabel("Réduire la quantité de ${line.productName}")) }
                                 Box(Modifier.padding(top = 15.dp)) { Text("${line.quantity}") }
                                 OutlinedButton(
@@ -151,10 +238,10 @@ internal fun NativePatientCartScreen(cart: NativeCartState, onBack: () -> Unit) 
                                         cart.changeQuantity(line, line.quantity + 1)
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     },
-                                    enabled = line.quantity < line.maxQuantity, modifier = Modifier.heightIn(min = 48.dp)
+                                    enabled = !pending && line.quantity < line.maxQuantity, modifier = Modifier.heightIn(min = 48.dp)
                                 ) { Text("+", modifier = Modifier.cartActionLabel("Augmenter la quantité de ${line.productName}")) }
                             }
-                            TextButton(onClick = { cart.remove(line) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            TextButton(onClick = { cart.remove(line) }, enabled = !pending, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text("Retirer ${line.productName}")
                             }
                         }
@@ -166,6 +253,10 @@ internal fun NativePatientCartScreen(cart: NativeCartState, onBack: () -> Unit) 
                             } else "Sous-total ${nativeCartMoney(knownTotal)}",
                             style = MaterialTheme.typography.titleMedium
                         )
+                        Button(
+                            onClick = { selectedPharmacy = pharmacyId }, enabled = !sending,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { Text(if (pending) "Reprendre la réservation" else "Réserver dans cette pharmacie") }
                     }
                 }
             }
