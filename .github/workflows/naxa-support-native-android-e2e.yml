@@ -25,6 +25,8 @@ concurrency:
 
 jobs:
   native-support-android:
+    permissions:
+      contents: write
     name: Client Android API 35 ↔ Agent Support Chromium — Replay
     runs-on: ubuntu-24.04
     timeout-minutes: 65
@@ -43,6 +45,8 @@ jobs:
     steps:
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Installer Node.js 22
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -212,15 +216,25 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
           script: bash scripts/e2e/run-native-android-emulator.sh
       - name: Publier rapports Android
-        if: always()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
-        with:
-          name: naxa-native-support-android-instrumentation
-          path: |
-            android/app/build/reports/androidTests/
-            android/app/build/outputs/androidTest-results/
-          if-no-files-found: ignore
-          retention-days: 7
+        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        id: archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ -d android/app/build ]] || { echo "Aucun rapport généré"; exit 0; }
+          cd android/app/build
+          paths=()
+          for p in reports/androidTests outputs/androidTest-results; do
+            [[ ! -d "$p" ]] || paths+=("$p")
+          done
+          if (( ${#paths[@]} == 0 )); then echo "Aucun rapport généré"; exit 0; fi
+          tar -czf "$RUNNER_TEMP/naxa-support-instrumentation.tar.gz" "${paths[@]}"
+          cd "$GITHUB_WORKSPACE"
+          bash .github/scripts/naxa-private-build-storage.sh prepare support
+          id="$(sed -n 's/^release_id=//p' "$GITHUB_OUTPUT" | tail -n 1)"
+          bash .github/scripts/naxa-private-build-storage.sh upload "$id" naxa-support-instrumentation.tar.gz "$RUNNER_TEMP/naxa-support-instrumentation.tar.gz"
       - name: Nettoyer les fixtures Replay
         if: always() && steps.dependencies.outcome == 'success'
         run: node scripts/e2e/naxa-support-native-android-e2e.cjs --cleanup
