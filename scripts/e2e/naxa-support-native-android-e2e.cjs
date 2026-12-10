@@ -75,7 +75,12 @@ async function prepare(){
 async function loginAgent(browser,agent){
  const ctx=await contextFor(browser,null),page=await ctx.newPage();
  await page.goto(BASE+"/connexion",{waitUntil:"domcontentloaded"});
- await page.getByLabel("Nom d'utilisateur").fill(agent.username);await page.getByLabel("Mot de passe").fill(agent.password);
+ const usernameField=page.getByLabel("Nom d'utilisateur",{exact:true});
+ const ageButton=page.getByRole("button",{name:"J’ai 18 ans ou plus",exact:true});
+ await usernameField.or(ageButton).first().waitFor({state:"visible",timeout:30000});
+ if(await ageButton.isVisible())await ageButton.click();
+ await usernameField.fill(agent.username);
+ await page.getByLabel("Mot de passe",{exact:true}).fill(agent.password);
  await page.getByRole("button",{name:"Connexion",exact:true}).click();
  await page.waitForURL(u=>u.pathname==="/activation-agent",{timeout:30000});
  const password="NaxaAndroid"+String(Date.now()).slice(-6)+"!";
