@@ -105,7 +105,11 @@ assert.match(screen, /catch \(cancelled: CancellationException\)/);
 assert.match(screen, /Keep the independent requester heartbeat alive during/);
 
 assert.match(main, /NativeSupportScreen\(/);
-assert.match(main, /onOpenSupport = \{ showingSupport = true \}/);
+assert.match(main, /onOpenSupport = \{ open\(SupportRoute\) \}/);
+assert.match(main, /if \(profile != null\) open\(SupportRoute\)/,
+  "l’accès Client à l’assistance native exige un compte");
+assert.match(main, /navigationOwner == authenticatedOwner[\s\S]*?entry<SupportRoute> \{[\s\S]*?NativeSupportScreen\(currentProfile, repository, onBack = ::goBack\)/,
+  "Nav3 ne doit monter l’assistance que pour le compte actif");
 assert.match(professional, /onOpenSupport: \(\) -> Unit/);
 assert.match(courier, /onOpenSupport: \(\) -> Unit/);
 
