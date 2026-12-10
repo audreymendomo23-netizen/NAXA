@@ -1,0 +1,30 @@
+name: NAXA — diagnostic stockage Actions
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/naxa-storage-diagnostic.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Inventaire paginé sans suppression
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "audreymendomo23-netizen/NAXA"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" | jq -s '[.[].artifacts[] | select(.expired == false) | {id,name,size_in_bytes,created_at,expires_at,run: .workflow_run.id}] | sort_by(-.size_in_bytes) | {count:length,bytes:(map(.size_in_bytes)|add//0),artifacts:.}'
+      - name: Prepare tiny quota probe
+        run: printf 'NAXA storage probe\n' > "$RUNNER_TEMP/naxa-storage-probe.txt"
+      - name: Test the actual upload quota without uploading an APK
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: naxa-storage-quota-probe
+          path: ${{ runner.temp }}/naxa-storage-probe.txt
+          retention-days: 1
+          if-no-files-found: error
