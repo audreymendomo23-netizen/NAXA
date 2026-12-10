@@ -1,0 +1,214 @@
+name: Android native PR verification
+# Les recettes d'intégration utilisent exclusivement le projet Supabase Replay.
+
+on:
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android-native-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: naxa-android-pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  main-app:
+    name: NAXA main app · Compose · tests + debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      SUPABASE_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      NAXA_BASE_URL: http://10.0.2.2:3000
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK 36 for the main app
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager introuvable dans $SDK_ROOT/cmdline-tools" >&2
+            exit 1
+          fi
+          printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          test -s "$SDK_ROOT/licenses/android-sdk-license"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;34.0.0" "build-tools;35.0.0" "platform-tools"
+
+      - name: Set up Gradle 8.11.1 (AGP 8.10.1)
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Vérifier que l'émulateur est strictement connecté à Replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$SUPABASE_URL" = "https://pwfftcsjyeibxxqhwysw.supabase.co" || { echo "::error::Android E2E refuse tout projet autre que Replay"; exit 1; }
+          test -n "$SUPABASE_ANON_KEY" || { echo "::error::Clé publique Replay absente"; exit 1; }
+          test "$NAXA_BASE_URL" = "http://10.0.2.2:3000" || { echo "::error::Android E2E refuse le backend NAXA Production"; exit 1; }
+
+      - name: Compile, test and assemble NAXA main app
+        working-directory: android
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_URL"
+          test -n "$SUPABASE_ANON_KEY"
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
+
+
+  main-app-emulator:
+    name: NAXA main app · Android emulator integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      NAXA_BASE_URL: http://10.0.2.2:3000
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.11.1 (AGP 8.10.1)
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Install Android compile SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Vérifier que l'émulateur est strictement connecté à Replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$SUPABASE_URL" = "https://pwfftcsjyeibxxqhwysw.supabase.co" || { echo "::error::Android E2E refuse tout projet autre que Replay"; exit 1; }
+          test -n "$SUPABASE_ANON_KEY" || { echo "::error::Clé publique Replay absente"; exit 1; }
+          test "$NAXA_BASE_URL" = "http://10.0.2.2:3000" || { echo "::error::Android E2E refuse le backend NAXA Production"; exit 1; }
+
+      - name: Run encrypted queue and WorkManager tests on API 35 emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            set -eu
+            test -n "$SUPABASE_URL"
+            test -n "$SUPABASE_ANON_KEY"
+            cd android && gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest
+
+
+  payment-companion:
+    name: Payment companion · standard + professional + admin
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK 36
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager introuvable dans $SDK_ROOT/cmdline-tools" >&2
+            exit 1
+          fi
+          printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Set up Gradle 9.6.0 (AGP 9.4.0)
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Compile, test and assemble all private variants
+        working-directory: android/payment-companion
+        run: |
+          gradle --no-daemon --stacktrace \
+            :app:testStandardDebugUnitTest :app:assembleStandardDebug \
+            :app:testProfessionalDebugUnitTest :app:assembleProfessionalDebug \
+            :app:testAdminDebugUnitTest :app:assembleAdminDebug
+
+      - name: Verify profile permissions and native capture components
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAPT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools/36.0.0/aapt"
+          APK_ROOT="android/payment-companion/app/build/outputs/apk"
+          check_variant() {
+            local variant="$1"
+            local expect_capture="$2"
+            local apk="$APK_ROOT/$variant/debug/app-$variant-debug.apk"
+            test -s "$apk"
+            local permissions manifest
+            permissions="$("$AAPT" dump permissions "$apk")"
+            manifest="$("$AAPT" dump xmltree "$apk" AndroidManifest.xml)"
+            if [ "$expect_capture" = "yes" ]; then
+              grep -q "android.permission.RECEIVE_SMS" <<<"$permissions"
+              grep -q "SmsReceiver" <<<"$manifest"
+              grep -q "NaxaNotificationListenerService" <<<"$manifest"
+            else
+              if grep -q "android.permission.RECEIVE_SMS" <<<"$permissions"; then
+                echo "RECEIVE_SMS interdit dans la variante $variant" >&2
+                exit 1
+              fi
+              if grep -q "SmsReceiver\|NaxaNotificationListenerService" <<<"$manifest"; then
+                echo "Composant de capture interdit dans la variante $variant" >&2
+                exit 1
+              fi
+            fi
+            echo "Manifest profile check PASS: $variant"
+          }
+          check_variant standard no
+          check_variant professional yes
+          check_variant admin yes
+
+
+# Campagne globale NAXA 2026-12-01 : relance des recettes existantes, sans changement de contrat.
+
+# BULK 1 CTO 2026-12-01 : qualification globale de la révision de consolidation.
