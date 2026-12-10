@@ -18,7 +18,9 @@ data class NativeMedicine(
     val availability: String,
     val partnerPharmacyCount: Int?,
     val lowestPartnerPrice: Long?,
-    val sources: List<String>
+    val sources: List<String>,
+    val localProductId: String? = null,
+    val partnerOffers: List<NativePartnerOffer> = emptyList()
 )
 
 data class CatalogueSearchResult(
@@ -40,6 +42,7 @@ class CatalogueRepository {
         val url = BuildConfig.NAXA_BASE_URL.trimEnd('/').toHttpUrl().newBuilder()
             .addPathSegments("api/medicaments/recherche")
             .addQueryParameter("q", term.take(100))
+            .addQueryParameter("partnerOffers", "1")
             .build()
 
         http.newCall(Request.Builder().url(url).header("Accept", "application/json").get().build())
@@ -81,6 +84,8 @@ class CatalogueRepository {
                         }
                     }
                 }.orEmpty()
+                val localProductId = row.optNullableString("localProductId")?.takeIf(::isNaxaUuid)
+                val availability = row.optString("availability", "non_verifiee")
                 add(
                     NativeMedicine(
                         id = id,
@@ -88,10 +93,14 @@ class CatalogueRepository {
                         activeIngredient = row.optNullableString("activeIngredient"),
                         form = row.optNullableString("form"),
                         definition = row.optNullableString("definition"),
-                        availability = row.optString("availability", "non_verifiee"),
+                        availability = availability,
                         partnerPharmacyCount = count,
                         lowestPartnerPrice = price,
-                        sources = sources
+                        sources = sources,
+                        localProductId = localProductId,
+                        partnerOffers = if (localProductId != null && availability == "disponible") {
+                            row.optJSONArray("partnerOffers")?.let(::parsePartnerOffers).orEmpty()
+                        } else emptyList()
                     )
                 )
             }
@@ -113,3 +122,19 @@ private fun JSONObject.optLongOrNull(key: String): Long? {
     val number = optDouble(key, Double.NaN)
     return number.takeIf { it.isFinite() && it >= 0 }?.toLong()
 }
+
+
+private fun parsePartnerOffers(rows: org.json.JSONArray): List<NativePartnerOffer> = buildList {
+    for (index in 0 until rows.length()) {
+        val row = rows.optJSONObject(index) ?: continue
+        val pharmacyId = row.optNullableString("pharmacyId")?.takeIf(::isNaxaUuid) ?: continue
+        val pharmacyName = row.optNullableString("pharmacyName")?.take(160) ?: continue
+        val quantity = row.opt("maxQuantity") as? Number ?: continue
+        val max = quantity.toInt().takeIf { quantity.toDouble() == it.toDouble() && it in 1..NativeCartLimit }
+            ?: continue
+        val price = (row.opt("unitPrice") as? Number)?.let { value ->
+            value.toLong().takeIf { it in 0..Int.MAX_VALUE.toLong() && value.toDouble() == it.toDouble() }
+        }
+        add(NativePartnerOffer(pharmacyId, pharmacyName, max, price))
+    }
+}.distinctBy { it.pharmacyId }

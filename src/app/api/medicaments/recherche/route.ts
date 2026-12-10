@@ -73,7 +73,14 @@ type LocalProduct = {
   source_fiche: string | null;
 };
 
-type StockPair = { produit_id: string; pharmacie_id: string };
+type StockPair = { produit_id: string; pharmacie_id: string; pharmacie_nom?: string };
+type PartnerOffer = { pharmacyId: string; pharmacyName: string; maxQuantity: number; unitPrice: number | null };
+type PartnerAvailability = {
+  pharmacies: number;
+  quantity: number;
+  lowestPrice: number | null;
+  offers: PartnerOffer[];
+};
 type BdpmProduct = {
   cis: string; nom: string; forme: string | null; voies_administration: string | null;
   statut_amm: string | null; etat_commercialisation: string | null; date_amm: string | null;
@@ -130,8 +137,15 @@ async function bdpmProductsFor(term: string): Promise<BdpmProduct[]> {
   }
 }
 
-async function realPartnerAvailability(productIds: string[]): Promise<{ verified: boolean; byProduct: Map<string, { pharmacies: number; quantity: number; lowestPrice: number | null }> }> {
-  const result = new Map<string, { pharmacies: number; quantity: number; lowestPrice: number | null }>();
+function publicPharmacyName(value: unknown): string | undefined {
+  if (!value || typeof value !== "object" || !("pharmacies" in value)) return undefined;
+  const joined = Array.isArray(value.pharmacies) ? value.pharmacies[0] : value.pharmacies;
+  if (!joined || typeof joined !== "object" || !("nom" in joined)) return undefined;
+  return typeof joined.nom === "string" ? joined.nom.trim().slice(0, 160) || undefined : undefined;
+}
+
+async function realPartnerAvailability(productIds: string[], includeOffers: boolean): Promise<{ verified: boolean; byProduct: Map<string, PartnerAvailability> }> {
+  const result = new Map<string, PartnerAvailability>();
   if (!productIds.length) return { verified: false, byProduct: result };
 
   try {
@@ -166,6 +180,7 @@ async function realPartnerAvailability(productIds: string[]): Promise<{ verified
         pairs.set(row.produit_id + ":" + row.pharmacie_id, {
           produit_id: row.produit_id,
           pharmacie_id: row.pharmacie_id,
+          pharmacie_nom: publicPharmacyName(row),
         });
       }
 
@@ -176,7 +191,7 @@ async function realPartnerAvailability(productIds: string[]): Promise<{ verified
       if (data.length < pageSize) break;
     }
 
-    const grouped = new Map<string, { pharmacies: Set<string>; quantity: number; lowestPrice: number | null }>();
+    const grouped = new Map<string, Omit<PartnerAvailability, "pharmacies"> & { pharmacies: Set<string> }>();
     const work = [...pairs.values()];
     let cursor = 0;
     let lookupFailed = false;
@@ -210,6 +225,7 @@ async function realPartnerAvailability(productIds: string[]): Promise<{ verified
           pharmacies: new Set<string>(),
           quantity: 0,
           lowestPrice: null,
+          offers: [],
         };
         current.pharmacies.add(pair.pharmacie_id);
         current.quantity += Math.max(0, Math.floor(quantity));
@@ -220,6 +236,14 @@ async function realPartnerAvailability(productIds: string[]): Promise<{ verified
         if (Number.isFinite(price) && price >= 0
           && (current.lowestPrice === null || price < current.lowestPrice)) {
           current.lowestPrice = price;
+        }
+        if (includeOffers && pair.pharmacie_nom && quantity >= 1) {
+          current.offers.push({
+            pharmacyId: pair.pharmacie_id,
+            pharmacyName: pair.pharmacie_nom,
+            maxQuantity: Math.min(10, Math.floor(quantity)),
+            unitPrice: Number.isSafeInteger(price) && price >= 0 ? price : null,
+          });
         }
         grouped.set(pair.produit_id, current);
       }
@@ -236,6 +260,9 @@ async function realPartnerAvailability(productIds: string[]): Promise<{ verified
         pharmacies: stock.pharmacies.size,
         quantity: stock.quantity,
         lowestPrice: stock.lowestPrice,
+        offers: stock.offers.sort((a, b) =>
+          a.pharmacyName.localeCompare(b.pharmacyName, "fr") || a.pharmacyId.localeCompare(b.pharmacyId)
+        ),
       });
     }
     return { verified: true, byProduct: result };
@@ -322,6 +349,7 @@ function fdaField(record: AnyRecord | undefined, field: string): string[] {
 
 export async function GET(request: NextRequest) {
   const query = (request.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 100);
+  const includeOffers = request.nextUrl.searchParams.get("partnerOffers") === "1";
   if (query.length < 2) {
     return NextResponse.json({ results: [], message: "Saisissez au moins deux caractères." });
   }
@@ -382,7 +410,7 @@ export async function GET(request: NextRequest) {
   // Les images SPL de tiers ne sont pas copiées ni affichées sans licence commerciale vérifiée.
 
   const [localProducts, bdpmProducts] = await Promise.all([localProductsFor(query), bdpmProductsFor(query)]);
-  const localStocks = await realPartnerAvailability(localProducts.map((product) => product.id));
+  const localStocks = await realPartnerAvailability(localProducts.map((product) => product.id), includeOffers);
   const normalizedQuery = normaliserTerme(query);
   const candidates: Candidate[] = [];
   for (const product of localProducts) candidates.push({ rawName: product.nom });
@@ -461,6 +489,7 @@ export async function GET(request: NextRequest) {
       availability,
       partnerPharmacyCount: localProduct && localStocks.verified ? (stock?.pharmacies ?? 0) : null,
       lowestPartnerPrice: stock?.lowestPrice ?? null,
+      ...(includeOffers ? { partnerOffers: stock?.offers ?? [] } : {}),
       localProductId: localProduct?.id ?? null,
       localInformationSource: localProduct?.source_fiche ?? null,
       cameroonRegulatoryStatus: "a_verifier",

@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Serializable private data object WorkspaceRoute : NavKey
+@Serializable private data object PatientCartRoute : NavKey
 @Serializable private data object NotificationsRoute : NavKey
 @Serializable private data object SupportRoute : NavKey
 @Serializable private data object ConnectedHealthRoute : NavKey
@@ -274,7 +275,7 @@ private fun NaxaRoot(
                 onGuest = { guestMode = true }
             )
             else -> {
-                val workspace: @Composable () -> Unit = {
+                val workspace: @Composable (NativeCartState?) -> Unit = { patientCart ->
                     when {
                         currentProfile != null && NaxaNativeRole.supportsAdminWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
                             NativeAdminWorkspaceScreen(
@@ -332,6 +333,8 @@ private fun NaxaRoot(
                             profile = profile,
                             clientHistory = clientHistory,
                             catalogue = catalogue,
+                            patientCart = patientCart,
+                            onOpenCart = { if (patientCart != null) open(PatientCartRoute) },
                             pharmacies = pharmacies,
                             fcmRegistration = fcmRegistration,
                             initialTab = selectedClientTab,
@@ -357,9 +360,12 @@ private fun NaxaRoot(
                     }
                 }
                 if (currentProfile == null) {
-                    workspace()
+                    workspace(null)
                 } else if (navigationOwner == authenticatedOwner) {
                     key(authenticatedOwner) {
+                        val patientCart = if (currentProfile.ageVerified &&
+                            NaxaNativeRole.supportsClientWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace)
+                        ) rememberSaveable(saver = NativeCartState.saver) { NativeCartState() } else null
                         NavDisplay(
                             backStack = backStack,
                             onBack = ::goBack,
@@ -374,7 +380,11 @@ private fun NaxaRoot(
                             },
                             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
                             entryProvider = entryProvider {
-                                entry<WorkspaceRoute> { workspace() }
+                                entry<WorkspaceRoute> { workspace(patientCart) }
+                                entry<PatientCartRoute> {
+                                    if (patientCart != null) NativePatientCartScreen(patientCart, onBack = ::goBack)
+                                    else LaunchedEffect(Unit) { goBack() }
+                                }
                                 entry<SupportRoute> {
                                     Box(Modifier.navigationBarsPadding()) {
                                         NativeSupportScreen(currentProfile, repository, onBack = ::goBack)
@@ -485,6 +495,8 @@ private fun NativeHome(
     profile: NaxaProfile?,
     clientHistory: ClientHistoryRepository,
     catalogue: CatalogueRepository,
+    patientCart: NativeCartState?,
+    onOpenCart: () -> Unit,
     pharmacies: PharmacyRepository,
     fcmRegistration: FcmRegistrationRepository,
     initialTab: Int,
@@ -536,7 +548,8 @@ private fun NativeHome(
             WorkspaceAction("Notifications", onOpenNotifications),
             WorkspaceAction("Assistance", onOpenSupport)
         ),
-        drawerActions = listOf(WorkspaceAction("Suivi connecté", onOpenSuiviBluetooth)),
+        drawerActions = listOf(WorkspaceAction("Suivi connecté", onOpenSuiviBluetooth)) +
+            if (patientCart != null) listOf(WorkspaceAction("Mon panier", onOpenCart)) else emptyList(),
         showBottomBar = showBar
     ) { insets ->
         NaxaReadingPane(Modifier.fillMaxSize().padding(insets)) {
@@ -573,6 +586,12 @@ private fun NativeHome(
                         NaxaActionTile("Mes achats", "Suivre vos commandes.", Icons.Rounded.ShoppingBag,
                             Modifier.weight(1f), onClick = { selected = 3; showBar = true })
                     }
+                    if (patientCart != null) {
+                        NaxaActionTile(
+                            "Mon panier", "Retrouver les articles sélectionnés.", Icons.Rounded.ShoppingCart,
+                            Modifier.fillMaxWidth(), onClick = onOpenCart
+                        )
+                    }
                     if (!isGuest) {
                         NaxaActionTile(
                             "Assistance NAXA", "Consulter vos dossiers et joindre un agent.",
@@ -586,6 +605,10 @@ private fun NativeHome(
                 }
                 1 -> CatalogueScreen(
                     catalogue,
+                    patientCart = patientCart,
+                    onOpenCart = onOpenCart,
+                    onSignIn = onSignIn,
+                    canSignIn = isGuest,
                     initialQuery = cataloguePrefill,
                     onInitialQueryConsumed = { cataloguePrefill = "" }
                 )
@@ -595,6 +618,11 @@ private fun NativeHome(
                     showBar = true
                 })
                 3 -> {
+                    if (patientCart != null) {
+                        OutlinedButton(onClick = onOpenCart, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("Mon panier (${patientCart.lines.sumOf { it.quantity }})")
+                        }
+                    }
                     if (profile == null) {
                         FeatureCard("Achats et commandes", "Connectez-vous pour consulter vos achats et vos commandes.")
                         TextButton(onClick = onSignIn) { Text("Se connecter") }
@@ -955,6 +983,10 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
 @Composable
 private fun CatalogueScreen(
     repository: CatalogueRepository,
+    patientCart: NativeCartState?,
+    onOpenCart: () -> Unit,
+    onSignIn: () -> Unit,
+    canSignIn: Boolean,
     initialQuery: String = "",
     onInitialQueryConsumed: () -> Unit = {}
 ) {
@@ -1042,15 +1074,21 @@ private fun CatalogueScreen(
                     }
                     if (expanded) {
                         Column(Modifier.weight(.9f)) {
-                            if (selected != null) MedicineCard(selected)
-                            else Text("Sélectionnez un médicament pour consulter sa fiche.", color = NaxaMuted)
+                            if (selected != null) {
+                                MedicineCard(selected)
+                                NativeProductOfferActions(selected, patientCart, onOpenCart, onSignIn, canSignIn)
+                            } else Text("Sélectionnez un médicament pour consulter sa fiche.", color = NaxaMuted)
                         }
                     }
                 }
                 if (!expanded && selected != null) {
                     ModalBottomSheet(onDismissRequest = { selectedId = null }) {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Column(
+                            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
                             MedicineCard(selected)
+                            NativeProductOfferActions(selected, patientCart, onOpenCart, onSignIn, canSignIn)
                             TextButton(onClick = { selectedId = null }) { Text("Fermer la fiche") }
                         }
                     }
