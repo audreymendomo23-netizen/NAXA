@@ -20,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,7 +53,7 @@ internal fun NativeClientHistoryScreen(repository: ClientHistoryRepository, clie
         Spacer(Modifier.height(5.dp))
         Text(
             "Données de votre compte NAXA. Les états reflètent les informations enregistrées par la pharmacie.",
-            fontSize = 12.sp, color = Color(0xFF65776F)
+            fontSize = 12.sp, color = NaxaMuted
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -73,27 +72,27 @@ internal fun NativeClientHistoryScreen(repository: ClientHistoryRepository, clie
                 val visible = data.reservations.take(50)
                 if (visible.isEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    Text("Aucune commande ou réservation enregistrée.", color = Color(0xFF65776F), fontSize = 13.sp)
+                    Text("Aucune commande ou réservation enregistrée.", color = NaxaMuted, fontSize = 13.sp)
                 }
                 visible.forEach { ReservationHistoryCard(it) }
                 if (data.reservations.size > visible.size) {
-                    Text("50 dernières commandes affichées sur ${data.reservations.size}.", color = Color(0xFF87948E), fontSize = 11.sp)
+                    Text("50 dernières commandes affichées sur ${data.reservations.size}.", color = NaxaMuted, fontSize = 11.sp)
                 }
             } else if (data.purchasesUnavailable) {
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "Le détail des achats n'est pas disponible dans cet environnement. Les réservations restent consultables dans l'onglet Commandes.",
-                    color = Color(0xFF8A6B1C), fontSize = 12.sp
+                    color = NaxaOnAmber, fontSize = 12.sp
                 )
             } else {
                 val visible = data.purchases.filter { it.status == "payee" || it.status == "retiree" }.take(60)
                 if (visible.isEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    Text("Aucun achat payé ou retiré n'est enregistré.", color = Color(0xFF65776F), fontSize = 13.sp)
+                    Text("Aucun achat payé ou retiré n'est enregistré.", color = NaxaMuted, fontSize = 13.sp)
                 }
                 visible.forEach { PurchaseHistoryCard(it) }
                 if (data.purchases.size > visible.size) {
-                    Text("Les 60 dernières lignes d'achat sont affichées.", color = Color(0xFF87948E), fontSize = 11.sp)
+                    Text("Les 60 dernières lignes d'achat sont affichées.", color = NaxaMuted, fontSize = 11.sp)
                 }
             }
         }
@@ -102,20 +101,20 @@ internal fun NativeClientHistoryScreen(repository: ClientHistoryRepository, clie
 
 @Composable
 private fun ReservationHistoryCard(item: ClientReservationHistory) {
-    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = NaxaCard)) {
         Column(Modifier.padding(14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(item.pharmacy, color = NaxaInk, fontWeight = FontWeight.Bold)
-                    Text("${if (item.mode == "commande") "Commande" else "Réservation"} · ${shortId(item.id)}", color = Color(0xFF65776F), fontSize = 11.sp)
+                    Text("${if (item.mode == "commande") "Commande" else "Réservation"} · ${shortId(item.id)}", color = NaxaMuted, fontSize = 11.sp)
                 }
                 Text(statusLabel(item.orderStatus ?: item.status), color = NaxaGreen, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             }
             Spacer(Modifier.height(6.dp))
-            Text("${formatDate(item.createdAt)} · ${money(item.total)}", color = Color(0xFF65776F), fontSize = 12.sp)
-            Text("Paiement : ${statusLabel(item.paymentStatus)}", color = Color(0xFF65776F), fontSize = 12.sp)
+            Text("${formatDate(item.createdAt)} · ${money(item.total)}", color = NaxaMuted, fontSize = 12.sp)
+            Text("Paiement : ${statusLabel(item.paymentStatus)}", color = NaxaMuted, fontSize = 12.sp)
             item.paymentReference?.takeIf { it.isNotBlank() }?.let {
-                Text("Référence : $it", color = Color(0xFF65776F), fontSize = 11.sp)
+                Text("Référence : $it", color = NaxaMuted, fontSize = 11.sp)
             }
             if (item.events.isNotEmpty()) {
                 Spacer(Modifier.height(9.dp))
@@ -124,7 +123,7 @@ private fun ReservationHistoryCard(item: ClientReservationHistory) {
                     Text(
                         "• ${eventLabel(event.eventType)} · ${formatDate(event.occurredAt)}" +
                             (event.toStatus?.let { " · ${statusLabel(it)}" } ?: ""),
-                        color = Color(0xFF65776F), fontSize = 11.sp
+                        color = NaxaMuted, fontSize = 11.sp
                     )
                 }
             }
@@ -134,14 +133,14 @@ private fun ReservationHistoryCard(item: ClientReservationHistory) {
 
 @Composable
 private fun PurchaseHistoryCard(item: ClientPurchaseLine) {
-    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = NaxaCard)) {
         Column(Modifier.padding(14.dp)) {
             Text(item.pharmacy, color = NaxaInk, fontWeight = FontWeight.Bold)
             Text("${item.medicine}${item.dosage?.let { " · $it" } ?: ""}${item.form?.let { " · $it" } ?: ""}", color = NaxaInk, fontSize = 14.sp)
-            Text("Quantité : ${item.quantity} · ${money(item.lineTotal)}", color = Color(0xFF65776F), fontSize = 12.sp)
-            Text("${formatDate(item.purchasedAt ?: item.createdAt)} · ${statusLabel(item.status)}", color = Color(0xFF65776F), fontSize = 11.sp)
+            Text("Quantité : ${item.quantity} · ${money(item.lineTotal)}", color = NaxaMuted, fontSize = 12.sp)
+            Text("${formatDate(item.purchasedAt ?: item.createdAt)} · ${statusLabel(item.status)}", color = NaxaMuted, fontSize = 11.sp)
             item.paymentReference?.takeIf { it.isNotBlank() }?.let {
-                Text("Référence paiement : $it", color = Color(0xFF65776F), fontSize = 11.sp)
+                Text("Référence paiement : $it", color = NaxaMuted, fontSize = 11.sp)
             }
         }
     }

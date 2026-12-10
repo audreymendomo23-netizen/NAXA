@@ -1344,3 +1344,96 @@ html:is(.naxa-dark,[data-theme="nuit"]) .naxa-family-bottom-note p{color:#e7f3ea
 [data-naxa-flat-search="true"] .naxa-flat-search-dialog{background:#f4f6f4}
 html:is(.naxa-dark,[data-theme="nuit"]) [data-naxa-flat-search="true"] .naxa-flat-search-dialog{background:#13251a;color:#e7f3ea}
 [data-naxa-flat-search="true"] .naxa-flat-search-dialog>div{background:transparent;border:0;border-radius:0;box-shadow:none}
+
+
+/* NAXA+ tokens and shared responsive Web/PWA surfaces. */
+:root {
+  --naxa-clinical: #fff;
+  --naxa-container: #f6f8f7;
+  --naxa-emerald: #00875a;
+  --naxa-action: #006f48;
+  --naxa-canary: #ffd600;
+  --naxa-on-canary: #111827;
+  --naxa-mint: #e3f5ee;
+  --naxa-text: #0f292e;
+  --naxa-muted: #465b54;
+  --naxa-separator: #e2e8f0;
+  --naxa-nav-fill: rgb(255 255 255 / .88);
+}
+
+html.naxa-dark {
+  --naxa-clinical: #0b1210;
+  --naxa-container: #14201c;
+  --naxa-emerald: #2ceaa3;
+  --naxa-action: #2ceaa3;
+  --naxa-canary: #ffe14d;
+  --naxa-mint: #173d30;
+  --naxa-text: #e7f5ef;
+  --naxa-muted: #b5cfc3;
+  --naxa-separator: #324c42;
+  --naxa-nav-fill: rgb(20 32 28 / .88);
+}
+
+:where(h1, h2, h3, h4) {
+  font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.naxa-auth-gutters {
+  padding-inline: max(clamp(.875rem, 5vw, 1.875rem), env(safe-area-inset-left, 0px))
+                  max(clamp(.875rem, 5vw, 1.875rem), env(safe-area-inset-right, 0px));
+}
+
+.naxa-workspace-shell {
+  background-color: var(--naxa-container);
+  color: var(--naxa-text);
+  padding-inline: max(clamp(.75rem, 2vw, 1.5rem), env(safe-area-inset-left, 0px))
+                  max(clamp(.75rem, 2vw, 1.5rem), env(safe-area-inset-right, 0px));
+}
+
+.naxa-workspace-main {
+  container-type: inline-size;
+  max-inline-size: 100%;
+}
+
+.naxa-workspace-main :where([role="toolbar"], [role="tablist"]) {
+  min-inline-size: 0;
+}
+.naxa-workspace-main :where(table) {
+  font-variant-numeric: tabular-nums;
+}
+
+.naxa-floating-nav {
+  inset-inline-start: max(.75rem, env(safe-area-inset-left, 0px));
+  inset-inline-end: max(.75rem, env(safe-area-inset-right, 0px));
+  background-color: var(--naxa-container);
+  border-color: var(--naxa-separator);
+}
+
+@supports (backdrop-filter: blur(12px)) {
+  .naxa-floating-nav {
+    background-color: var(--naxa-nav-fill);
+    backdrop-filter: blur(12px);
+  }
+}
+
+.naxa-floating-nav-selected { background-color: var(--naxa-mint); }
+.naxa-floating-nav-on-selected { color: var(--naxa-action); }
+.naxa-floating-nav-muted { color: var(--naxa-muted); }
+
+.naxa-floating-nav-scan {
+  width: clamp(2.75rem, 15vw, 3.625rem);
+  height: clamp(2.75rem, 15vw, 3.625rem);
+  background-color: var(--naxa-canary);
+  color: var(--naxa-on-canary);
+  border-color: var(--naxa-clinical);
+}
+
+@media (max-width: 359px) {
+  .naxa-floating-nav { padding-inline: .25rem; }
+  .naxa-workspace-shell { padding-block-start: .5rem; }
+}
+
+@media (max-height: 470px) and (orientation: landscape) {
+  .naxa-floating-nav { height: 3.5rem; }
+}

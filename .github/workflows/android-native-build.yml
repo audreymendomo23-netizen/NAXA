@@ -39,7 +39,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android SDK 35
+      - name: Install Android SDK 36 for the main app
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -50,12 +50,12 @@ jobs:
           fi
           printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
           test -s "$SDK_ROOT/licenses/android-sdk-license"
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0" "platform-tools"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;34.0.0" "build-tools;35.0.0" "platform-tools"
 
-      - name: Set up Gradle 8.9 (AGP 8.7.3)
+      - name: Set up Gradle 8.11.1 (AGP 8.10.1)
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.11.1"
 
       - name: Vérifier que l'émulateur est strictement connecté à Replay
         shell: bash
@@ -100,10 +100,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle 8.9 (AGP 8.7.3)
+      - name: Set up Gradle 8.11.1 (AGP 8.10.1)
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.11.1"
+
+      - name: Install Android compile SDK 36
+        run: sdkmanager "platforms;android-36"
 
       - name: Enable KVM
         run: |

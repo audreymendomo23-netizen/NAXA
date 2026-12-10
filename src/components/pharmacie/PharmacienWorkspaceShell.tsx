@@ -23,10 +23,10 @@ export function PharmacienWorkspaceShell({
   onNavigate,
 }: PharmacienWorkspaceShellProps) {
   return (
-    <main className="min-h-screen bg-[#F4F8F5] px-3 pb-10 pt-3 sm:px-4 sm:pt-4 lg:px-6">
+    <main className="naxa-workspace-shell min-h-[100dvh] pb-10 pt-3 sm:pt-4">
       <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-4 lg:flex-row lg:items-start lg:gap-5">
         <PharmacienWorkspaceSidebar activeTab={activeTab} onNavigate={onNavigate} />
-        <div className="min-w-0 flex-1 space-y-4"><div className="flex justify-end"><EspaceNaxaSwitcher current="pharmacien" /></div>{children}</div>
+        <div className="naxa-workspace-main min-w-0 flex-1 space-y-4"><div className="flex justify-end"><EspaceNaxaSwitcher current="pharmacien" /></div>{children}</div>
       </div>
     </main>
   );

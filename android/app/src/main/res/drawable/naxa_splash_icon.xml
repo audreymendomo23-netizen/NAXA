@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:name="canary_arc" android:fillColor="#00000000"
+        android:pathData="M54,24 A30,30 0,1 1,29,71"
+        android:strokeColor="#FFD600" android:strokeWidth="4"
+        android:strokeLineCap="round" android:trimPathEnd="0" />
+    <path android:fillColor="#00875A"
+        android:pathData="M49,36H59V49H72V59H59V72H49V59H36V49H49Z" />
+</vector>

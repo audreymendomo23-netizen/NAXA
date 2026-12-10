@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="naxa_starting_background">#FFFFFF</color>
+    <style name="Theme.Naxa.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/naxa_starting_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/naxa_splash_animated</item>
+        <item name="windowSplashScreenAnimationDuration">350</item>
+        <item name="postSplashScreenTheme">@android:style/Theme.Material.Light.NoActionBar</item>
+    </style>
+</resources>

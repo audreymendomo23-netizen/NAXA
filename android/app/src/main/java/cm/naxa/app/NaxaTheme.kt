@@ -1,0 +1,135 @@
+package cm.naxa.app
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+private val ClinicalWhite = Color(0xFFFFFFFF)
+private val ClinicalContainer = Color(0xFFF6F8F7)
+private val PharmacyGreen = Color(0xFF00875A)
+private val DeepGreen = Color(0xFF006F48)
+private val Canary = Color(0xFFFFD600)
+private val Anthracite = Color(0xFF111827)
+private val Mint = Color(0xFFE3F5EE)
+private val Slate = Color(0xFF0F292E)
+private val Coral = Color(0xFFE53935)
+private val Amber = Color(0xFFFF9800)
+private val Pearl = Color(0xFFE2E8F0)
+
+private val Light = lightColorScheme(
+    primary = DeepGreen, onPrimary = ClinicalWhite,
+    primaryContainer = Mint, onPrimaryContainer = Slate,
+    secondary = PharmacyGreen, onSecondary = ClinicalWhite,
+    secondaryContainer = Mint, onSecondaryContainer = DeepGreen,
+    tertiary = Canary, onTertiary = Anthracite,
+    tertiaryContainer = Color(0xFFFFEBB5), onTertiaryContainer = Color(0xFF542D00),
+    background = ClinicalWhite, onBackground = Slate,
+    surface = ClinicalWhite, onSurface = Slate,
+    surfaceVariant = ClinicalContainer, onSurfaceVariant = Color(0xFF465B54),
+    surfaceContainer = ClinicalContainer, surfaceContainerHigh = Mint,
+    outline = Color(0xFF687E75), outlineVariant = Pearl,
+    error = Color(0xFFB52420), onError = ClinicalWhite,
+    errorContainer = Color(0xFFFFE9E7), onErrorContainer = Color(0xFF781B17)
+)
+
+private val Dark = darkColorScheme(
+    primary = Color(0xFF2CEAA3), onPrimary = Color(0xFF003824),
+    primaryContainer = Color(0xFF173D30), onPrimaryContainer = Color(0xFFD1F8E7),
+    secondary = Color(0xFF82DCB6), onSecondary = Color(0xFF063527),
+    secondaryContainer = Color(0xFF173D30), onSecondaryContainer = Color(0xFFB7F5DB),
+    tertiary = Color(0xFFFFE14D), onTertiary = Anthracite,
+    tertiaryContainer = Color(0xFF472C0A), onTertiaryContainer = Color(0xFFFFD5A3),
+    background = Color(0xFF0B1210), onBackground = Color(0xFFE7F5EF),
+    surface = Color(0xFF0B1210), onSurface = Color(0xFFE7F5EF),
+    surfaceVariant = Color(0xFF14201C), onSurfaceVariant = Color(0xFFB5CFC3),
+    surfaceContainer = Color(0xFF14201C), surfaceContainerHigh = Color(0xFF1B3028),
+    outline = Color(0xFF86A396), outlineVariant = Color(0xFF324C42),
+    error = Color(0xFFFFB4AC), onError = Color(0xFF690006),
+    errorContainer = Color(0xFF542121), onErrorContainer = Color(0xFFFFDAD6)
+)
+
+internal val NaxaGreen @Composable get() = MaterialTheme.colorScheme.primary
+internal val NaxaInk @Composable get() = MaterialTheme.colorScheme.onSurface
+internal val NaxaBackground @Composable get() = MaterialTheme.colorScheme.background
+internal val NaxaMuted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+internal val NaxaCard @Composable get() = MaterialTheme.colorScheme.surfaceContainer
+internal val NaxaAmber @Composable get() = MaterialTheme.colorScheme.tertiaryContainer
+internal val NaxaOnAmber @Composable get() = MaterialTheme.colorScheme.onTertiaryContainer
+internal val NaxaCoral = Coral
+internal val NaxaStockAmber = Amber
+
+private val NaxaShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp)
+)
+
+private val DisplayFont = FontFamily(
+    Font(R.font.jakarta_semibold, FontWeight.SemiBold),
+    Font(R.font.jakarta_bold, FontWeight.Bold)
+)
+private val ReadingFont = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.jakarta_bold, FontWeight.Bold)
+)
+private fun TextStyle.display(weight: FontWeight = FontWeight.SemiBold) =
+    copy(fontFamily = DisplayFont, fontWeight = weight, fontFeatureSettings = "tnum")
+private fun TextStyle.reading() = copy(fontFamily = ReadingFont)
+private val Defaults = Typography()
+private val NaxaTypography = Defaults.copy(
+    displayLarge = Defaults.displayLarge.display(FontWeight.Bold),
+    displayMedium = Defaults.displayMedium.display(FontWeight.Bold),
+    displaySmall = Defaults.displaySmall.display(FontWeight.Bold),
+    headlineLarge = Defaults.headlineLarge.display(FontWeight.Bold),
+    headlineMedium = Defaults.headlineMedium.display(FontWeight.Bold),
+    headlineSmall = Defaults.headlineSmall.display(),
+    titleLarge = Defaults.titleLarge.display(),
+    titleMedium = Defaults.titleMedium.display(),
+    titleSmall = Defaults.titleSmall.display(),
+    bodyLarge = Defaults.bodyLarge.reading(),
+    bodyMedium = Defaults.bodyMedium.reading(),
+    bodySmall = Defaults.bodySmall.reading(),
+    labelLarge = Defaults.labelLarge.reading(),
+    labelMedium = Defaults.labelMedium.reading(),
+    labelSmall = Defaults.labelSmall.reading()
+)
+
+@Composable
+internal fun NaxaTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = if (isSystemInDarkTheme()) Dark else Light,
+        shapes = NaxaShapes,
+        typography = NaxaTypography,
+        content = content
+    )
+}
+
+@Composable
+internal fun NaxaReadingPane(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = 900.dp).fillMaxWidth(), content = content)
+    }
+}

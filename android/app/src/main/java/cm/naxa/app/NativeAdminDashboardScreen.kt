@@ -32,15 +32,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-private val AdminGreen = Color(0xFF087A55)
-private val AdminInk = Color(0xFF17342B)
-private val AdminBackground = Color(0xFFF3F7F4)
 
 @Composable
 internal fun NativeAdminDashboardScreen(
@@ -68,7 +64,7 @@ internal fun NativeAdminDashboardScreen(
 
     LaunchedEffect(Unit) { refresh() }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = AdminBackground) {
+    Surface(modifier = Modifier.fillMaxSize(), color = NaxaBackground) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -84,20 +80,20 @@ internal fun NativeAdminDashboardScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "NAXA  /  ADMINISTRATION",
-                        color = AdminGreen,
+                        color = NaxaGreen,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.1.sp
                     )
                     Text(
                         text = "Tableau de bord",
-                        color = AdminInk,
+                        color = NaxaInk,
                         fontSize = 27.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "Vue d’ensemble du réseau et des opérations",
-                        color = AdminInk.copy(alpha = 0.72f),
+                        color = NaxaInk.copy(alpha = 0.72f),
                         fontSize = 13.sp
                     )
                 }
@@ -112,13 +108,13 @@ internal fun NativeAdminDashboardScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    color = Color(0xFFE1F3EA),
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
                         "Poste Admin actif",
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        color = AdminGreen,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -137,13 +133,13 @@ internal fun NativeAdminDashboardScreen(
 
             deepLinkNotice?.let { message ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D5)),
+                    colors = CardDefaults.cardColors(containerColor = NaxaAmber),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Text(
                         message,
                         modifier = Modifier.padding(14.dp),
-                        color = Color(0xFF694B00),
+                        color = NaxaOnAmber,
                         fontSize = 13.sp
                     )
                 }
@@ -151,15 +147,15 @@ internal fun NativeAdminDashboardScreen(
 
             error?.let { message ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE9E7)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(message, color = Color(0xFF8A2018), fontSize = 13.sp)
+                        Text(message, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 13.sp)
                         Button(
                             onClick = { scope.launch { refresh() } },
                             enabled = !loading,
-                            colors = ButtonDefaults.buttonColors(containerColor = AdminGreen)
+                            colors = ButtonDefaults.buttonColors(containerColor = NaxaGreen)
                         ) {
                             Text("Réessayer")
                         }
@@ -172,20 +168,20 @@ internal fun NativeAdminDashboardScreen(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 38.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = AdminGreen)
+                    CircularProgressIndicator(color = NaxaGreen)
                 }
             }
 
             snapshot?.let { data ->
                 if (data.partial) {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D5)),
+                        colors = CardDefaults.cardColors(containerColor = NaxaAmber),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(
                             "Indicateurs partiels : une ou plusieurs sources administratives sont indisponibles. Les totaux ne sont pas complets.",
                             modifier = Modifier.padding(14.dp),
-                            color = Color(0xFF694B00),
+                            color = NaxaOnAmber,
                             fontSize = 13.sp
                         )
                     }
@@ -193,7 +189,7 @@ internal fun NativeAdminDashboardScreen(
 
                 Text(
                     text = "Indicateurs du réseau",
-                    color = AdminInk,
+                    color = NaxaInk,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -242,7 +238,7 @@ internal fun NativeAdminDashboardScreen(
                 }
 
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = NaxaCard),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Column(
@@ -253,10 +249,10 @@ internal fun NativeAdminDashboardScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Actualisation des stocks", color = AdminInk, fontWeight = FontWeight.Bold)
+                            Text("Actualisation des stocks", color = NaxaInk, fontWeight = FontWeight.Bold)
                             Text(
                                 data.summary.stockProgressPercent?.let { "$it%" } ?: "—",
-                                color = AdminGreen,
+                                color = NaxaGreen,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
@@ -265,25 +261,25 @@ internal fun NativeAdminDashboardScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(9.dp)
-                                    .background(Color(0xFFE5ECE8), RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(50))
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth(value.coerceIn(0, 100) / 100f)
                                         .height(9.dp)
-                                        .background(AdminGreen, RoundedCornerShape(50))
+                                        .background(NaxaGreen, RoundedCornerShape(50))
                                 )
                             }
                         }
                         Text(
                             data.summary.lastStockUpdate?.let { "Dernière mise à jour : $it" }
                                 ?: "Date de dernière mise à jour indisponible",
-                            color = AdminInk.copy(alpha = 0.68f),
+                            color = NaxaInk.copy(alpha = 0.68f),
                             fontSize = 12.sp
                         )
                         Text(
                             "Alertes réseau : ${data.summary.alertsTotal?.toString() ?: "—"}",
-                            color = AdminInk,
+                            color = NaxaInk,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -291,27 +287,27 @@ internal fun NativeAdminDashboardScreen(
 
                 Text(
                     text = "Dernières actions administratives",
-                    color = AdminInk,
+                    color = NaxaInk,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
                 if (data.recentActivity.isEmpty()) {
                     Text(
                         "Aucune entrée récente disponible.",
-                        color = AdminInk.copy(alpha = 0.65f),
+                        color = NaxaInk.copy(alpha = 0.65f),
                         fontSize = 13.sp
                     )
                 } else {
                     data.recentActivity.forEach { entry ->
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            colors = CardDefaults.cardColors(containerColor = NaxaCard),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Column(Modifier.fillMaxWidth().padding(13.dp)) {
-                                Text(entry.action, color = AdminInk, fontWeight = FontWeight.SemiBold)
+                                Text(entry.action, color = NaxaInk, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     "${entry.entityType} · ${entry.createdAt}",
-                                    color = AdminInk.copy(alpha = 0.68f),
+                                    color = NaxaInk.copy(alpha = 0.68f),
                                     fontSize = 11.sp
                                 )
                             }
@@ -323,7 +319,7 @@ internal fun NativeAdminDashboardScreen(
             Spacer(Modifier.height(8.dp))
             Text(
                 "Console native NAXA · données chargées par API Admin authentifiée",
-                color = AdminInk.copy(alpha = 0.55f),
+                color = NaxaInk.copy(alpha = 0.55f),
                 fontSize = 11.sp
             )
         }
@@ -339,16 +335,16 @@ private fun AdminMetricCard(
 ) {
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = NaxaCard),
         shape = RoundedCornerShape(15.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(13.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(title, color = AdminInk.copy(alpha = 0.72f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            Text(value, color = AdminInk, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-            Text(detail, color = AdminInk.copy(alpha = 0.62f), fontSize = 10.sp)
+            Text(title, color = NaxaInk.copy(alpha = 0.72f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text(value, color = NaxaInk, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+            Text(detail, color = NaxaInk.copy(alpha = 0.62f), fontSize = 10.sp)
         }
     }
 }

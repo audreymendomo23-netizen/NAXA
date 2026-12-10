@@ -34,10 +34,10 @@ class ScannerRepository {
         private const val OCR_TIMEOUT_SECONDS = 45L
     }
 
-    suspend fun scan(context: Context, uri: Uri): NativeScanResult = withContext(Dispatchers.IO) {
+    suspend fun scan(context: Context, uri: Uri, knownPdf: Boolean = false): NativeScanResult = withContext(Dispatchers.IO) {
         val mimeType = context.contentResolver.getType(uri)?.lowercase()
         val fileName = uri.lastPathSegment.orEmpty().lowercase()
-        val isPdf = mimeType == "application/pdf" || fileName.endsWith(".pdf")
+        val isPdf = knownPdf || mimeType == "application/pdf" || fileName.endsWith(".pdf")
 
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {

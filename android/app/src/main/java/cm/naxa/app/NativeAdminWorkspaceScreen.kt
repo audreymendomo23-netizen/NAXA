@@ -1,27 +1,27 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.ViewModule
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,30 +102,23 @@ internal fun NativeAdminWorkspaceScreen(
     onOpenNotifications: () -> Unit,
     onLogout: () -> Unit
 ) {
-    var selectedSection by remember { mutableIntStateOf(0) }
-
-    Scaffold(
-        containerColor = Color(0xFFF3F7F4),
-        bottomBar = {
-            NavigationBar(containerColor = Color.White) {
-                NavigationBarItem(
-                    selected = selectedSection == 0,
-                    onClick = { selectedSection = 0 },
-                    icon = { Text("V", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
-                    label = { Text("Vue", fontSize = 10.sp) }
-                )
-                nativeAdminSections.forEachIndexed { index, section ->
-                    NavigationBarItem(
-                        selected = selectedSection == index + 1,
-                        onClick = { selectedSection = index + 1 },
-                        icon = { Text(section.title.take(1), fontSize = 10.sp, fontWeight = FontWeight.Bold) },
-                        label = { Text(section.title.substringBefore(' '), maxLines = 1, fontSize = 9.sp) }
-                    )
-                }
-            }
-        }
+    var selectedSection by rememberSaveable { mutableIntStateOf(0) }
+    val destinations = listOf(
+        WorkspaceDestination("Vue", Icons.Outlined.Dashboard, Icons.Rounded.Dashboard)
+    ) + nativeAdminSections.map {
+        WorkspaceDestination(it.title, Icons.Outlined.ViewModule, Icons.Rounded.ViewModule)
+    }
+    NaxaWorkspaceScaffold(
+        title = "Administration",
+        destinations = destinations,
+        selected = selectedSection,
+        onSelect = { selectedSection = it },
+        menuActions = listOf(
+            WorkspaceAction("Notifications", onOpenNotifications),
+            WorkspaceAction("Se déconnecter", onLogout)
+        )
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+        NaxaReadingPane(Modifier.fillMaxSize().padding(innerPadding)) {
             if (selectedSection == 0) {
                 NativeAdminDashboardScreen(
                     repository = repository,
@@ -136,46 +129,34 @@ internal fun NativeAdminWorkspaceScreen(
             } else {
                 val section = nativeAdminSections[selectedSection - 1]
                 Column(
-                    Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 20.dp),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text("NAXA+ / ADMINISTRATION", color = Color(0xFF087A55), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(section.title, color = Color(0xFF17342B), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(section.subtitle, color = Color(0xFF52675E), fontSize = 13.sp)
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(onClick = onOpenNotifications, modifier = Modifier.weight(1f)) {
-                            Text("Notifications")
-                        }
-                        OutlinedButton(onClick = onLogout, modifier = Modifier.weight(1f)) {
-                            Text("Quitter")
-                        }
-                    }
+                    Text(section.title, color = NaxaInk, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(section.subtitle, color = NaxaMuted, fontSize = 13.sp)
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D5)),
+                        colors = CardDefaults.cardColors(containerColor = NaxaAmber),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(
-                            "Page native construite. Les listes, détails et décisions de cette rubrique restent à raccorder à leurs API Admin sécurisées ; aucune donnée de démonstration n’est affichée.",
+                            "Les opérations de cette rubrique sont accessibles depuis l’administration Web.",
                             Modifier.padding(14.dp),
-                            color = Color(0xFF694B00),
+                            color = NaxaOnAmber,
                             fontSize = 12.sp
                         )
                     }
                     section.modules.forEach { (title, description) ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            colors = CardDefaults.cardColors(containerColor = NaxaCard),
                             shape = RoundedCornerShape(15.dp)
                         ) {
                             Column(
                                 Modifier.fillMaxWidth().padding(15.dp),
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Text(title, color = Color(0xFF17342B), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text(description, color = Color(0xFF52675E), fontSize = 12.sp)
+                                Text(title, color = NaxaInk, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(description, color = NaxaMuted, fontSize = 12.sp)
                             }
                         }
                     }

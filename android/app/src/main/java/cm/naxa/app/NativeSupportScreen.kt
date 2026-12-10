@@ -44,7 +44,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,9 +59,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.UUID
 
-private val SupportGreen = Color(0xFF087A55)
-private val SupportInk = Color(0xFF17342B)
-private val SupportBackground = Color(0xFFF3F7F4)
 private val TerminalCallStates = setOf("completed", "cancelled", "declined", "failed", "missed")
 
 @Composable
@@ -369,7 +365,7 @@ internal fun NativeSupportScreen(
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = SupportBackground) {
+    Surface(Modifier.fillMaxSize(), color = NaxaBackground) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -380,9 +376,9 @@ internal fun NativeSupportScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("NAXA  /  ASSISTANCE", color = SupportGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text("Assistance NAXA", color = SupportInk, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Profil : ${profile.effectiveRole}", color = SupportInk.copy(alpha = .65f), fontSize = 12.sp)
+                    Text("NAXA  /  ASSISTANCE", color = NaxaGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("Assistance NAXA", color = NaxaInk, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Profil : ${profile.effectiveRole}", color = NaxaInk.copy(alpha = .65f), fontSize = 12.sp)
                 }
                 OutlinedButton(onClick = {
                     val active = currentCall
@@ -393,7 +389,7 @@ internal fun NativeSupportScreen(
 
             Text(
                 "Décrivez votre demande à l’équipe NAXA. L’appel audio est proposé lorsqu’un Agent prend le dossier ; le partage d’écran reste facultatif.",
-                color = SupportInk.copy(alpha = .75f),
+                color = NaxaInk.copy(alpha = .75f),
                 fontSize = 13.sp
             )
 
@@ -408,15 +404,15 @@ internal fun NativeSupportScreen(
 
             currentCall?.let { call ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = NaxaCard),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Column(
                         Modifier.fillMaxWidth().padding(15.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Appel Support", color = SupportGreen, fontWeight = FontWeight.Bold)
-                        Text(supportCallStatus(call.status), color = SupportInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Appel Support", color = NaxaGreen, fontWeight = FontWeight.Bold)
+                        Text(supportCallStatus(call.status), color = NaxaInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         if (call.status == "accepted") {
                             Text(
                                 when (rtcStatus) {
@@ -427,7 +423,7 @@ internal fun NativeSupportScreen(
                                     "screen_stopped" -> "Le partage d’écran a été arrêté."
                                     else -> "L’appel est accepté ; préparation du canal audio."
                                 },
-                                color = SupportInk.copy(alpha = .72f),
+                                color = NaxaInk.copy(alpha = .72f),
                                 fontSize = 12.sp
                             )
                             if (rtcState == null || rtcStatus in setOf("disconnected", "reconnecting", "error")) {
@@ -458,7 +454,7 @@ internal fun NativeSupportScreen(
                                     )
                                     Text(
                                         "J’accepte de partager mon écran avec l’Agent NAXA. Seule la capture système que je confirme sera transmise. Aucun enregistrement ni contrôle à distance.",
-                                        color = SupportInk,
+                                        color = NaxaInk,
                                         fontSize = 11.sp
                                     )
                                 }
@@ -485,21 +481,21 @@ internal fun NativeSupportScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Mes dossiers", color = SupportInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Mes dossiers", color = NaxaInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 OutlinedButton(onClick = { newTicketVisible = true }, enabled = !creating && currentCall == null) {
                     Text("Nouveau dossier")
                 }
             }
 
             if (loading && tickets.isEmpty()) {
-                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally), color = SupportGreen)
+                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally), color = NaxaGreen)
             } else if (tickets.isEmpty() && ticketError == null) {
                 SupportInfoCard("Aucun dossier", "Vous n’avez pas encore envoyé de demande d’assistance.")
             }
 
             tickets.forEach { ticket ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = NaxaCard),
                     shape = RoundedCornerShape(15.dp)
                 ) {
                     Column(
@@ -510,11 +506,11 @@ internal fun NativeSupportScreen(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(ticket.reference, color = SupportGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(ticket.status, color = SupportInk.copy(alpha = .6f), fontSize = 10.sp)
+                            Text(ticket.reference, color = NaxaGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(ticket.status, color = NaxaInk.copy(alpha = .6f), fontSize = 10.sp)
                         }
-                        Text(ticket.subject, color = SupportInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Catégorie : ${ticket.category}", color = SupportInk.copy(alpha = .65f), fontSize = 11.sp)
+                        Text(ticket.subject, color = NaxaInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Catégorie : ${ticket.category}", color = NaxaInk.copy(alpha = .65f), fontSize = 11.sp)
                         Button(
                             onClick = { requestCall(ticket.id) },
                             enabled = !openingTicket && currentCall == null && ticket.status !in setOf("resolu", "ferme"),
@@ -526,7 +522,7 @@ internal fun NativeSupportScreen(
 
             Text(
                 "Le canal audio est privé. Le partage est déclenché séparément par l’utilisateur ; aucune image ni vidéo n’est stockée par NAXA.",
-                color = SupportInk.copy(alpha = .55f),
+                color = NaxaInk.copy(alpha = .55f),
                 fontSize = 10.sp
             )
         }
@@ -585,18 +581,18 @@ internal fun NativeSupportScreen(
 
 @Composable
 private fun SupportErrorCard(message: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE9E7)), shape = RoundedCornerShape(13.dp)) {
-        Text(message, Modifier.fillMaxWidth().padding(12.dp), color = Color(0xFF8A2018), fontSize = 12.sp)
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), shape = RoundedCornerShape(13.dp)) {
+        Text(message, Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 12.sp)
     }
 }
 
 @Composable
 private fun SupportInfoCard(title: String, message: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = NaxaCard), shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.padding(15.dp)) {
-            Text(title, color = SupportInk, fontWeight = FontWeight.Bold)
+            Text(title, color = NaxaInk, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(5.dp))
-            Text(message, color = SupportInk.copy(alpha = .7f), fontSize = 12.sp)
+            Text(message, color = NaxaInk.copy(alpha = .7f), fontSize = 12.sp)
         }
     }
 }

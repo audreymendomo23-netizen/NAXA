@@ -28,7 +28,13 @@ internal data class CourierMission(
     val paymentMode: String?,
     val paymentStatus: String?,
     val orderTotal: Long?,
-    val deliveryFee: Long?
+    val deliveryFee: Long?,
+    val pharmacyDestination: NaxaCoordinates?,
+    val clientDestination: NaxaCoordinates?,
+    val customerConfirmed: Boolean,
+    val courierConfirmed: Boolean,
+    val cashDue: Long?,
+    val cashDeclared: Boolean
 )
 
 internal class CourierRepository(private val tokenStore: SecureTokenStore) {
@@ -68,7 +74,13 @@ internal class CourierRepository(private val tokenStore: SecureTokenStore) {
                     paymentMode = row.stringOrNull("paiement_mode"),
                     paymentStatus = row.stringOrNull("paiement_statut"),
                     orderTotal = row.longOrNull("total"),
-                    deliveryFee = row.longOrNull("frais_livraison")
+                    deliveryFee = row.longOrNull("frais_livraison"),
+                    pharmacyDestination = row.coordinates("latitude_pharmacie", "longitude_pharmacie"),
+                    clientDestination = row.coordinates("latitude_destination", "longitude_destination"),
+                    customerConfirmed = row.stringOrNull("client_confirme_at") != null,
+                    courierConfirmed = row.stringOrNull("livreur_confirme_at") != null,
+                    cashDue = row.longOrNull("montant_a_encaisser"),
+                    cashDeclared = row.stringOrNull("cash_payment_status") == "cash_declared"
                 ))
             }
         }
@@ -87,6 +99,20 @@ internal class CourierRepository(private val tokenStore: SecureTokenStore) {
             .put("p_longitude", JSONObject.NULL)
             .put("p_accuracy_m", JSONObject.NULL))
     }
+
+    suspend fun arrive(missionId: String) = missionAction("naxa_delivery_arrived", missionId)
+
+    suspend fun confirmHandover(missionId: String) =
+        missionAction("naxa_delivery_confirm_handover", missionId)
+
+    suspend fun declareCash(missionId: String, received: Long) =
+        missionAction("naxa_delivery_courier_declare_cash", missionId, JSONObject().put("p_cash_received", received))
+
+    private suspend fun missionAction(name: String, missionId: String, args: JSONObject = JSONObject()) =
+        withContext(Dispatchers.IO) {
+            require(isNaxaUuid(missionId)) { "Identifiant de mission invalide." }
+            rpc(name, args.put("p_mission", missionId))
+        }
 
     private fun rpc(name: String, payload: JSONObject): Any? {
         val token = tokenStore.read()?.first ?: throw IOException("Reconnectez-vous pour accéder à l’espace Livreur.")
@@ -122,3 +148,11 @@ private fun JSONObject.stringOrNull(key: String): String? =
 
 private fun JSONObject.longOrNull(key: String): Long? =
     if (isNull(key) || !has(key)) null else optLong(key).takeIf { it >= 0L }
+
+private fun JSONObject.coordinates(latitudeKey: String, longitudeKey: String): NaxaCoordinates? {
+    val latitude = optDouble(latitudeKey, Double.NaN)
+    val longitude = optDouble(longitudeKey, Double.NaN)
+    return if (latitude in -90.0..90.0 && longitude in -180.0..180.0) {
+        NaxaCoordinates(latitude, longitude)
+    } else null
+}

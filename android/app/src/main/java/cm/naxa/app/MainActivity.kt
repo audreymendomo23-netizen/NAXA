@@ -12,6 +12,34 @@ import androidx.core.content.ContextCompat
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.Serializable
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,17 +48,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -44,8 +65,11 @@ class MainActivity : ComponentActivity() {
     private var pendingOpenPath by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
-        pendingOpenPath = intent?.getStringExtra("openPath")
+        enableEdgeToEdge()
+        pendingOpenPath = if (savedInstanceState != null) savedInstanceState.getString("pendingOpenPath")
+        else intent?.getStringExtra("openPath")
         val tokenStore = SecureTokenStore(this)
         val repository = AuthRepository(tokenStore)
         val clientHistory = ClientHistoryRepository(tokenStore)
@@ -69,6 +93,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pendingOpenPath", pendingOpenPath)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -76,17 +105,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-internal val NaxaGreen = Color(0xFF087A55)
-internal val NaxaInk = Color(0xFF17342B)
-private val NaxaBackground = Color(0xFFF5F8F6)
-
-@Composable
-private fun NaxaTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = lightColorScheme(
-        primary = NaxaGreen, onPrimary = Color.White, secondary = Color(0xFFF2C94C),
-        background = NaxaBackground, surface = Color.White, onSurface = NaxaInk
-    ), content = content)
-}
+@Serializable private data object WorkspaceRoute : NavKey
+@Serializable private data object NotificationsRoute : NavKey
+@Serializable private data object SupportRoute : NavKey
+@Serializable private data object ConnectedHealthRoute : NavKey
 
 @Composable
 private fun NaxaRoot(
@@ -106,20 +128,20 @@ private fun NaxaRoot(
     val appContext = LocalContext.current
     var profile by remember { mutableStateOf<NaxaProfile?>(null) }
     var loading by remember { mutableStateOf(true) }
+    var signingIn by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var adultDeclared by remember { mutableStateOf(ageGate.isAdultDeclared()) }
-    var guestMode by remember { mutableStateOf(false) }
-    var showingNotifications by remember { mutableStateOf(false) }
-    var showingSupport by remember { mutableStateOf(false) }
-    var showingSuiviBluetooth by remember { mutableStateOf(false) }
-    var selectedClientTab by remember { mutableIntStateOf(0) }
-    var searchPrefill by remember { mutableStateOf<String?>(null) }
-    var deepLinkNavigationId by remember { mutableIntStateOf(0) }
+    var guestMode by rememberSaveable { mutableStateOf(false) }
+    var selectedClientTab by rememberSaveable { mutableIntStateOf(0) }
+    var searchPrefill by rememberSaveable { mutableStateOf<String?>(null) }
+    var deepLinkNavigationId by rememberSaveable { mutableIntStateOf(0) }
     var deepLinkNotice by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         try {
             profile = repository.restoreSession()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             error = e.message ?: "Impossible de vérifier la session. Vérifiez votre connexion."
         } finally {
@@ -127,9 +149,50 @@ private fun NaxaRoot(
         }
     }
     val currentProfile = profile
-    LaunchedEffect(openPath, loading, currentProfile, guestMode, adultDeclared) {
+    // Use the same saved-state key through session restoration, but render protected
+    // entries only after the authenticated owner has been checked.
+    val backStack = rememberNavBackStack(WorkspaceRoute)
+    var navigationOwner by rememberSaveable { mutableStateOf<String?>(null) }
+    val authenticatedOwner = currentProfile?.let { "${it.userId}:${it.activeWorkspace}:${it.effectiveRole}:${it.activePharmacyId}:${it.activeCenterId}:${it.activePartnerId}" }
+    fun open(destination: NavKey) {
+        if (backStack.lastOrNull() != destination) backStack.add(destination)
+    }
+    fun goHome() {
+        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    }
+    fun goBack() {
+        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    }
+    fun logout() {
+        loading = true
+        goHome()
+        navigationOwner = null
+        selectedClientTab = 0
+        searchPrefill = null
+        deepLinkNotice = null
+        scope.launch {
+            try {
+                try { fcmRegistration.unregisterCurrentDevice() } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { }
+                NaxaBleForegroundService.stopForLogout(appContext)
+                repository.signOut()
+                profile = null
+                guestMode = false
+                error = null
+            } finally {
+                loading = false
+            }
+        }
+    }
+    LaunchedEffect(loading, authenticatedOwner) {
+        if (!loading && navigationOwner != authenticatedOwner) {
+            goHome()
+            navigationOwner = authenticatedOwner
+        }
+    }
+    LaunchedEffect(openPath, loading, currentProfile, guestMode, adultDeclared, navigationOwner) {
         val path = openPath ?: return@LaunchedEffect
-        if (!adultDeclared || loading) return@LaunchedEffect
+        if (!adultDeclared || loading || navigationOwner != authenticatedOwner) return@LaunchedEffect
         if (currentProfile == null && !guestMode) return@LaunchedEffect
 
         when (val destination = NaxaNativeDeepLinks.resolve(
@@ -137,7 +200,7 @@ private fun NaxaRoot(
         )) {
             NaxaNativeDeepLink.Notifications -> {
                 if (currentProfile != null) {
-                    showingNotifications = true
+                    open(NotificationsRoute)
                     deepLinkNotice = null
                 } else {
                     deepLinkNotice = "Connectez-vous pour consulter vos notifications."
@@ -149,7 +212,7 @@ private fun NaxaRoot(
                         currentProfile.effectiveRole, currentProfile.activeWorkspace
                     )
                 ) {
-                    showingNotifications = false
+                    goHome()
                     deepLinkNotice = null
                 } else {
                     deepLinkNotice = "Le poste Admin n’est pas actif sur ce compte."
@@ -161,7 +224,7 @@ private fun NaxaRoot(
                         currentProfile.effectiveRole, currentProfile.activeWorkspace
                     )
                 ) {
-                    showingNotifications = false
+                    goHome()
                     selectedClientTab = destination.index
                     searchPrefill = destination.query
                     deepLinkNavigationId += 1
@@ -171,13 +234,14 @@ private fun NaxaRoot(
                 }
             }
             is NaxaNativeDeepLink.Unsupported -> {
-                showingNotifications = false
+                goHome()
                 deepLinkNotice = destination.reason
             }
         }
         onOpenPathHandled()
     }
     Surface(Modifier.fillMaxSize(), color = NaxaBackground) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
         when {
             !adultDeclared -> AgeDeclarationScreen(
                 onConfirm = {
@@ -190,215 +254,173 @@ private fun NaxaRoot(
                 CircularProgressIndicator(color = NaxaGreen)
             }
             profile == null && !guestMode -> LoginScreen(
-                busy = loading,
+                busy = signingIn,
                 error = error,
                 onLogin = { email, password ->
-                    loading = true
+                    signingIn = true
                     error = null
                     scope.launch {
                         try {
                             profile = repository.signIn(email, password).profile
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             error = e.message ?: "Connexion impossible."
                         } finally {
-                            loading = false
+                            signingIn = false
                         }
                     }
                 },
                 onGuest = { guestMode = true }
             )
-            currentProfile != null && showingSupport ->
-                NativeSupportScreen(
-                    profile = currentProfile,
-                    authRepository = repository,
-                    onBack = { showingSupport = false }
-                )
-            currentProfile != null && showingNotifications ->
-                NativeNotificationsScreen(
-                    repository = notificationsRepository,
-                    currentUserId = currentProfile.userId,
-                    onBack = {
-                        showingNotifications = false
-                        deepLinkNotice = null
-                    }
-                )
-            currentProfile != null && showingSuiviBluetooth ->
-                NativeSuiviBluetoothScreen(
-                    ownerUserId = currentProfile.userId,
-                    onBack = { showingSuiviBluetooth = false }
-                )
-            currentProfile != null && NaxaNativeRole.supportsAdminWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
-                NativeAdminWorkspaceScreen(
-                    repository = adminDashboard,
-                    deepLinkNotice = deepLinkNotice,
-                    onOpenNotifications = { showingNotifications = true },
-                    onLogout = {
-                        loading = true
-                        scope.launch {
-                            try { fcmRegistration.unregisterCurrentDevice() } catch (_: Exception) { }
-                            NaxaBleForegroundService.stopForLogout(appContext)
-                            repository.signOut()
-                            profile = null
-                            guestMode = false
-                            error = null
-                            loading = false
-                        }
-                    }
-                )
-            currentProfile != null && NaxaNativeRole.supportsCourierWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
-                NativeCourierWorkspaceScreen(
-                    repository = courierRepository,
-                    onOpenNotifications = { showingNotifications = true },
-                    onOpenSupport = { showingSupport = true },
-                    onLogout = {
-                        loading = true
-                        scope.launch {
-                            try { fcmRegistration.unregisterCurrentDevice() } catch (_: Exception) { }
-                            NaxaBleForegroundService.stopForLogout(appContext)
-                            repository.signOut()
-                            profile = null
-                            guestMode = false
-                            error = null
-                            loading = false
-                        }
-                    }
-                )
-            currentProfile != null && NaxaNativeRole.supportsPharmacyWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
-                NativeProfessionalWorkspaceScreen(
-                    profile = currentProfile,
-                    workspace = "pharmacy",
-                    onOpenNotifications = { showingNotifications = true },
-                    onOpenSupport = { showingSupport = true },
-                    onLogout = {
-                        loading = true
-                        scope.launch {
-                            try { fcmRegistration.unregisterCurrentDevice() } catch (_: Exception) { }
-                            NaxaBleForegroundService.stopForLogout(appContext)
-                            repository.signOut()
-                            profile = null
-                            guestMode = false
-                            error = null
-                            loading = false
-                        }
-                    }
-                )
-            currentProfile != null && NaxaNativeRole.supportsMedicalExamsWorkspace(
-                currentProfile.effectiveRole, currentProfile.activeWorkspace, currentProfile.activeCenterId
-            ) ->
-                NativeProfessionalWorkspaceScreen(
-                    profile = currentProfile,
-                    workspace = "medical_exams",
-                    onOpenNotifications = { showingNotifications = true },
-                    onOpenSupport = { showingSupport = true },
-                    onLogout = {
-                        loading = true
-                        scope.launch {
-                            try { fcmRegistration.unregisterCurrentDevice() } catch (_: Exception) { }
-                            NaxaBleForegroundService.stopForLogout(appContext)
-                            repository.signOut()
-                            profile = null
-                            guestMode = false
-                            error = null
-                            loading = false
-                        }
-                    }
-                )
-            currentProfile != null && NaxaNativeRole.supportsPartnerWorkspace(
-                currentProfile.effectiveRole, currentProfile.activeWorkspace, currentProfile.activePartnerId
-            ) ->
-                NativeProfessionalWorkspaceScreen(
-                    profile = currentProfile,
-                    workspace = "partner",
-                    onOpenNotifications = { showingNotifications = true },
-                    onOpenSupport = { showingSupport = true },
-                    onLogout = {
-                        loading = true
-                        scope.launch {
-                            try { fcmRegistration.unregisterCurrentDevice() } catch (_: Exception) { }
-                            NaxaBleForegroundService.stopForLogout(appContext)
-                            repository.signOut()
-                            profile = null
-                            guestMode = false
-                            error = null
-                            loading = false
-                        }
-                    }
-                )
-            currentProfile != null && !NaxaNativeRole.supportsClientWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
-                UnsupportedNativeRoleScreen(
-                    role = currentProfile.effectiveRole,
-                    deepLinkNotice = deepLinkNotice,
-                    onOpenNotifications = { showingNotifications = true },
-                    onLogout = {
-                        loading = true
-                        scope.launch {
-                            try { fcmRegistration.unregisterCurrentDevice() } catch (_: Exception) { }
-                            NaxaBleForegroundService.stopForLogout(appContext)
-                            repository.signOut()
-                            profile = null
-                            guestMode = false
-                            error = null
-                            loading = false
-                        }
-                    }
-                )
-            else -> NativeHome(
-                profile = profile,
-                clientHistory = clientHistory,
-                catalogue = catalogue,
-                pharmacies = pharmacies,
-                fcmRegistration = fcmRegistration,
-                initialTab = selectedClientTab,
-                initialQuery = searchPrefill,
-                navigationRequestId = deepLinkNavigationId,
-                deepLinkNotice = deepLinkNotice,
-                onOpenSupport = {
-                    if (profile != null) showingSupport = true
-                    else deepLinkNotice = "Connectez-vous pour accéder à l’assistance."
-                },
-                onOpenNotifications = {
-                    if (profile != null) showingNotifications = true
-                    else deepLinkNotice = "Connectez-vous pour consulter vos notifications."
-                },
-                isGuest = profile == null,
-                onSignIn = { guestMode = false },
-                onOpenSuiviBluetooth = {
-                    if (profile != null) showingSuiviBluetooth = true
-                    else deepLinkNotice = "Connectez-vous pour associer un dispositif Bluetooth à votre espace de suivi."
-                },
-                onLogout = {
-                    loading = true
-                    scope.launch {
-                        try { fcmRegistration.unregisterCurrentDevice() } catch (_: Exception) { }
-                        NaxaBleForegroundService.stopForLogout(appContext)
-                            repository.signOut()
-                        profile = null
-                        guestMode = false
-                        error = null
-                        loading = false
+            else -> {
+                val workspace: @Composable () -> Unit = {
+                    when {
+                        currentProfile != null && NaxaNativeRole.supportsAdminWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
+                            NativeAdminWorkspaceScreen(
+                                repository = adminDashboard,
+                                deepLinkNotice = deepLinkNotice,
+                                onOpenNotifications = { open(NotificationsRoute) },
+                                onLogout = ::logout
+                            )
+                        currentProfile != null && NaxaNativeRole.supportsCourierWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
+                            NativeCourierWorkspaceScreen(
+                                repository = courierRepository,
+                                onOpenNotifications = { open(NotificationsRoute) },
+                                onOpenSupport = { open(SupportRoute) },
+                                onLogout = ::logout
+                            )
+                        currentProfile != null && NaxaNativeRole.supportsPharmacyWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
+                            NativeProfessionalWorkspaceScreen(
+                                profile = currentProfile,
+                                workspace = "pharmacy",
+                                authRepository = repository,
+                                onOpenNotifications = { open(NotificationsRoute) },
+                                onOpenSupport = { open(SupportRoute) },
+                                onLogout = ::logout
+                            )
+                        currentProfile != null && NaxaNativeRole.supportsMedicalExamsWorkspace(
+                            currentProfile.effectiveRole, currentProfile.activeWorkspace, currentProfile.activeCenterId
+                        ) ->
+                            NativeProfessionalWorkspaceScreen(
+                                profile = currentProfile,
+                                workspace = "medical_exams",
+                                authRepository = repository,
+                                onOpenNotifications = { open(NotificationsRoute) },
+                                onOpenSupport = { open(SupportRoute) },
+                                onLogout = ::logout
+                            )
+                        currentProfile != null && NaxaNativeRole.supportsPartnerWorkspace(
+                            currentProfile.effectiveRole, currentProfile.activeWorkspace, currentProfile.activePartnerId
+                        ) ->
+                            NativeProfessionalWorkspaceScreen(
+                                profile = currentProfile,
+                                workspace = "partner",
+                                authRepository = repository,
+                                onOpenNotifications = { open(NotificationsRoute) },
+                                onOpenSupport = { open(SupportRoute) },
+                                onLogout = ::logout
+                            )
+                        currentProfile != null && !NaxaNativeRole.supportsClientWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
+                            UnsupportedNativeRoleScreen(
+                                role = currentProfile.effectiveRole,
+                                deepLinkNotice = deepLinkNotice,
+                                onOpenNotifications = { open(NotificationsRoute) },
+                                onLogout = ::logout
+                            )
+                        else -> NativeHome(
+                            profile = profile,
+                            clientHistory = clientHistory,
+                            catalogue = catalogue,
+                            pharmacies = pharmacies,
+                            fcmRegistration = fcmRegistration,
+                            initialTab = selectedClientTab,
+                            initialQuery = searchPrefill,
+                            navigationRequestId = deepLinkNavigationId,
+                            deepLinkNotice = deepLinkNotice,
+                            onOpenSupport = {
+                                if (profile != null) open(SupportRoute)
+                                else deepLinkNotice = "Connectez-vous pour accéder à l’assistance."
+                            },
+                            onOpenNotifications = {
+                                if (profile != null) open(NotificationsRoute)
+                                else deepLinkNotice = "Connectez-vous pour consulter vos notifications."
+                            },
+                            isGuest = profile == null,
+                            onSignIn = { guestMode = false },
+                            onOpenSuiviBluetooth = {
+                                if (profile != null) open(ConnectedHealthRoute)
+                                else deepLinkNotice = "Connectez-vous pour associer un dispositif Bluetooth à votre espace de suivi."
+                            },
+                            onLogout = ::logout
+                        )
                     }
                 }
-            )
+                if (currentProfile == null) {
+                    workspace()
+                } else if (navigationOwner == authenticatedOwner) {
+                    key(authenticatedOwner) {
+                        NavDisplay(
+                            backStack = backStack,
+                            onBack = ::goBack,
+                            predictivePopTransitionSpec = {
+                                (fadeIn() + scaleIn(
+                                    animationSpec = spring(dampingRatio = .8f, stiffness = Spring.StiffnessMediumLow),
+                                    initialScale = .94f
+                                )) togetherWith (fadeOut() + scaleOut(
+                                    animationSpec = spring(dampingRatio = .8f, stiffness = Spring.StiffnessMediumLow),
+                                    targetScale = .90f
+                                ))
+                            },
+                            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+                            entryProvider = entryProvider {
+                                entry<WorkspaceRoute> { workspace() }
+                                entry<SupportRoute> {
+                                    Box(Modifier.navigationBarsPadding()) {
+                                        NativeSupportScreen(currentProfile, repository, onBack = ::goBack)
+                                    }
+                                }
+                                entry<NotificationsRoute> {
+                                    NativeNotificationsScreen(notificationsRepository, currentProfile.userId, onBack = {
+                                        goBack()
+                                        deepLinkNotice = null
+                                    })
+                                }
+                                entry<ConnectedHealthRoute> {
+                                    Box(Modifier.navigationBarsPadding()) {
+                                        NativeSuiviBluetoothScreen(currentProfile.userId, onBack = ::goBack)
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
+}
+
 @Composable
 private fun AgeDeclarationScreen(onConfirm: () -> Unit, onDecline: () -> Unit) {
+    NaxaReadingPane(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.widthIn(max = 480.dp).fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("Bienvenue sur NAXA", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = NaxaInk)
+        NaxaBrandWordmark()
+        Spacer(Modifier.height(20.dp))
+        Text("Confirmez votre majorité", style = MaterialTheme.typography.headlineMedium, color = NaxaInk)
         Spacer(Modifier.height(16.dp))
         Text(
             "L'accès public à NAXA est réservé aux personnes majeures. Avant d'ouvrir l'espace visiteur, confirmez avoir 18 ans ou plus.",
-            color = Color(0xFF50645B), fontSize = 15.sp
+            color = NaxaMuted, fontSize = 15.sp
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "Cette déclaration est enregistrée localement sur cet appareil. Elle ne remplace pas la vérification de majorité du compte, qui reste contrôlée par NAXA.",
-            color = Color(0xFF7A8982), fontSize = 12.sp
+            "Votre compte peut nécessiter une vérification distincte.",
+            color = NaxaMuted, fontSize = 12.sp
         )
         Spacer(Modifier.height(24.dp))
         Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth().height(52.dp)) {
@@ -410,6 +432,8 @@ private fun AgeDeclarationScreen(onConfirm: () -> Unit, onDecline: () -> Unit) {
     }
 }
 
+}
+
 @Composable
 private fun LoginScreen(
     busy: Boolean,
@@ -417,24 +441,25 @@ private fun LoginScreen(
     onLogin: (String, String) -> Unit,
     onGuest: () -> Unit
 ) {
-    var email by remember { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    NaxaReadingPane(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+        Modifier.widthIn(max = 480.dp).fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Box(Modifier.size(64.dp).background(NaxaGreen, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
-            Text("N", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(24.dp))
-        Text("Bienvenue sur NAXA", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = NaxaInk)
+        NaxaBrandWordmark()
+        Spacer(Modifier.height(26.dp))
+        Text("Votre pharmacie, à portée de main", style = MaterialTheme.typography.headlineMedium, color = NaxaInk)
         Spacer(Modifier.height(8.dp))
-        Text("Votre espace santé, pharmacie et services de proximité.", color = Color(0xFF60736B))
+        Text("Connectez-vous pour retrouver votre espace.", color = NaxaMuted)
         Spacer(Modifier.height(32.dp))
-        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Adresse e-mail") }, singleLine = true)
+        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Adresse e-mail") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Mot de passe") },
-            singleLine = true, visualTransformation = PasswordVisualTransformation())
+            singleLine = true, visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         if (error != null) {
             Spacer(Modifier.height(12.dp))
             Text(error, color = MaterialTheme.colorScheme.error)
@@ -443,15 +468,16 @@ private fun LoginScreen(
         Button(onClick = { onLogin(email, password) },
             enabled = !busy && email.contains("@") && password.isNotBlank(),
             modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+            if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
             else Text("Se connecter")
         }
         Spacer(Modifier.height(20.dp))
         TextButton(onClick = onGuest, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Text("Continuer en visiteur")
         }
-        Text("Connexion Supabase sécurisée. Les jetons sont chiffrés dans Android Keystore.", color = Color(0xFF718078), fontSize = 12.sp)
     }
+}
+
 }
 
 @Composable
@@ -472,94 +498,85 @@ private fun NativeHome(
     onOpenSuiviBluetooth: () -> Unit,
     onLogout: () -> Unit
 ) {
-    var selected by remember { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
-    var cataloguePrefill by remember { mutableStateOf(initialQuery.orEmpty()) }
+    var selected by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
+    var cataloguePrefill by rememberSaveable { mutableStateOf(initialQuery.orEmpty()) }
+    var handledLink by rememberSaveable { mutableIntStateOf(-1) }
     LaunchedEffect(navigationRequestId) {
-        selected = initialTab.coerceIn(0, 4)
-        cataloguePrefill = initialQuery.orEmpty()
+        if (handledLink != navigationRequestId) {
+            selected = initialTab.coerceIn(0, 4)
+            cataloguePrefill = initialQuery.orEmpty()
+            handledLink = navigationRequestId
+        }
     }
-    val labels = listOf("Accueil", "Rechercher", "Scanner", "Achats", "Profil")
-    val icons = listOf(Icons.Default.Home, Icons.Default.Search, Icons.Default.CameraAlt, Icons.Default.ShoppingBag, Icons.Default.Person)
-    Scaffold(bottomBar = {
-        NavigationBar(containerColor = Color.White) {
-            labels.forEachIndexed { index, label ->
-                NavigationBarItem(selected == index, { selected = index },
-                    icon = { Icon(icons[index], contentDescription = label) }, label = { Text(label) })
+    val tabState = rememberSaveableStateHolder()
+    var showBar by remember { mutableStateOf(true) }
+    val scrollBehavior = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && kotlin.math.abs(available.y) >= 3f) {
+                    showBar = available.y > 0
+                }
+                return Offset.Zero
             }
         }
-    }, containerColor = NaxaBackground) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                NaxaBrandWordmark()
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onOpenNotifications) {
-                    Icon(Icons.Default.Notifications, contentDescription = "Notifications")
-                }
-                Text("FCFA", color = Color(0xFF66756E), fontSize = 12.sp)
-            }
+    }
+    val destinations = listOf(
+        WorkspaceDestination("Accueil", Icons.Outlined.Home, Icons.Rounded.Home),
+        WorkspaceDestination("Recherche", Icons.Outlined.Search, Icons.Rounded.Search),
+        WorkspaceDestination("Scanner", Icons.Outlined.CameraAlt, Icons.Rounded.CameraAlt),
+        WorkspaceDestination("Achats", Icons.Outlined.ShoppingBag, Icons.Rounded.ShoppingBag),
+        WorkspaceDestination("Profil", Icons.Outlined.Person, Icons.Rounded.Person)
+    )
+    NaxaWorkspaceScaffold(
+        title = "NAXA+",
+        destinations = destinations,
+        selected = selected,
+        onSelect = { selected = it; showBar = true },
+        menuActions = listOf(
+            WorkspaceAction("Notifications", onOpenNotifications),
+            WorkspaceAction("Assistance", onOpenSupport)
+        ),
+        drawerActions = listOf(WorkspaceAction("Suivi connecté", onOpenSuiviBluetooth)),
+        showBottomBar = showBar
+    ) { insets ->
+        NaxaReadingPane(Modifier.fillMaxSize().padding(insets)) {
+            tabState.SaveableStateProvider(selected) {
+                Column(
+                    Modifier.fillMaxSize().nestedScroll(scrollBehavior).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
             deepLinkNotice?.let {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D5))) {
+                Card(colors = CardDefaults.cardColors(containerColor = NaxaAmber)) {
                     Text(
                         it,
                         modifier = Modifier.padding(12.dp),
-                        color = Color(0xFF694B00),
+                        color = NaxaOnAmber,
                         fontSize = 12.sp
                     )
                 }
             }
-            Spacer(Modifier.height(24.dp))
-            Text("Bonjour 👋", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = NaxaInk)
-            Text(if (isGuest) "Mode visiteur" else "Votre espace NAXA est connecté.", color = Color(0xFF65776F))
-            Spacer(Modifier.height(20.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.padding(18.dp)) {
-                    Text(if (isGuest) "Accès public" else "Compte connecté", color = NaxaGreen, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(8.dp))
-                    Text(if (isGuest) "Catalogue et informations publiques" else profile?.effectiveRole ?: "Compte NAXA",
-                        fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    if (profile != null) {
-                        Text("Vérification de majorité confirmée", color = Color(0xFF65776F))
-                    } else {
-                        Text("Connectez-vous pour accéder aux fonctions liées à votre compte.", color = Color(0xFF65776F))
-                    }
-                }
-            }
-            Spacer(Modifier.height(18.dp))
             when (selected) {
                 0 -> {
-                    Text("Vos services", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text("Votre pharmacie", style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.semantics { heading() })
+                    NaxaActionTile(
+                        title = "Rechercher un médicament",
+                        subtitle = "Consulter les disponibilités et les prix des partenaires.",
+                        icon = Icons.Rounded.Search, highlighted = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { selected = 1; showBar = true }
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        NaxaActionTile("Scanner", "Rechercher depuis une photo.", Icons.Rounded.CameraAlt,
+                            Modifier.weight(1f), onClick = { selected = 2; showBar = true })
+                        NaxaActionTile("Mes achats", "Suivre vos commandes.", Icons.Rounded.ShoppingBag,
+                            Modifier.weight(1f), onClick = { selected = 3; showBar = true })
+                    }
                     PharmaciesScreen(pharmacies)
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable(
-                            enabled = profile != null,
-                            onClick = onOpenSupport
-                        ),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(18.dp)
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("Assistance NAXA", color = NaxaGreen, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            Spacer(Modifier.height(5.dp))
-                            Text(
-                                if (profile != null) "Créer un dossier ou joindre un Agent NAXA."
-                                else "Connexion requise pour contacter l’assistance.",
-                                color = Color(0xFF65776F), fontSize = 13.sp
-                            )
-                        }
-                    }
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable(enabled = !isGuest, onClick = onOpenSuiviBluetooth),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(18.dp)
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("Suivi connecté", color = NaxaGreen, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            Spacer(Modifier.height(5.dp))
-                            Text("Associer un tensiomètre, oxymètre, thermomètre ou autre appareil Bluetooth compatible.", color = Color(0xFF65776F), fontSize = 13.sp)
-                            if (isGuest) Text("Connexion requise", color = Color(0xFF9A6B00), fontSize = 12.sp)
-                        }
-                    }
-                    FeatureCard("Dispositifs médicaux", "Catalogue des dispositifs médicaux.")
+                    NaxaActionTile("Suivi connecté", "Associer un dispositif Bluetooth.", Icons.Rounded.MonitorHeart,
+                        Modifier.fillMaxWidth(), onClick = onOpenSuiviBluetooth)
+                    if (isGuest) TextButton(onClick = onSignIn) { Text("Se connecter") }
                 }
                 1 -> CatalogueScreen(
                     catalogue,
@@ -569,6 +586,7 @@ private fun NativeHome(
                 2 -> NativeScannerScreen(onSearchCatalog = { query ->
                     cataloguePrefill = query
                     selected = 1
+                    showBar = true
                 })
                 3 -> {
                     if (profile == null) {
@@ -583,19 +601,17 @@ private fun NativeHome(
                         FeatureCard("Profil", "Vous naviguez sans compte connecté.")
                         TextButton(onClick = onSignIn) { Text("Se connecter") }
                     } else {
-                        FeatureCard("Profil", "Identifiant : ${profile.userId}")
+                        Text("Votre compte", style = MaterialTheme.typography.titleLarge)
                         NativeNotificationSettings(fcmRegistration)
                         TextButton(onClick = onLogout) { Text("Se déconnecter") }
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
-            Text("Android natif · première version", color = Color(0xFF87948E), fontSize = 11.sp)
+                }
+            }
         }
     }
 }
-
-
 
 private data class NativeBleDevice(val id: String, val name: String, val rssi: Int)
 
@@ -778,15 +794,15 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
         }
         Spacer(Modifier.height(12.dp))
         Text("Appareils Bluetooth", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = NaxaInk)
-        Text("La connexion est gérée par Android et le service Bluetooth natif de NAXA.", color = Color(0xFF65776F), fontSize = 13.sp)
+        Text("La connexion est gérée par Android et le service Bluetooth natif de NAXA.", color = NaxaMuted, fontSize = 13.sp)
         Spacer(Modifier.height(18.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = NaxaCard), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Consentement : ${selectedFamily}", fontWeight = FontWeight.SemiBold, color = NaxaInk)
                 Text(
                     if (selectedFamily in consentFamilies) "Consentement actif pour cette famille de mesures."
                     else "Le consentement explicite est obligatoire avant toute recherche ou connexion Bluetooth.",
-                    color = Color(0xFF65776F), fontSize = 12.sp
+                    color = NaxaMuted, fontSize = 12.sp
                 )
                 Spacer(Modifier.height(8.dp))
                 if (selectedFamily !in consentFamilies) {
@@ -841,7 +857,7 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
             }
         }
         Spacer(Modifier.height(12.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = NaxaCard), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Famille de mesures", fontWeight = FontWeight.SemiBold, color = NaxaInk)
                 Box {
@@ -877,24 +893,24 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (scanning) "Recherche en cours…" else "Rechercher les appareils") }
                 Spacer(Modifier.height(10.dp))
-                Text(status, color = Color(0xFF65776F), fontSize = 13.sp)
+                Text(status, color = NaxaMuted, fontSize = 13.sp)
             }
         }
         Spacer(Modifier.height(16.dp))
         Text("Appareils détectés", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = NaxaInk)
         if (devices.isEmpty()) {
-            Text("Les appareils compatibles apparaîtront ici après la recherche.", color = Color(0xFF65776F), fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
+            Text("Les appareils compatibles apparaîtront ici après la recherche.", color = NaxaMuted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
         } else {
             devices.forEach { device ->
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = NaxaCard),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(device.name, fontWeight = FontWeight.SemiBold, color = NaxaInk)
-                            Text("Signal Bluetooth : ${device.rssi} dBm", color = Color(0xFF65776F), fontSize = 12.sp)
+                            Text("Signal Bluetooth : ${device.rssi} dBm", color = NaxaMuted, fontSize = 12.sp)
                         }
                         Button(
                             onClick = {
@@ -911,50 +927,70 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
             Spacer(Modifier.height(12.dp))
             Text(
                 "File Bluetooth pleine (300 événements). La recherche et les nouvelles connexions restent bloquées jusqu’à ce qu’une place soit libérée par la synchronisation.",
-                color = Color(0xFF9A6B00), fontSize = 12.sp
+                color = NaxaOnAmber, fontSize = 12.sp
             )
         }
         if (pendingMeasurements > 0) {
             Spacer(Modifier.height(12.dp))
             Text(
                 "$pendingMeasurements événement(s) de mesure attendent une synchronisation confirmée.",
-                color = Color(0xFF9A6B00), fontSize = 12.sp
+                color = NaxaOnAmber, fontSize = 12.sp
             )
         }
         Spacer(Modifier.height(12.dp))
         Text(
             "Android décode les profils GATT pris en charge, enregistre les appareils et synchronise les mesures après contrôle du consentement. En cas de panne réseau, les événements restent dans la file locale chiffrée.",
-            color = Color(0xFF65776F), fontSize = 12.sp
+            color = NaxaMuted, fontSize = 12.sp
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CatalogueScreen(
     repository: CatalogueRepository,
     initialQuery: String = "",
     onInitialQueryConsumed: () -> Unit = {}
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var submittedQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var medicines by remember { mutableStateOf<List<NativeMedicine>>(emptyList()) }
     var notice by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
-    var searched by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
 
     LaunchedEffect(initialQuery) {
         if (initialQuery.isNotBlank()) {
             query = initialQuery
+            selectedId = null
             onInitialQueryConsumed()
         }
     }
+    LaunchedEffect(submittedQuery, attempt) {
+        val search = submittedQuery ?: return@LaunchedEffect
+        loading = true
+        error = null
+        notice = null
+        try {
+            val response = repository.search(search)
+            medicines = response.medicines
+            notice = response.notice
+            if (response.barcodeLookup) error = "Pour un code-barres, ouvrez le scanner."
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            medicines = emptyList()
+            error = e.message ?: "Recherche indisponible. Réessayez."
+        } finally {
+            loading = false
+        }
+    }
 
-    Column(Modifier.fillMaxWidth()) {
-        Text("Catalogue médicaments", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NaxaInk)
-        Spacer(Modifier.height(6.dp))
-        Text("Recherche dans les référentiels NAXA et les fiches publiques vérifiées.", color = Color(0xFF65776F), fontSize = 13.sp)
-        Spacer(Modifier.height(14.dp))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Catalogue médicaments", style = MaterialTheme.typography.headlineSmall, color = NaxaInk)
         OutlinedTextField(
             value = query,
             onValueChange = { query = it; error = null },
@@ -962,47 +998,59 @@ private fun CatalogueScreen(
             label = { Text("Nom du médicament ou substance") },
             singleLine = true
         )
-        Spacer(Modifier.height(10.dp))
         Button(
             onClick = {
-                loading = true
-                error = null
-                searched = true
-                scope.launch {
-                    try {
-                        val response = repository.search(query)
-                        medicines = response.medicines
-                        notice = response.notice
-                        if (response.barcodeLookup) {
-                            error = "Code-barres détecté. Utilisez le scanner dédié pour rechercher ce code."
-                        }
-                    } catch (e: Exception) {
-                        medicines = emptyList()
-                        error = e.message ?: "Recherche indisponible. Réessayez."
-                    } finally {
-                        loading = false
-                    }
-                }
+                focus.clearFocus()
+                selectedId = null
+                submittedQuery = query.trim()
+                attempt++
             },
             enabled = !loading && query.trim().length >= 2,
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-        ) {
-            if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-            else Text("Rechercher")
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        ) { Text("Rechercher") }
+        if (loading) NaxaLoadingRows(Modifier.fillMaxWidth(), label = "Recherche en cours")
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (submittedQuery != null && !loading && error == null && medicines.isEmpty()) {
+            Text("Aucun résultat pour cette recherche.", color = NaxaMuted)
         }
-        if (error != null) {
-            Spacer(Modifier.height(12.dp))
-            Text(error!!, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-        }
-        if (searched && !loading && error == null && medicines.isEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Text("Aucun résultat retourné pour cette recherche.", color = Color(0xFF65776F), fontSize = 13.sp)
-        }
-        Spacer(Modifier.height(14.dp))
-        medicines.forEach { medicine -> MedicineCard(medicine) }
-        if (notice != null && medicines.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Text(notice!!, color = Color(0xFF7A8982), fontSize = 11.sp)
+        if (medicines.isNotEmpty()) {
+            val selected = medicines.firstOrNull { it.id == selectedId }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val expanded = maxWidth >= 650.dp
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        medicines.forEach { medicine ->
+                            Card(
+                                onClick = { selectedId = medicine.id },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = if (selectedId == medicine.id) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else NaxaCard)
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(medicine.name, style = MaterialTheme.typography.titleMedium)
+                                    medicine.activeIngredient?.let { Text(it, color = NaxaMuted) }
+                                }
+                            }
+                        }
+                    }
+                    if (expanded) {
+                        Column(Modifier.weight(.9f)) {
+                            if (selected != null) MedicineCard(selected)
+                            else Text("Sélectionnez un médicament pour consulter sa fiche.", color = NaxaMuted)
+                        }
+                    }
+                }
+                if (!expanded && selected != null) {
+                    ModalBottomSheet(onDismissRequest = { selectedId = null }) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            MedicineCard(selected)
+                            TextButton(onClick = { selectedId = null }) { Text("Fermer la fiche") }
+                        }
+                    }
+                }
+            }
+            notice?.let { Text(it, color = NaxaMuted, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
@@ -1015,39 +1063,37 @@ private fun MedicineCard(medicine: NativeMedicine) {
         else -> "Disponibilité non vérifiée"
     }
     val priceLabel = medicine.lowestPartnerPrice?.let {
-        "À partir de " + NumberFormat.getIntegerInstance(Locale("fr", "CM")).format(it) + " FCFA"
+        "À partir de " + NumberFormat.getIntegerInstance(Locale.forLanguageTag("fr-CM")).format(it) + " FCFA"
     }
     Card(
         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = NaxaCard),
         shape = RoundedCornerShape(18.dp)
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text(medicine.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = NaxaInk)
+            Text(medicine.name, style = MaterialTheme.typography.titleLarge, color = NaxaInk)
             medicine.activeIngredient?.let {
                 Spacer(Modifier.height(3.dp))
-                Text("Substance : $it", color = Color(0xFF65776F), fontSize = 12.sp)
+                Text("Substance : $it", color = NaxaMuted, fontSize = 12.sp)
             }
             medicine.form?.let {
                 Spacer(Modifier.height(2.dp))
-                Text("Forme : $it", color = Color(0xFF65776F), fontSize = 12.sp)
+                Text("Forme : $it", color = NaxaMuted, fontSize = 12.sp)
             }
             medicine.definition?.let {
                 Spacer(Modifier.height(7.dp))
-                Text(it, color = Color(0xFF50645B), fontSize = 13.sp)
+                Text(it, color = NaxaMuted, fontSize = 13.sp)
             }
             Spacer(Modifier.height(10.dp))
-            Text(availabilityLabel, color = if (medicine.availability == "disponible") NaxaGreen else Color(0xFF8A6B1C),
+            Text(availabilityLabel, color = if (medicine.availability == "disponible") NaxaGreen else NaxaOnAmber,
                 fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             if (medicine.partnerPharmacyCount != null) {
-                Text("${medicine.partnerPharmacyCount} pharmacie(s) partenaire(s)", color = Color(0xFF65776F), fontSize = 12.sp)
+                Text("${medicine.partnerPharmacyCount} pharmacie(s) partenaire(s)", color = NaxaMuted, fontSize = 12.sp)
             }
             if (priceLabel != null && medicine.availability == "disponible") {
                 Spacer(Modifier.height(4.dp))
-                Text(priceLabel, color = NaxaGreen, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(priceLabel, color = NaxaGreen, style = MaterialTheme.typography.titleMedium)
             }
-            Text("Les prix et stocks ne sont affichés que lorsqu'ils sont vérifiés côté NAXA.",
-                color = Color(0xFF87948E), fontSize = 10.sp)
         }
     }
 }
@@ -1097,7 +1143,6 @@ private fun PharmaciesScreen(repository: PharmacyRepository) {
     Column(Modifier.fillMaxWidth()) {
         Text("Pharmacies proches", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NaxaInk)
         Spacer(Modifier.height(6.dp))
-        Text("Pharmacies partenaires réelles, sans établissements de démonstration.", color = Color(0xFF65776F), fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = {
@@ -1112,7 +1157,7 @@ private fun PharmaciesScreen(repository: PharmacyRepository) {
             enabled = !loading,
             modifier = Modifier.fillMaxWidth().height(48.dp)
         ) {
-            if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
             else Text("Rechercher autour de moi")
         }
         if (error != null) {
@@ -1121,7 +1166,7 @@ private fun PharmaciesScreen(repository: PharmacyRepository) {
         }
         if (routeMessage != null) {
             Spacer(Modifier.height(10.dp))
-            Text(routeMessage!!, color = Color(0xFF65776F), fontSize = 12.sp)
+            Text(routeMessage!!, color = NaxaMuted, fontSize = 12.sp)
         }
         if (searched && !loading && error == null && pharmacies.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
@@ -1138,20 +1183,20 @@ private fun NearbyPharmacyCard(pharmacy: NearbyPharmacy) {
         ?: "Distance indisponible"
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = NaxaCard),
         shape = RoundedCornerShape(18.dp)
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(pharmacy.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = NaxaInk)
             val place = listOfNotNull(pharmacy.district, pharmacy.city).joinToString(" · ")
-            if (place.isNotBlank()) Text(place, color = Color(0xFF65776F), fontSize = 12.sp)
-            pharmacy.address?.let { Text(it, color = Color(0xFF65776F), fontSize = 12.sp) }
+            if (place.isNotBlank()) Text(place, color = NaxaMuted, fontSize = 12.sp)
+            pharmacy.address?.let { Text(it, color = NaxaMuted, fontSize = 12.sp) }
             Spacer(Modifier.height(8.dp))
             Text(distance, color = NaxaGreen, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            pharmacy.travelMinutes?.let { Text("Environ $it min de trajet", color = Color(0xFF65776F), fontSize = 12.sp) }
-            pharmacy.openingHours?.let { Text("Horaires : $it", color = Color(0xFF65776F), fontSize = 12.sp) }
+            pharmacy.travelMinutes?.let { Text("Environ $it min de trajet", color = NaxaMuted, fontSize = 12.sp) }
+            pharmacy.openingHours?.let { Text("Horaires : $it", color = NaxaMuted, fontSize = 12.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (pharmacy.onDuty) Text("De garde", color = Color(0xFF8A6B1C), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                if (pharmacy.onDuty) Text("De garde", color = NaxaOnAmber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 if (pharmacy.deliveryAvailable) Text("Livraison proposée", color = NaxaGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -1173,7 +1218,7 @@ private fun NativeNotificationSettings(repository: FcmRegistrationRepository) {
 
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = NaxaCard),
         shape = RoundedCornerShape(18.dp)
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -1181,7 +1226,7 @@ private fun NativeNotificationSettings(repository: FcmRegistrationRepository) {
             Spacer(Modifier.height(5.dp))
             Text(
                 "Recevez les alertes et mises à jour NAXA sur cet appareil.",
-                color = Color(0xFF65776F), fontSize = 12.sp
+                color = NaxaMuted, fontSize = 12.sp
             )
             Spacer(Modifier.height(10.dp))
             Button(
@@ -1202,7 +1247,7 @@ private fun NativeNotificationSettings(repository: FcmRegistrationRepository) {
                     }
                 }
             ) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
                 else Text("Activer les notifications")
             }
             if (message != null) {
@@ -1245,12 +1290,12 @@ private fun registerFcmToken(
 
 @Composable
 private fun FeatureCard(title: String, description: String) {
-    Card(Modifier.fillMaxWidth().padding(top = 10.dp), colors = CardDefaults.cardColors(containerColor = Color.White),
+    Card(Modifier.fillMaxWidth().padding(top = 10.dp), colors = CardDefaults.cardColors(containerColor = NaxaCard),
         shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp)) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = NaxaInk)
             Spacer(Modifier.height(5.dp))
-            Text(description, color = Color(0xFF65776F), fontSize = 13.sp)
+            Text(description, color = NaxaMuted, fontSize = 13.sp)
         }
     }
 }
@@ -1268,13 +1313,13 @@ private fun UnsupportedNativeRoleScreen(
     ) {
         Text("Espace professionnel NAXA", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = NaxaInk)
         Spacer(Modifier.height(12.dp))
-        Text("Votre compte est authentifié avec le rôle « $role », mais cet espace professionnel n’est pas encore disponible dans cette version Android.", color = Color(0xFF50645B))
+        Text("Votre compte est authentifié avec le rôle « $role », mais cet espace professionnel n’est pas encore disponible dans cette version Android.", color = NaxaMuted)
         deepLinkNotice?.let {
             Spacer(Modifier.height(10.dp))
-            Text(it, color = Color(0xFF8A4B00), fontSize = 13.sp)
+            Text(it, color = NaxaOnAmber, fontSize = 13.sp)
         }
         Spacer(Modifier.height(10.dp))
-        Text("Par sécurité, aucun écran Client ni aucune donnée d’un autre espace ne sont affichés. Vos autorisations restent contrôlées par le serveur NAXA.", color = Color(0xFF65776F), fontSize = 13.sp)
+        Text("Par sécurité, aucun écran Client ni aucune donnée d’un autre espace ne sont affichés. Vos autorisations restent contrôlées par le serveur NAXA.", color = NaxaMuted, fontSize = 13.sp)
         Spacer(Modifier.height(24.dp))
         OutlinedButton(onClick = onOpenNotifications, modifier = Modifier.fillMaxWidth()) {
             Text("Ouvrir les notifications")

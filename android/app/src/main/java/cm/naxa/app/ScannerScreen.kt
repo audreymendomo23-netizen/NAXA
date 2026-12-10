@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -24,13 +22,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -39,15 +38,25 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { ScannerRepository() }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var pendingCameraName by rememberSaveable { mutableStateOf<String?>(null) }
+    val cameraFolder = remember(context) { File(context.cacheDir, "scanner") }
+    fun pendingPhoto(): File? = pendingCameraName
+        ?.takeIf { it.startsWith("naxa-scan-") && it.endsWith(".jpg") && it == File(it).name }
+        ?.let { File(cameraFolder, it) }
+    fun photoUri(photo: File) = FileProvider.getUriForFile(
+        context, context.packageName + ".fileprovider", photo
+    )
+    fun clearCameraPhoto() {
+        pendingPhoto()?.delete()
+        pendingCameraName = null
+    }
     var scanning by remember { mutableStateOf(false) }
     var extractedText by remember { mutableStateOf("") }
     var medicineQuery by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var pageSummary by remember { mutableStateOf<String?>(null) }
 
-    fun analyze(uri: Uri) {
+    fun analyze(uri: Uri, knownPdf: Boolean = false) {
         scanning = true
         message = null
         extractedText = ""
@@ -55,7 +64,7 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
         pageSummary = null
         scope.launch {
             try {
-                val result = repository.scan(context, uri)
+                val result = repository.scan(context, uri, knownPdf)
                 extractedText = result.text
                 pageSummary = if (result.pagesProcessed > 1) {
                     "${result.pagesProcessed} pages analysées localement."
@@ -67,14 +76,12 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
                 } else if (result.text.isBlank()) {
                     message = "Aucun texte lisible détecté. Reprenez la photo avec davantage de lumière et une mise au point nette."
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 message = error.message ?: "Lecture impossible. Essayez une image ou un PDF plus net."
             } finally {
-                if (uri == pendingCameraUri) {
-                    pendingCameraFile?.delete()
-                    pendingCameraFile = null
-                    pendingCameraUri = null
-                }
+                if (uri == pendingPhoto()?.let(::photoUri)) clearCameraPhoto()
                 scanning = false
             }
         }
@@ -83,13 +90,11 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { saved ->
-        val uri = pendingCameraUri
+        val uri = pendingPhoto()?.let(::photoUri)
         if (saved && uri != null) {
             analyze(uri)
         } else {
-            pendingCameraFile?.delete()
-            pendingCameraFile = null
-            pendingCameraUri = null
+            clearCameraPhoto()
             message = "La prise de photo a été annulée."
         }
     }
@@ -100,37 +105,34 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
         if (uri != null) analyze(uri)
     }
 
+    val capture = rememberPrescriptionCapture(onResult = { analyze(it, knownPdf = true) }, onError = { message = it })
     Column(Modifier.fillMaxWidth()) {
-        Text("Scanner une ordonnance ou une boîte", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NaxaInk)
+        Text("Scanner une ordonnance", style = MaterialTheme.typography.headlineSmall, color = NaxaInk)
         Spacer(Modifier.height(6.dp))
         Text(
             "Photographiez le document ou choisissez une image / un PDF. Le texte est reconnu sur le téléphone.",
-            color = Color(0xFF65776F), fontSize = 13.sp
+            color = NaxaMuted, fontSize = 13.sp
         )
         Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = capture, enabled = !scanning,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Numériser l’ordonnance") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
                 enabled = !scanning,
                 modifier = Modifier.weight(1f),
                 onClick = {
                     try {
-                        val folder = File(context.cacheDir, "scanner")
-                        if (!folder.exists() && !folder.mkdirs()) {
+                        clearCameraPhoto()
+                        if (!cameraFolder.exists() && !cameraFolder.mkdirs()) {
                             throw IllegalStateException("Impossible de préparer la caméra.")
                         }
-                        val photo = File.createTempFile("naxa-scan-", ".jpg", folder)
-                        val uri = FileProvider.getUriForFile(
-                            context,
-                            context.packageName + ".fileprovider",
-                            photo
-                        )
-                        pendingCameraFile = photo
-                        pendingCameraUri = uri
-                        cameraLauncher.launch(uri)
+                        val photo = File.createTempFile("naxa-scan-", ".jpg", cameraFolder)
+                        pendingCameraName = photo.name
+                        cameraLauncher.launch(photoUri(photo))
                     } catch (error: Exception) {
-                        pendingCameraFile?.delete()
-                        pendingCameraFile = null
-                        pendingCameraUri = null
+                        clearCameraPhoto()
                         message = error.message ?: "Impossible d'ouvrir la caméra."
                     }
                 }
@@ -148,15 +150,12 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
 
         if (scanning) {
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                Text("Reconnaissance du texte…", color = NaxaGreen, fontSize = 13.sp)
-            }
+            NaxaLoadingRows(Modifier.fillMaxWidth(), label = "Lecture de l’ordonnance")
         }
 
         if (message != null) {
             Spacer(Modifier.height(12.dp))
-            Text(message!!, color = if (extractedText.isNotBlank()) Color(0xFF8A6B1C) else MaterialTheme.colorScheme.error, fontSize = 13.sp)
+            Text(message!!, color = if (extractedText.isNotBlank()) NaxaOnAmber else MaterialTheme.colorScheme.error, fontSize = 13.sp)
         }
 
         if (pageSummary != null) {
@@ -166,7 +165,7 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
 
         if (extractedText.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = NaxaCard)) {
                 Column(Modifier.padding(14.dp)) {
                     Text("Texte reconnu — conservé sur le téléphone", fontWeight = FontWeight.Bold, color = NaxaInk)
                     Spacer(Modifier.height(8.dp))
@@ -180,7 +179,7 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     Text(
                         "Saisissez uniquement le nom du médicament à rechercher. Ne transmettez pas le texte personnel de l'ordonnance.",
-                        color = Color(0xFF65776F), fontSize = 11.sp
+                        color = NaxaMuted, fontSize = 11.sp
                     )
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
@@ -205,7 +204,7 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
         Spacer(Modifier.height(10.dp))
         Text(
             "Confidentialité : le document original et le texte OCR ne sont pas envoyés automatiquement. Seul le nom que vous saisissez dans le champ de recherche est transmis au catalogue.",
-            color = Color(0xFF87948E), fontSize = 11.sp
+            color = NaxaMuted, fontSize = 11.sp
         )
     }
 }

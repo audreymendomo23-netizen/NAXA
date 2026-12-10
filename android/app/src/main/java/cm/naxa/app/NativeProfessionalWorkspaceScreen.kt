@@ -1,37 +1,21 @@
 package cm.naxa.app
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ViewModule
+import androidx.compose.material.icons.rounded.ViewModule
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-
-private val WorkspaceGreen = Color(0xFF087A55)
-private val WorkspaceInk = Color(0xFF17342B)
-private val WorkspaceBackground = Color(0xFFF3F7F4)
 
 internal data class NativeWorkspaceModule(val title: String, val description: String)
 internal data class NativeWorkspacePage(val title: String, val modules: List<NativeWorkspaceModule>)
@@ -361,6 +345,7 @@ private fun nativeModuleDescription(label: String): String = when (label) {
 internal fun NativeProfessionalWorkspaceScreen(
     profile: NaxaProfile,
     workspace: String,
+    authRepository: AuthRepository,
     onOpenNotifications: () -> Unit,
     onOpenSupport: () -> Unit,
     onLogout: () -> Unit
@@ -372,78 +357,139 @@ internal fun NativeProfessionalWorkspaceScreen(
             else -> NaxaNativeWorkspaceCatalog.pharmacy(profile.effectiveRole)
         }
     }
-    var selectedPage by remember { mutableIntStateOf(0) }
-    val page = definition.pages[selectedPage.coerceIn(0, definition.pages.lastIndex)]
-
-    Scaffold(
-        containerColor = WorkspaceBackground,
-        bottomBar = {
-            NavigationBar(containerColor = Color.White) {
-                definition.pages.forEachIndexed { index, item ->
-                    NavigationBarItem(
-                        selected = selectedPage == index,
-                        onClick = { selectedPage = index },
-                        icon = { Text(item.title.take(1), fontSize = 10.sp, fontWeight = FontWeight.Bold) },
-                        label = { Text(item.title, maxLines = 1, fontSize = 10.sp) }
-                    )
+    var selectedPage by rememberSaveable { mutableIntStateOf(0) }
+    val pageIndex = selectedPage.coerceIn(0, definition.pages.lastIndex)
+    val page = definition.pages[pageIndex]
+    val activePharmacy = profile.activePharmacyId
+    val stock = remember(authRepository) { NativeStockRepository(authRepository) }
+    val showStock = workspace == "pharmacy" && profile.effectiveRole == "gestionnaire_stock" &&
+        page.title == "Stock" && activePharmacy != null && isNaxaUuid(activePharmacy)
+    val sectionState = rememberSaveableStateHolder()
+    val context = LocalContext.current
+    val pharmacyPath = if (workspace == "pharmacy") pharmacyWorkspacePath(profile.effectiveRole) else null
+    val canScanAtCounter = workspace == "pharmacy" && profile.effectiveRole in setOf("pharmacien", "caisse")
+    var browserError by remember { mutableStateOf(false) }
+    val actions = buildList {
+        add(WorkspaceAction("Notifications", onOpenNotifications))
+        add(WorkspaceAction("Assistance", onOpenSupport))
+        add(WorkspaceAction("Se déconnecter", onLogout))
+    }
+    val destinations = definition.pages.map {
+        WorkspaceDestination(it.title, Icons.Outlined.ViewModule, Icons.Rounded.ViewModule)
+    }
+    NaxaWorkspaceScaffold(
+        title = definition.title,
+        destinations = destinations,
+        selected = pageIndex,
+        onSelect = { selectedPage = it },
+        menuActions = actions
+    ) { insets ->
+        NaxaReadingPane(Modifier.fillMaxSize().padding(insets)) {
+            sectionState.SaveableStateProvider(pageIndex) {
+                if (showStock) {
+                    NativeStockScreen(stock, activePharmacy)
+                    return@SaveableStateProvider
                 }
-            }
-        }
-    ) { innerPadding ->
-        Column(
-            Modifier.fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) {
-                    Text(definition.eyebrow, color = WorkspaceGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(definition.title, color = WorkspaceInk, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(definition.subtitle, color = WorkspaceInk.copy(alpha = .7f), fontSize = 12.sp)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = onOpenNotifications) { Text("Alertes") }
-                    OutlinedButton(onClick = onOpenSupport) { Text("Assistance") }
-                    OutlinedButton(onClick = onLogout) { Text("Quitter") }
-                }
-            }
-
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Poste actif : \${profile.effectiveRole}", color = WorkspaceGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text(
-                        "Vous consultez uniquement l’espace professionnel actif de votre session NAXA.",
-                        color = WorkspaceInk.copy(alpha = .72f), fontSize = 12.sp
-                    )
-                }
-            }
-
-            definition.scopeNotice?.let { notice ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D5)), shape = RoundedCornerShape(14.dp)) {
-                    Text(notice, Modifier.padding(14.dp), color = Color(0xFF694B00), fontSize = 12.sp)
-                }
-            }
-
-            Text(page.title, color = WorkspaceInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            page.modules.forEach { module ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp)) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(15.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(module.title, color = WorkspaceInk, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(module.description, color = WorkspaceInk.copy(alpha = .72f), fontSize = 12.sp)
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    if (maxWidth >= 680.dp) {
+                        Row(Modifier.fillMaxSize().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item { Text(page.title, style = MaterialTheme.typography.headlineSmall) }
+                                items(page.modules) { module ->
+                                    WorkspaceSection(module)
+                                }
+                            }
+                            Column(
+                                Modifier.weight(.72f),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                if (canScanAtCounter) CounterBarcodeCapture()
+                                WorkspaceAccess(
+                                    notice = definition.scopeNotice,
+                                    browserError = browserError,
+                                    onOpenWeb = pharmacyPath?.let { path ->
+                                        {
+                                            browserError = !openPharmacyWorkspace(context, path)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            item { Text(page.title, style = MaterialTheme.typography.headlineSmall) }
+                            item {
+                                if (canScanAtCounter) CounterBarcodeCapture()
+                                WorkspaceAccess(
+                                    notice = definition.scopeNotice,
+                                    browserError = browserError,
+                                    onOpenWeb = pharmacyPath?.let { path ->
+                                        {
+                                            browserError = !openPharmacyWorkspace(context, path)
+                                        }
+                                    }
+                                )
+                            }
+                            items(page.modules) { module -> WorkspaceSection(module) }
+                        }
                     }
                 }
             }
-
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Interface native de navigation. Les données et opérations métier ne sont affichées qu’après raccordement aux API NAXA protégées par rôle et établissement.",
-                color = WorkspaceInk.copy(alpha = .55f), fontSize = 10.sp
-            )
         }
+    }
+}
+
+@Composable
+private fun WorkspaceSection(module: NativeWorkspaceModule) {
+    Card(colors = CardDefaults.cardColors(containerColor = NaxaCard), shape = MaterialTheme.shapes.medium) {
+        Text(
+            module.title, style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.fillMaxWidth().padding(16.dp)
+        )
+    }
+}
+
+@Composable
+private fun WorkspaceAccess(notice: String?, browserError: Boolean, onOpenWeb: (() -> Unit)?) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (notice != null) {
+            Surface(shape = MaterialTheme.shapes.medium, color = NaxaAmber) {
+                Text(notice, Modifier.fillMaxWidth().padding(14.dp), color = NaxaOnAmber)
+            }
+        }
+        if (onOpenWeb != null) {
+            Text("Retrouvez les opérations de votre poste dans l’ERP Web.", color = NaxaMuted)
+            OutlinedButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("Ouvrir mon poste dans le navigateur")
+            }
+        } else {
+            Text("Les opérations de cet espace ne sont pas encore disponibles dans l’application.", color = NaxaMuted)
+        }
+        if (browserError) Text("Le navigateur n’a pas pu être ouvert.", color = MaterialTheme.colorScheme.error)
+    }
+}
+
+private fun pharmacyWorkspacePath(role: String): String? = when (role) {
+    "pharmacien" -> "/pharmacie/pharmacien"
+    "caisse" -> "/pharmacie/caisse"
+    "gestionnaire_stock", "magasinier" -> "/pharmacie/gestionnaire-stock"
+    "comptable" -> "/pharmacie/comptable"
+    "promoteur" -> "/pharmacie/promoteur"
+    else -> null
+}
+
+private fun openPharmacyWorkspace(context: android.content.Context, path: String): Boolean {
+    val base = Uri.parse(BuildConfig.NAXA_BASE_URL)
+    if (base.host.isNullOrBlank() || base.scheme !in setOf("https", "http")) return false
+    val uri = base.buildUpon().encodedPath(path).clearQuery().fragment(null).build()
+    return try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 }

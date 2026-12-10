@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -29,15 +30,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-private val NotificationGreen = Color(0xFF087A55)
-private val NotificationInk = Color(0xFF17342B)
-private val NotificationBackground = Color(0xFFF3F7F4)
 
 @Composable
 internal fun NativeNotificationsScreen(
@@ -65,7 +62,7 @@ internal fun NativeNotificationsScreen(
 
     LaunchedEffect(Unit) { refresh() }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = NotificationBackground) {
+    Surface(modifier = Modifier.fillMaxSize(), color = NaxaBackground) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -81,14 +78,14 @@ internal fun NativeNotificationsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "NAXA  /  MESSAGES",
-                        color = NotificationGreen,
+                        color = NaxaGreen,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.1.sp
                     )
                     Text(
                         "Notifications",
-                        color = NotificationInk,
+                        color = NaxaInk,
                         fontSize = 27.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -103,7 +100,7 @@ internal fun NativeNotificationsScreen(
             ) {
                 Text(
                     "$unreadCount non lue(s)",
-                    color = NotificationInk.copy(alpha = 0.72f),
+                    color = NaxaInk.copy(alpha = 0.72f),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -114,18 +111,18 @@ internal fun NativeNotificationsScreen(
 
             error?.let { message ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE9E7)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(message, color = Color(0xFF8A2018), fontSize = 13.sp)
+                        Text(message, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 13.sp)
                         Button(
                             onClick = { scope.launch { refresh() } },
                             enabled = !loading,
-                            colors = ButtonDefaults.buttonColors(containerColor = NotificationGreen)
+                            colors = ButtonDefaults.buttonColors(containerColor = NaxaGreen)
                         ) { Text("Réessayer") }
                     }
                 }
@@ -136,19 +133,19 @@ internal fun NativeNotificationsScreen(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 34.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    CircularProgressIndicator(color = NotificationGreen)
+                    CircularProgressIndicator(color = NaxaGreen)
                 }
             } else if (items.isEmpty() && error == null) {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = NaxaCard),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Column(Modifier.padding(18.dp)) {
-                        Text("Aucune notification", color = NotificationInk, fontWeight = FontWeight.Bold)
+                        Text("Aucune notification", color = NaxaInk, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "Les messages et mises à jour liés à votre compte ou à votre périmètre autorisé apparaîtront ici.",
-                            color = NotificationInk.copy(alpha = 0.68f),
+                            color = NaxaInk.copy(alpha = 0.68f),
                             fontSize = 13.sp
                         )
                     }
@@ -157,7 +154,7 @@ internal fun NativeNotificationsScreen(
 
             items.forEach { item ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = NaxaCard),
                     shape = RoundedCornerShape(15.dp)
                 ) {
                     Column(
@@ -172,28 +169,28 @@ internal fun NativeNotificationsScreen(
                             Text(
                                 item.title,
                                 modifier = Modifier.weight(1f),
-                                color = NotificationInk,
+                                color = NaxaInk,
                                 fontWeight = FontWeight.Bold
                             )
                             if (item.readAt == null) {
                                 Surface(
-                                    color = Color(0xFFFFF0B8),
+                                    color = NaxaAmber,
                                     shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
                                         "Non lue",
                                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                        color = Color(0xFF6B5000),
+                                        color = NaxaOnAmber,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
                         }
-                        Text(item.body, color = NotificationInk.copy(alpha = 0.82f), fontSize = 13.sp)
+                        Text(item.body, color = NaxaInk.copy(alpha = 0.82f), fontSize = 13.sp)
                         Text(
                             item.createdAt,
-                            color = NotificationInk.copy(alpha = 0.55f),
+                            color = NaxaInk.copy(alpha = 0.55f),
                             fontSize = 10.sp
                         )
                         if (item.readAt == null && item.userId == currentUserId) {
@@ -221,7 +218,7 @@ internal fun NativeNotificationsScreen(
                         } else if (item.readAt == null) {
                             Text(
                                 "Notification du périmètre professionnel : traitement réservé à l’espace associé.",
-                                color = NotificationInk.copy(alpha = 0.58f),
+                                color = NaxaInk.copy(alpha = 0.58f),
                                 fontSize = 11.sp
                             )
                         }
@@ -232,7 +229,7 @@ internal fun NativeNotificationsScreen(
             Spacer(Modifier.height(8.dp))
             Text(
                 "Les données affichées sont limitées par les autorisations du compte connecté.",
-                color = NotificationInk.copy(alpha = 0.55f),
+                color = NaxaInk.copy(alpha = 0.55f),
                 fontSize = 11.sp
             )
         }
