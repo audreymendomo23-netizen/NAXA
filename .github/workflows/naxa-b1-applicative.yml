@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/naxa-b1-applicative.yml'
       - 'scripts/e2e/verify-b1-applicative.cjs'
+      - 'scripts/e2e/verify-universe-menu-browser.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,7 +16,7 @@ concurrency:
 
 jobs:
   provision-and-verify:
-    name: B1 — Chromium réel, reçu et FAQ
+    name: B01 et B1 — Univers Client, reçu et FAQ
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
@@ -66,7 +67,7 @@ jobs:
           npm ci --no-audit --no-fund
           bash scripts/e2e/install-playwright-isolated.sh --with-deps
           npm run build
-      - name: Lancer simultanément les parcours des profils indépendants
+      - name: Qualifier les parcours des profils sur Replay
         shell: bash
         run: |
           set -euo pipefail
@@ -93,6 +94,12 @@ jobs:
             if ! node scripts/e2e/verify-b1-applicative.cjs --last-two; then failures=$((failures+1)); fi
           fi
           if ! node scripts/e2e/b1-receipt-fixture.cjs --cleanup; then failures=$((failures+1)); fi
+          if node scripts/e2e/verify-universe-menu-browser.cjs; then
+            echo "B01_UNIVERSES_CLIENT PASS"
+          else
+            echo "::error::B01_UNIVERSES_CLIENT FAIL"
+            failures=$((failures+1))
+          fi
           test "$failures" -eq 0
       - name: Nettoyage de secours de la fixture de reçu Replay
         if: always() && steps.preflight.outputs.configured == 'true'
