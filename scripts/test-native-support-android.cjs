@@ -106,6 +106,8 @@ assert.match(screen, /Keep the independent requester heartbeat alive during/);
 
 assert.match(main, /NativeSupportScreen\(/);
 assert.match(main, /onOpenSupport = \{ open\(SupportRoute\) \}/);
+assert.match(main, /if \(!isGuest\) \{\s*NaxaActionTile\(\s*"Assistance NAXA"[\s\S]*?onClick = onOpenSupport/,
+  "l’assistance doit rester directement accessible depuis l’accueil Client");
 assert.match(main, /if \(profile != null\) open\(SupportRoute\)/,
   "l’accès Client à l’assistance native exige un compte");
 assert.match(main, /navigationOwner == authenticatedOwner[\s\S]*?entry<SupportRoute> \{[\s\S]*?NativeSupportScreen\(currentProfile, repository, onBack = ::goBack\)/,

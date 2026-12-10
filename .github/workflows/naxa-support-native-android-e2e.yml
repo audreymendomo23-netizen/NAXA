@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/naxa-support-native-android-e2e.yml"
       - "android/app/build.gradle.kts"
+      - "android/app/src/main/java/cm/naxa/app/MainActivity.kt"
       - "android/app/src/main/java/cm/naxa/app/NativeSupportScreen.kt"
       - "android/app/src/debug/**"
       - "android/app/src/androidTest/**"

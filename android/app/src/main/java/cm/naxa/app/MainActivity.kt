@@ -573,6 +573,12 @@ private fun NativeHome(
                         NaxaActionTile("Mes achats", "Suivre vos commandes.", Icons.Rounded.ShoppingBag,
                             Modifier.weight(1f), onClick = { selected = 3; showBar = true })
                     }
+                    if (!isGuest) {
+                        NaxaActionTile(
+                            "Assistance NAXA", "Consulter vos dossiers et joindre un agent.",
+                            Icons.Rounded.HeadsetMic, Modifier.fillMaxWidth(), onClick = onOpenSupport
+                        )
+                    }
                     PharmaciesScreen(pharmacies)
                     NaxaActionTile("Suivi connecté", "Associer un dispositif Bluetooth.", Icons.Rounded.MonitorHeart,
                         Modifier.fillMaxWidth(), onClick = onOpenSuiviBluetooth)
