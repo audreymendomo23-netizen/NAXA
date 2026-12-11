@@ -4,13 +4,14 @@ create table private.native_patient_credit_requests (
   client_id uuid not null references auth.users(id) on delete cascade,
   proof_path text not null,
   pharmacie_id uuid not null,
-  payload jsonb,
+  payload_digest text,
   result_id uuid,
   abandoned boolean not null default false,
   created_at timestamptz not null default now(),
   primary key (client_id, proof_path),
   check (not abandoned or result_id is null)
 );
+alter table private.native_patient_credit_requests enable row level security;
 revoke all on private.native_patient_credit_requests from public, anon, authenticated;
 
 create function public.naxa_patient_credit_submit_once(
@@ -23,7 +24,7 @@ as $function$
 declare
   v_client uuid := auth.uid();
   v_row private.native_patient_credit_requests%rowtype;
-  v_payload jsonb;
+  v_payload_digest text;
   v_result uuid;
 begin
   if v_client is null or not exists (
@@ -63,9 +64,9 @@ begin
   if jsonb_typeof(p_items) is distinct from 'array' or p_telephone is null or p_date_remboursement is null then
     raise exception 'Demande incomplète' using errcode='22023';
   end if;
-  v_payload := jsonb_build_object('items',p_items,'telephone',trim(p_telephone),'date',p_date_remboursement);
+  v_payload_digest := encode(sha256(convert_to(jsonb_build_object('items',p_items,'telephone',trim(p_telephone),'date',p_date_remboursement)::text,'UTF8')),'hex');
   if v_row.result_id is not null then
-    if v_row.payload is distinct from v_payload then
+    if v_row.payload_digest is distinct from v_payload_digest then
       raise exception 'Contenu différent pour la même demande' using errcode='22023';
     end if;
     return v_row.result_id;
@@ -75,7 +76,7 @@ begin
     p_pharmacie,p_items,p_telephone,p_date_remboursement,p_justificatif_path
   );
   if v_result is null then raise exception 'Demande sans référence'; end if;
-  update private.native_patient_credit_requests set payload=v_payload,result_id=v_result
+  update private.native_patient_credit_requests set payload_digest=v_payload_digest,result_id=v_result
     where client_id=v_client and proof_path=p_justificatif_path;
   return v_result;
 end;
