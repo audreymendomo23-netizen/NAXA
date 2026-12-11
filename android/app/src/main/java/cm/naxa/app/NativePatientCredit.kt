@@ -34,12 +34,13 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 internal data class NativeCreditProof(val mime: String, val bytes: ByteArray)
-internal class NativePatientCreditRepository(private val auth: AuthRepository) {
+internal class NativePatientCreditRepository internal constructor(private val accessToken: suspend () -> String) {
+    constructor(auth: AuthRepository) : this({ auth.currentAccessToken() })
     private val http = OkHttpClient.Builder().callTimeout(45, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
     private suspend fun request(resource: String, body: ByteArray? = null, mime: String = "application/json",
                                 query: List<Pair<String, String>> = emptyList(), storage: Boolean = false): String {
-        val token = auth.currentAccessToken()
+        val token = accessToken()
         return withContext(Dispatchers.IO) {
             require(BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_ANON_KEY.isNotBlank())
             val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments(resource)
