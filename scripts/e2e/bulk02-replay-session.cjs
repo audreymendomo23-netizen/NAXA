@@ -20,14 +20,15 @@ async function req(path, method, key, body, token) {
 }
 async function setup(){
   const email="naxa-bulk02-"+randomUUID()+"@example.invalid", password=randomUUID()+"Aa!9";
-  const user=await req("/auth/v1/admin/users","POST",admin,{email,password,email_confirm:true,user_metadata:{naxa_signup_pending:true,naxa_storage_e2e:true}});
+  const user=await req("/auth/v1/admin/users","POST",admin,{email,password,email_confirm:true,user_metadata:{username:'lab'+randomUUID().replaceAll('-','').slice(0,20),first_name:'Recette',last_name:'BULK02',phone:'+237000000000',phone_country:'CM',date_of_birth:'1990-01-01',consent_accepted:true,naxa_storage_e2e:true}});
   assert.match(user.id,/^[0-9a-f-]{36}$/i);
   fs.writeFileSync(file,JSON.stringify({id:user.id,email,password}),{mode:0o600});
-  // Only this test user's profile is touched. A normal profile is required.
-  const response=await fetch(base+"/rest/v1/profiles?id=eq."+user.id,{method:"PATCH",headers:{apikey:admin,...(!admin.startsWith("sb_")?{Authorization:"Bearer "+admin}:{}),"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({role:"client",actif:true,age_verified:true}),redirect:"error"});
-  assert.equal(response.ok,true,"Fixture profile update refused");
-  const rows=await response.json();
-  assert.equal(rows.length,1,"Fixture profile absent");
+  // Use the regular Auth trigger to create a synthetic Patient profile.
+  const rows=await req("/rest/v1/profiles?select=id,role,actif,age_verified&id=eq."+user.id,"GET",admin);
+  assert.equal(rows.length,1,"Regular onboarding did not create a fixture profile");
+  assert.equal(rows[0].role,"client");
+  assert.equal(rows[0].actif,true);
+  assert.equal(rows[0].age_verified,true);
   console.log("BULK02_EPHEMERAL_PATIENT_READY");
 }
 async function cleanup(){
