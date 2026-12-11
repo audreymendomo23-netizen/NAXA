@@ -65,6 +65,27 @@ class NativePatientCartTest {
         assertTrue(reopened.drafts.isEmpty())
     }
 
+    @Test
+    fun pendingDeliverySurvivesRestorationAndOnlyClearsConfirmedItems() {
+        val quote = "9647f063-86a9-43a8-a263-bd05bb36ba33"
+        val cart = NativeCartState()
+        assertTrue(cart.add(medicine(), first))
+        assertTrue(cart.add(medicine(), second))
+        assertEquals(first.pharmacyId, cart.prepareDelivery(first.pharmacyId, quote).single().pharmacyId)
+
+        val reopened = NativeCartState(cart.lines, restoredDeliveryDrafts = cart.deliveryDrafts)
+        assertEquals(quote, reopened.deliveryDrafts[first.pharmacyId])
+        assertNull(reopened.prepareReservation(first.pharmacyId))
+        reopened.remove(reopened.lines.first())
+        assertEquals(2, reopened.lines.size)
+        reopened.finishDelivery(first.pharmacyId, quote, null)
+        assertEquals(2, reopened.lines.size)
+
+        assertEquals(1, reopened.prepareDelivery(first.pharmacyId, quote).size)
+        reopened.finishDelivery(first.pharmacyId, quote, product)
+        assertEquals(second.pharmacyId, reopened.lines.single().pharmacyId)
+    }
+
     private fun medicine() = NativeMedicine(
         id = product, name = "Produit", activeIngredient = null, form = null, definition = null,
         availability = "disponible", partnerPharmacyCount = 2, lowestPartnerPrice = 1200,

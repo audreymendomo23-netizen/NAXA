@@ -76,11 +76,16 @@ internal data class NativeCartLine(
 }
 
 @Serializable
-private data class NativeCartSnapshot(val lines: List<NativeCartLine>, val drafts: List<NativeReservationDraft>)
+private data class NativeCartSnapshot(
+    val lines: List<NativeCartLine>,
+    val drafts: List<NativeReservationDraft>,
+    val deliveryDrafts: Map<String, String> = emptyMap()
+)
 
 internal class NativeCartState(
     initial: List<NativeCartLine> = emptyList(),
-    restoredDrafts: List<NativeReservationDraft> = emptyList()
+    restoredDrafts: List<NativeReservationDraft> = emptyList(),
+    restoredDeliveryDrafts: Map<String, String> = emptyMap()
 ) {
     var lines by mutableStateOf(
         initial.filter { it.isValid() }.distinctBy { it.pharmacyId to it.productId }.take(NativeCartLimit)
@@ -90,7 +95,28 @@ internal class NativeCartState(
     var drafts by mutableStateOf(restoredDrafts.associateBy { it.pharmacyId })
         private set
 
+    var deliveryDrafts by mutableStateOf(restoredDeliveryDrafts.filter { (pharmacy, quote) ->
+        isNaxaUuid(pharmacy) && isNaxaUuid(quote) && pharmacy !in drafts && lines.any { it.pharmacyId == pharmacy }
+    })
+        private set
+
+    fun hasPending(pharmacyId: String): Boolean = pharmacyId in drafts || pharmacyId in deliveryDrafts
+
+    fun prepareDelivery(pharmacyId: String, quoteId: String): List<NativeCartLine> {
+        if (hasPending(pharmacyId) || !isNaxaUuid(quoteId)) return emptyList()
+        val group = lines.filter { it.pharmacyId == pharmacyId }
+        if (group.isNotEmpty()) deliveryDrafts = deliveryDrafts + (pharmacyId to quoteId)
+        return group
+    }
+
+    fun finishDelivery(pharmacyId: String, quoteId: String, orderId: String?) {
+        if (deliveryDrafts[pharmacyId] != quoteId) return
+        deliveryDrafts = deliveryDrafts - pharmacyId
+        if (orderId != null) lines = lines.filterNot { it.pharmacyId == pharmacyId }
+    }
+
     fun prepareReservation(pharmacyId: String): NativeReservationDraft? {
+        if (pharmacyId in deliveryDrafts) return null
         drafts[pharmacyId]?.let { return it }
         val group = lines.filter { it.pharmacyId == pharmacyId }
         if (group.isEmpty()) return null
@@ -111,7 +137,7 @@ internal class NativeCartState(
 
     fun add(medicine: NativeMedicine, offer: NativePartnerOffer): Boolean {
         val id = medicine.localProductId ?: return false
-        if (offer.pharmacyId in drafts) return false
+        if (hasPending(offer.pharmacyId)) return false
         if (medicine.availability != "disponible" || offer !in medicine.partnerOffers) return false
         val existing = lines.firstOrNull { it.pharmacyId == offer.pharmacyId && it.productId == id }
         if (existing == null && lines.size >= NativeCartLimit) return false
@@ -126,7 +152,7 @@ internal class NativeCartState(
     }
 
     fun changeQuantity(line: NativeCartLine, quantity: Int) {
-        if (line.pharmacyId in drafts) return
+        if (hasPending(line.pharmacyId)) return
         lines = lines.map {
             if (it.pharmacyId == line.pharmacyId && it.productId == line.productId && quantity in 1..it.maxQuantity) {
                 it.copy(quantity = quantity)
@@ -135,16 +161,16 @@ internal class NativeCartState(
     }
 
     fun remove(line: NativeCartLine) {
-        if (line.pharmacyId in drafts) return
+        if (hasPending(line.pharmacyId)) return
         lines = lines.filterNot { it.pharmacyId == line.pharmacyId && it.productId == line.productId }
     }
 
     companion object {
         val saver = Saver<NativeCartState, String>(
-            save = { Json.encodeToString(NativeCartSnapshot(it.lines, it.drafts.values.toList())) },
+            save = { Json.encodeToString(NativeCartSnapshot(it.lines, it.drafts.values.toList(), it.deliveryDrafts)) },
             restore = { serialized ->
                 runCatching { Json.decodeFromString<NativeCartSnapshot>(serialized) }
-                    .map { NativeCartState(it.lines, it.drafts) }
+                    .map { NativeCartState(it.lines, it.drafts, it.deliveryDrafts) }
                     .getOrElse {
                         NativeCartState(runCatching { Json.decodeFromString<List<NativeCartLine>>(serialized) }.getOrDefault(emptyList()))
                     }
@@ -167,8 +193,37 @@ internal fun NativePatientCartScreen(
     var sending by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
 
+    fun sendDelivery(pharmacyId: String, quoteId: String, operation: suspend () -> String?) {
+        sending = true
+        status = null
+        scope.launch {
+            try {
+                val receipt = operation()
+                cart.finishDelivery(pharmacyId, quoteId, receipt)
+                status = if (receipt == null) "Aucune commande enregistrée. Demandez un nouveau devis."
+                    else "Demande de livraison envoyée · $receipt"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                status = "Statut indisponible. Vérifiez la demande avant de la renouveler."
+            } finally {
+                sending = false
+            }
+        }
+    }
+
     quotePharmacy?.let { (id, name) ->
-        NativePatientDeliveryQuoteDialog(id, name, deliveryQuotes, pharmacies) { quotePharmacy = null }
+        NativePatientDeliveryQuoteDialog(
+            id, name, deliveryQuotes, pharmacies,
+            onSubmit = { quote, address ->
+                val lines = cart.prepareDelivery(id, quote.id)
+                quotePharmacy = null
+                if (lines.isNotEmpty()) sendDelivery(id, quote.id) {
+                    deliveryQuotes.submit(id, quote.id, lines, address)
+                }
+            },
+            onClose = { quotePharmacy = null }
+        )
     }
 
     val confirmation = selectedPharmacy?.let { pharmacy -> cart.lines.filter { it.pharmacyId == pharmacy } }
@@ -223,7 +278,8 @@ internal fun NativePatientCartScreen(
             }
             if (cart.lines.isNotEmpty()) Text("Les quantités et prix sont à confirmer avant la commande.")
             cart.lines.groupBy { it.pharmacyId }.forEach { (pharmacyId, items) ->
-                val pending = pharmacyId in cart.drafts
+                val pending = cart.hasPending(pharmacyId)
+                val deliveryDraft = cart.deliveryDrafts[pharmacyId]
                 Card(colors = CardDefaults.cardColors(containerColor = NaxaCard)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(items.first().pharmacyName, style = MaterialTheme.typography.titleLarge)
@@ -260,15 +316,27 @@ internal fun NativePatientCartScreen(
                             } else "Sous-total ${nativeCartMoney(knownTotal)}",
                             style = MaterialTheme.typography.titleMedium
                         )
-                        Button(
-                            onClick = { selectedPharmacy = pharmacyId }, enabled = !sending,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text(if (pending) "Reprendre la réservation" else "Réserver dans cette pharmacie") }
-                        OutlinedButton(
-                            onClick = { quotePharmacy = pharmacyId to items.first().pharmacyName },
-                            enabled = !pending && !sending,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text("Estimer la livraison") }
+                        if (deliveryDraft != null) {
+                            Button(
+                                enabled = !sending,
+                                onClick = {
+                                    sendDelivery(pharmacyId, deliveryDraft) {
+                                        deliveryQuotes.recover(pharmacyId, deliveryDraft)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) { Text("Vérifier la demande de livraison") }
+                        } else {
+                            Button(
+                                onClick = { selectedPharmacy = pharmacyId }, enabled = !sending,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) { Text(if (pending) "Reprendre la réservation" else "Réserver dans cette pharmacie") }
+                            OutlinedButton(
+                                onClick = { quotePharmacy = pharmacyId to items.first().pharmacyName },
+                                enabled = !pending && !sending,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) { Text("Estimer la livraison") }
+                        }
                     }
                 }
             }
