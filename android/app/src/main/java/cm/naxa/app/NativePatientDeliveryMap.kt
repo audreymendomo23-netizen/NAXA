@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -93,8 +94,9 @@ private object DeliveryTileClient {
             if (!response.isSuccessful) throw IOException("tile_http_${response.code}")
             val body = response.body ?: throw IOException("tile_empty")
             if (body.contentType()?.toString()?.startsWith("image/png") != true) throw IOException("tile_type")
-            val bytes = body.byteStream().readNBytes(1024 * 1024 + 1)
-            if (bytes.size > 1024 * 1024) throw IOException("tile_too_large")
+            val source = body.source()
+            if (source.request(1024L * 1024 + 1)) throw IOException("tile_too_large")
+            val bytes = source.readByteArray()
             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("tile_decode")
             if (bitmap.width != 256 || bitmap.height != 256) throw IOException("tile_dimensions")
             bitmap.asImageBitmap()
@@ -122,7 +124,7 @@ internal fun NativePatientDeliveryMap(lat: Double, lng: Double, orderId: String)
             Text("La carte OpenStreetMap nécessite de transmettre la zone de la position du livreur au fournisseur de carte.")
             OutlinedButton(onClick = { enabled = true }) { Text("Afficher la carte dans NAXA") }
         } else {
-            val frame by produceState<DeliveryMapFrame?>(null, lat, lng, zoom, viewport, retry, tilePixels) {
+            val frame by key(lat, lng, zoom, viewport, retry, tilePixels) { produceState<DeliveryMapFrame?>(null) {
                 value = null
                 if (viewport.width <= 0 || viewport.height <= 0) return@produceState
                 try {
@@ -140,10 +142,10 @@ internal fun NativePatientDeliveryMap(lat: Double, lng: Double, orderId: String)
                     android.util.Log.w("NaxaDeliveryMap", "tile_failure " + (e.message?.takeIf { it.matches(Regex("tile_[a-z0-9_]+")) } ?: e.javaClass.simpleName))
                     value = DeliveryMapFrame(emptyList(), true)
                 }
-            }
+            } }
             val loaded = frame?.let { !it.failed && it.tiles.isNotEmpty() } == true
             val description = if (loaded) "Carte chargée, position du livreur, zoom $zoom" else "Carte non chargée"
-            Canvas(Modifier.fillMaxWidth().height(260.dp).onSizeChanged { viewport = it }
+            Canvas(Modifier.fillMaxWidth().height(260.dp).clipToBounds().onSizeChanged { viewport = it }
                 .semantics { contentDescription = description }) {
                 drawRect(Color(0xFFE7E9EC))
                 frame?.tiles?.forEach { (tile, bitmap) ->
