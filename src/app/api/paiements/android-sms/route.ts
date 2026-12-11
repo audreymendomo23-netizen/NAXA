@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { deviceTokenFromRequest, hashDeviceToken } from "@/lib/appareil-token";
+import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
+import { hashDeviceToken } from "@/lib/appareil-token";
 import { parsePromoteurPaymentSms } from "@/lib/promoteurPaymentSms";
 
 export const runtime = "nodejs";
@@ -23,8 +24,8 @@ const tail = (value: string | null | undefined) => {
  */
 export async function POST(request: Request) {
   try {
-    const accessToken = deviceTokenFromRequest(request);
-    if (!accessToken) return NextResponse.json({ error: "Session NAXA requise." }, { status: 401 });
+    const auth = await authenticateSupabaseBearer(request);
+    if (!auth.ok) return NextResponse.json({ error: "Session NAXA indisponible." }, { status: auth.status, headers: { "Cache-Control": "no-store" } });
     const body = await request.json() as {
       deviceId?: string; deviceToken?: string; canal?: string; smsText?: string;
       senderOriginAddress?: string; smsReceivedAt?: string;
@@ -49,8 +50,6 @@ export async function POST(request: Request) {
     }
 
     const db = supabaseAdmin();
-    const { data: auth, error: authError } = await db.auth.getUser(accessToken);
-    if (authError || !auth.user) return NextResponse.json({ error: "Session NAXA invalide." }, { status: 401 });
 
     const { data: device, error: deviceError } = await db.from("naxa_payment_notification_devices")
       .select("id,user_id,workspace_type,workspace_id,device_token_hash,is_active,sms_consent_at")
