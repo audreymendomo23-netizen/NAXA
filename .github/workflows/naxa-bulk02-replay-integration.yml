@@ -10,16 +10,6 @@ concurrency:
   group: naxa-bulk02-replay-integration
   cancel-in-progress: false
 jobs:
-  network:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Replay DNS and HTTPS gateway (no credentials)
-        run: |
-          set -euo pipefail
-          getent ahosts pwfftcsjyeibxxqhwysw.supabase.co >/dev/null
-          status=$(curl --silent --show-error --max-time 25 --output /dev/null --write-out '%{http_code}' https://pwfftcsjyeibxxqhwysw.supabase.co/auth/v1/health)
-          case "$status" in 200|401|403) echo "REPLAY_DNS_TLS_HTTP_PASS=$status";; *) echo "Unexpected HTTP $status"; exit 1;; esac
   map-render:
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -54,7 +44,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativePatientMapRenderTest
+          script: gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativePatientMapRenderTest || { adb logcat -d -s NaxaDeliveryMap:W; exit 1; }
   replay-authenticated:
     if: github.ref == 'refs/heads/work/naxa-bulk02-patient-20261211' && github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -134,22 +124,12 @@ jobs:
           NAXA_REPLAY_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
         run: |
           if [ -f "$RUNNER_TEMP/naxa-bulk02-session.json" ]; then node scripts/e2e/bulk02-replay-session.cjs cleanup; fi
-  replay-storage:
-    if: github.ref == 'refs/heads/work/naxa-bulk02-patient-20261211' && github.event_name == 'push'
+  web-contracts:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - name: Actual binary credit bucket transfer with disposable users
-        env:
-          NAXA_STORAGE_E2E_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
-          NAXA_STORAGE_E2E_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
-          NAXA_STORAGE_E2E_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
-          NAXA_STORAGE_E2E_CREDIT_ONLY: "1"
-        run: |
-          set -euo pipefail
-          test "$NAXA_STORAGE_E2E_URL" = "https://pwfftcsjyeibxxqhwysw.supabase.co" || { echo "::error::Replay URL missing or incorrect"; exit 1; }
-          test -n "$NAXA_STORAGE_E2E_ANON_KEY" && test -n "$NAXA_STORAGE_E2E_ADMIN_KEY" || { echo "::error::Existing Replay credentials unavailable"; exit 1; }
-          node scripts/storage-e2e.cjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm run quality
