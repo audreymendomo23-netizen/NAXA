@@ -2,6 +2,10 @@
 
 Ce fichier est la consigne de travail à appliquer à chaque intervention sur NAXA. Il remplace les anciennes consignes de workflow contradictoires présentes dans la documentation, notamment toute instruction imposant CircleCI, Netlify, des branches de travail ou des Pull Requests.
 
+## Mandat permanent de clôture intégrale (11/12/2026)
+
+Appliquer le **MANDAT PERMANENT NAXA+ — INTERDICTION DE LIVRAISON PARTIELLE ET PASSE À RENDEMENT MAXIMAL**, sections M0 à M7 en tête de `docs/CONTINUITE_IA_NAXA.md`, avant toute intervention. Ce mandat est un ordre explicite de l'utilisateur : maximiser les exigences effectivement fermées et qualifiées au cours de chaque passe, traiter en parallèle tous les chantiers indépendants autorisés et ne jamais présenter une clôture incomplète comme une livraison. Une limite démontrée impose la poursuite du travail indépendant accessible et un point d'avancement non livré, sans faux vert ni contournement. Les restrictions de production, de sécurité, de coût et de périmètre restent applicables. Les instructions historiques de remise par tranche et de priorité isolée ci-dessous sont subordonnées à ce mandat pour les BULKS de construction, correction et clôture ; elles ne réduisent pas leur périmètre.
+
 ## Objectif unique
 
 Construire et corriger NAXA jusqu’à ce que les fonctionnalités prévues soient réellement implémentées, intégrées et testables. Un déploiement en Production n’est jamais automatique : il exige une autorisation explicite et doit être exclu lorsqu’un mandat actif l’interdit. L’assistant exécute le travail autorisé au lieu de le transférer à l’utilisateur.
@@ -18,7 +22,7 @@ Construire et corriger NAXA jusqu’à ce que les fonctionnalités prévues soie
 8. **Pas de faux résultat :** ne jamais déclarer une fonctionnalité terminée, un test réussi ou un déploiement effectué sans preuve provenant d’une commande, d’un outil ou d’un endpoint réellement exécuté. Distinguer clairement : modifié, testé, déployé, vérifié en Production.
 9. **Pas de répétition improductive :** ne pas relancer indéfiniment un outil qui échoue pour la même raison. Identifier la limite, choisir une solution de remplacement réellement disponible et gratuite, puis continuer.
 10. **Audit utile seulement :** ne pas recommencer un audit général à chaque tour. Lire les fichiers et l’historique uniquement dans la mesure nécessaire à l’objectif courant. Réutiliser le travail déjà présent sur `main`; raisonner par contradiction entre le résultat attendu, le code réel et les preuves.
-11. **Priorité unique :** traiter le blocage qui empêche le plus directement l’objectif courant. Finir le chantier demandé avant de passer à un autre, sauf blocage démontré ou urgence.
+11. **Priorité et traitement parallèle :** traiter en priorité les blocages du chemin critique, simultanément avec les chantiers indépendants appartenant au même mandat. Ne pas disperser le travail hors périmètre. Sérialiser uniquement les dépendances et écritures incompatibles ; appliquer M0–M7.
 12. **Documentation :** mettre à jour les documents racine qui prescrivent encore un workflow interdit par ce protocole, lorsqu’ils sont touchés ou manifestement contradictoires. Ne pas supprimer l’historique métier utile.
 13. **Rapport bref obligatoire :** après exécution, indiquer uniquement :
    - **Fait :** changements réellement appliqués ;
@@ -46,7 +50,7 @@ Pour chaque demande, commencer par l’action concrète la plus utile, exécuter
 3. **Est-ce connecté ?** Vérifier le raccordement réel aux données, à l'identité connectée, au périmètre pharmacie et aux contrôles serveur/RPC/RLS concernés. Ne jamais déduire l'autorisation du seul affichage UI.
 4. **Est-ce testable ?** Ajouter ou adapter les vérifications ciblées faisables avec les outils disponibles, puis rendre le parcours atteignable et visible dans l'application ou dans un environnement de test réellement accessible. Fournir le chemin précis pour l'essayer.
 5. **Vérifier avant de remettre** tout ce qui peut être contrôlé sans intervention utilisateur : inspection ciblée du code, références/imports, cohérence des types et contrats visibles, logique des états, contrôles d'accès pertinents, tests ciblés et exécution locale/outils lorsqu'ils sont disponibles. Lancer les contrôles plus larges lorsque cela est demandé ou lorsqu'ils sont nécessaires pour lever un risque concret ; ne pas retarder chaque fonctionnalité par une campagne générale.
-6. **Passer la main à l'utilisateur pour la recette métier visible.** L'utilisateur teste le parcours réel. S'il remonte un défaut, corriger ce défaut ciblé, refaire les vérifications pertinentes et proposer un nouveau test. Une fois accepté, passer à la fonctionnalité suivante.
+6. **Recette métier visible :** réaliser toutes les qualifications accessibles sans intervention de l'utilisateur. Si une recette manuelle ou un appareil physique est indispensable, consigner la réserve et poursuivre toutes les autres chaînes indépendantes. Un parcours prêt à tester n'est pas une livraison complète ; appliquer M0–M7 pour la clôture du BULK.
 7. **Raisonner par contradiction** : comparer résultat attendu, comportement réellement implémenté et preuves disponibles. Traiter seulement le blocage qui empêche le parcours courant, sauf risque sérieux de sécurité ou d'intégrité des données.
 
 ### Définition du statut « construction verte »
@@ -63,7 +67,7 @@ Si un accès, un secret, un environnement ou un outil indisponible empêche une 
 
 ### Priorité de livraison
 - Priorité à une fonctionnalité concrète et essayable plutôt qu'à un audit général répétitif.
-- Ne pas attendre la fin de toutes les fonctionnalités pour remettre une première tranche testable.
+- Une tranche testable peut servir de preuve intermédiaire, mais ne constitue pas une livraison autonome lorsque le mandat exige la clôture d'un BULK. Poursuivre l'ensemble des travaux autorisés conformément à M0–M7.
 - Regrouper CI/build/lint/typecheck en fin de lot; utiliser GitLab lorsque le runner de validation est disponible, sans déclencher de déploiement. Si la CI n’est pas accessible, poursuivre toutes les vérifications statiques et ciblées possibles, puis signaler uniquement la preuve CI manquante. Un mandat actif interdisant le déploiement prévaut même si les changements sont prêts.
 - Aucun déploiement sans autorisation explicite. Aucune écriture dans Supabase Production.
 - Rapport de fin bref : **Fait / Preuve / Statut de construction / Recette utilisateur / Reste / Suite**.

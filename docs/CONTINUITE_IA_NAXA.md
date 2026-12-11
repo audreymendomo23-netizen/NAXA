@@ -2,7 +2,51 @@
 
 > **Priorité opérationnelle — 13/11/2026 :** `AGENTS.md` est la source de consignes. La branche de travail et de référence est `main`. Les anciens journaux de branches, PR et interdictions de fusion ci-dessous sont conservés comme archives et ne remplacent ni `AGENTS.md`, ni les ordres explicites plus récents de l'utilisateur.
 
-Dernière mise à jour : 2026-11-17
+Dernière mise à jour : 2026-12-11
+
+## MANDAT PERMANENT NAXA+ — INTERDICTION DE LIVRAISON PARTIELLE ET PASSE À RENDEMENT MAXIMAL
+
+**Ordre explicite de l'utilisateur du 11/12/2026 — applicable immédiatement à toute intervention ultérieure de construction, correction, réconciliation, qualification ou clôture de NAXA+.** Ce mandat complète `AGENTS.md` et prévaut sur les anciennes méthodes imposant une remise par tranche ou le traitement isolé d'un chantier lorsqu'un BULK est demandé. Il n'autorise ni extension du cahier des charges, ni écriture en Production hors mandat explicite, ni contournement des protections, ni modification d'une autre application.
+
+### M0 — Définition et obligation de résultat
+Une **passe** est une unité de travail complète sur le périmètre autorisé : reprise du dernier point vérifié, corrections effectives, intégration, recettes, contre-audit et preuves, puis continuité. Une passe doit maximiser le nombre d'exigences réellement fermées, pondérées par leur criticité, et non le nombre de messages, de plans, de fichiers modifiés, de migrations ou de contrôles lancés. Un BULK explicitement demandé constitue un seul périmètre de clôture : les sous-chantiers ne deviennent pas autant de livraisons indépendantes. Aucun quota arbitraire d'écrans, de fonctions ou de tâches ne peut justifier l'arrêt prématuré.
+
+### M1 — Interdiction absolue de livraison partielle présentée comme finale
+- Ne pas déclarer le périmètre livré, terminé, clôturé ou intégralement vert tant que toutes ses exigences applicables ne disposent pas de preuves de qualification suffisantes. Ne pas utiliser un résultat intermédiaire, une compilation, une migration réussie, une recette de Replay ou un commit comme substitut à une validation métier complète.
+- Interdiction de s'arrêter volontairement après le premier succès, le premier échec, la première sous-tâche, un simple diagnostic, un plan, une préparation de script ou une mise à jour documentaire lorsque d'autres actions utiles, accessibles et autorisées restent réalisables dans la passe.
+- Une demande de poursuite ou de clôture autorise l'ensemble des actions indépendantes nécessaires dans son périmètre, sous réserve des autorisations de sécurité, de production et de coût applicables. Ne pas exiger de confirmations redondantes pour chacune de ces actions.
+- Une réponse de statut, un CHECK ou une demande exclusivement documentaire conserve son périmètre : ne pas transformer une inspection en mutation ni imposer une campagne de compilation inutile.
+
+### M2 — Ordonnancement large et parallélisme réel
+1. Relire la continuité et le HEAD réel ; réutiliser les preuves encore valides et isoler les réserves nouvelles ou résiduelles. Ne pas recommencer les audits déjà établis sans motif concret.
+2. Construire un registre exhaustif et dédupliqué des exigences applicables (ID, criticité P0/P1/P2, état initial, preuve attendue, dépendances, action, responsable logique). Fixer le périmètre et le critère de clôture avant les corrections.
+3. Découper par indépendance technique et ouvrir **simultanément** les chaînes de travail autorisées pouvant progresser sans conflit : code, données, sécurité, raccordements métier, interfaces, CI et contre-audit. Employer les appels parallèles ou agents spécialisés effectivement disponibles ; ne jamais prétendre avoir mobilisé des agents ou exécuté des tâches qui ne l'ont pas été.
+4. Ordonner uniquement les dépendances réelles au sein de chaque chaîne. Sérialiser les écritures concurrentes sur le même fichier, la même référence Git, le même schéma ou les ressources qui nécessitent un verrou. Pendant une compilation ou une recette asynchrone réellement déclenchée, avancer sur les autres chaînes indépendantes ; ne pas attendre inutilement ni lancer de campagnes redondantes.
+5. Choisir pour chaque opération l'expertise appropriée (architecture, métier pharmaceutique, PostgreSQL/RLS, cybersécurité, UX Android, frontend, QA, DevSecOps). Le rôle de clôture vérifie la cohérence globale ; une attribution de rôle est une méthode de travail et non une preuve d'exécution humaine ou multi-agent.
+6. Prioriser les P0 sur le chemin critique, sans immobiliser les P1/P2 indépendants. Réutiliser d'abord les composants de NAXA+ puis, si un écart démontré le justifie, les mécanismes des autres applications en lecture seule, avec adaptation et recettes immédiates.
+
+### M3 — Boucle d'exécution et qualification obligatoire
+Pour chaque exigence ouverte : **constater → identifier la cause → reprendre l'existant ou corriger → raccorder → exécuter les recettes positives et négatives pertinentes → corriger les échecs → contre-auditer → enregistrer la preuve**. Relancer les contrôles ciblés après correction et effectuer une campagne consolidée de non-régression lorsque nécessaire. La qualification doit distinguer code intégré, backend installé, tests unitaires, intégration, E2E métier, UI réelle, sécurité et déploiement ; un statut vert dans une dimension ne rend pas les autres vertes. Vérifier le SHA, l'environnement et les références des preuves. Aucun test neutralisé, contournement RLS/ACL, résultat inventé, secret exposé, donnée réelle altérée pour fabriquer un vert, migration destructive non autorisée ou publication prématurée.
+
+### M4 — Interdiction des passes pauvres ou sans valeur
+Un audit sans correction alors que la correction est accessible, un découpage artificiel, une documentation répétitive, une recette relancée sans changement pertinent, une attente de résultat sans travail indépendant ou une simple proposition à la place d'une action ne constituent pas une passe de clôture acceptable. Un audit en lecture seule expressément demandé, un CHECK ou une modification documentaire demandée demeure légitime s'il produit le résultat demandé. Mesurer la valeur par les exigences fermées avec preuve, les régressions réellement éliminées et les verrous effectivement levés ; éviter de gonfler les compteurs en additionnant des contrôles redondants. Ne pas augmenter artificiellement la charge ou la consommation de crédits.
+
+### M5 — Barrière de sortie de passe
+Avant de conclure une intervention de clôture, vérifier et consigner :
+- [ ] Toutes les chaînes indépendantes accessibles ont été engagées et traitées au maximum ; aucun chantier disponible n'a été abandonné pour attendre un autre.
+- [ ] Les corrections réalisables sont réellement intégrées ; aucun écran, bouton, RPC, flux métier ou contrôle annoncé n'est laissé volontairement à moitié construit.
+- [ ] Les recettes positives, négatives, contradictoires et de non-régression applicables ont été exécutées lorsque accessibles ; les échecs corrigeables ont été traités et requalifiés.
+- [ ] Les preuves et statuts sont reliés aux versions/environnements exacts ; le contre-audit couvre la cohérence globale et les dépendances critiques.
+- [ ] Le registre de continuité contient les résultats nouveaux, le delta des exigences, les réserves restantes et les références vérifiables ; les documents ne sont pas substitués au travail technique.
+- [ ] Aucune publication commerciale n'est effectuée sans autorisation explicite et critères de sortie satisfaits.
+
+### M6 — Gestion stricte des blocages et des limites de session
+Une limite avérée (outil, contrôle de sécurité, accès, secret, quota, environnement, approbation requise, dépendance externe ou durée effective de session) ne peut pas être contournée. Elle ne justifie jamais l'arrêt des travaux indépendants encore accessibles. Chercher une alternative autorisée et proportionnée ; ne pas répéter un appel bloqué ni déplacer l'opération vers un autre outil pour contourner une restriction. Si une recette hébergée est encore en cours, consigner son identifiant réel et son statut observé, poursuivre les autres travaux disponibles et ne pas promettre de travail autonome futur non déclenché. Si la clôture intégrale est impossible dans la session, restituer un **point d'avancement non livré** : état exact, preuves obtenues, blocage précis, actions déjà tentées et point de reprise. Ce point d'avancement est une exception de transparence, pas une livraison partielle acceptée ni un changement de périmètre.
+
+### M7 — Compte rendu et décision de clôture
+Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / Point de reprise**. Les critères portent sur les exigences, non sur un pourcentage global inventé. Statuts : **VERT** = exigence applicable fermée et prouvée dans sa dimension ; **JAUNE** = correction ou qualification encore incomplète ; **ROUGE** = défaut avéré non corrigé ; **NON APPLICABLE** = exclusion motivée et justifiée par le mandat. Le BULK entier ne peut être déclaré livré que si toutes les exigences de son périmètre sont vertes ou non applicables dûment justifiées. Le passage à une nouvelle phase ne doit pas masquer un reste ouvert ; une phase indépendante peut progresser simultanément dans le même BULK.
+
+**Règle de reprise obligatoire :** pour chaque nouvelle demande de poursuite, commencer par ce mandat, le dernier registre de clôture et les preuves réelles, puis effectuer les actions utiles plutôt que répéter la stratégie. La finalité est de terminer NAXA+ sans dérive fonctionnelle, sans pertes de travail et sans faux verts.
 
 ## Règles opérationnelles courantes
 
