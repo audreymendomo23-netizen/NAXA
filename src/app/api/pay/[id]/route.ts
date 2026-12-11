@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 import { buildMerchantPaymentUssd } from "@/lib/merchant-payment";
 
@@ -12,15 +13,28 @@ type MerchantSnapshot = {
 };
 
 export async function GET(
-  _req: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
 
   try {
-    const sb = supabaseServer();
-    const { data: auth } = await sb.auth.getUser();
+    // An explicit Bearer header must never fall back to a cookie session.
+    const bearer = request.headers.has("authorization") ? await authenticateSupabaseBearer(request) : null;
+    if (bearer && !bearer.ok) return NextResponse.json({ error: "Session Client indisponible." }, { status: bearer.status, headers: { "Cache-Control": "no-store" } });
+    const sb = bearer?.ok ? bearer.supabase : supabaseServer();
+    const auth = bearer?.ok ? { user: bearer.user } : (await sb.auth.getUser()).data;
     if (!auth.user) return NextResponse.json({ error: "Connexion Client requise." }, { status: 401 });
+    if (bearer?.ok) {
+      const [profile, businessFunction] = await Promise.all([
+        sb.from("profiles").select("actif,role,age_verified").eq("id", auth.user.id).maybeSingle(),
+        sb.rpc("naxa_business_function"),
+      ]);
+      if (profile.error || businessFunction.error) return NextResponse.json({ error: "Vérification Client indisponible." }, { status: 503 });
+      if (profile.data?.actif !== true || profile.data.role !== "client" || profile.data.age_verified !== true || businessFunction.data !== "client") {
+        return NextResponse.json({ error: "Compte Client vérifié requis." }, { status: 403 });
+      }
+    }
 
     const { data: reservation, error } = await sb
       .from("reservations")
@@ -37,7 +51,7 @@ export async function GET(
         reservation.livraison_confirmee_stock_at
         && ["acceptee", "preparation", "livreur_assigne", "en_livraison"].includes(reservation.commande_statut ?? "")
         && ["mtn_marchand", "orange_money"].includes(reservation.paiement_mode ?? "")
-        && reservation.paiement_statut !== "effectue"
+        && !["effectue", "a_verifier"].includes(reservation.paiement_statut)
       );
       if (!eligible) return NextResponse.json({ error: "La pharmacie doit confirmer la livraison et le mode de paiement doit être électronique." }, { status: 409 });
     } else if (!["en_attente", "confirmee"].includes(reservation.statut)) {
