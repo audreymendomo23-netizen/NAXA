@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/e2e/bulk02-native-loopback.py > "$RUNNER_TEMP/bulk02-loopback.log" 2>&1 &
-          for i in {1..30}; do curl -fsS http://127.0.0.1:8765/health && exit 0; sleep 1; done
+          for _ in {1..30}; do curl -fsS http://127.0.0.1:8765/health && exit 0; sleep 1; done
           exit 1
       - name: Run API 35 emulator Patient transport instrumentation
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d

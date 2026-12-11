@@ -49,7 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$NAXA_REPLAY_URL" = "$SUPABASE_URL" || { echo "::error::Replay URL missing or incorrect"; exit 1; }
-          test -n "$NAXA_REPLAY_ANON_KEY" && test -n "$NAXA_REPLAY_ADMIN_KEY" || { echo "::error::Existing Replay credentials unavailable"; exit 1; }
+          if [ -z "$NAXA_REPLAY_ANON_KEY" ] || [ -z "$NAXA_REPLAY_ADMIN_KEY" ]; then echo "::error::Existing Replay credentials unavailable"; exit 1; fi
           node scripts/e2e/bulk02-replay-session.cjs setup
       - name: Start actual Next API against Replay
         env:
@@ -58,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           npm run dev -- --hostname 127.0.0.1 > "$RUNNER_TEMP/naxa-next.log" 2>&1 &
-          for i in {1..90}; do
+          for _ in {1..90}; do
             status=$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/auth/session || true)
             if [ "$status" = 401 ]; then echo "Actual Next API ready"; exit 0; fi
             sleep 2
