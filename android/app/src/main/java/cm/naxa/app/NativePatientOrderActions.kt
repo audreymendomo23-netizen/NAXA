@@ -33,29 +33,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
-internal object PatientOrderPolicy {
-    fun isPaymentEligible(status: String?, reservationStatus: String, paymentStatus: String, approved: String?): Boolean =
-        !approved.isNullOrBlank() && status in setOf("acceptee", "preparation", "livreur_assigne", "en_livraison") &&
-            reservationStatus !in setOf("annulee", "expiree", "retiree", "payee") &&
-            paymentStatus == "a_verifier"
-    fun canStartPayment(eligible: Boolean, reconciliation: String?): Boolean =
-        eligible && reconciliation == "not_submitted"
-    fun canChooseMode(status: String?, mode: String?): Boolean =
-        status in setOf("acceptee", "preparation", "livreur_assigne") &&
-            (mode.isNullOrBlank() || mode == "a_convenir")
-    fun canConfirmReceipt(status: String?, confirmed: String?): Boolean =
-        status == "arrived" && confirmed.isNullOrBlank()
-    fun validPosition(lat: Double, lng: Double): Boolean = lat.isFinite() && lng.isFinite() &&
-        lat in -90.0..90.0 && lng in -180.0..180.0
-    fun validMerchant(channel: String, code: String, amount: Long, expected: Long, ussd: String): Boolean =
-        amount > 0 && amount == expected && code.matches(Regex("[0-9]{6}")) &&
-            when (channel) {
-                "mtn_momo" -> ussd == "*126*4*$code*$amount#"
-                "orange_money" -> ussd == "#150*47#"
-                else -> false
-            }
-}
-
 internal class NativePatientOrderActionsRepository(private val auth: AuthRepository) {
     private val http = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
@@ -89,13 +66,15 @@ internal class NativePatientOrderActionsRepository(private val auth: AuthReposit
         return if (raw.trim() == "null") null else JSONObject(raw)
     }
     suspend fun confirmReceipt(missionId: String, note: String) {
-        call("/rest/v1/rpc/naxa_delivery_confirm_received",
-            JSONObject().put("p_mission", checked(missionId)).put("p_note", note.trim().take(500).ifBlank { null } ?: JSONObject.NULL), true)
+        val result = call("/rest/v1/rpc/naxa_delivery_confirm_received",
+            JSONObject().put("p_mission", checked(missionId)).put("p_note", note.trim().take(500).takeIf { it.isNotBlank() } ?: JSONObject.NULL), true)
+        if (result.trim() != "true") throw IOException("Réception non confirmée.")
     }
     suspend fun chooseMode(orderId: String, mode: String) {
         require(mode in setOf("mtn_marchand", "orange_money"))
-        call("/rest/v1/rpc/naxa_client_set_delivery_payment_mode",
+        val result = call("/rest/v1/rpc/naxa_client_set_delivery_payment_mode",
             JSONObject().put("p_reservation", checked(orderId)).put("p_mode", mode), true)
+        if (result.trim() != "true") throw IOException("Mode de paiement non confirmé.")
     }
     suspend fun paymentDetails(orderId: String): JSONObject =
         JSONObject(call("/api/pay/" + checked(orderId), null, false))
@@ -105,9 +84,10 @@ internal class NativePatientOrderActionsRepository(private val auth: AuthReposit
         require(channel in setOf("mtn_momo", "orange_money") && amount > 0 && reference.trim().length in 5..120)
         val fields = JSONObject().put("amount", "manual_entry").put("paidAt", "manual_entry")
             .put("reference", "manual_entry").put("payerNumber", if (payer.isBlank()) "not_provided" else "manual_entry")
-        call("/api/client/paiements/livraison/share", JSONObject().put("reservationId", checked(orderId))
+        val result = call("/api/client/paiements/livraison/share", JSONObject().put("reservationId", checked(orderId))
             .put("canal", channel).put("smsText", "").put("amount", amount).put("reference", reference.trim())
             .put("payerNumber", payer.trim()).put("paidAt", paidAt).put("fieldSources", fields), false)
+        if (!JSONObject(result).optBoolean("received", false)) throw IOException("Déclaration non confirmée.")
     }
 }
 
