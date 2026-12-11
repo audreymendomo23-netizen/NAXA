@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { deviceTokenFromRequest } from "@/lib/appareil-token";
+import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
 import { isPayerSmsEligibleForAutomaticMatch, parsePromoteurPaymentSms } from "@/lib/promoteurPaymentSms";
 
 export const runtime = "nodejs";
@@ -17,23 +17,30 @@ const digits = (value: unknown) => String(value ?? "").replace(/\D/g, "");
 
 export async function POST(request: Request) {
   try {
-    const token = deviceTokenFromRequest(request);
+    const auth = await authenticateSupabaseBearer(request);
+    if (!auth.ok) return NextResponse.json({ error: "Session Client indisponible." }, { status: auth.status, headers: { "Cache-Control": "no-store" } });
     const body = await request.json() as Body;
     const reservationId = String(body.reservationId ?? "");
     const canal = body.canal;
     const smsText = String(body.smsText ?? "").trim().slice(0, 8000);
-    if (!token || !/^[0-9a-f-]{36}$/i.test(reservationId) ||
+    if (!/^[0-9a-f-]{36}$/i.test(reservationId) ||
         (canal !== "orange_money" && canal !== "mtn_momo")) {
       return NextResponse.json({ error: "Déclaration de paiement incomplète." }, { status: 400 });
     }
-    const db = supabaseAdmin();
-    const { data: auth, error: authError } = await db.auth.getUser(token);
-    if (authError || !auth.user) return NextResponse.json({ error: "Session Client invalide ou expirée." }, { status: 401 });
-
-    const { data: reservation, error: reservationError } = await db.from("reservations")
+    const sb = auth.supabase;
+    const [profile, businessFunction] = await Promise.all([
+      sb.from("profiles").select("actif,role,age_verified").eq("id", auth.user.id).maybeSingle(),
+      sb.rpc("naxa_business_function"),
+    ]);
+    if (profile.error || businessFunction.error) return NextResponse.json({ error: "Vérification Client indisponible." }, { status: 503 });
+    if (profile.data?.actif !== true || profile.data.role !== "client" || profile.data.age_verified !== true || businessFunction.data !== "client") {
+      return NextResponse.json({ error: "Compte Client vérifié requis." }, { status: 403 });
+    }
+    const { data: reservation, error: reservationError } = await sb.from("reservations")
       .select("id,client_id,pharmacie_id,total,frais_livraison,mode,paiement_mode,paiement_statut,commande_statut,livraison_confirmee_stock_at")
       .eq("id", reservationId).eq("client_id", auth.user.id).maybeSingle();
-    if (reservationError || !reservation || reservation.mode !== "commande" ||
+    if (reservationError) return NextResponse.json({ error: "Commande indisponible." }, { status: 503 });
+    if (!reservation || reservation.mode !== "commande" ||
         !reservation.livraison_confirmee_stock_at ||
         !["acceptee", "preparation", "livreur_assigne", "en_livraison"].includes(reservation.commande_statut ?? "") ||
         reservation.paiement_statut === "effectue" ||
@@ -100,6 +107,8 @@ export async function POST(request: Request) {
         : extractedPayer ? "shared_incomplete_or_corrected_manual_review" : "shared_unrecognized_manual_review",
     };
 
+    // Only the privileged mutation uses the admin client, after verified Auth and RLS ownership.
+    const db = supabaseAdmin();
     const { data: saved, error: saveError } = await db.rpc("naxa_client_declarer_paiement_livraison_v2", {
       p_reservation: reservation.id,
       p_client: auth.user.id,
