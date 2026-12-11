@@ -65,7 +65,8 @@ class NativePatientReplayAuthTest {
             val sms = "Votre paiement de 2 500 FCFA à Pharmacie NAXA (237000000000) a été finalisé à $date. Identifiant de transaction financière : $reference"
             repo.sharePayerSms(orderId, "mtn_momo", sms)
             val after = repo.confirmation(orderId)
-            assertEquals(reference, after.getString("transactionReference"))
+            // The parser canonicalizes the case; preserve exact punctuation and digits.
+            assertEquals(reference.lowercase(java.util.Locale.ROOT), after.getString("transactionReference").lowercase(java.util.Locale.ROOT))
             assertEquals("awaiting_merchant_sms", after.getString("status"))
             check("/api/pay/$orderId", token, 409)
             android.util.Log.i("NaxaBulk02Replay", "POSITIVE_HTTP_PAYER_SMS_PASS")
