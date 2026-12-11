@@ -185,6 +185,7 @@ internal fun NativePatientCartScreen(
     repository: NativePatientReservationRepository,
     deliveryQuotes: NativePatientDeliveryQuoteRepository,
     pharmacies: PharmacyRepository,
+    onOpenOrder: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -192,13 +193,16 @@ internal fun NativePatientCartScreen(
     var selectedPharmacy by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var latestOrder by remember { mutableStateOf<String?>(null) }
 
     fun sendDelivery(pharmacyId: String, quoteId: String, operation: suspend () -> String?) {
         sending = true
         status = null
+        latestOrder = null
         scope.launch {
             try {
                 val receipt = operation()
+                latestOrder = receipt
                 cart.finishDelivery(pharmacyId, quoteId, receipt)
                 status = if (receipt == null) "Aucune commande enregistrée. Demandez un nouveau devis."
                     else "Demande de livraison envoyée · $receipt"
@@ -272,6 +276,9 @@ internal fun NativePatientCartScreen(
                 Text("Mon panier", style = MaterialTheme.typography.headlineMedium)
             }
             status?.let { Text(it, modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
+            latestOrder?.let { id ->
+                OutlinedButton(onClick = { onOpenOrder(id) }) { Text("Suivre la commande") }
+            }
             if (cart.lines.isEmpty()) {
                 Text("Votre panier est vide.", style = MaterialTheme.typography.bodyLarge)
                 OutlinedButton(onClick = onBack) { Text("Revenir au catalogue") }

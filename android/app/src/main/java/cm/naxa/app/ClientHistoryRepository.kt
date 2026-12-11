@@ -31,6 +31,7 @@ data class ClientHistorySnapshot(
 
 /** Reads only the signed-in Client's history through RLS-scoped Supabase PostgREST. */
 class ClientHistoryRepository(private val tokenStore: SecureTokenStore) {
+    private val reservationFields = "id,client_id,pharmacie_id,statut,mode,total,created_at,expires_at,commande_statut,paiement_statut,paiement_ref,pharmacies(nom,ville,quartier,adresse)"
     private val http = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.SECONDS).build()
@@ -43,7 +44,7 @@ class ClientHistoryRepository(private val tokenStore: SecureTokenStore) {
         val reservations = parseClientReservationRows(getArray(
             "reservations",
             listOf(
-                "select" to "id,client_id,pharmacie_id,statut,mode,total,created_at,expires_at,commande_statut,paiement_statut,paiement_ref,pharmacies(nom,ville,quartier,adresse)",
+                "select" to reservationFields,
                 "client_id" to "eq.$clientId", "order" to "created_at.desc", "limit" to "1000"
             ), accessToken
         ))
@@ -76,6 +77,24 @@ class ClientHistoryRepository(private val tokenStore: SecureTokenStore) {
             reservations.map { row -> row.copy(events = grouped[row.id].orEmpty().map { it.second }) },
             purchases, purchasesUnavailable
         )
+    }
+
+    suspend fun loadOrder(clientId: String, orderId: String): ClientReservationHistory? = withContext(Dispatchers.IO) {
+        require(isNaxaUuid(clientId) && isNaxaUuid(orderId))
+        val accessToken = tokenStore.read()?.first ?: throw IOException("Reconnectez-vous pour consulter cette commande.")
+        val order = parseClientReservationRows(getArray(
+            "reservations", listOf(
+                "select" to reservationFields, "client_id" to "eq.$clientId", "id" to "eq.$orderId",
+                "mode" to "eq.commande", "limit" to "1"
+            ), accessToken
+        )).singleOrNull() ?: return@withContext null
+        val events = parseClientReservationEvents(getArray(
+            "reservation_events", listOf(
+                "select" to "id,reservation_id,event_type,to_statut,occurred_at",
+                "reservation_id" to "eq.$orderId", "order" to "occurred_at.desc", "limit" to "25"
+            ), accessToken
+        )).map { it.second }
+        order.copy(events = events)
     }
 
     private fun getArray(resource: String, parameters: List<Pair<String, String>>, token: String): JSONArray {

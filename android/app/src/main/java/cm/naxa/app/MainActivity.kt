@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
 
 @Serializable private data object WorkspaceRoute : NavKey
 @Serializable private data object PatientCartRoute : NavKey
+@Serializable private data class PatientOrderRoute(val orderId: String) : NavKey
 @Serializable private data object NotificationsRoute : NavKey
 @Serializable private data object SupportRoute : NavKey
 @Serializable private data object ConnectedHealthRoute : NavKey
@@ -335,6 +336,7 @@ private fun NaxaRoot(
                             catalogue = catalogue,
                             patientCart = patientCart,
                             onOpenCart = { if (patientCart != null) open(PatientCartRoute) },
+                            onOpenOrder = { if (patientCart != null && isNaxaUuid(it)) open(PatientOrderRoute(it)) },
                             pharmacies = pharmacies,
                             fcmRegistration = fcmRegistration,
                             initialTab = selectedClientTab,
@@ -385,9 +387,17 @@ private fun NaxaRoot(
                                     if (patientCart != null) {
                                         val reservations = remember(repository) { NativePatientReservationRepository(repository) }
                                         val quotes = remember(repository) { NativePatientDeliveryQuoteRepository(repository) }
-                                        NativePatientCartScreen(patientCart, reservations, quotes, pharmacies, onBack = ::goBack)
+                                        NativePatientCartScreen(
+                                            patientCart, reservations, quotes, pharmacies,
+                                            onOpenOrder = { open(PatientOrderRoute(it)) }, onBack = ::goBack
+                                        )
                                     }
                                     else LaunchedEffect(Unit) { goBack() }
+                                }
+                                entry<PatientOrderRoute> { destination ->
+                                    if (patientCart != null && isNaxaUuid(destination.orderId)) {
+                                        NativeClientOrderDetailScreen(clientHistory, currentProfile.userId, destination.orderId, ::goBack)
+                                    } else LaunchedEffect(Unit) { goBack() }
                                 }
                                 entry<SupportRoute> {
                                     Box(Modifier.navigationBarsPadding()) {
@@ -501,6 +511,7 @@ private fun NativeHome(
     catalogue: CatalogueRepository,
     patientCart: NativeCartState?,
     onOpenCart: () -> Unit,
+    onOpenOrder: (String) -> Unit,
     pharmacies: PharmacyRepository,
     fcmRegistration: FcmRegistrationRepository,
     initialTab: Int,
@@ -631,7 +642,7 @@ private fun NativeHome(
                         FeatureCard("Achats et commandes", "Connectez-vous pour consulter vos achats et vos commandes.")
                         TextButton(onClick = onSignIn) { Text("Se connecter") }
                     } else {
-                        NativeClientHistoryScreen(clientHistory, profile.userId)
+                        NativeClientHistoryScreen(clientHistory, profile.userId, onOpenOrder)
                     }
                 }
                 else -> {
