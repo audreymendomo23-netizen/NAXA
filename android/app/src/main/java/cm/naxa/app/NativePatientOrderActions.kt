@@ -81,6 +81,12 @@ internal class NativePatientOrderActionsRepository internal constructor(private 
         JSONObject(call("/api/pay/" + checked(orderId), null, false))
     suspend fun confirmation(orderId: String): JSONObject =
         JSONObject(call("/api/client/paiements/livraison/confirmation/" + checked(orderId), null, false))
+    suspend fun sharePayerSms(orderId: String, channel: String, sms: String) {
+        require(channel in setOf("mtn_momo", "orange_money") && sms.isNotBlank() && sms.length <= 8000)
+        val result = call("/api/client/paiements/livraison/share", JSONObject().put("reservationId", checked(orderId))
+            .put("canal", channel).put("smsText", sms.trim()), false)
+        if (!JSONObject(result).optBoolean("received", false)) throw IOException("Déclaration SMS non confirmée.")
+    }
     suspend fun declare(orderId: String, channel: String, amount: Long, reference: String, payer: String, paidAt: String) {
         require(channel in setOf("mtn_momo", "orange_money") && amount > 0 && reference.trim().length in 5..120)
         val fields = JSONObject().put("amount", "manual_entry").put("paidAt", "manual_entry")
@@ -117,6 +123,7 @@ internal fun NativePatientOrderActions(
     var error by remember(order.id) { mutableStateOf<String?>(null) }
     var trackingError by remember(order.id) { mutableStateOf(false) }
     var reference by remember(order.id) { mutableStateOf("") }
+    var payerSms by remember(order.id) { mutableStateOf("") }
     var payer by remember(order.id) { mutableStateOf("") }
     var note by remember(order.id) { mutableStateOf("") }
     var amount by remember(order.id, order.total, order.deliveryFee) { mutableStateOf((order.total + order.deliveryFee).toString()) }
@@ -240,6 +247,15 @@ internal fun NativePatientOrderActions(
                     } else if (channel != null) Text("Coordonnées marchandes indisponibles ou expirées. Actualisez avant tout paiement.")
                     if (channel != null) {
                         Text("Si vous avez déjà payé, transmettez votre déclaration sans payer de nouveau. NAXA ne demande jamais votre code secret.")
+                        Text("Vous pouvez transmettre volontairement le SMS de débit reçu de votre opérateur. Ne partagez jamais de code secret.")
+                        OutlinedTextField(value = payerSms, onValueChange = { payerSms = it.take(8000) },
+                            label = { Text("Coller le SMS de paiement") }, maxLines = 6, modifier = Modifier.fillMaxWidth())
+                        Button(enabled = !busy && !uncertain && payerSms.isNotBlank(),
+                            onClick = { action { repository.sharePayerSms(order.id, channel, payerSms); payerSms = "" } }) {
+                            Text("Transmettre le SMS de débit")
+                        }
+                        HorizontalDivider()
+                        Text("Ou déclarer manuellement")
                         OutlinedTextField(value = reference, onValueChange = { reference = it.take(120) }, label = { Text("Référence opérateur") }, singleLine = true)
                         OutlinedTextField(value = payer, onValueChange = { payer = it.take(40) }, label = { Text("Numéro payeur (facultatif)") }, singleLine = true)
                         OutlinedTextField(value = amount, onValueChange = { amount = it.take(14) }, label = { Text("Montant déclaré (FCFA)") }, singleLine = true)
