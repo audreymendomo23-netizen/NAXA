@@ -1,0 +1,40 @@
+name: NAXA BULK 02 - compilation hors production
+on:
+  push:
+    branches: [work/naxa-bulk02-patient-20261211]
+    paths: ['.github/workflows/naxa-bulk02-compile.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      SUPABASE_URL: https://example.invalid
+      SUPABASE_ANON_KEY: compile-only-placeholder
+      NAXA_BASE_URL: https://example.invalid
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "8.11.1"
+          cache-disabled: true
+      - name: Install compile SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;34.0.0" "build-tools;35.0.0"
+      - name: Compile and run Android unit tests
+        working-directory: android
+        run: gradle --no-daemon --max-workers=2 --stacktrace :app:testDebugUnitTest :app:assembleDebug
+      - name: Confirm local APK without publishing
+        run: test -s android/app/build/outputs/apk/debug/app-debug.apk
