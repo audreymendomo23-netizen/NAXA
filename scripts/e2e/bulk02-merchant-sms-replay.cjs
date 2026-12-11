@@ -31,21 +31,27 @@ async function run(){
   assert.match(p.email,/^naxa-bulk02-[0-9a-f-]{36}@example\.invalid$/);
   const ph=await db("pharmacies?select=id,nom,visible_recherche,actif&id=eq."+pharmacy);
   assert.equal(ph.length,1);assert.equal(ph[0].nom,"NAXA E2E — Pharmacie de recette (non commerciale)");assert.equal(ph[0].visible_recherche,false);
-  const promoterEmail=process.env.NAXA_STORAGE_E2E_PROMOTEUR_EMAIL||"naxa.e2e.promoteur@example.invalid";
-  assert.equal(promoterEmail,"naxa.e2e.promoteur@example.invalid","Use only the named synthetic promoter");
-  assert.ok(process.env.NAXA_STORAGE_E2E_PROMOTEUR_PASSWORD,"Replay synthetic promoter credential unavailable");
-  const promoter=await login(promoterEmail,process.env.NAXA_STORAGE_E2E_PROMOTEUR_PASSWORD);
+  // Replay-only fixture seed by CI service role; never log in as or modify the existing promoter.
+  const sponsor="b5b79627-46ac-4dea-8ea9-6f0464cb3404";
+  const sponsorAuth=await authAdmin("/"+sponsor);
+  assert.equal(sponsorAuth.email,"naxa.e2e.promoteur@example.invalid");
+  const links=await db("promoteur_pharmacies?select=pharmacie_id&actif=eq.true&promoteur_id=eq."+sponsor+"&pharmacie_id=eq."+pharmacy);
+  assert.equal(links.length,1);
+  const profiles=await db("profiles?select=role,actif&id=eq."+sponsor);
+  assert.equal(profiles.length,1);assert.equal(profiles[0].role,"promoteur");assert.equal(profiles[0].actif,true);
   let cashier, patient;
   try{
-    const links=await db("promoteur_pharmacies?select=pharmacie_id&actif=eq.true&promoteur_id=eq."+promoter.user.id+"&pharmacie_id=eq."+pharmacy);
-    assert.equal(links.length,1,"Replay promoter does not own fixture pharmacy");
-    assert.equal(await rpc("naxa_business_function",promoter.access_token,{}),"promoteur");
     const email="naxa-bulk02-reader-"+randomUUID()+"@example.invalid", password=randomUUID()+"Aa!9";
     const user=await authAdmin("","POST",{email,password,email_confirm:true,user_metadata:{username:"reader"+randomUUID().replaceAll("-","").slice(0,18),first_name:"Recette",last_name:"Lecteur",phone:"+237000000000",phone_country:"CM",date_of_birth:"1990-01-01",consent_accepted:true,naxa_storage_e2e:true}});
     const s={id:user.id,email,orderId:p.orderId,patientId:p.id,reference:p.reference,installation:randomUUID()};
     save(s);
-    s.assignment=await rpc("naxa_grant_professional_assignment",promoter.access_token,{p_target:user.id,p_pharmacie:pharmacy,p_fonction:"caisse",p_commence_at:new Date().toISOString(),p_expire_at:new Date(Date.now()+3600000).toISOString(),p_motif:"Lecteur SMS synthétique temporaire Replay BULK02"});
-    assert.match(s.assignment,/^[0-9a-f-]{36}$/i);save(s);
+    const reader=await db("profiles?select=id,role,actif,age_verified&id=eq."+user.id);
+    assert.equal(reader.length,1);assert.equal(reader[0].role,"client");assert.equal(reader[0].actif,true);assert.equal(reader[0].age_verified,true);
+    s.assignment=randomUUID();save(s);
+    await db("naxa_professional_assignments","POST",{id:s.assignment,profile_id:user.id,pharmacie_id:pharmacy,fonction:"caisse",role_code:"caisse",statut:"active",nature_affectation:"urgence",commence_at:new Date(Date.now()-1000).toISOString(),expire_at:new Date(Date.now()+3600000).toISOString(),accorde_par:sponsor,motif:"Fixture CI service_role Replay BULK02, sponsor de recette, aucun acte du promoteur"});
+    const seeded=await db("naxa_professional_assignments?select=id,profile_id,pharmacie_id,role_code,statut&id=eq."+s.assignment);
+    assert.equal(seeded.length,1);assert.equal(seeded[0].profile_id,user.id);assert.equal(seeded[0].pharmacie_id,pharmacy);assert.equal(seeded[0].role_code,"caisse");assert.equal(seeded[0].statut,"active");
+    console.log("BULK02_READER_FIXTURE_ASSIGNED");
     cashier=await login(email,password);
     await rpc("naxa_select_active_role",cashier.access_token,{p_role_code:"caisse",p_pharmacie_id:pharmacy});
     assert.equal(await rpc("naxa_business_function",cashier.access_token,{}),"caisse");
@@ -75,10 +81,12 @@ async function run(){
     await api("/api/paiements/android-device/sms-consent",cashier.access_token,{...credentials,enabled:false});
     await api("/api/paiements/android-sms",cashier.access_token,message,403);
     await api("/api/paiements/android-device/sms-consent",cashier.access_token,{...credentials,enabled:true});
-    await rpc("naxa_revoke_professional_assignment",promoter.access_token,{p_assignment:s.assignment,p_motif:"Fin de recette SMS synthétique Replay"});
+    await db("naxa_professional_assignments?id=eq."+s.assignment+"&profile_id=eq."+s.id+"&pharmacie_id=eq."+pharmacy,"PATCH",{statut:"revoked",revoque_par:sponsor,revoque_at:new Date().toISOString(),motif_revocation:"Révocation fixture CI Replay, sans acte du promoteur"});
+    const revoked=await db("naxa_professional_assignments?select=statut&id=eq."+s.assignment);
+    assert.equal(revoked[0].statut,"revoked");
     await api("/api/paiements/android-sms",cashier.access_token,message,403);
     console.log("BULK02_MERCHANT_HTTP_PAIR_CONSENT_REVOKE_PASS");
-  }finally{await logout(patient?.access_token);await logout(cashier?.access_token);await logout(promoter.access_token);}
+  }finally{await logout(patient?.access_token);await logout(cashier?.access_token);}
 }
 async function cleanup(){
   if(!fs.existsSync(stateFile))return;
@@ -104,8 +112,9 @@ async function cleanup(){
     await db("naxa_payment_evidence_intake?device_id=eq."+d.id+"&actor_id=eq."+s.id,"DELETE");
     await db("naxa_payment_notification_devices?id=eq."+d.id+"&user_id=eq."+s.id,"DELETE");
   }
+  if(s.assignment) await db("naxa_professional_assignments?id=eq."+s.assignment+"&profile_id=eq."+s.id+"&pharmacie_id=eq."+pharmacy,"DELETE");
   await db("naxa_profile_active_roles?profile_id=eq."+s.id,"DELETE");
-  await db("naxa_professional_assignments?profile_id=eq."+s.id+"&pharmacie_id=eq."+pharmacy,"DELETE");
+
   await authAdmin("/"+s.id,"DELETE");
   fs.unlinkSync(stateFile);
   console.log("BULK02_MERCHANT_FIXTURE_CLEANUP_PASS");
