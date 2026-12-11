@@ -396,7 +396,7 @@ private fun NaxaRoot(
                                 }
                                 entry<PatientOrderRoute> { destination ->
                                     if (patientCart != null && isNaxaUuid(destination.orderId)) {
-                                        NativeClientOrderDetailScreen(clientHistory, currentProfile.userId, destination.orderId, ::goBack)
+                                        NativeClientOrderDetailScreen(clientHistory, currentProfile.userId, destination.orderId, repository, ::goBack)
                                     } else LaunchedEffect(Unit) { goBack() }
                                 }
                                 entry<SupportRoute> {
