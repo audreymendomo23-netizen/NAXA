@@ -296,6 +296,7 @@ internal fun NativePatientOrderActions(
                 val lat = position.second.optDouble("latitude")
                 val lng = position.second.optDouble("longitude")
                 Text("Dernière position reçue : ${position.first.atZone(ZoneId.of("Africa/Douala")).format(dateFormat)}")
+                NativePatientDeliveryMap(lat, lng, order.id)
                 OutlinedButton(onClick = {
                     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng"))) }
                     catch (_: Exception) { error = "Aucune application de cartographie disponible." }
