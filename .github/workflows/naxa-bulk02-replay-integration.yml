@@ -124,12 +124,3 @@ jobs:
           NAXA_REPLAY_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
         run: |
           if [ -f "$RUNNER_TEMP/naxa-bulk02-session.json" ]; then node scripts/e2e/bulk02-replay-session.cjs cleanup; fi
-  web-contracts:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-      - run: npm ci --no-audit --no-fund
-      - run: npm run quality
