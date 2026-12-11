@@ -51,7 +51,7 @@ export async function GET(
         reservation.livraison_confirmee_stock_at
         && ["acceptee", "preparation", "livreur_assigne", "en_livraison"].includes(reservation.commande_statut ?? "")
         && ["mtn_marchand", "orange_money"].includes(reservation.paiement_mode ?? "")
-        && !["effectue", "a_verifier"].includes(reservation.paiement_statut)
+        && reservation.paiement_statut !== "effectue"
       );
       if (!eligible) return NextResponse.json({ error: "La pharmacie doit confirmer la livraison et le mode de paiement doit être électronique." }, { status: 409 });
     } else if (!["en_attente", "confirmee"].includes(reservation.statut)) {
@@ -68,6 +68,16 @@ export async function GET(
     if (!channel) return NextResponse.json({ error: "Sélectionnez d'abord un opérateur de paiement." }, { status: 409 });
 
     const db = supabaseAdmin();
+    // The order may start with a_verifier before any declaration exists.
+    // For Android, a persisted declaration or reconciliation blocks a new payment.
+    if (bearer?.ok && isDelivery) {
+      const [declared, confirmed] = await Promise.all([
+        db.from("naxa_delivery_payment_records").select("reservation_id").eq("reservation_id", id).eq("client_id", auth.user.id).maybeSingle(),
+        db.from("naxa_delivery_payment_confirmations").select("reservation_id").eq("reservation_id", id).eq("client_id", auth.user.id).maybeSingle(),
+      ]);
+      if (declared.error || confirmed.error) return NextResponse.json({ error: "État financier indisponible." }, { status: 503 });
+      if (declared.data || confirmed.data) return NextResponse.json({ error: "Une déclaration existe déjà. Consultez le rapprochement." }, { status: 409 });
+    }
     const fraisLivraison = isDelivery ? Number(reservation.frais_livraison ?? 0) : 0;
     const expectedAmount = Number(reservation.total) + fraisLivraison;
     if (!Number.isSafeInteger(expectedAmount) || expectedAmount <= 0) {
