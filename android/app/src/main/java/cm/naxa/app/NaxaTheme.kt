@@ -11,7 +11,15 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material3.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -116,12 +124,21 @@ private val NaxaTypography = Defaults.copy(
 
 @Composable
 internal fun NaxaTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("naxa_display", 0) }
+    var mode by remember { mutableStateOf(prefs.getString("appearance", null) ?: "system") }
+    val dark = if (mode == "system") isSystemInDarkTheme() else mode == "dark"
+    CompositionLocalProvider(LocalAppearance provides Appearance(mode) { next ->
+        prefs.edit().putString("appearance", next).apply()
+        mode = next
+    }) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) Dark else Light,
+        colorScheme = if (dark) Dark else Light,
         shapes = NaxaShapes,
         typography = NaxaTypography,
         content = content
     )
+    }
 }
 
 @Composable
@@ -132,4 +149,40 @@ internal fun NaxaReadingPane(
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.widthIn(max = 900.dp).fillMaxWidth(), content = content)
     }
+}
+
+private data class Appearance(val mode: String, val choose: (String) -> Unit)
+private val LocalAppearance = compositionLocalOf { Appearance("system") {} }
+
+@Composable
+internal fun AppearanceButton(expanded: Boolean = false) {
+    val appearance = LocalAppearance.current
+    var open by remember { mutableStateOf(false) }
+    val options = mapOf("system" to "Comme le téléphone", "light" to "Clair", "dark" to "Sombre")
+    if (expanded) {
+        OutlinedButton({ open = true }, Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Contrast, null)
+            Spacer(Modifier.width(10.dp))
+            Text("Apparence · " + options[appearance.mode])
+        }
+    } else IconButton({ open = true }) { Icon(Icons.Rounded.Contrast, "Apparence") }
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("Apparence") },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                options.forEach { (key, label) ->
+                    val selected = appearance.mode == key
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(
+                        selected, role = Role.RadioButton, onClick = { appearance.choose(key) }
+                    ), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected, null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(label)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ open = false }) { Text("Fermer") } }
+    )
 }

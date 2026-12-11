@@ -54,6 +54,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -486,12 +489,16 @@ private fun LoginScreen(
     }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     NaxaReadingPane(Modifier.fillMaxSize()) {
     Column(
         Modifier.widthIn(max = 480.dp).fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        NaxaBrandWordmark()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            NaxaBrandWordmark()
+            AppearanceButton()
+        }
         Spacer(Modifier.height(26.dp))
         Text("Votre pharmacie, à portée de main", style = MaterialTheme.typography.headlineMedium, color = NaxaInk)
         Spacer(Modifier.height(8.dp))
@@ -501,7 +508,13 @@ private fun LoginScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Mot de passe") },
-            singleLine = true, visualTransformation = PasswordVisualTransformation(),
+            singleLine = true, visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton({ showPassword = !showPassword }) {
+                    Icon(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        if (showPassword) "Masquer le mot de passe" else "Afficher le mot de passe")
+                }
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         if (error != null) {
             Spacer(Modifier.height(12.dp))
@@ -676,6 +689,7 @@ private fun NativeHome(
                     } else {
                         Text("Votre compte", style = MaterialTheme.typography.titleLarge)
                         PatientShortcuts(onOpenFile)
+                        AppearanceButton(expanded = true)
                         NativeNotificationSettings(fcmRegistration)
                         TextButton(onClick = onLogout) { Text("Se déconnecter") }
                     }
