@@ -281,6 +281,7 @@ private fun NaxaRoot(
                         currentProfile != null && NaxaNativeRole.supportsAdminWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
                             NativeAdminWorkspaceScreen(
                                 repository = adminDashboard,
+                                operations = remember(repository, currentProfile) { NativeOperations(repository, currentProfile) },
                                 deepLinkNotice = deepLinkNotice,
                                 onOpenNotifications = { open(NotificationsRoute) },
                                 onLogout = ::logout

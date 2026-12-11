@@ -98,6 +98,7 @@ private val nativeAdminSections = listOf(
 @Composable
 internal fun NativeAdminWorkspaceScreen(
     repository: AdminDashboardRepository,
+    operations: NativeOperations,
     deepLinkNotice: String?,
     onOpenNotifications: () -> Unit,
     onLogout: () -> Unit
@@ -128,39 +129,15 @@ internal fun NativeAdminWorkspaceScreen(
                 )
             } else {
                 val section = nativeAdminSections[selectedSection - 1]
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(section.title, color = NaxaInk, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(section.subtitle, color = NaxaMuted, fontSize = 13.sp)
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = NaxaAmber),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text(
-                            "Les opérations de cette rubrique sont accessibles depuis l’administration Web.",
-                            Modifier.padding(14.dp),
-                            color = NaxaOnAmber,
-                            fontSize = 12.sp
-                        )
-                    }
-                    section.modules.forEach { (title, description) ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = NaxaCard),
-                            shape = RoundedCornerShape(15.dp)
-                        ) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(15.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(title, color = NaxaInk, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text(description, color = NaxaMuted, fontSize = 12.sp)
-                            }
-                        }
-                    }
+                val source = when (selectedSection) {
+                    1 -> Register.OFFICE
+                    2 -> Register.PROMOTERS
+                    3 -> Register.PARTNER
+                    4 -> Register.PAYMENTS
+                    5 -> Register.ORDERS
+                    else -> Register.AUDIT
                 }
+                RegisterPage(operations, source, section.title)
             }
         }
     }

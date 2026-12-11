@@ -1,11 +1,6 @@
 package cm.naxa.app
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ViewModule
 import androidx.compose.material.icons.rounded.ViewModule
@@ -14,7 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 internal data class NativeWorkspaceModule(val title: String, val description: String)
@@ -365,10 +359,7 @@ internal fun NativeProfessionalWorkspaceScreen(
     val showStock = workspace == "pharmacy" && profile.effectiveRole == "gestionnaire_stock" &&
         page.title == "Stock" && activePharmacy != null && isNaxaUuid(activePharmacy)
     val sectionState = rememberSaveableStateHolder()
-    val context = LocalContext.current
-    val pharmacyPath = if (workspace == "pharmacy") pharmacyWorkspacePath(profile.effectiveRole) else null
-    val canScanAtCounter = workspace == "pharmacy" && profile.effectiveRole in setOf("pharmacien", "caisse")
-    var browserError by remember { mutableStateOf(false) }
+    val operations = remember(authRepository, profile) { NativeOperations(authRepository, profile) }
     val actions = buildList {
         add(WorkspaceAction("Notifications", onOpenNotifications))
         add(WorkspaceAction("Assistance", onOpenSupport))
@@ -390,106 +381,17 @@ internal fun NativeProfessionalWorkspaceScreen(
                     NativeStockScreen(stock, activePharmacy)
                     return@SaveableStateProvider
                 }
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    if (maxWidth >= 680.dp) {
-                        Row(Modifier.fillMaxSize().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                item { Text(page.title, style = MaterialTheme.typography.headlineSmall) }
-                                items(page.modules) { module ->
-                                    WorkspaceSection(module)
-                                }
-                            }
-                            Column(
-                                Modifier.weight(.72f),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                if (canScanAtCounter) CounterBarcodeCapture()
-                                WorkspaceAccess(
-                                    notice = definition.scopeNotice,
-                                    browserError = browserError,
-                                    onOpenWeb = pharmacyPath?.let { path ->
-                                        {
-                                            browserError = !openPharmacyWorkspace(context, path)
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    } else {
-                        LazyColumn(
-                            Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            item { Text(page.title, style = MaterialTheme.typography.headlineSmall) }
-                            item {
-                                if (canScanAtCounter) CounterBarcodeCapture()
-                                WorkspaceAccess(
-                                    notice = definition.scopeNotice,
-                                    browserError = browserError,
-                                    onOpenWeb = pharmacyPath?.let { path ->
-                                        {
-                                            browserError = !openPharmacyWorkspace(context, path)
-                                        }
-                                    }
-                                )
-                            }
-                            items(page.modules) { module -> WorkspaceSection(module) }
+                val source = professionalRegister(workspace, profile.effectiveRole, page.title)
+                if (source == null) {
+                    Text(definition.scopeNotice ?: "Accès indisponible pour ce poste.", Modifier.padding(20.dp))
+                } else {
+                    RegisterPage(operations, source, page.title) {
+                        if (workspace == "pharmacy" && profile.effectiveRole in setOf("pharmacien", "caisse") && pageIndex == 0) {
+                            CounterBarcodeCapture()
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun WorkspaceSection(module: NativeWorkspaceModule) {
-    Card(colors = CardDefaults.cardColors(containerColor = NaxaCard), shape = MaterialTheme.shapes.medium) {
-        Text(
-            module.title, style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.fillMaxWidth().padding(16.dp)
-        )
-    }
-}
-
-@Composable
-private fun WorkspaceAccess(notice: String?, browserError: Boolean, onOpenWeb: (() -> Unit)?) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (notice != null) {
-            Surface(shape = MaterialTheme.shapes.medium, color = NaxaAmber) {
-                Text(notice, Modifier.fillMaxWidth().padding(14.dp), color = NaxaOnAmber)
-            }
-        }
-        if (onOpenWeb != null) {
-            Text("Retrouvez les opérations de votre poste dans l’ERP Web.", color = NaxaMuted)
-            OutlinedButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text("Ouvrir mon poste dans le navigateur")
-            }
-        } else {
-            Text("Les opérations de cet espace ne sont pas encore disponibles dans l’application.", color = NaxaMuted)
-        }
-        if (browserError) Text("Le navigateur n’a pas pu être ouvert.", color = MaterialTheme.colorScheme.error)
-    }
-}
-
-private fun pharmacyWorkspacePath(role: String): String? = when (role) {
-    "pharmacien" -> "/pharmacie/pharmacien"
-    "caisse" -> "/pharmacie/caisse"
-    "gestionnaire_stock", "magasinier" -> "/pharmacie/gestionnaire-stock"
-    "comptable" -> "/pharmacie/comptable"
-    "promoteur" -> "/pharmacie/promoteur"
-    else -> null
-}
-
-private fun openPharmacyWorkspace(context: android.content.Context, path: String): Boolean {
-    val base = Uri.parse(BuildConfig.NAXA_BASE_URL)
-    if (base.host.isNullOrBlank() || base.scheme !in setOf("https", "http")) return false
-    val uri = base.buildUpon().encodedPath(path).clearQuery().fragment(null).build()
-    return try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
     }
 }
