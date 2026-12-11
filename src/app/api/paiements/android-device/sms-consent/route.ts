@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
+import { resolvePaymentPharmacyReader } from "@/lib/payment-pharmacy-reader";
 import { hashDeviceToken } from "@/lib/appareil-token";
 
 export const runtime = "nodejs";
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
 
     let scopeValid = false;
     if (device.workspace_type === "pharmacie") {
-      scopeValid = profile.role === "pharmacie" && profile.pharmacie_id === device.workspace_id;
+      scopeValid = (await resolvePaymentPharmacyReader(auth.supabase, auth.user.id)) === device.workspace_id;
     } else if (device.workspace_type === "partner") {
       const { data: membership } = await db.from("partner_members")
         .select("partner_id").eq("partner_id", device.workspace_id)
