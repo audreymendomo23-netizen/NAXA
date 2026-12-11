@@ -6,13 +6,16 @@ set -euo pipefail
 [[ "${GITHUB_EVENT_NAME:-}" == "push" || "${GITHUB_EVENT_NAME:-}" == "workflow_dispatch" ]]
 [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" == true ]] || { echo "::error::Archive interne interdite sur un dépôt public"; exit 1; }
 base="repos/$GITHUB_REPOSITORY/releases"
+archive_body="Archive technique privée, NON distribuable en production. SHA: $GITHUB_SHA; run: $GITHUB_RUN_ID. Les APK debug ciblent exclusivement Replay."
+# Keep draft tag resolution on the default branch. The build SHA is bound in
+# the private draft metadata and verified again before each binary upload.
 mode="$1"; shift
 if [[ "$mode" == prepare ]]; then
   scope="$1"
   [[ "$scope" == android-main || "$scope" == android-emulator || "$scope" == android-payment || "$scope" == support || "$scope" == probe ]]
   tag="naxa-internal-$scope-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-  release="$(gh api --method POST "$base" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -f name="NAXA internal $scope $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" -F draft=true -F prerelease=true -f body="Archive technique privée, NON distribuable en production. SHA: $GITHUB_SHA; run: $GITHUB_RUN_ID. Les APK debug ciblent exclusivement Replay.")"
-  id="$(jq -er --arg tag "$tag" --arg sha "$GITHUB_SHA" 'select(.draft == true and .tag_name == $tag and .target_commitish == $sha) | .id' <<<"$release")"
+  release="$(gh api --method POST "$base" -f tag_name="$tag" -f target_commitish=main -f name="NAXA internal $scope $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" -F draft=true -F prerelease=true -f body="$archive_body")"
+  id="$(jq -er --arg tag "$tag" --arg body "$archive_body" 'select(.draft == true and .tag_name == $tag and .target_commitish == "main" and .body == $body) | .id' <<<"$release")"
   echo "release_id=$id" >> "$GITHUB_OUTPUT"
   echo "Archive interne privée: $(jq -r .html_url <<<"$release")"
 elif [[ "$mode" == upload ]]; then
@@ -23,7 +26,7 @@ elif [[ "$mode" == upload ]]; then
     *) echo "::error::Type de fichier non autorisé"; exit 1 ;;
   esac
   release="$(gh api "$base/$id")"
-  jq -e --arg sha "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 'select(.draft == true and .target_commitish == $sha and (.tag_name | endswith($run)))' <<<"$release" >/dev/null
+  jq -e --arg body "$archive_body" --arg run "-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 'select(.draft == true and .target_commitish == "main" and .body == $body and (.tag_name | endswith($run)))' <<<"$release" >/dev/null
   digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
   bytes="$(stat -c '%s' "$file")"
   asset="$(gh api --method POST "https://uploads.github.com/$base/$id/assets?name=$name" -H 'Content-Type: application/octet-stream' --input "$file")"

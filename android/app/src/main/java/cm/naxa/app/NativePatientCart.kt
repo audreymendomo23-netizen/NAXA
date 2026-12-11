@@ -157,12 +157,19 @@ internal class NativeCartState(
 internal fun NativePatientCartScreen(
     cart: NativeCartState,
     repository: NativePatientReservationRepository,
+    deliveryQuotes: NativePatientDeliveryQuoteRepository,
+    pharmacies: PharmacyRepository,
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    var quotePharmacy by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedPharmacy by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+
+    quotePharmacy?.let { (id, name) ->
+        NativePatientDeliveryQuoteDialog(id, name, deliveryQuotes, pharmacies) { quotePharmacy = null }
+    }
 
     val confirmation = selectedPharmacy?.let { pharmacy -> cart.lines.filter { it.pharmacyId == pharmacy } }
     if (!confirmation.isNullOrEmpty()) {
@@ -257,6 +264,11 @@ internal fun NativePatientCartScreen(
                             onClick = { selectedPharmacy = pharmacyId }, enabled = !sending,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) { Text(if (pending) "Reprendre la réservation" else "Réserver dans cette pharmacie") }
+                        OutlinedButton(
+                            onClick = { quotePharmacy = pharmacyId to items.first().pharmacyName },
+                            enabled = !pending && !sending,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { Text("Estimer la livraison") }
                     }
                 }
             }

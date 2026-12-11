@@ -384,7 +384,8 @@ private fun NaxaRoot(
                                 entry<PatientCartRoute> {
                                     if (patientCart != null) {
                                         val reservations = remember(repository) { NativePatientReservationRepository(repository) }
-                                        NativePatientCartScreen(patientCart, reservations, onBack = ::goBack)
+                                        val quotes = remember(repository) { NativePatientDeliveryQuoteRepository(repository) }
+                                        NativePatientCartScreen(patientCart, reservations, quotes, pharmacies, onBack = ::goBack)
                                     }
                                     else LaunchedEffect(Unit) { goBack() }
                                 }

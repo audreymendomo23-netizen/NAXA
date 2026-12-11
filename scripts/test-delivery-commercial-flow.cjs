@@ -65,7 +65,7 @@ test("le devis routier conserve le barème progressif et affecte 100 % des frais
 });
 
 test("le Client demande la livraison avant paiement et choisit le paiement seulement après confirmation Stock", () => {
-  assert.match(files.checkout, /p_paiement_mode:delivery\?"a_convenir":method/);
+  assert.match(files.checkout, /p_paiement_mode:delivery\?null:method/);
   assert.match(files.checkout, /\/api\/livraison\/devis/);
   assert.match(files.checkout, /delivery_quote_id/);
   assert.match(files.checkout, /Calculer les frais de livraison/);
