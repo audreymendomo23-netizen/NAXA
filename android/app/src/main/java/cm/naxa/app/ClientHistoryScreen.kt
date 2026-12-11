@@ -157,9 +157,11 @@ internal fun NativeClientOrderDetailScreen(
     repository: ClientHistoryRepository,
     clientId: String,
     orderId: String,
+    auth: AuthRepository,
     onBack: () -> Unit
 ) {
-    var request by remember(orderId) { mutableIntStateOf(0) }
+    val actionsRepository = remember(auth) { NativePatientOrderActionsRepository(auth) }
+    var request by remember(clientId, orderId) { mutableIntStateOf(0) }
     var order by remember(clientId, orderId) { mutableStateOf<ClientReservationHistory?>(null) }
     var loading by remember(clientId, orderId) { mutableStateOf(true) }
     var error by remember(clientId, orderId) { mutableStateOf<String?>(null) }
@@ -191,8 +193,10 @@ internal fun NativeClientOrderDetailScreen(
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             order?.let { current ->
                 ReservationHistoryCard(current, eventLimit = 25)
-                if (current.orderStatus == "en_attente_pharmacie") {
-                    Text("La pharmacie doit confirmer votre demande avant le choix du paiement.")
+                if (!loading && error == null) {
+                    androidx.compose.runtime.key(clientId, orderId, request) {
+                        NativePatientOrderActions(current, actionsRepository, refreshOrder = { request++ })
+                    }
                 }
             }
             OutlinedButton(onClick = { request++ }, enabled = !loading) { Text("Actualiser le suivi") }
