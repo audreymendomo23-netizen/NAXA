@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
+import { resolvePaymentPharmacyReader } from "@/lib/payment-pharmacy-reader";
 import { createDeviceToken, hashDeviceToken } from "@/lib/appareil-token";
 
 export const runtime = "nodejs";
@@ -29,9 +30,8 @@ export async function POST(request: Request) {
     let workspaceId: string | null = null;
     if (workspace === "admin" && profile.role === "admin") {
       workspaceId = auth.user.id;
-    } else if (workspace === "pharmacie" && profile.role === "pharmacie" && profile.pharmacie_id) {
-      const { data: pharmacy } = await db.from("pharmacies").select("id,actif").eq("id", profile.pharmacie_id).maybeSingle();
-      if (pharmacy?.actif === true) workspaceId = pharmacy.id;
+    } else if (workspace === "pharmacie") {
+      workspaceId = await resolvePaymentPharmacyReader(auth.supabase, auth.user.id);
     } else if (workspace === "partner") {
       let query = db.from("partner_members").select("partner_id,partners!inner(id,status)")
         .eq("user_id", auth.user.id).in("member_role", ["owner", "manager"]);
@@ -48,6 +48,7 @@ export async function POST(request: Request) {
       user_id: auth.user.id, workspace_type: workspace, workspace_id: workspaceId,
       installation_id: installationId, device_name: deviceName, device_token_hash: hashDeviceToken(token),
       notification_consent_at: body.notificationConsent === true ? now : null,
+      sms_consent_at: null, // New enrollment/rotated device token always requires fresh consent.
       is_active: true, paired_at: now, last_seen_at: now, updated_at: now,
     }, { onConflict: "user_id,installation_id,workspace_type,workspace_id" })
       .select("id,workspace_type,workspace_id,device_name,is_active").single();
