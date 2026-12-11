@@ -191,6 +191,7 @@ BEGIN
     RAISE EXCEPTION 'La vente POS n''atteste pas le débit physique exécuté';
   END IF;
 
+  IF (SELECT paiement_mode FROM public.reservations WHERE id=v_order_b) IS DISTINCT FROM 'especes_livraison' THEN RAISE EXCEPTION 'Mode espèces livraison non conservé'; END IF;
   PERFORM set_config('request.jwt.claim.sub',v_client::text,true);
   IF NOT public.naxa_delivery_confirm_received(v_mission,'Réception E2E confirmée') THEN RAISE EXCEPTION 'Confirmation Client refusée'; END IF;
   IF NOT public.naxa_delivery_confirm_received(v_mission,'Réception E2E confirmée') THEN RAISE EXCEPTION 'Rejeu réception refusé'; END IF;
@@ -214,5 +215,5 @@ BEGIN
 END;
 $naxa_delivery_stock_test$;
 
-SELECT true AS native_delivery,true AS before_approval_refused,true AS mtn_mode,true AS orange_mode,true AS gps_visible,true AS gps_isolated,true AS early_receipt_refused,true AS receipt_once,true AS double_confirmation,true AS stock_once,true AS cash_reconciled FROM pg_temp.naxa_delivery_stock_test_result;
+SELECT true AS native_delivery,true AS before_approval_refused,true AS mtn_mode,true AS orange_mode,true AS gps_visible,true AS gps_isolated,true AS early_receipt_refused,true AS receipt_once,true AS double_confirmation,true AS stock_once,true AS cash_reconciled,true AS cash_delivery_mode_preserved FROM pg_temp.naxa_delivery_stock_test_result;
 ROLLBACK;
