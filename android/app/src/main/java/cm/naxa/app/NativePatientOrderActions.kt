@@ -1,0 +1,298 @@
+package cm.naxa.app
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.IOException
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.TimeUnit
+
+internal object PatientOrderPolicy {
+    fun canChoosePayment(status: String?, paymentStatus: String, approved: String?): Boolean =
+        !approved.isNullOrBlank() && status in setOf("acceptee", "preparation", "livreur_assigne", "en_livraison") &&
+            paymentStatus in setOf("en_attente", "non_effectue", "non_paye", "pending", "a_payer")
+    fun canConfirmReceipt(status: String?, confirmed: String?): Boolean =
+        status == "arrived" && confirmed.isNullOrBlank()
+    fun validPosition(lat: Double, lng: Double): Boolean = lat.isFinite() && lng.isFinite() &&
+        lat in -90.0..90.0 && lng in -180.0..180.0
+    fun validMerchant(channel: String, code: String, amount: Long, expected: Long, ussd: String): Boolean =
+        amount > 0 && amount == expected && code.matches(Regex("[0-9]{6}")) &&
+            when (channel) {
+                "mtn_momo" -> ussd == "*126*4*$code*$amount#"
+                "orange_money" -> ussd == "#150*47#"
+                else -> false
+            }
+}
+
+internal class NativePatientOrderActionsRepository(private val auth: AuthRepository) {
+    private val http = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(false).followSslRedirects(false).build()
+    private suspend fun call(path: String, body: JSONObject?, rpc: Boolean): String {
+        val token = auth.currentAccessToken()
+        return withContext(Dispatchers.IO) {
+            val base = if (rpc) BuildConfig.SUPABASE_URL else BuildConfig.NAXA_BASE_URL
+            if (base.isBlank() || (rpc && BuildConfig.SUPABASE_ANON_KEY.isBlank()))
+                throw IOException("Service indisponible.")
+            val request = Request.Builder().url(base.trimEnd('/') + path)
+                .header("Authorization", "Bearer $token").header("Cache-Control", "no-store")
+                .header("Accept", "application/json")
+            if (rpc) request.header("apikey", BuildConfig.SUPABASE_ANON_KEY)
+            if (body != null) request.post(body.toString().toRequestBody("application/json".toMediaType()))
+            else request.get()
+            http.newCall(request.build()).execute().use { response ->
+                if (!response.isSuccessful) throw IOException(
+                    if (response.code == 401 || response.code == 403) "Session ou autorisation invalide."
+                    else "Opération non confirmée. Actualisez avant de réessayer."
+                )
+                response.body?.string().orEmpty()
+            }
+        }
+    }
+    private fun checked(id: String): String {
+        require(isNaxaUuid(id))
+        return id
+    }
+    suspend fun tracking(orderId: String): JSONObject? {
+        val raw = call("/rest/v1/rpc/naxa_delivery_tracking", JSONObject().put("p_reservation", checked(orderId)), true)
+        return if (raw.trim() == "null") null else JSONObject(raw)
+    }
+    suspend fun confirmReceipt(missionId: String, note: String) {
+        call("/rest/v1/rpc/naxa_delivery_confirm_received",
+            JSONObject().put("p_mission", checked(missionId)).put("p_note", note.trim().take(500).ifBlank { null } ?: JSONObject.NULL), true)
+    }
+    suspend fun chooseMode(orderId: String, mode: String) {
+        require(mode in setOf("mtn_marchand", "orange_money"))
+        call("/rest/v1/rpc/naxa_client_set_delivery_payment_mode",
+            JSONObject().put("p_reservation", checked(orderId)).put("p_mode", mode), true)
+    }
+    suspend fun paymentDetails(orderId: String): JSONObject =
+        JSONObject(call("/api/pay/" + checked(orderId), null, false))
+    suspend fun confirmation(orderId: String): JSONObject =
+        JSONObject(call("/api/client/paiements/livraison/confirmation/" + checked(orderId), null, false))
+    suspend fun declare(orderId: String, channel: String, amount: Long, reference: String, payer: String, paidAt: String) {
+        require(channel in setOf("mtn_momo", "orange_money") && amount > 0 && reference.trim().length in 5..120)
+        val fields = JSONObject().put("amount", "manual_entry").put("paidAt", "manual_entry")
+            .put("reference", "manual_entry").put("payerNumber", if (payer.isBlank()) "not_provided" else "manual_entry")
+        call("/api/client/paiements/livraison/share", JSONObject().put("reservationId", checked(orderId))
+            .put("canal", channel).put("smsText", "").put("amount", amount).put("reference", reference.trim())
+            .put("payerNumber", payer.trim()).put("paidAt", paidAt).put("fieldSources", fields), false)
+    }
+}
+
+private fun JSONObject.present(key: String): String? =
+    if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() && it != "null" }
+
+private fun lifecycleOwner(context: Context): LifecycleOwner? {
+    if (context is LifecycleOwner) return context
+    return if (context is ContextWrapper && context.baseContext !== context) lifecycleOwner(context.baseContext) else null
+}
+
+@Composable
+internal fun NativePatientOrderActions(
+    order: ClientReservationHistory,
+    repository: NativePatientOrderActionsRepository,
+    refreshOrder: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val owner = remember(context) { lifecycleOwner(context) }
+    var tracking by remember(order.id) { mutableStateOf<JSONObject?>(null) }
+    var details by remember(order.id, order.paymentMode, order.paymentStatus) { mutableStateOf<JSONObject?>(null) }
+    var confirmation by remember(order.id) { mutableStateOf<JSONObject?>(null) }
+    var busy by remember(order.id) { mutableStateOf(false) }
+    var uncertain by remember(order.id) { mutableStateOf(false) }
+    var error by remember(order.id) { mutableStateOf<String?>(null) }
+    var trackingError by remember(order.id) { mutableStateOf(false) }
+    var reference by remember(order.id) { mutableStateOf("") }
+    var payer by remember(order.id) { mutableStateOf("") }
+    var note by remember(order.id) { mutableStateOf("") }
+    var amount by remember(order.id, order.total, order.deliveryFee) { mutableStateOf((order.total + order.deliveryFee).toString()) }
+    val dateFormat = remember { DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm") }
+    var paidAt by remember(order.id) { mutableStateOf(LocalDateTime.now(ZoneId.of("Africa/Douala")).format(dateFormat)) }
+    val channel = when (order.paymentMode) {
+        "mtn_marchand" -> "mtn_momo"
+        "orange_money" -> "orange_money"
+        else -> null
+    }
+    val canPay = PatientOrderPolicy.canChoosePayment(order.orderStatus, order.paymentStatus, order.stockConfirmedAt)
+    val payable = order.total + order.deliveryFee
+    suspend fun refreshTracking() {
+        try {
+            tracking = repository.tracking(order.id)
+            trackingError = false
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { tracking = null; trackingError = true }
+    }
+    LaunchedEffect(order.id, owner) {
+        if (owner != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                refreshTracking()
+                delay(15_000)
+            }
+        } else refreshTracking()
+    }
+    LaunchedEffect(order.id, order.paymentMode, order.paymentStatus, canPay, owner) {
+        suspend fun loadPayment() {
+            details = null
+            confirmation = null
+            try {
+                if (canPay && channel != null) details = repository.paymentDetails(order.id)
+                if (order.paymentStatus in setOf("a_verifier", "effectue")) confirmation = repository.confirmation(order.id)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { error = "État du paiement indisponible. Actualisez la commande." }
+        }
+        if (owner != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            loadPayment()
+            if (order.paymentStatus == "a_verifier") while (true) {
+                delay(15_000)
+                try { confirmation = repository.confirmation(order.id) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { confirmation = null }
+            }
+        } else loadPayment()
+    }
+    fun action(block: suspend () -> Unit) {
+        if (busy || uncertain) return
+        busy = true
+        error = null
+        scope.launch {
+            try { block(); refreshOrder() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                uncertain = true
+                details = null
+                error = "Résultat non confirmé. Actualisez l’état serveur avant toute nouvelle action."
+            } finally { busy = false }
+        }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Paiement", style = MaterialTheme.typography.titleLarge)
+        when {
+            order.paymentStatus == "effectue" -> Text("Paiement confirmé par la pharmacie.")
+            order.paymentStatus == "a_verifier" -> {
+                val receipt = confirmation?.optJSONObject("confirmation")
+                if (confirmation?.optString("status") == "financially_confirmed_waiting_pos" && receipt != null) {
+                    Text("Rapprochement confirmé. Ticket Caisse encore attendu.")
+                    receipt.present("receiptNumber")?.let { Text("Reçu : $it") }
+                    receipt.present("transactionReference")?.let { Text("Référence : $it") }
+                    if (!receipt.isNull("amount")) Text("Montant confirmé : ${receipt.optLong("amount")} FCFA")
+                } else Text("Déclaration transmise. Le rapprochement reste à vérifier.")
+            }
+            !canPay -> Text("Le paiement sera proposé après accord de l’officine, lorsque la commande sera éligible.")
+            else -> {
+                Text("Total articles et livraison : $payable FCFA")
+                if (order.paymentMode == "especes_livraison") {
+                    Text("Espèces à la remise : le règlement sera rapproché par la Caisse.")
+                } else {
+                    OutlinedButton(onClick = { action { repository.chooseMode(order.id, "mtn_marchand") } }, enabled = !busy && !uncertain) { Text("MTN Mobile Money") }
+                    OutlinedButton(onClick = { action { repository.chooseMode(order.id, "orange_money") } }, enabled = !busy && !uncertain) { Text("Orange Money") }
+                    val d = details
+                    val code = d?.present("merchant_code")
+                    val ussd = d?.present("ussd")
+                    val expiry = d?.present("intent_expires_at")?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                    val valid = d != null && channel != null && code != null && ussd != null &&
+                        d.present("canal") == channel && !d.present("merchant_name").isNullOrBlank() &&
+                        expiry != null && expiry.isAfter(Instant.now()) &&
+                        PatientOrderPolicy.validMerchant(channel, code, d.optLong("total", -1), payable, ussd)
+                    if (valid && d != null && ussd != null && channel != null) {
+                        Text("Bénéficiaire : ${d.present("merchant_name")}")
+                        Text("Code marchand : $code")
+                        Text("Téléphone : ${d.present("merchant_phone") ?: "Non renseigné"}")
+                        Button(enabled = !busy && !uncertain, onClick = {
+                            if (expiry?.isAfter(Instant.now()) != true) {
+                                details = null
+                                error = "Coordonnées expirées. Actualisez avant de payer."
+                            } else try {
+                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", ussd, null)))
+                            } catch (_: Exception) { error = "Composeur indisponible." }
+                        }) { Text("Ouvrir le composeur") }
+                        Text("Vérifiez le bénéficiaire. NAXA ne demande jamais votre code secret et ne valide pas un paiement sur une simple déclaration.")
+                        OutlinedTextField(value = reference, onValueChange = { reference = it.take(120) }, label = { Text("Référence opérateur") }, singleLine = true)
+                        OutlinedTextField(value = payer, onValueChange = { payer = it.take(40) }, label = { Text("Numéro payeur (facultatif)") }, singleLine = true)
+                        OutlinedTextField(value = amount, onValueChange = { amount = it.take(14) }, label = { Text("Montant déclaré (FCFA)") }, singleLine = true)
+                        OutlinedTextField(value = paidAt, onValueChange = { paidAt = it.take(16) }, label = { Text("Date et heure (AAAA-MM-JJ HH:mm)") }, singleLine = true)
+                        val numeric = amount.toLongOrNull()
+                        val instant = runCatching { LocalDateTime.parse(paidAt, dateFormat).atZone(ZoneId.of("Africa/Douala")).toInstant() }.getOrNull()
+                        Button(enabled = !busy && !uncertain && reference.trim().length >= 5 && numeric != null && numeric > 0 && instant != null,
+                            onClick = { action { repository.declare(order.id, channel, requireNotNull(numeric), reference, payer, requireNotNull(instant).toString()) } }) {
+                            Text("Transmettre la déclaration")
+                        }
+                    } else if (channel != null) Text("Coordonnées marchandes indisponibles ou expirées. Actualisez avant tout paiement.")
+                }
+            }
+        }
+        HorizontalDivider()
+        Text("Suivi du livreur", style = MaterialTheme.typography.titleLarge)
+        if (trackingError) Text("Suivi momentanément indisponible.", color = MaterialTheme.colorScheme.error)
+        val t = tracking
+        if (t == null && !trackingError) Text("Aucune mission attribuée ou disponible.")
+        if (t != null) {
+            val status = t.present("statut")
+            Text(when (status) {
+                "available" -> "Recherche d’un livreur"
+                "accepted" -> "Livreur attribué"
+                "picked_up" -> "En route"
+                "arrived" -> "Livreur arrivé"
+                "delivered" -> "Livraison confirmée"
+                "failed" -> "Difficulté signalée"
+                "cancelled" -> "Livraison annulée"
+                else -> "État en cours de vérification"
+            })
+            val events = t.optJSONArray("events")
+            val position = if (events == null) null else (0 until events.length()).mapNotNull { events.optJSONObject(it) }
+                .filter { it.optString("event_type") == "location" && PatientOrderPolicy.validPosition(it.optDouble("latitude"), it.optDouble("longitude")) }
+                .mapNotNull { item -> runCatching { Instant.parse(item.getString("created_at")) }.getOrNull()?.let { it to item } }
+                .maxByOrNull { it.first }
+            if (position != null && status in setOf("accepted", "picked_up", "arrived")) {
+                val lat = position.second.optDouble("latitude")
+                val lng = position.second.optDouble("longitude")
+                Text("Dernière position reçue : ${position.first.atZone(ZoneId.of("Africa/Douala")).format(dateFormat)}")
+                OutlinedButton(onClick = {
+                    try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng"))) }
+                    catch (_: Exception) { error = "Aucune application de cartographie disponible." }
+                }) { Text("Voir la position sur la carte") }
+            }
+            val mission = t.present("mission_id")
+            val received = t.present("client_confirme_at")
+            if (status == "arrived") {
+                Text("Votre confirmation : ${if (received == null) "en attente" else "enregistrée"}")
+                Text("Confirmation du livreur : ${if (t.present("livreur_confirme_at") == null) "en attente" else "enregistrée"}")
+                if (mission != null && isNaxaUuid(mission) && PatientOrderPolicy.canConfirmReceipt(status, received)) {
+                    OutlinedTextField(value = note, onValueChange = { note = it.take(500) }, label = { Text("Commentaire facultatif") })
+                    Button(enabled = !busy && !uncertain, onClick = {
+                        action { repository.confirmReceipt(mission, note); note = ""; refreshTracking() }
+                    }) { Text("Confirmer que j’ai reçu la commande") }
+                }
+            }
+        }
+        if (busy) CircularProgressIndicator()
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        OutlinedButton(enabled = !busy, onClick = { refreshOrder() }) { Text("Recharger les états serveur") }
+    }
+}
