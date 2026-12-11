@@ -82,6 +82,19 @@ jobs:
             adb shell 'run-as cm.naxa.app sh -c "cat > files/bulk02-replay-session.json"' < "$RUNNER_TEMP/naxa-bulk02-session.json"
             adb shell am instrument -w -e class cm.naxa.app.NativePatientReplayAuthTest cm.naxa.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/bulk02-auth-test.txt"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/bulk02-auth-test.txt"
+      - name: Actual cashier enrollment, consent, raw SMS pair and revocation
+        env:
+          NAXA_REPLAY_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+          NAXA_REPLAY_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+          NAXA_STORAGE_E2E_PROMOTEUR_EMAIL: ${{ secrets.NAXA_STORAGE_E2E_PROMOTEUR_EMAIL }}
+          NAXA_STORAGE_E2E_PROMOTEUR_PASSWORD: ${{ secrets.NAXA_STORAGE_E2E_PROMOTEUR_PASSWORD }}
+        run: node scripts/e2e/bulk02-merchant-sms-replay.cjs run
+      - name: Clean merchant evidence and ephemeral professional fixture
+        if: always()
+        env:
+          NAXA_REPLAY_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+          NAXA_REPLAY_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+        run: node scripts/e2e/bulk02-merchant-sms-replay.cjs cleanup
       - name: Revoke ephemeral Patient and clean local fixture
         if: always()
         env:
