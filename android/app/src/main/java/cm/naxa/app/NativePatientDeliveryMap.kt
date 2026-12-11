@@ -3,6 +3,8 @@ package cm.naxa.app
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Column
@@ -36,16 +38,22 @@ internal object NativeDeliveryMapUrl {
 @Composable
 internal fun NativePatientDeliveryMap(lat: Double, lng: Double, orderId: String) {
     var enabled by remember(orderId) { mutableStateOf(false) }
+    var loading by remember(orderId) { mutableStateOf(false) }
+    var failed by remember(orderId) { mutableStateOf(false) }
+    var retry by remember(orderId) { mutableIntStateOf(0) }
     val url = remember(lat, lng) { runCatching { NativeDeliveryMapUrl.build(lat, lng) }.getOrNull() }
     if (url == null) { Text("Carte indisponible pour cette position."); return }
     Column(Modifier.fillMaxWidth()) {
         if (!enabled) {
             Text("La carte OpenStreetMap nécessite de transmettre la position du livreur au fournisseur de carte.")
-            OutlinedButton(onClick = { enabled = true }) { Text("Afficher la carte dans NAXA") }
+            OutlinedButton(onClick = { failed = false; loading = true; enabled = true }) { Text("Afficher la carte dans NAXA") }
         } else {
             AndroidView(factory = { context ->
                 WebView(context).apply {
                     settings.javaScriptEnabled = true
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.loadsImagesAutomatically = true
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
                     settings.domStorageEnabled = false
@@ -54,11 +62,30 @@ internal fun NativePatientDeliveryMap(lat: Double, lng: Double, orderId: String)
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                             request.isForMainFrame && !NativeDeliveryMapUrl.allowedPage(request.url)
+                        override fun onPageFinished(view: WebView, url: String) {
+                            loading = false
+                        }
+                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                            if (request.isForMainFrame) { failed = true; loading = false }
+                            if (request.isForMainFrame || request.url.host?.endsWith(".tile.openstreetmap.org") == true)
+                                android.util.Log.w("NaxaDeliveryMap", "resource_error code=${error.errorCode} main=${request.isForMainFrame}")
+                        }
+                        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                            if (request.isForMainFrame) { failed = true; loading = false }
+                            if (request.isForMainFrame || request.url.host?.endsWith(".tile.openstreetmap.org") == true)
+                                android.util.Log.w("NaxaDeliveryMap", "http_error status=${response.statusCode} main=${request.isForMainFrame}")
+                        }
                     }
                 }
             }, modifier = Modifier.fillMaxWidth().height(260.dp), update = { view ->
-                if (view.tag != url) { view.tag = url; view.loadUrl(url) }
+                val requestKey = url to retry
+                if (view.tag != requestKey) { view.tag = requestKey; failed = false; loading = true; view.loadUrl(url) }
             }, onReset = null, onRelease = { view -> view.stopLoading(); view.destroy() })
+            if (loading) Text("Chargement de la carte…")
+            if (failed) {
+                Text("Carte momentanément indisponible.")
+                OutlinedButton(onClick = { retry++ }) { Text("Réessayer") }
+            }
             Text("© OpenStreetMap contributors")
             OutlinedButton(onClick = { enabled = false }) { Text("Masquer la carte") }
         }
