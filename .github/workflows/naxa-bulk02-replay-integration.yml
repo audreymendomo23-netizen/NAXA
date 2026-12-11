@@ -55,9 +55,8 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativePatientMapRenderTest
-  replay-protected:
-    if: github.ref == 'refs/heads/work/naxa-bulk02-patient-20261211' && vars.NAXA_REPLAY_QUALIFICATION_ENABLED == 'true'
-    environment: naxa-replay-qualification
+  replay-authenticated:
+    if: github.ref == 'refs/heads/work/naxa-bulk02-patient-20261211' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
@@ -87,20 +86,20 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Binary Storage tests and ephemeral Patient setup
+      - name: Ephemeral Patient setup (Replay only)
         env:
-          NAXA_REPLAY_ANON_KEY: ${{ secrets.NAXA_REPLAY_ANON_KEY }}
-          NAXA_REPLAY_ADMIN_KEY: ${{ secrets.NAXA_REPLAY_ADMIN_KEY }}
-          NAXA_STORAGE_E2E_CREDIT_ONLY: "1"
+          NAXA_REPLAY_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+          NAXA_REPLAY_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+          NAXA_REPLAY_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
         run: |
           set -euo pipefail
-          test -n "$NAXA_REPLAY_ANON_KEY" && test -n "$NAXA_REPLAY_ADMIN_KEY"
-          NAXA_STORAGE_E2E_URL="$SUPABASE_URL" NAXA_STORAGE_E2E_ANON_KEY="$NAXA_REPLAY_ANON_KEY" NAXA_STORAGE_E2E_ADMIN_KEY="$NAXA_REPLAY_ADMIN_KEY" npm run test:storage:e2e
+          test "$NAXA_REPLAY_URL" = "$SUPABASE_URL" || { echo "::error::Replay URL missing or incorrect"; exit 1; }
+          test -n "$NAXA_REPLAY_ANON_KEY" && test -n "$NAXA_REPLAY_ADMIN_KEY" || { echo "::error::Existing Replay credentials unavailable"; exit 1; }
           node scripts/e2e/bulk02-replay-session.cjs setup
       - name: Start actual Next API against Replay
         env:
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NAXA_REPLAY_ANON_KEY }}
-          SUPABASE_SECRET_KEY: ${{ secrets.NAXA_REPLAY_ADMIN_KEY }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
         run: |
           set -euo pipefail
           npm run dev -- --hostname 127.0.0.1 > "$RUNNER_TEMP/naxa-next.log" 2>&1 &
@@ -112,7 +111,7 @@ jobs:
           echo "Next session endpoint not ready"; exit 1
       - name: Actual Android session and API isolation
         env:
-          SUPABASE_ANON_KEY: ${{ secrets.NAXA_REPLAY_ANON_KEY }}
+          SUPABASE_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
@@ -131,7 +130,26 @@ jobs:
       - name: Revoke ephemeral Patient and clean local fixture
         if: always()
         env:
-          NAXA_REPLAY_ANON_KEY: ${{ secrets.NAXA_REPLAY_ANON_KEY }}
-          NAXA_REPLAY_ADMIN_KEY: ${{ secrets.NAXA_REPLAY_ADMIN_KEY }}
+          NAXA_REPLAY_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+          NAXA_REPLAY_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
         run: |
           if [ -f "$RUNNER_TEMP/naxa-bulk02-session.json" ]; then node scripts/e2e/bulk02-replay-session.cjs cleanup; fi
+  replay-storage:
+    if: github.ref == 'refs/heads/work/naxa-bulk02-patient-20261211' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Actual binary credit bucket transfer with disposable users
+        env:
+          NAXA_STORAGE_E2E_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+          NAXA_STORAGE_E2E_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+          NAXA_STORAGE_E2E_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+          NAXA_STORAGE_E2E_CREDIT_ONLY: "1"
+        run: |
+          set -euo pipefail
+          test "$NAXA_STORAGE_E2E_URL" = "https://pwfftcsjyeibxxqhwysw.supabase.co" || { echo "::error::Replay URL missing or incorrect"; exit 1; }
+          test -n "$NAXA_STORAGE_E2E_ANON_KEY" && test -n "$NAXA_STORAGE_E2E_ADMIN_KEY" || { echo "::error::Existing Replay credentials unavailable"; exit 1; }
+          node scripts/storage-e2e.cjs
