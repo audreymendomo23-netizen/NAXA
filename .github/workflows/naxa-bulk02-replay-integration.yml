@@ -125,7 +125,7 @@ jobs:
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
             adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell run-as cm.naxa.app mkdir -p files
-            adb shell run-as cm.naxa.app sh -c 'cat > files/bulk02-replay-session.json' < "$RUNNER_TEMP/naxa-bulk02-session.json"
+            adb shell 'run-as cm.naxa.app sh -c "cat > files/bulk02-replay-session.json"' < "$RUNNER_TEMP/naxa-bulk02-session.json"
             adb shell am instrument -w -e class cm.naxa.app.NativePatientReplayAuthTest cm.naxa.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/bulk02-auth-test.txt"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/bulk02-auth-test.txt"
       - name: Revoke ephemeral Patient and clean local fixture
