@@ -58,7 +58,7 @@ internal fun NativePatientDeliveryMap(lat: Double, lng: Double, orderId: String)
                 }
             }, modifier = Modifier.fillMaxWidth().height(260.dp), update = { view ->
                 if (view.tag != url) { view.tag = url; view.loadUrl(url) }
-            }, onRelease = { view -> view.stopLoading(); view.destroy() })
+            }, onReset = null, onRelease = { view -> view.stopLoading(); view.destroy() })
             Text("© OpenStreetMap contributors")
             OutlinedButton(onClick = { enabled = false }) { Text("Masquer la carte") }
         }
