@@ -62,18 +62,47 @@ internal class NativeOperations(private val auth: AuthRepository, val profile: N
             else -> error("Espace inconnu")
         }
         if (column != null) url.addQueryParameter(column, "eq." + scopeId())
+        if (source == Register.TILLS) url.addQueryParameter("actif", "eq.true")
         if (source == Register.PICKUPS) url.addQueryParameter("mode", "eq.reservation")
         if (source == Register.SCRIPTS) url.addQueryParameter("source", "eq.client")
         val array = JSONArray(execute(Request.Builder().url(url.build())))
         return List(array.length()) { array.getJSONObject(it) }
     }
 
-    private suspend fun send(name: String, args: JSONObject) {
+    suspend fun counterState(till: String): CounterState {
+        require(profile.effectiveRole == "caisse" && isNaxaUuid(till))
+        suspend fun lookup(table: String, columns: String, vararg filters: Pair<String, String>): JSONObject? {
+            val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/" + table)
+                .addQueryParameter("select", columns).addQueryParameter("limit", "2")
+            filters.forEach { (column, value) -> url.addQueryParameter(column, "eq." + value) }
+            val rows = JSONArray(execute(Request.Builder().url(url.build())))
+            check(rows.length() <= 1)
+            return rows.optJSONObject(0)
+        }
+        check(lookup("caisses", "id", "id" to till, "pharmacie_id" to scopeId(), "actif" to "true") != null)
+        val session = lookup("caisses_sessions", "id,ouvert_par,fond_initial", "caisse_id" to till,
+            "statut" to "ouverte") ?: return CounterState(null, null)
+        check(session.getString("ouvert_par") == profile.userId)
+        val draft = lookup("ventes", "id,client_id,total_net,vente_lignes(produit_id,quantite,total_ligne,produits(nom,dosage))",
+            "pharmacie_id" to scopeId(), "caisse_session_id" to session.getString("id"),
+            "created_by" to profile.userId, "statut" to "brouillon")
+        return CounterState(session, draft)
+    }
+
+    suspend fun counterCall(name: String, args: JSONObject): String {
+        require(profile.effectiveRole == "caisse" && profile.activeWorkspace == "pharmacy")
+        require(name in setOf("caisse_ouvrir", "caisse_cloturer", "vente_creer", "caisse_rechercher_produit",
+            "vente_ajouter_produit", "vente_produit_retirer", "vente_brouillon_abandonner", "vente_encaisser_finaliser", "vente_ticket"))
+        return send(name, args)
+    }
+
+    private suspend fun send(name: String, args: JSONObject): String {
         val result = execute(Request.Builder().url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/rpc/" + name)
             .post(args.toString().toRequestBody("application/json; charset=utf-8".toMediaType())))
         if (result == "false" || (result.startsWith("{") && JSONObject(result).optBoolean("ok", true).not())) {
             throw IOException("Opération non confirmée. Actualisez le dossier.")
         }
+        return result
     }
 
     suspend fun recordConsultation(patient: String, reason: String, observations: String, conclusion: String, advice: String) {
@@ -129,7 +158,7 @@ internal enum class Register(val table: String, val columns: String, val order: 
     PARTNER("partners", "id,name,partner_type,city,status"),
     SERVICES("partner_products", "id,name,brand,stock_quantity,price_fcfa,status", "name.asc,id.asc"),
     PARTNER_TEAM("partner_members", "user_id,member_role,created_at", "created_at.desc,user_id"),
-    PARTNER_PAYMENTS("naxa_universe_payment_intents", "id,canal,expected_amount,status", "id.desc"),
+    PARTNER_ORDERS("universe_reservations", "id,pickup_code,total_fcfa,status,payment_status,created_at"),
     MOVEMENTS("stock_movements", "id,movement_type,quantity_delta,reason,created_at"),
     PREPARATIONS("prescription_preparations", "prescription_id,statut,notes_preparation,updated_at", "updated_at.desc,prescription_id"),
     CASH_LOG("caisse_audit_events", "id,operation,entity_type,event_at", "event_at.desc,id.desc"),

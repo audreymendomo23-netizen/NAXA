@@ -52,9 +52,7 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun signIn(email: String, password: String): AuthResult = withContext(Dispatchers.IO) {
-        sessionMutex.withLock {
-        requireConfigured()
+    private fun passwordSession(email: String, password: String): JSONObject {
         val body = JSONObject().put("email", email.trim()).put("password", password)
         val response = execute(
             Request.Builder()
@@ -64,6 +62,31 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
                 .post(body.toString().toRequestBody(jsonType))
                 .build()
         )
+        return response
+    }
+
+    suspend fun completeRegistration(details: JSONObject, password: String) = withContext(Dispatchers.IO) {
+        requireConfigured()
+        val session = passwordSession(details.getString("email"), password)
+        val token = session.getString("access_token")
+        try {
+            val result = execute(Request.Builder().url(BuildConfig.NAXA_BASE_URL.trimEnd('/') + "/api/auth/complete-signup")
+                .header("Authorization", "Bearer $token").post(details.toString().toRequestBody(jsonType)).build())
+            check(result.optBoolean("ok"))
+        } finally {
+            runCatching {
+                val logout = Request.Builder().url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/auth/v1/logout?scope=local")
+                    .header("apikey", BuildConfig.SUPABASE_ANON_KEY).header("Authorization", "Bearer $token")
+                    .post("{}".toRequestBody(jsonType)).build()
+                http.newCall(logout).execute().close()
+            }
+        }
+    }
+
+    suspend fun signIn(email: String, password: String): AuthResult = withContext(Dispatchers.IO) {
+        sessionMutex.withLock {
+        requireConfigured()
+        val response = passwordSession(email, password)
         val access = response.optString("access_token")
         val refresh = response.optString("refresh_token")
         if (access.isBlank() || refresh.isBlank()) throw IOException("Réponse Auth incomplète.")

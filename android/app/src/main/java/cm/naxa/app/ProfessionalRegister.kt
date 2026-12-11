@@ -16,7 +16,7 @@ internal fun professionalRegister(workspace: String, role: String, title: String
     if (workspace == "partner") return when (title) {
         "Tableau", "Dossier" -> PARTNER
         "Services" -> SERVICES
-        "Demandes" -> PARTNER_PAYMENTS
+        "Demandes" -> PARTNER_ORDERS
         "Équipe" -> PARTNER_TEAM
         "Rapports" -> MOVEMENTS
         else -> null

@@ -1,0 +1,209 @@
+package cm.naxa.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
+
+private class AccountFailure(message: String) : Exception(message)
+
+// OTP cookies live only for this form. A password update revokes the OTP session.
+private class AccountSession : CookieJar {
+    private val cookies = mutableListOf<Cookie>()
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        for (cookie in cookies) {
+            this.cookies.removeAll { it.name == cookie.name && it.path == cookie.path && it.domain == cookie.domain }
+            this.cookies.add(cookie)
+        }
+    }
+    override fun loadForRequest(url: HttpUrl) = cookies.filter { it.matches(url) && it.expiresAt > System.currentTimeMillis() }
+    private val client = OkHttpClient.Builder().cookieJar(this).followRedirects(false)
+        .retryOnConnectionFailure(false).callTimeout(30, TimeUnit.SECONDS).build()
+
+    suspend fun post(path: String, data: JSONObject, bearer: String? = null): JSONObject = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(BuildConfig.NAXA_BASE_URL.trimEnd('/') + "/api/auth/" + path)
+            .post(data.toString().toRequestBody("application/json".toMediaType()))
+        if (bearer != null) request.header("Authorization", "Bearer " + bearer)
+        client.newCall(request.build()).execute().use { response ->
+            val result = JSONObject(response.body?.string().orEmpty())
+            if (!response.isSuccessful || !result.optBoolean("ok", true)) {
+                throw AccountFailure(result.optString("error", "Vérifiez vos informations."))
+            }
+            result
+        }
+    }
+}
+
+private enum class AccountStep { DETAILS, CODE, PASSWORD, FINALIZE, DONE }
+
+@Composable
+internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -> Unit) {
+    val session = remember { AccountSession() }
+    val scope = rememberCoroutineScope()
+    var step by remember { mutableStateOf(AccountStep.DETAILS) }
+    var username by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var first by remember { mutableStateOf("") }
+    var last by remember { mutableStateOf("") }
+    var birth by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("+237") }
+    var consent by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var cooldown by remember { mutableIntStateOf(0) }
+    var document by remember { mutableStateOf<String?>(null) }
+    val country = mapOf("+237" to "CM", "+236" to "CF", "+235" to "TD", "+242" to "CG",
+        "+243" to "CD", "+240" to "GQ", "+241" to "GA", "+239" to "ST", "+244" to "AO",
+        "+257" to "BI", "+250" to "RW").entries.firstOrNull { phone.startsWith(it.key) }?.value
+    val details = JSONObject().put("username", username.trim().lowercase()).put("email", email.trim().lowercase())
+        .put("first_name", first.trim()).put("last_name", last.trim()).put("date_of_birth", birth)
+        .put("phone", phone).put("phone_country", country).put("consent_accepted", consent)
+
+    fun runStep(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try { action() }
+            catch (e: CancellationException) { throw e }
+            catch (e: AccountFailure) { error = e.message }
+            catch (_: Exception) { error = "Connexion interrompue. Vérifiez le réseau et réessayez." }
+            finally { busy = false }
+        }
+    }
+    fun requestCode() = runStep {
+        if (signup) {
+            val date = runCatching { LocalDate.parse(birth) }.getOrNull()
+            if (date == null || date.plusYears(18) > LocalDate.now()) throw AccountFailure("Vérifiez votre date de naissance. L’âge minimum est de 18 ans.")
+            val digits = when (country) {
+                "CF", "TD", "GA", "BI" -> 8
+                "ST" -> 7
+                null -> throw AccountFailure("Indicatif du pays non pris en charge.")
+                else -> 9
+            }
+            if (phone.length != digits + 4 || !phone.drop(1).all { it.isDigit() }) throw AccountFailure("Numéro de téléphone invalide.")
+            session.post("signup-availability", JSONObject().put("email", details.getString("email")).put("phone", phone))
+            session.post("signup-otp", details)
+        } else session.post("forgot-password", JSONObject().put("username", details.getString("username")))
+        cooldown = 60
+        code = ""
+        step = AccountStep.CODE
+    }
+    LaunchedEffect(cooldown) { if (cooldown > 0) { delay(1000); cooldown-- } }
+    BackHandler { if (document != null) document = null else if (!busy) exit() }
+    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(20.dp)) {
+        TextButton({ if (document != null) document = null else exit() }, enabled = !busy) {
+            Text(if (document != null) "Retour au formulaire" else "Retour à la connexion")
+        }
+        val asset = document
+        if (asset != null) {
+            val context = LocalContext.current
+            val copy = remember(asset) { context.assets.open(asset).bufferedReader().use { it.readText() } }
+            Text(copy, Modifier.verticalScroll(rememberScrollState()))
+            return@Column
+        }
+        key(step) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NaxaBrandWordmark()
+                Text(if (signup) "Créer mon compte" else "Retrouver mon compte", style = MaterialTheme.typography.headlineMedium)
+                when (step) {
+                    AccountStep.DETAILS -> {
+                        AccountField("Nom d’utilisateur", username, busy) { username = it }
+                        if (signup) {
+                            AccountField("Prénom", first, busy) { first = it }
+                            AccountField("Nom", last, busy) { last = it }
+                            AccountField("Adresse e-mail", email, busy, KeyboardType.Email) { email = it }
+                            AccountField("Téléphone avec indicatif", phone, busy, KeyboardType.Phone) { phone = it.filterNot(Char::isWhitespace) }
+                            AccountField("Naissance (AAAA-MM-JJ)", birth, busy) { birth = it }
+                            TextButton({ document = "conditions-utilisation.txt" }) { Text("Conditions d’utilisation") }
+                            TextButton({ document = "politique-confidentialite.txt" }) { Text("Politique de confidentialité") }
+                            Row {
+                                Checkbox(consent, { consent = it }, enabled = !busy)
+                                Text("J’accepte les conditions d’utilisation et la politique de confidentialité.")
+                            }
+                        }
+                        Button(::requestCode, enabled = !busy && username.isNotBlank() && (!signup || consent)) { Text("Recevoir mon code") }
+                    }
+                    AccountStep.CODE -> {
+                        Text("Saisissez les six chiffres reçus par e-mail.")
+                        AccountField("Code de vérification", code, busy, KeyboardType.NumberPassword) { code = it.filter(Char::isDigit).take(6) }
+                        Button({
+                            runStep {
+                                val field = if (signup) "email" else "username"
+                                session.post(if (signup) "signup-otp/verify" else "forgot-password/verify",
+                                    JSONObject().put(field, details.getString(field)).put("token", code))
+                                code = ""
+                                step = AccountStep.PASSWORD
+                            }
+                        }, enabled = !busy && code.length == 6) { Text("Vérifier mon code") }
+                        TextButton(::requestCode, enabled = !busy && cooldown == 0) {
+                            Text(if (cooldown == 0) "Renvoyer le code" else "Nouvel envoi dans $cooldown s")
+                        }
+                    }
+                    AccountStep.PASSWORD, AccountStep.FINALIZE -> {
+                        if (step == AccountStep.PASSWORD) {
+                            Text("Au moins six caractères avec une majuscule, un chiffre et un caractère spécial.")
+                            AccountField("Mot de passe", password, busy, KeyboardType.Password) { password = it }
+                            AccountField("Confirmation", confirmation, busy, KeyboardType.Password) { confirmation = it }
+                        } else Text("Mot de passe enregistré. Finalisez votre profil.")
+                        Button({
+                            runStep {
+                                if (step == AccountStep.PASSWORD) {
+                                    val result = session.post("update-user-password", JSONObject().put("password", password))
+                                    step = if (signup) AccountStep.FINALIZE else AccountStep.DONE
+                                    if (!result.optBoolean("sessionsRevoked", true)) throw AccountFailure(result.optString("warning"))
+                                }
+                                if (signup) auth.completeRegistration(details, password)
+                                password = ""
+                                confirmation = ""
+                                step = AccountStep.DONE
+                            }
+                        }, enabled = !busy && password.length >= 6 && password == confirmation) {
+                            Text(if (signup) "Finaliser mon compte" else "Modifier mon mot de passe")
+                        }
+                    }
+                    AccountStep.DONE -> {
+                        Text(if (signup) "Compte créé. Connectez-vous avec votre adresse e-mail." else "Votre mot de passe a été modifié.")
+                        Button(exit) { Text("Se connecter") }
+                    }
+                }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountField(label: String, value: String, busy: Boolean, type: KeyboardType = KeyboardType.Text, update: (String) -> Unit) {
+    OutlinedTextField(value, update, Modifier.fillMaxWidth(), label = { Text(label) }, enabled = !busy,
+        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = type),
+        visualTransformation = if (type == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None)
+}

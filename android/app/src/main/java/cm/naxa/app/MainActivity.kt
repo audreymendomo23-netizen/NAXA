@@ -256,6 +256,7 @@ private fun NaxaRoot(
                 CircularProgressIndicator(color = NaxaGreen)
             }
             profile == null && !guestMode -> LoginScreen(
+                auth = repository,
                 busy = signingIn,
                 error = error,
                 onLogin = { email, password ->
@@ -463,11 +464,18 @@ private fun AgeDeclarationScreen(onConfirm: () -> Unit, onDecline: () -> Unit) {
 
 @Composable
 private fun LoginScreen(
+    auth: AuthRepository,
     busy: Boolean,
     error: String?,
     onLogin: (String, String) -> Unit,
     onGuest: () -> Unit
 ) {
+    var accountMode by remember { mutableStateOf<Boolean?>(null) }
+    val signup = accountMode
+    if (signup != null) {
+        NativeAccountFlow(signup, auth) { accountMode = null }
+        return
+    }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     NaxaReadingPane(Modifier.fillMaxSize()) {
@@ -499,6 +507,8 @@ private fun LoginScreen(
             else Text("Se connecter")
         }
         Spacer(Modifier.height(20.dp))
+        OutlinedButton({ accountMode = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Créer mon compte") }
+        TextButton({ accountMode = false }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Mot de passe oublié") }
         TextButton(onClick = onGuest, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Text("Continuer en visiteur")
         }

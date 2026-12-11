@@ -77,7 +77,7 @@ internal fun rememberPrescriptionCapture(
 }
 
 @Composable
-internal fun CounterBarcodeCapture() {
+internal fun CounterBarcodeCapture(onCode: (String) -> Unit = {}) {
     val context = LocalContext.current
     val activity = context.findActivity()
     val haptic = LocalHapticFeedback.current
@@ -110,6 +110,7 @@ internal fun CounterBarcodeCapture() {
                         .addOnSuccessListener(activity) { barcode ->
                             scannedCode = barcode.rawValue
                             failure = scannedCode.isNullOrBlank()
+                            if (!failure) scannedCode?.let(onCode)
                             if (!failure) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             busy = false
                         }

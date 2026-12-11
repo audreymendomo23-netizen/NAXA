@@ -114,6 +114,14 @@ internal class CourierRepository(private val tokenStore: SecureTokenStore) {
             rpc(name, args.put("p_mission", missionId))
         }
 
+    suspend fun conversation(name: String, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        require(name in setOf("naxa_delivery_list_messages", "naxa_delivery_send_message",
+            "naxa_delivery_add_location", "naxa_delivery_report_issue"))
+        val result = rpc(name, args)
+        if (result == false) throw IOException("Opération refusée.")
+        result as? JSONObject ?: JSONObject()
+    }
+
     private fun rpc(name: String, payload: JSONObject): Any? {
         val token = tokenStore.read()?.first ?: throw IOException("Reconnectez-vous pour accéder à l’espace Livreur.")
         if (BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_ANON_KEY.isBlank()) {

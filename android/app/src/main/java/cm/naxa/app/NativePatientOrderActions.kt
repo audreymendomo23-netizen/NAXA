@@ -62,6 +62,13 @@ internal class NativePatientOrderActionsRepository internal constructor(private 
         require(isNaxaUuid(id))
         return id
     }
+    suspend fun conversation(name: String, args: JSONObject): JSONObject {
+        require(name in setOf("naxa_delivery_list_messages", "naxa_delivery_send_message", "naxa_delivery_send_location"))
+        val result = call("/rest/v1/rpc/" + name, args, true)
+        check(result != "false")
+        return if (result.startsWith("{")) JSONObject(result) else JSONObject()
+    }
+
     suspend fun tracking(orderId: String): JSONObject? {
         val raw = call("/rest/v1/rpc/naxa_delivery_tracking", JSONObject().put("p_reservation", checked(orderId)), true)
         return if (raw.trim() == "null") null else JSONObject(raw)
@@ -301,6 +308,9 @@ internal fun NativePatientOrderActions(
                     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng"))) }
                     catch (_: Exception) { error = "Aucune application de cartographie disponible." }
                 }) { Text("Voir la position sur la carte") }
+            }
+            if (status in setOf("accepted", "picked_up", "arrived")) {
+                DeliveryConversation(order.id, null, repository::conversation)
             }
             val mission = t.present("mission_id")
             val received = t.present("client_confirme_at")

@@ -37,7 +37,7 @@ private fun JSONObject.fields(source: Register): List<Pair<String, String>> = bu
         val label = fieldNames[field] ?: field.replace('_', ' ').replaceFirstChar { it.uppercase() }
         val value = when {
             get(field) is Boolean -> if (getBoolean(field)) "Oui" else "Non"
-            field in setOf("total", "total_net", "price_fcfa", "montant", "expected_amount", "montant_mensuel") ->
+            field in setOf("total", "total_fcfa", "total_net", "price_fcfa", "montant", "expected_amount", "montant_mensuel") ->
                 NumberFormat.getIntegerInstance(Locale.FRANCE).format(getLong(field)) + " FCFA"
             else -> optString(field).replace('_', ' ')
         }
@@ -130,6 +130,8 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                 message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
                 if (creating) {
                     item { ConsultationForm(ops, busy, ::save) }
+                } else if (row != null && source == Register.TILLS) {
+                    item { CashDesk(ops, row) }
                 } else if (row != null) {
                     items(row.fields(source)) { (label, value) ->
                         Column {

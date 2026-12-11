@@ -142,6 +142,9 @@ internal fun NativeCourierWorkspaceScreen(
                         },
                         onIntentError = { error = it }
                     )
+                    if (mission.status in setOf("accepted", "picked_up", "arrived")) {
+                        DeliveryConversation(mission.reservationId, mission.id, repository::conversation)
+                    }
                 }
             }
         }

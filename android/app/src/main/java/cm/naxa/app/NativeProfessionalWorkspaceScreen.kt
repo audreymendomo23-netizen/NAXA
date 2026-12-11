@@ -386,7 +386,7 @@ internal fun NativeProfessionalWorkspaceScreen(
                     Text(definition.scopeNotice ?: "Accès indisponible pour ce poste.", Modifier.padding(20.dp))
                 } else {
                     RegisterPage(operations, source, page.title) {
-                        if (workspace == "pharmacy" && profile.effectiveRole in setOf("pharmacien", "caisse") && pageIndex == 0) {
+                        if (workspace == "pharmacy" && profile.effectiveRole == "pharmacien" && pageIndex == 0) {
                             CounterBarcodeCapture()
                         }
                     }
