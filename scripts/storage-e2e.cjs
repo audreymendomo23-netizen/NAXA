@@ -353,6 +353,7 @@ async function run() {
         throw new Error("Refus MIME non prouvé (HTTP " + response.status + ").");
     });
 
+    if (process.env.NAXA_STORAGE_E2E_CREDIT_ONLY !== "1") {
     await check("accès direct refusé aux buckets réservés aux services et à l'administration", async () => {
       const cases = [
         [BUCKET_PHARMACY_DOCS, "storage-e2e-" + suffix + ".pdf", pdf, "application/pdf"],
@@ -462,6 +463,8 @@ async function run() {
       throw new Error("Matrice de rôles obligatoire : renseignez les identifiants Admin, Promoteur et les deux UUID de pharmacie.");
     } else {
       skipped.push("matrice Promoteur multi-pharmacies (compte et UUID de recette non configurés)");
+    }
+
     }
 
     const deleted = await removeWithUser(BUCKET_CREDIT, privatePath, userA.token);

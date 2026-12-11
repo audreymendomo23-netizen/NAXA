@@ -14,7 +14,9 @@ data class ClientReservationHistory(
     val id: String, val mode: String, val status: String, val orderStatus: String?,
     val paymentStatus: String, val paymentReference: String?, val total: Long,
     val createdAt: String, val pharmacy: String, val city: String?, val district: String?,
-    val events: List<ClientReservationEvent>
+    val events: List<ClientReservationEvent>,
+    val paymentMode: String? = null, val stockConfirmedAt: String? = null,
+    val deliveryFee: Long = 0
 )
 data class ClientReservationEvent(val id: String, val eventType: String, val toStatus: String?, val occurredAt: String)
 data class ClientPurchaseLine(
@@ -31,7 +33,7 @@ data class ClientHistorySnapshot(
 
 /** Reads only the signed-in Client's history through RLS-scoped Supabase PostgREST. */
 class ClientHistoryRepository(private val tokenStore: SecureTokenStore) {
-    private val reservationFields = "id,client_id,pharmacie_id,statut,mode,total,created_at,expires_at,commande_statut,paiement_statut,paiement_ref,pharmacies(nom,ville,quartier,adresse)"
+    private val reservationFields = "id,client_id,pharmacie_id,statut,mode,total,created_at,expires_at,commande_statut,paiement_statut,paiement_ref,paiement_mode,livraison_confirmee_stock_at,frais_livraison,pharmacies(nom,ville,quartier,adresse)"
     private val http = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.SECONDS).build()
@@ -138,7 +140,8 @@ internal fun parseClientReservationRows(rows: JSONArray): List<ClientReservation
             row.nullableString("commande_statut"), row.optString("paiement_statut", "inconnu"),
             row.nullableString("paiement_ref"), row.longOrZero("total"), row.optString("created_at"),
             pharmacy?.optString("nom").orEmpty().ifBlank { "Pharmacie" },
-            pharmacy?.nullableString("ville"), pharmacy?.nullableString("quartier"), emptyList()
+            pharmacy?.nullableString("ville"), pharmacy?.nullableString("quartier"), emptyList(),
+            row.nullableString("paiement_mode"), row.nullableString("livraison_confirmee_stock_at"), row.longOrZero("frais_livraison")
         ))
     }
 }

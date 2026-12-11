@@ -260,7 +260,11 @@ test("GPS par établissement : provenance, mise en attente et vérification Admi
   assert.match(geoForm, /setSource\("gps"\)/);
   assert.match(geoForm, /setSource\("saisie_manuelle"\)/);
   assert.match(create, /estCoordonneeCamerounaise/);
-  assert.match(create, /geo_statut: "a_verifier"/);
+  // The atomic dossier RPC owns the persistent status and audit invariant.
+  const atomicDossier = fs.readFileSync(path.join(__dirname, "..", "supabase", "reconciliation", "admin_pharmacy_dossier_atomic.sql"), "utf8");
+  assert.match(create, /sb\.rpc\("admin_create_pharmacy_dossier_once"/);
+  assert.match(atomicDossier, /insert into public\.pharmacies\([^;]*geo_statut,geo_source_type[^;]*\)\s*values\([^;]*false,false,false,'a_verifier',v_source,now\(\)\)/i);
+  assert.match(atomicDossier, /insert into public\.naxa_pharmacie_geo_audit\([^;]*statut_nouveau\)\s*values\([^;]*'creation',v_source,v_lat,v_lng,'a_verifier'\)/i);
   assert.match(create, /geo_source_type/);
   assert.match(access, /lat,lng,geo_statut,geo_source_type/);
   assert.match(promoter, /access\.activeLinkIds\.has\(pharmacieId\)/);

@@ -79,13 +79,15 @@ internal data class NativeCartLine(
 private data class NativeCartSnapshot(
     val lines: List<NativeCartLine>,
     val drafts: List<NativeReservationDraft>,
-    val deliveryDrafts: Map<String, String> = emptyMap()
+    val deliveryDrafts: Map<String, String> = emptyMap(),
+    val creditDrafts: Map<String, String> = emptyMap()
 )
 
 internal class NativeCartState(
     initial: List<NativeCartLine> = emptyList(),
     restoredDrafts: List<NativeReservationDraft> = emptyList(),
-    restoredDeliveryDrafts: Map<String, String> = emptyMap()
+    restoredDeliveryDrafts: Map<String, String> = emptyMap(),
+    restoredCreditDrafts: Map<String, String> = emptyMap()
 ) {
     var lines by mutableStateOf(
         initial.filter { it.isValid() }.distinctBy { it.pharmacyId to it.productId }.take(NativeCartLimit)
@@ -100,7 +102,27 @@ internal class NativeCartState(
     })
         private set
 
-    fun hasPending(pharmacyId: String): Boolean = pharmacyId in drafts || pharmacyId in deliveryDrafts
+    var creditDrafts by mutableStateOf(restoredCreditDrafts.filter { (pharmacy, path) ->
+        isNaxaUuid(pharmacy) && NativeCreditPolicy.validProofPath(path) &&
+            pharmacy !in drafts && pharmacy !in deliveryDrafts && lines.any { it.pharmacyId == pharmacy }
+    })
+        private set
+
+    fun hasPending(pharmacyId: String): Boolean =
+        pharmacyId in drafts || pharmacyId in deliveryDrafts || pharmacyId in creditDrafts
+
+    fun prepareCredit(pharmacyId: String, proofPath: String): List<NativeCartLine> {
+        if (hasPending(pharmacyId) || creditDrafts.isNotEmpty() || !NativeCreditPolicy.validProofPath(proofPath)) return emptyList()
+        val group = lines.filter { it.pharmacyId == pharmacyId }
+        if (group.isNotEmpty()) creditDrafts = creditDrafts + (pharmacyId to proofPath)
+        return group
+    }
+
+    fun finishCredit(pharmacyId: String, proofPath: String, requestId: String?) {
+        if (creditDrafts[pharmacyId] != proofPath || (requestId != null && !isNaxaUuid(requestId))) return
+        creditDrafts = creditDrafts - pharmacyId
+        if (requestId != null) lines = lines.filterNot { it.pharmacyId == pharmacyId }
+    }
 
     fun prepareDelivery(pharmacyId: String, quoteId: String): List<NativeCartLine> {
         if (hasPending(pharmacyId) || !isNaxaUuid(quoteId)) return emptyList()
@@ -116,7 +138,7 @@ internal class NativeCartState(
     }
 
     fun prepareReservation(pharmacyId: String): NativeReservationDraft? {
-        if (pharmacyId in deliveryDrafts) return null
+        if (pharmacyId in deliveryDrafts || pharmacyId in creditDrafts) return null
         drafts[pharmacyId]?.let { return it }
         val group = lines.filter { it.pharmacyId == pharmacyId }
         if (group.isEmpty()) return null
@@ -167,10 +189,10 @@ internal class NativeCartState(
 
     companion object {
         val saver = Saver<NativeCartState, String>(
-            save = { Json.encodeToString(NativeCartSnapshot(it.lines, it.drafts.values.toList(), it.deliveryDrafts)) },
+            save = { Json.encodeToString(NativeCartSnapshot(it.lines, it.drafts.values.toList(), it.deliveryDrafts, it.creditDrafts)) },
             restore = { serialized ->
                 runCatching { Json.decodeFromString<NativeCartSnapshot>(serialized) }
-                    .map { NativeCartState(it.lines, it.drafts, it.deliveryDrafts) }
+                    .map { NativeCartState(it.lines, it.drafts, it.deliveryDrafts, it.creditDrafts) }
                     .getOrElse {
                         NativeCartState(runCatching { Json.decodeFromString<List<NativeCartLine>>(serialized) }.getOrDefault(emptyList()))
                     }
@@ -185,12 +207,15 @@ internal fun NativePatientCartScreen(
     repository: NativePatientReservationRepository,
     deliveryQuotes: NativePatientDeliveryQuoteRepository,
     pharmacies: PharmacyRepository,
+    creditRepository: NativePatientCreditRepository,
+    clientId: String,
     onOpenOrder: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var quotePharmacy by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedPharmacy by remember { mutableStateOf<String?>(null) }
+    var creditPharmacy by remember(clientId) { mutableStateOf<Pair<String, String>?>(null) }
     var sending by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var latestOrder by remember { mutableStateOf<String?>(null) }
@@ -214,6 +239,34 @@ internal fun NativePatientCartScreen(
                 sending = false
             }
         }
+    }
+
+    fun sendCredit(pharmacyId: String, path: String, operation: suspend () -> String?) {
+        if (sending) return
+        sending = true
+        status = null
+        latestOrder = null
+        scope.launch {
+            try {
+                val receipt = operation()
+                cart.finishCredit(pharmacyId, path, receipt)
+                status = if (receipt == null) "Aucune demande enregistrée. Cette tentative est clôturée."
+                    else "Demande de crédit transmise · $receipt. En attente de décision."
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { status = "Résultat non confirmé. Vérifiez cette demande de crédit avant tout nouvel essai." }
+            finally { sending = false }
+        }
+    }
+
+    creditPharmacy?.let { (id, name) ->
+        NativeCreditDialog(name, creditRepository, onSubmit = { proof, phone, date ->
+            val path = creditRepository.newProofPath(clientId, proof.mime)
+            val group = cart.prepareCredit(id, path)
+            creditPharmacy = null
+            if (group.isNotEmpty()) sendCredit(id, path) {
+                creditRepository.submit(id, path, proof, group, phone, date)
+            }
+        }, onClose = { creditPharmacy = null })
     }
 
     quotePharmacy?.let { (id, name) ->
@@ -287,6 +340,7 @@ internal fun NativePatientCartScreen(
             cart.lines.groupBy { it.pharmacyId }.forEach { (pharmacyId, items) ->
                 val pending = cart.hasPending(pharmacyId)
                 val deliveryDraft = cart.deliveryDrafts[pharmacyId]
+                val creditDraft = cart.creditDrafts[pharmacyId]
                 Card(colors = CardDefaults.cardColors(containerColor = NaxaCard)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(items.first().pharmacyName, style = MaterialTheme.typography.titleLarge)
@@ -323,7 +377,11 @@ internal fun NativePatientCartScreen(
                             } else "Sous-total ${nativeCartMoney(knownTotal)}",
                             style = MaterialTheme.typography.titleMedium
                         )
-                        if (deliveryDraft != null) {
+                        if (creditDraft != null) {
+                            Button(enabled = !sending, onClick = {
+                                sendCredit(pharmacyId, creditDraft) { creditRepository.recover(pharmacyId, creditDraft) }
+                            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Vérifier ma demande de crédit") }
+                        } else if (deliveryDraft != null) {
                             Button(
                                 enabled = !sending,
                                 onClick = {
@@ -343,6 +401,9 @@ internal fun NativePatientCartScreen(
                                 enabled = !pending && !sending,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             ) { Text("Estimer la livraison") }
+                            OutlinedButton(enabled = !pending && !sending && cart.creditDrafts.isEmpty(),
+                                onClick = { creditPharmacy = pharmacyId to items.first().pharmacyName },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Demander un achat à crédit") }
                         }
                     }
                 }

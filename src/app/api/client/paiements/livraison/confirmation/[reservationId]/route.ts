@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ reservationId: string }> },
 ) {
   try {
@@ -14,12 +15,29 @@ export async function GET(
       return NextResponse.json({ error: "Commande invalide." }, { status: 400 });
     }
 
-    const session = supabaseServer();
-    const { data: auth, error: authError } = await session.auth.getUser();
-    if (authError || !auth.user) {
-      return NextResponse.json({ error: "Connexion Client requise." }, { status: 401 });
+    // An explicit Bearer header must never fall back to a cookie session.
+    const bearer = request.headers.has("authorization") ? await authenticateSupabaseBearer(request) : null;
+    if (bearer && !bearer.ok) return NextResponse.json({ error: "Session Client indisponible." }, { status: bearer.status, headers: { "Cache-Control": "no-store" } });
+    const sb = bearer?.ok ? bearer.supabase : supabaseServer();
+    const auth = bearer?.ok ? { user: bearer.user } : (await sb.auth.getUser()).data;
+    if (!auth.user) return NextResponse.json({ error: "Connexion Client requise." }, { status: 401 });
+    if (bearer?.ok) {
+      const [profile, businessFunction] = await Promise.all([
+        sb.from("profiles").select("actif,role,age_verified").eq("id", auth.user.id).maybeSingle(),
+        sb.rpc("naxa_business_function"),
+      ]);
+      if (profile.error || businessFunction.error) return NextResponse.json({ error: "Vérification Client indisponible." }, { status: 503 });
+      if (profile.data?.actif !== true || profile.data.role !== "client" || profile.data.age_verified !== true || businessFunction.data !== "client") {
+        return NextResponse.json({ error: "Compte Client vérifié requis." }, { status: 403 });
+      }
     }
 
+    if (bearer?.ok) {
+      const { data: order, error: orderError } = await sb.from("reservations")
+        .select("id").eq("id", reservationId).eq("client_id", auth.user.id).eq("mode", "commande").maybeSingle();
+      if (orderError) return NextResponse.json({ error: "Commande indisponible." }, { status: 503 });
+      if (!order) return NextResponse.json({ error: "Commande introuvable." }, { status: 404 });
+    }
     const db = supabaseAdmin();
     const { data: confirmation, error } = await db
       .from("naxa_delivery_payment_confirmations")

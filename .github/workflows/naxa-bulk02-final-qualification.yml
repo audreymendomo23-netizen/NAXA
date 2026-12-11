@@ -1,0 +1,63 @@
+name: NAXA BULK 02 - qualification finale laboratoire
+on:
+  push:
+    branches: [work/naxa-bulk02-patient-20261211]
+    paths: ['.github/workflows/naxa-bulk02-final-qualification.yml']
+permissions:
+  contents: read
+concurrency:
+  group: naxa-bulk02-final-lab
+  cancel-in-progress: false
+jobs:
+  android-transport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_URL: http://10.0.2.2:8765
+      SUPABASE_ANON_KEY: bulk02-lab-anon
+      NAXA_BASE_URL: http://10.0.2.2:8765
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "8.11.1"
+          cache-disabled: true
+      - name: Install SDK 36 and enable KVM
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start isolated synthetic HTTP peer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/e2e/bulk02-native-loopback.py > "$RUNNER_TEMP/bulk02-loopback.log" 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8765/health && exit 0; sleep 1; done
+          exit 1
+      - name: Run API 35 emulator Patient transport instrumentation
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            test "$SUPABASE_URL" = "http://10.0.2.2:8765" && test "$NAXA_BASE_URL" = "$SUPABASE_URL" && test -f android/settings.gradle.kts && gradle -p android --no-daemon --max-workers=2 --stacktrace :app:testDebugUnitTest :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativePatientBulk02TransportTest
+      - name: Assert actual wire evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS http://127.0.0.1:8765/results | python3 -c 'import json,sys; got=set(json.load(sys.stdin)); required=set("bearer_header anon_header no_anon_on_web no_store payment_mode_payload payment_read confirmation_read manual_declaration_payload voluntary_sms_payload tracking_payload receipt_mission receipt_note_limit invalid_bearer_denied false_ack_fixture private_proof_upload_contract actual_file_bytes credit_uses_uploaded_proof credit_items credit_recovery history_scoped_client_credit_requests history_scoped_client_credits history_scoped_client_credit_operations".split()); assert required <= got, sorted(required-got); print("NAXA_BULK02_EMULATOR_WIRE_PASS="+str(len(required)))'

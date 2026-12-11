@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 import { buildMerchantPaymentUssd } from "@/lib/merchant-payment";
 
@@ -12,15 +13,28 @@ type MerchantSnapshot = {
 };
 
 export async function GET(
-  _req: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
 
   try {
-    const sb = supabaseServer();
-    const { data: auth } = await sb.auth.getUser();
+    // An explicit Bearer header must never fall back to a cookie session.
+    const bearer = request.headers.has("authorization") ? await authenticateSupabaseBearer(request) : null;
+    if (bearer && !bearer.ok) return NextResponse.json({ error: "Session Client indisponible." }, { status: bearer.status, headers: { "Cache-Control": "no-store" } });
+    const sb = bearer?.ok ? bearer.supabase : supabaseServer();
+    const auth = bearer?.ok ? { user: bearer.user } : (await sb.auth.getUser()).data;
     if (!auth.user) return NextResponse.json({ error: "Connexion Client requise." }, { status: 401 });
+    if (bearer?.ok) {
+      const [profile, businessFunction] = await Promise.all([
+        sb.from("profiles").select("actif,role,age_verified").eq("id", auth.user.id).maybeSingle(),
+        sb.rpc("naxa_business_function"),
+      ]);
+      if (profile.error || businessFunction.error) return NextResponse.json({ error: "Vérification Client indisponible." }, { status: 503 });
+      if (profile.data?.actif !== true || profile.data.role !== "client" || profile.data.age_verified !== true || businessFunction.data !== "client") {
+        return NextResponse.json({ error: "Compte Client vérifié requis." }, { status: 403 });
+      }
+    }
 
     const { data: reservation, error } = await sb
       .from("reservations")
@@ -54,6 +68,16 @@ export async function GET(
     if (!channel) return NextResponse.json({ error: "Sélectionnez d'abord un opérateur de paiement." }, { status: 409 });
 
     const db = supabaseAdmin();
+    // The order may start with a_verifier before any declaration exists.
+    // For Android, a persisted declaration or reconciliation blocks a new payment.
+    if (bearer?.ok && isDelivery) {
+      const [declared, confirmed] = await Promise.all([
+        db.from("naxa_delivery_payment_records").select("reservation_id").eq("reservation_id", id).eq("client_id", auth.user.id).maybeSingle(),
+        db.from("naxa_delivery_payment_confirmations").select("reservation_id").eq("reservation_id", id).eq("client_id", auth.user.id).maybeSingle(),
+      ]);
+      if (declared.error || confirmed.error) return NextResponse.json({ error: "État financier indisponible." }, { status: 503 });
+      if (declared.data || confirmed.data) return NextResponse.json({ error: "Une déclaration existe déjà. Consultez le rapprochement." }, { status: 409 });
+    }
     const fraisLivraison = isDelivery ? Number(reservation.frais_livraison ?? 0) : 0;
     const expectedAmount = Number(reservation.total) + fraisLivraison;
     if (!Number.isSafeInteger(expectedAmount) || expectedAmount <= 0) {
