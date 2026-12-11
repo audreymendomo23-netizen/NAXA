@@ -33,6 +33,7 @@ class NativePatientBulk02TransportTest {
         assertEquals(2500, details.getInt("total"))
         assertEquals("123456", details.getString("merchant_code"))
         repo.declare(order, "mtn_momo", 2500, "LAB-REFERENCE", "", "2026-12-11T05:00:00Z")
+        repo.sharePayerSms(order, "mtn_momo", "BULK02 synthetic SMS only")
         val position = repo.tracking(order)!!
         assertEquals(mission, position.getString("mission_id"))
         assertEquals(4.05, position.getJSONArray("events").getJSONObject(0).getDouble("latitude"), 0.00001)
@@ -52,6 +53,16 @@ class NativePatientBulk02TransportTest {
             fail("False server acknowledgement accepted")
         } catch (_: IOException) { }
         Unit
+    }
+    @Test fun embeddedMapUrlPrivacyAndBounds() {
+        verifyLab()
+        val uri = android.net.Uri.parse(NativeDeliveryMapUrl.build(4.05, 9.7))
+        assertTrue(NativeDeliveryMapUrl.allowedPage(uri))
+        assertEquals("4.050000,9.700000", uri.getQueryParameter("marker"))
+        assertFalse(NativeDeliveryMapUrl.allowedPage(android.net.Uri.parse("https://example.invalid/export/embed.html")))
+        assertFalse(NativeDeliveryMapUrl.allowedPage(android.net.Uri.parse("http://www.openstreetmap.org/export/embed.html")))
+        assertFalse(NativeDeliveryMapUrl.allowedPage(android.net.Uri.parse("https://www.openstreetmap.org/other")))
+        assertTrue(runCatching { NativeDeliveryMapUrl.build(Double.NaN, 9.7) }.isFailure)
     }
     @Test fun actualProofBytesAndRecovery() = runBlocking {
         verifyLab()
