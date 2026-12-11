@@ -66,6 +66,9 @@ class Handler(BaseHTTPRequestHandler):
             self.verify(self.command == "GET", "confirmation_read")
             return self.send(200, {"status": "not_submitted"})
         if p == "/api/client/paiements/livraison/share":
+            if data.get("smsText"):
+                self.verify(data == {"reservationId": ORDER, "canal": "mtn_momo", "smsText": "BULK02 synthetic SMS only"}, "voluntary_sms_payload")
+                return self.send(202, {"received": True, "status": "awaiting_merchant_sms"})
             self.verify(data.get("reservationId") == ORDER and data.get("canal") == "mtn_momo" and data.get("amount") == 2500 and data.get("smsText") == "" and data.get("fieldSources", {}).get("amount") == "manual_entry", "manual_declaration_payload")
             return self.send(202, {"received": True, "status": "manual_review"})
         if p == "/rest/v1/rpc/naxa_delivery_tracking":
