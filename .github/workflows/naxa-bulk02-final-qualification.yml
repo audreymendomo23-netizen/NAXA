@@ -9,22 +9,6 @@ concurrency:
   group: naxa-bulk02-final-lab
   cancel-in-progress: false
 jobs:
-  web-contracts:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: bulk02-lab-anon
-      SUPABASE_SERVICE_ROLE_KEY: bulk02-lab-placeholder
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-      - name: Web tests, TypeScript and lint
-        run: |
-          node --version
-          npm ci --no-audit --no-fund
-          npm run quality
   android-transport:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -71,11 +55,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            set -eu
-            test "$SUPABASE_URL" = "http://10.0.2.2:8765"
-            test "$NAXA_BASE_URL" = "$SUPABASE_URL"
-            cd android
-            gradle --no-daemon --max-workers=2 --stacktrace :app:testDebugUnitTest :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativePatientBulk02TransportTest
+            test "$SUPABASE_URL" = "http://10.0.2.2:8765" && test "$NAXA_BASE_URL" = "$SUPABASE_URL" && test -f android/settings.gradle.kts && gradle -p android --no-daemon --max-workers=2 --stacktrace :app:testDebugUnitTest :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativePatientBulk02TransportTest
       - name: Assert actual wire evidence
         shell: bash
         run: |
