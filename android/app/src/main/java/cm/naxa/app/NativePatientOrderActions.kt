@@ -34,9 +34,15 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
 internal object PatientOrderPolicy {
-    fun canChoosePayment(status: String?, paymentStatus: String, approved: String?): Boolean =
+    fun isPaymentEligible(status: String?, reservationStatus: String, paymentStatus: String, approved: String?): Boolean =
         !approved.isNullOrBlank() && status in setOf("acceptee", "preparation", "livreur_assigne", "en_livraison") &&
-            paymentStatus in setOf("en_attente", "non_effectue", "non_paye", "pending", "a_payer")
+            reservationStatus !in setOf("annulee", "expiree", "retiree", "payee") &&
+            paymentStatus == "a_verifier"
+    fun canStartPayment(eligible: Boolean, reconciliation: String?): Boolean =
+        eligible && reconciliation == "not_submitted"
+    fun canChooseMode(status: String?, mode: String?): Boolean =
+        status in setOf("acceptee", "preparation", "livreur_assigne") &&
+            (mode.isNullOrBlank() || mode == "a_convenir")
     fun canConfirmReceipt(status: String?, confirmed: String?): Boolean =
         status == "arrived" && confirmed.isNullOrBlank()
     fun validPosition(lat: Double, lng: Double): Boolean = lat.isFinite() && lng.isFinite() &&
@@ -133,14 +139,15 @@ internal fun NativePatientOrderActions(
     var payer by remember(order.id) { mutableStateOf("") }
     var note by remember(order.id) { mutableStateOf("") }
     var amount by remember(order.id, order.total, order.deliveryFee) { mutableStateOf((order.total + order.deliveryFee).toString()) }
-    val dateFormat = remember { DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm") }
+    val dateFormat = remember { DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(java.time.format.ResolverStyle.STRICT) }
     var paidAt by remember(order.id) { mutableStateOf(LocalDateTime.now(ZoneId.of("Africa/Douala")).format(dateFormat)) }
     val channel = when (order.paymentMode) {
         "mtn_marchand" -> "mtn_momo"
         "orange_money" -> "orange_money"
         else -> null
     }
-    val canPay = PatientOrderPolicy.canChoosePayment(order.orderStatus, order.paymentStatus, order.stockConfirmedAt)
+    val eligible = PatientOrderPolicy.isPaymentEligible(order.orderStatus, order.status, order.paymentStatus, order.stockConfirmedAt)
+    val canPay = PatientOrderPolicy.canStartPayment(eligible, confirmation?.present("status"))
     val payable = order.total + order.deliveryFee
     suspend fun refreshTracking() {
         try {
@@ -157,25 +164,34 @@ internal fun NativePatientOrderActions(
             }
         } else refreshTracking()
     }
-    LaunchedEffect(order.id, order.paymentMode, order.paymentStatus, canPay, owner) {
-        suspend fun loadPayment() {
-            details = null
-            confirmation = null
-            try {
-                if (canPay && channel != null) details = repository.paymentDetails(order.id)
-                if (order.paymentStatus in setOf("a_verifier", "effectue")) confirmation = repository.confirmation(order.id)
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { error = "État du paiement indisponible. Actualisez la commande." }
-        }
-        if (owner != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            loadPayment()
-            if (order.paymentStatus == "a_verifier") while (true) {
-                delay(15_000)
+    // Initial a_verifier does not mean a payment declaration already exists.
+    // The financial endpoint must establish not_submitted before a new payment.
+    LaunchedEffect(order.id, order.paymentStatus, eligible, owner) {
+        confirmation = null
+        if (eligible || order.paymentStatus == "effectue") {
+            suspend fun refreshFinancialState() {
                 try { confirmation = repository.confirmation(order.id) }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { confirmation = null }
             }
-        } else loadPayment()
+            if (owner != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                refreshFinancialState()
+                if (eligible) while (true) { delay(15_000); refreshFinancialState() }
+            } else refreshFinancialState()
+        }
+    }
+    LaunchedEffect(order.id, order.paymentMode, canPay, owner) {
+        details = null
+        if (canPay && channel != null) {
+            suspend fun loadDetails() {
+                details = null
+                try { details = repository.paymentDetails(order.id) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { error = "Coordonnées marchandes indisponibles. Ne payez pas sans vérification." }
+            }
+            if (owner != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { loadDetails() }
+            else loadDetails()
+        }
     }
     fun action(block: suspend () -> Unit) {
         if (busy || uncertain) return
@@ -195,23 +211,31 @@ internal fun NativePatientOrderActions(
         Text("Paiement", style = MaterialTheme.typography.titleLarge)
         when {
             order.paymentStatus == "effectue" -> Text("Paiement confirmé par la pharmacie.")
-            order.paymentStatus == "a_verifier" -> {
+            eligible && confirmation != null && confirmation?.present("status") != "not_submitted" -> {
                 val receipt = confirmation?.optJSONObject("confirmation")
                 if (confirmation?.optString("status") == "financially_confirmed_waiting_pos" && receipt != null) {
                     Text("Rapprochement confirmé. Ticket Caisse encore attendu.")
                     receipt.present("receiptNumber")?.let { Text("Reçu : $it") }
                     receipt.present("transactionReference")?.let { Text("Référence : $it") }
                     if (!receipt.isNull("amount")) Text("Montant confirmé : ${receipt.optLong("amount")} FCFA")
-                } else Text("Déclaration transmise. Le rapprochement reste à vérifier.")
+                } else Text(when (confirmation?.present("status")) {
+                    "manual_review" -> "Déclaration en revue manuelle. Ne payez pas de nouveau."
+                    "awaiting_merchant_sms" -> "Déclaration enregistrée. SMS de crédit marchand attendu."
+                    "awaiting_pair" -> "Déclaration transmise. Le rapprochement reste à vérifier."
+                    else -> "État financier à vérifier. Ne payez pas de nouveau."
+                })
             }
+            eligible && confirmation == null -> Text("État financier indisponible. Aucun nouveau paiement proposé.")
             !canPay -> Text("Le paiement sera proposé après accord de l’officine, lorsque la commande sera éligible.")
             else -> {
                 Text("Total articles et livraison : $payable FCFA")
                 if (order.paymentMode == "especes_livraison") {
                     Text("Espèces à la remise : le règlement sera rapproché par la Caisse.")
                 } else {
-                    OutlinedButton(onClick = { action { repository.chooseMode(order.id, "mtn_marchand") } }, enabled = !busy && !uncertain) { Text("MTN Mobile Money") }
-                    OutlinedButton(onClick = { action { repository.chooseMode(order.id, "orange_money") } }, enabled = !busy && !uncertain) { Text("Orange Money") }
+                    if (PatientOrderPolicy.canChooseMode(order.orderStatus, order.paymentMode)) {
+                        OutlinedButton(onClick = { action { repository.chooseMode(order.id, "mtn_marchand") } }, enabled = !busy && !uncertain) { Text("MTN Mobile Money") }
+                        OutlinedButton(onClick = { action { repository.chooseMode(order.id, "orange_money") } }, enabled = !busy && !uncertain) { Text("Orange Money") }
+                    }
                     val d = details
                     val code = d?.present("merchant_code")
                     val ussd = d?.present("ussd")
@@ -232,7 +256,9 @@ internal fun NativePatientOrderActions(
                                 context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", ussd, null)))
                             } catch (_: Exception) { error = "Composeur indisponible." }
                         }) { Text("Ouvrir le composeur") }
-                        Text("Vérifiez le bénéficiaire. NAXA ne demande jamais votre code secret et ne valide pas un paiement sur une simple déclaration.")
+                    } else if (channel != null) Text("Coordonnées marchandes indisponibles ou expirées. Actualisez avant tout paiement.")
+                    if (channel != null) {
+                        Text("Si vous avez déjà payé, transmettez votre déclaration sans payer de nouveau. NAXA ne demande jamais votre code secret.")
                         OutlinedTextField(value = reference, onValueChange = { reference = it.take(120) }, label = { Text("Référence opérateur") }, singleLine = true)
                         OutlinedTextField(value = payer, onValueChange = { payer = it.take(40) }, label = { Text("Numéro payeur (facultatif)") }, singleLine = true)
                         OutlinedTextField(value = amount, onValueChange = { amount = it.take(14) }, label = { Text("Montant déclaré (FCFA)") }, singleLine = true)
@@ -243,7 +269,7 @@ internal fun NativePatientOrderActions(
                             onClick = { action { repository.declare(order.id, channel, requireNotNull(numeric), reference, payer, requireNotNull(instant).toString()) } }) {
                             Text("Transmettre la déclaration")
                         }
-                    } else if (channel != null) Text("Coordonnées marchandes indisponibles ou expirées. Actualisez avant tout paiement.")
+                    }
                 }
             }
         }
