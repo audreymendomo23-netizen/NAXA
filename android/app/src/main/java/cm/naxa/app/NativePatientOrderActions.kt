@@ -33,11 +33,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
-internal class NativePatientOrderActionsRepository(private val auth: AuthRepository) {
+internal class NativePatientOrderActionsRepository internal constructor(private val accessToken: suspend () -> String) {
+    constructor(auth: AuthRepository) : this({ auth.currentAccessToken() })
     private val http = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
     private suspend fun call(path: String, body: JSONObject?, rpc: Boolean): String {
-        val token = auth.currentAccessToken()
+        val token = accessToken()
         return withContext(Dispatchers.IO) {
             val base = if (rpc) BuildConfig.SUPABASE_URL else BuildConfig.NAXA_BASE_URL
             if (base.isBlank() || (rpc && BuildConfig.SUPABASE_ANON_KEY.isBlank()))
