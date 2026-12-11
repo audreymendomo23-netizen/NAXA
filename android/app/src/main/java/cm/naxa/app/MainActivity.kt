@@ -333,6 +333,7 @@ private fun NaxaRoot(
                         else -> NativeHome(
                             profile = profile,
                             clientHistory = clientHistory,
+                            creditRepository = remember(repository) { NativePatientCreditRepository(repository) },
                             catalogue = catalogue,
                             patientCart = patientCart,
                             onOpenCart = { if (patientCart != null) open(PatientCartRoute) },
@@ -387,8 +388,9 @@ private fun NaxaRoot(
                                     if (patientCart != null) {
                                         val reservations = remember(repository) { NativePatientReservationRepository(repository) }
                                         val quotes = remember(repository) { NativePatientDeliveryQuoteRepository(repository) }
+                                        val credits = remember(repository) { NativePatientCreditRepository(repository) }
                                         NativePatientCartScreen(
-                                            patientCart, reservations, quotes, pharmacies,
+                                            patientCart, reservations, quotes, pharmacies, credits, currentProfile.userId,
                                             onOpenOrder = { open(PatientOrderRoute(it)) }, onBack = ::goBack
                                         )
                                     }
@@ -508,6 +510,7 @@ private fun LoginScreen(
 private fun NativeHome(
     profile: NaxaProfile?,
     clientHistory: ClientHistoryRepository,
+    creditRepository: NativePatientCreditRepository,
     catalogue: CatalogueRepository,
     patientCart: NativeCartState?,
     onOpenCart: () -> Unit,
@@ -643,6 +646,7 @@ private fun NativeHome(
                         TextButton(onClick = onSignIn) { Text("Se connecter") }
                     } else {
                         NativeClientHistoryScreen(clientHistory, profile.userId, onOpenOrder)
+                        if (patientCart != null) NativePatientCreditHistory(creditRepository, profile.userId)
                     }
                 }
                 else -> {
