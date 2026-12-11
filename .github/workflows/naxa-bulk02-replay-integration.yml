@@ -86,8 +86,6 @@ jobs:
         env:
           NAXA_REPLAY_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
           NAXA_REPLAY_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
-          NAXA_STORAGE_E2E_PROMOTEUR_EMAIL: ${{ secrets.NAXA_STORAGE_E2E_PROMOTEUR_EMAIL }}
-          NAXA_STORAGE_E2E_PROMOTEUR_PASSWORD: ${{ secrets.NAXA_STORAGE_E2E_PROMOTEUR_PASSWORD }}
         run: node scripts/e2e/bulk02-merchant-sms-replay.cjs run
       - name: Clean merchant evidence and ephemeral professional fixture
         if: always()
