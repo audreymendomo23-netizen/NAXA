@@ -32,6 +32,12 @@ export async function GET(
       }
     }
 
+    if (bearer?.ok) {
+      const { data: order, error: orderError } = await sb.from("reservations")
+        .select("id").eq("id", reservationId).eq("client_id", auth.user.id).eq("mode", "commande").maybeSingle();
+      if (orderError) return NextResponse.json({ error: "Commande indisponible." }, { status: 503 });
+      if (!order) return NextResponse.json({ error: "Commande introuvable." }, { status: 404 });
+    }
     const db = supabaseAdmin();
     const { data: confirmation, error } = await db
       .from("naxa_delivery_payment_confirmations")
