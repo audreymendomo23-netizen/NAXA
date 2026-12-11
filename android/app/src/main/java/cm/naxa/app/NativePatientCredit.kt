@@ -33,36 +33,6 @@ import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-internal object NativeCreditPolicy {
-    const val MAX_BYTES = 10 * 1024 * 1024
-    fun extension(mime: String?): String? = when (mime) {
-        "application/pdf" -> "pdf"
-        "image/jpeg" -> "jpg"
-        "image/png" -> "png"
-        "image/webp" -> "webp"
-        else -> null
-    }
-    fun validProofPath(path: String): Boolean {
-        val parts = path.split('/')
-        return parts.size == 2 && isNaxaUuid(parts[0]) &&
-            parts[1].matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](pdf|jpg|png|webp)"))
-    }
-    fun futureDate(value: String, today: LocalDate): Boolean =
-        runCatching { LocalDate.parse(value).isAfter(today) }.getOrDefault(false)
-    fun validPhone(value: String): Boolean = value.trim().matches(Regex("[+0-9][0-9 ()-]{7,23}"))
-    fun validFile(mime: String, bytes: ByteArray): Boolean {
-        if (bytes.isEmpty() || bytes.size > MAX_BYTES) return false
-        fun starts(offset: Int, vararg values: Int): Boolean =
-            bytes.size >= offset + values.size && values.indices.all { (bytes[offset + it].toInt() and 255) == values[it] }
-        return when (mime) {
-            "application/pdf" -> starts(0, 37, 80, 68, 70, 45)
-            "image/jpeg" -> starts(0, 255, 216, 255)
-            "image/png" -> starts(0, 137, 80, 78, 71, 13, 10, 26, 10)
-            "image/webp" -> starts(0, 82, 73, 70, 70) && starts(8, 87, 69, 66, 80)
-            else -> false
-        }
-    }
-}
 internal data class NativeCreditProof(val mime: String, val bytes: ByteArray)
 internal class NativePatientCreditRepository(private val auth: AuthRepository) {
     private val http = OkHttpClient.Builder().callTimeout(45, TimeUnit.SECONDS)
@@ -103,7 +73,7 @@ internal class NativePatientCreditRepository(private val auth: AuthRepository) {
     }
     fun newProofPath(clientId: String, mime: String): String {
         require(isNaxaUuid(clientId))
-        return "$clientId/${UUID.randomUUID()}.${requireNotNull(NativeCreditPolicy.extension(mime))}"
+        return "${clientId.lowercase()}/${UUID.randomUUID()}.${requireNotNull(NativeCreditPolicy.extension(mime))}"
     }
     suspend fun submit(pharmacyId: String, proofPath: String, proof: NativeCreditProof, items: List<NativeCartLine>,
                        phone: String, date: String): String {
