@@ -1,17 +1,16 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { createDeviceToken, deviceTokenFromRequest, hashDeviceToken } from "@/lib/appareil-token";
+import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
+import { createDeviceToken, hashDeviceToken } from "@/lib/appareil-token";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    const accessToken = deviceTokenFromRequest(request);
-    if (!accessToken) return NextResponse.json({ error: "Session NAXA requise." }, { status: 401 });
+    const auth = await authenticateSupabaseBearer(request);
+    if (!auth.ok) return NextResponse.json({ error: "Session NAXA indisponible." }, { status: auth.status, headers: { "Cache-Control": "no-store" } });
     const db = supabaseAdmin();
-    const { data: auth, error: authError } = await db.auth.getUser(accessToken);
-    if (authError || !auth.user) return NextResponse.json({ error: "Session NAXA invalide ou expirée." }, { status: 401 });
     const body = await request.json() as {
       workspace?: string; partnerId?: string; installationId?: string; deviceName?: string;
       notificationConsent?: boolean;
