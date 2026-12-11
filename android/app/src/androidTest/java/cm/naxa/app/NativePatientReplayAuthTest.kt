@@ -50,6 +50,25 @@ class NativePatientReplayAuthTest {
             check(pay, "invalid-lab-token", 401)
             check("/api/client/paiements/livraison/share", token, 409, JSONObject()
                 .put("reservationId", nonexistent).put("canal", "mtn_momo").put("smsText", "LAB"))
+            // Real recipient-side endpoints must not confuse an authenticated Patient with an enrolled Pharmacy.
+            val deviceId = UUID.randomUUID().toString()
+            val deviceToken = "synthetic-test-token-not-enrolled-00000000"
+            val registration = JSONObject().put("workspace", "pharmacie").put("installationId", UUID.randomUUID().toString()).put("deviceName", "BULK02 LAB")
+            val consent = JSONObject().put("deviceId", deviceId).put("deviceToken", deviceToken).put("enabled", true)
+            val merchant = JSONObject().put("deviceId", deviceId).put("deviceToken", deviceToken).put("canal", "mtn_momo")
+                .put("senderOriginAddress", "MobileMoney").put("smsText", "SMS bénéficiaire synthétique de recette")
+                .put("smsReceivedAt", java.time.Instant.now().toString())
+            val recipientRoutes = listOf(
+                "/api/paiements/android-device" to registration,
+                "/api/paiements/android-device/sms-consent" to consent,
+                "/api/paiements/android-sms" to merchant
+            )
+            recipientRoutes.forEach { (path, body) ->
+                check(path, null, 401, body)
+                check(path, "invalid-lab-token", 401, body)
+                check(path, token, 403, body)
+            }
+            check("/api/paiements/android-sms", token, 400, JSONObject(merchant.toString()).put("senderOriginAddress", "Unknown"))
             check("/api/v1/auth/session", token, 200)
             val orderId = fixture.getString("orderId")
             val reference = fixture.getString("reference")
