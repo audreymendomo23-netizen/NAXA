@@ -1240,3 +1240,9 @@ Ces deux migrations et leur preuve concernent exclusivement Replay et la branche
 - Adaptation ciblée du test géolocalisation : vérifie l'appel à la RPC atomique, le statut a_verifier et l'écriture du journal au niveau SQL. Trois assertions statiques vérifiées sur le code source ; campagne npm/Android/SQL intégrale non exécutée ici. Aucun statut de qualification verte revendiqué.
 - Conservation de l'historique et des recettes existantes. Pas de déploiement manuel, pas de migration Supabase, pas de modification des autres projets. Vercel main deploymentEnabled=false selon vercel.json ; message de consolidation avec marqueurs skip CI et CF-Pages-Skip. Contrôle de l'intégration par comparaison Git et lecture du SHA résultant requis.
 - Passe 2 : résoudre les divergences backend et RLS avant qualification métier globale, en gardant les données de production intactes.
+
+## 11/12/2026 — BULK réconciliation / passe 2 (Supabase)
+
+- Inventaire comparatif six familles d'objets : 785 France, 6501 Irlande, 7404 Replay avant correction ; 5831 identiques et 1826 écarts Irlande/Replay. Rapport détaillé [RECONCILIATION_SUPABASE_PASSE2.md](RECONCILIATION_SUPABASE_PASSE2.md).
+- Préflight crédit 15/20 production, 20/20 Replay. Cinq RPC manquantes, dépendances stock/limites/roles/POS/trésorerie divergentes ; candidat wrapper natif isolé, garde de prérequis ; non appliqué. 127 occurrences d'appels au résolveur public en production, dont appels interprofils internes légitimes : remplacement direct interdit avant refactor/recettes.
+- Replay seulement : migration 20261211154615 reconcile_native_patient_reservation_private_rls appliquée ; postcheck RLS true, aucun accès direct anon/authenticated. Aucun changement production, aucune migration de données, aucun déploiement. Passe 2 JAUNE : clôture crédit et cloisonnement à qualifier.
