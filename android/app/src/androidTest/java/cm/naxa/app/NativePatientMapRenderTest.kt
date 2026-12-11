@@ -38,6 +38,7 @@ class NativePatientMapRenderTest {
             device.findObject(By.text("Afficher la carte dans NAXA")).click()
             val deadline = System.currentTimeMillis() + 90000
             var rendered = false
+            var lastDiagnostic = "no WebView"
             while (!rendered && System.currentTimeMillis() < deadline) {
                 val latch = CountDownLatch(1)
                 var result = ""
@@ -52,7 +53,18 @@ class NativePatientMapRenderTest {
                 rendered = result == "true"
                 if (!rendered) Thread.sleep(2000)
             }
-            assertTrue("OSM real tile and marker not rendered", rendered)
+            if (!rendered) {
+                val latch = CountDownLatch(1)
+                scenario.onActivity { activity ->
+                    val web = findWebView(activity.window.decorView)
+                    if (web == null) latch.countDown()
+                    else web.evaluateJavascript(
+                        "JSON.stringify({host:location.hostname,ready:document.readyState,leaflet:!!window.L,map:!!document.querySelector('#map'),marker:document.querySelectorAll('.leaflet-marker-icon').length,tiles:document.querySelectorAll('img.leaflet-tile').length,loaded:Array.from(document.querySelectorAll('img.leaflet-tile')).filter(i=>i.complete&&i.naturalWidth>0).length})"
+                    ) { value -> lastDiagnostic = value; latch.countDown() }
+                }
+                latch.await(5, TimeUnit.SECONDS)
+            }
+            assertTrue("OSM real tile and marker not rendered; DOM diagnostic: $lastDiagnostic", rendered)
             assertTrue(device.wait(Until.hasObject(By.text("Masquer la carte")), 10000))
             device.findObject(By.text("Masquer la carte")).click()
             assertTrue(device.wait(Until.hasObject(By.text("Afficher la carte dans NAXA")), 10000))
