@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { creerPharmacie } from "@/app/admin/actions";
 import { rattacherServiceBebeMaman } from "@/app/admin/rattacher-service-bebe-maman";
 import { creerDossierUnivers } from "@/app/admin/creation-univers-actions";
@@ -39,6 +40,7 @@ const documents = [
 
 const errorText: Record<string, string> = {
   compte: "Le compte du Promoteur n’a pas pu être créé. Vérifiez l’e-mail et le nom d’utilisateur.",
+  identite: "Les renseignements ne correspondent pas à une identité existante vérifiable. Vérifiez le nom, l’identifiant, le téléphone et l’e-mail.",
   pharmacie: "La pharmacie n’a pas pu être créée.",
   profil: "Les informations privées n’ont pas pu être enregistrées.",
   documents: "Les pièces reçues n’ont pas pu être enregistrées.",
@@ -87,7 +89,28 @@ export function CatalogueCreation({ pharmacies, initialUniverse, ok, erreur, err
   }, [pharmacies, pharmacyQuery]);
 
   const current = universes.find((u) => u.value === confirmed);
-  const submitAction = confirmed === "pharmacie" ? creerPharmacie : creerDossierUnivers;
+  const router=useRouter();
+  const [dossierResult,setDossierResult]=useState<Awaited<ReturnType<typeof creerPharmacie>> | null>(null);
+  const [submitting,setSubmitting]=useState(false);
+  const [formEpoch,setFormEpoch]=useState(0);
+  const submissionLock=useRef(false);
+  async function submitPharmacy(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submissionLock.current) return;
+    submissionLock.current=true;
+    setSubmitting(true);
+    setDossierResult(null);
+    const data=new FormData(event.currentTarget);
+    try {
+      const result=await creerPharmacie(data);
+      setDossierResult(result);
+      if(result.ok){setFormEpoch(x=>x+1);router.refresh();}
+    } catch {
+      setDossierResult({ok:false,message:"La création n’a pas été confirmée. Vos informations restent saisies. Vérifiez le dossier avant de réessayer.",fields:{},dossierId:undefined});
+    } finally {submissionLock.current=false;setSubmitting(false);}
+  }
+  const submitAction = confirmed === "pharmacie" ? undefined : creerDossierUnivers;
+  const activeErrors = confirmed === "pharmacie" ? dossierResult?.fields ?? erreursChamps : erreursChamps;
 
   return <section className="carte space-y-4" aria-labelledby="creation-univers-title">
     <div>
@@ -104,12 +127,12 @@ export function CatalogueCreation({ pharmacies, initialUniverse, ok, erreur, err
 
     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
       <label className="block min-w-0 text-sm font-semibold">Univers
-        <select value={selected} onChange={(event) => { setSelected(event.target.value as Universe | ""); setConfirmed(""); }} required className={field}>
+        <select value={selected} onChange={(event) => { setSelected(event.target.value as Universe | ""); setConfirmed(""); setDossierResult(null); }} required className={field}>
           <option value="">Choisir un univers…</option>
           {universes.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
         </select>
       </label>
-      <button type="button" disabled={!selected} onClick={() => { setConfirmed(selected); setSelectedPharmacy(null); setPharmacyQuery(""); setSuggestionsOpen(false); }} className="min-h-11 rounded-xl border-2 border-[#FFE23D] bg-[#FFE23D] px-6 py-3 font-extrabold text-[#0B3D26] shadow-sm hover:bg-[#f5d900] disabled:cursor-not-allowed disabled:opacity-50">VALIDER</button>
+      <button type="button" disabled={!selected} onClick={() => { setConfirmed(selected); setDossierResult(null); setSelectedPharmacy(null); setPharmacyQuery(""); setSuggestionsOpen(false); }} className="min-h-11 rounded-xl border-2 border-[#FFE23D] bg-[#FFE23D] px-6 py-3 font-extrabold text-[#0B3D26] shadow-sm hover:bg-[#f5d900] disabled:cursor-not-allowed disabled:opacity-50">VALIDER</button>
     </div>
 
     {!confirmed && <p className="text-xs text-slate-500">La fiche ne s’affiche qu’après avoir cliqué sur VALIDER. Dispositifs médicaux reste un service NAXA et n’est pas une création d’établissement.</p>}
@@ -137,7 +160,7 @@ export function CatalogueCreation({ pharmacies, initialUniverse, ok, erreur, err
       </form>
     </div>}
 
-    {current && confirmed !== "bebe-maman" && <form action={submitAction} className="space-y-4 rounded-2xl border bg-white p-4 sm:p-5">
+    {current && confirmed !== "bebe-maman" && <form key={formEpoch} action={submitAction} onSubmit={confirmed==="pharmacie"?submitPharmacy:undefined} className="space-y-4 rounded-2xl border bg-white p-4 sm:p-5">
       <input type="hidden" name="universe_slug" value={confirmed}/>
       <h3 className="text-xl font-extrabold">Créer <span className="rounded bg-[#0B3D26] px-1 text-[#FFE23D]">{current.description}</span></h3>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -157,8 +180,10 @@ export function CatalogueCreation({ pharmacies, initialUniverse, ok, erreur, err
       <label className="block text-sm font-semibold">Tarif mensuel convenu (FCFA)<input name="montant_mensuel" type="number" min="1" step="1" required className={field}/></label>
       {confirmed === "pharmacie" && <label className="block text-sm font-semibold">Architecture attribuée<select name="architecture_code" required defaultValue="ORPHELIN" className={field}><option value="ORPHELIN">ORPHELIN — 1 Caisse</option><option value="PARENTS_ENFANTS">PARENTS → ENFANTS — jusqu’à 5 Caisses</option><option value="PARENTS_AINES_CADETS">PARENTS → AÎNÉS → CADETS — jusqu’à 5 Responsables et 5 Caisses</option><option value="HYBRIDE">HYBRIDE — rôles composables</option></select></label>}
       {confirmed === "parapharmacie" && <label className="block text-sm font-semibold">Architecture attribuée<select name="architecture_code" required defaultValue="ORPHELIN" className={field}><option value="ORPHELIN">ORPHELIN — 1 Caisse</option><option value="PARENTS_ENFANTS">PARENTS → ENFANTS — jusqu’à 5 Caisses</option><option value="PARENTS_AINES_CADETS">PARENTS → AÎNÉS → CADETS — jusqu’à 5 Responsables et 5 Caisses</option><option value="HYBRIDE">HYBRIDE — rôles composables</option></select></label>}
-      <IdentificationPromoteur className={field} errors={erreursChamps}/>
-      <button className="min-h-12 w-full rounded-xl bg-[#0B3D26] px-4 py-3 font-extrabold text-white">{confirmed === "pharmacie" ? "Ouvrir le Dossier" : "Créer le dossier"}</button>
+      <IdentificationPromoteur className={field} errors={activeErrors}/>
+      {confirmed==="pharmacie" && <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm"><input type="checkbox" name="reuse_existing_identity" value="oui" className="mt-1"/><span><strong>Réutiliser un compte NAXA existant</strong><span className="block text-slate-600">Uniquement une identité vérifiée sans dossier ni activité incompatible. Laissez le mot de passe vide. Le compte sera en attente de validation du dossier.</span></span></label>}
+      {confirmed==="pharmacie" && dossierResult && <div role={dossierResult.ok?"status":"alert"} className={"rounded-xl border p-3 text-sm "+(dossierResult.ok?"border-emerald-200 bg-emerald-50 text-emerald-900":"border-red-200 bg-red-50 text-red-900")}><p className="font-bold">{dossierResult.message}</p>{Object.keys(dossierResult.fields).length>0 && <ul className="mt-2 list-disc pl-5">{Object.entries(dossierResult.fields).map(([key,message])=><li key={key}>{message}</li>)}</ul>}{dossierResult.dossierId && <Link className="mt-2 inline-block font-bold underline" href={"/admin/pharmacies/"+dossierResult.dossierId}>Ouvrir le dossier pharmacie →</Link>}</div>}
+      <button disabled={confirmed==="pharmacie" && submitting} className="min-h-12 w-full rounded-xl bg-[#0B3D26] px-4 py-3 font-extrabold text-white disabled:opacity-50">{confirmed === "pharmacie" ? submitting?"Création en cours…":"Ouvrir le Dossier" : "Créer le dossier"}</button>
     </form>}
     <p className="text-xs text-slate-500">Les univers proposés sont les espaces définis dans NAXA. La création d’un univers indépendant est enregistrée en attente de vérification. « Dispositifs médicaux » n’est pas une création d’établissement.</p>
   </section>;
