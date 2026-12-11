@@ -67,7 +67,7 @@ internal class NativePatientOrderActionsRepository(private val auth: AuthReposit
     }
     suspend fun confirmReceipt(missionId: String, note: String) {
         val result = call("/rest/v1/rpc/naxa_delivery_confirm_received",
-            JSONObject().put("p_mission", checked(missionId)).put("p_note", note.trim().take(500).takeIf { it.isNotBlank() } ?: JSONObject.NULL), true)
+            JSONObject().put("p_mission", checked(missionId)).put("p_note", note.trim().take(300).takeIf { it.isNotBlank() } ?: JSONObject.NULL), true)
         if (result.trim() != "true") throw IOException("Réception non confirmée.")
     }
     suspend fun chooseMode(orderId: String, mode: String) {
@@ -290,7 +290,7 @@ internal fun NativePatientOrderActions(
                 Text("Votre confirmation : ${if (received == null) "en attente" else "enregistrée"}")
                 Text("Confirmation du livreur : ${if (t.present("livreur_confirme_at") == null) "en attente" else "enregistrée"}")
                 if (mission != null && isNaxaUuid(mission) && PatientOrderPolicy.canConfirmReceipt(status, received)) {
-                    OutlinedTextField(value = note, onValueChange = { note = it.take(500) }, label = { Text("Commentaire facultatif") })
+                    OutlinedTextField(value = note, onValueChange = { note = it.take(300) }, label = { Text("Commentaire facultatif") })
                     Button(enabled = !busy && !uncertain, onClick = {
                         action { repository.confirmReceipt(mission, note); note = ""; refreshTracking() }
                     }) { Text("Confirmer que j’ai reçu la commande") }
