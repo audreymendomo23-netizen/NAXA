@@ -125,6 +125,7 @@ internal fun NativeCourierWorkspaceScreen(
                         }
                     }
                 }
+                if (includeHistory) item { CourierPerformance(repository) }
                 if (loading) item { NaxaLoadingRows(Modifier.fillMaxWidth()) }
                 if (!loading && missions.isEmpty() && error == null) {
                     item { Text(if (includeHistory) "Aucune course dans l’historique." else "Aucune course disponible.") }
@@ -318,3 +319,33 @@ private fun courierPaymentStatus(status: String): String = when (status) {
 }
 
 private fun money(value: Long): String = NumberFormat.getIntegerInstance(Locale.FRANCE).format(value) + " FCFA"
+
+@Composable
+private fun CourierPerformance(repository: CourierRepository) {
+    var data by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var retry by remember { mutableIntStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(retry) {
+        failed = false
+        try { data = repository.performance() }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { failed = true }
+    }
+    val report = data
+    if (failed) TextButton({ retry++ }) { Text("Recharger mes performances") }
+    else if (report == null) LinearProgressIndicator()
+    else {
+        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.extraLarge) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Mes 30 derniers jours", style = MaterialTheme.typography.titleLarge)
+                listOf("total" to "Missions", "acceptance_rate" to "Acceptation (%)",
+                    "avg_accept_minutes" to "Prise en charge (min)", "avg_delivery_minutes" to "Livraison (min)").forEach { (key, label) ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(label)
+                        Text(if (report.isNull(key)) "—" else report.getString(key), style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
+    }
+}

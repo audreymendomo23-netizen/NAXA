@@ -12,9 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.ViewModule
 import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -107,7 +105,7 @@ internal fun NativeAdminWorkspaceScreen(
     val destinations = listOf(
         WorkspaceDestination("Vue", Icons.Outlined.Dashboard, Icons.Rounded.Dashboard)
     ) + nativeAdminSections.map {
-        WorkspaceDestination(it.title, Icons.Outlined.ViewModule, Icons.Rounded.ViewModule)
+        workspaceDestination(it.title)
     }
     NaxaWorkspaceScaffold(
         title = "Administration",
@@ -137,7 +135,11 @@ internal fun NativeAdminWorkspaceScreen(
                     5 -> Register.ORDERS
                     else -> Register.AUDIT
                 }
-                RegisterPage(operations, source, section.title)
+                when (selectedSection) {
+                    2 -> PromoterContracts(operations)
+                    6 -> RegisterPage(operations, source, "Journal d’audit") { NetworkReport(operations) }
+                    else -> RegisterPage(operations, source, section.title)
+                }
             }
         }
     }

@@ -96,6 +96,22 @@ internal class NativeOperations(private val auth: AuthRepository, val profile: N
         return send(name, args)
     }
 
+    suspend fun report(days: Int): JSONObject {
+        require(profile.activeWorkspace == "admin" && profile.effectiveRole == "admin" && days in setOf(7, 30, 90))
+        return JSONObject(send("stats_pilotage_scope", JSONObject().put("p_jours", days)))
+    }
+
+    suspend fun contracts(): JSONArray {
+        require(profile.activeWorkspace == "admin" && profile.effectiveRole == "admin")
+        return JSONArray(send("validites_promoteurs_admin", JSONObject()))
+    }
+
+    suspend fun team(action: String, data: JSONObject = JSONObject()): String {
+        require(profile.activeWorkspace == "medical_exams")
+        require(action in setOf("exam_list_staff_invites", "exam_create_staff_invite", "exam_revoke_staff_invite", "exam_get_staff_invite_token"))
+        return send(action, data.put("p_center_id", scopeId()))
+    }
+
     private suspend fun send(name: String, args: JSONObject): String {
         val result = execute(Request.Builder().url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/rpc/" + name)
             .post(args.toString().toRequestBody("application/json; charset=utf-8".toMediaType())))

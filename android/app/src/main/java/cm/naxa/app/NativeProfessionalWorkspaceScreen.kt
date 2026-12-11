@@ -2,8 +2,6 @@ package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ViewModule
-import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -366,7 +364,7 @@ internal fun NativeProfessionalWorkspaceScreen(
         add(WorkspaceAction("Se déconnecter", onLogout))
     }
     val destinations = definition.pages.map {
-        WorkspaceDestination(it.title, Icons.Outlined.ViewModule, Icons.Rounded.ViewModule)
+        workspaceDestination(it.title)
     }
     NaxaWorkspaceScaffold(
         title = definition.title,
@@ -386,6 +384,9 @@ internal fun NativeProfessionalWorkspaceScreen(
                     Text(definition.scopeNotice ?: "Accès indisponible pour ce poste.", Modifier.padding(20.dp))
                 } else {
                     RegisterPage(operations, source, page.title) {
+                        if (source == Register.STAFF && profile.effectiveRole in setOf("responsable", "responsable_centre", "gestionnaire_centre")) {
+                            TeamInvitations(operations)
+                        }
                         if (workspace == "pharmacy" && profile.effectiveRole == "pharmacien" && pageIndex == 0) {
                             CounterBarcodeCapture()
                         }

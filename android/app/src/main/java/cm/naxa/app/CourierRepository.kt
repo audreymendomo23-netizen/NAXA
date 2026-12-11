@@ -114,6 +114,11 @@ internal class CourierRepository(private val tokenStore: SecureTokenStore) {
             rpc(name, args.put("p_mission", missionId))
         }
 
+    suspend fun performance(): JSONObject = withContext(Dispatchers.IO) {
+        rpc("naxa_delivery_my_performance", JSONObject().put("p_days", 30)) as? JSONObject
+            ?: throw IOException("Indicateurs indisponibles.")
+    }
+
     suspend fun conversation(name: String, args: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         require(name in setOf("naxa_delivery_list_messages", "naxa_delivery_send_message",
             "naxa_delivery_add_location", "naxa_delivery_report_issue"))

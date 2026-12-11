@@ -20,8 +20,8 @@ android {
         applicationId = "cm.naxa.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["naxaSupportE2EAccessToken"] =
             providers.environmentVariable("NAXA_SUPPORT_E2E_ACCESS_TOKEN").orElse("").get()
@@ -31,7 +31,10 @@ android {
             providers.environmentVariable("NAXA_SUPPORT_E2E_SUBJECT").orElse("").get()
         buildConfigField("String", "NAXA_BASE_URL", quoted(naxaBaseUrl))
         buildConfigField("String", "SUPABASE_URL", quoted(supabaseUrl))
-        buildConfigField("String", "SUPABASE_ANON_KEY", quoted(supabaseAnonKey))
+        val clientKey = if (providers.gradleProperty("mobileProvisioning").orNull == "asset") {
+            "cm.naxa.app.NaxaApplication.mobileClientKey()"
+        } else quoted(supabaseAnonKey)
+        buildConfigField("String", "SUPABASE_ANON_KEY", clientKey)
         buildConfigField("String", "FIREBASE_API_KEY", quoted(firebaseApiKey))
         buildConfigField("String", "FIREBASE_APP_ID", quoted(firebaseAppId))
         buildConfigField("String", "FIREBASE_PROJECT_ID", quoted(firebaseProjectId))
@@ -47,8 +50,8 @@ android {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.12.0")
-    implementation("androidx.navigation3:navigation3-runtime:1.0.0")
-    implementation("androidx.navigation3:navigation3-ui:1.0.0")
+    implementation("androidx.navigation3:navigation3-runtime:1.1.0-alpha05")
+    implementation("androidx.navigation3:navigation3-ui:1.1.0-alpha05")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.core:core-ktx:1.15.0")

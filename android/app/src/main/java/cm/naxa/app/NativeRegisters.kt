@@ -196,6 +196,7 @@ private fun ConsultationForm(ops: NativeOperations, busy: Boolean, save: (suspen
 private fun RecordActions(ops: NativeOperations, source: Register, row: JSONObject, busy: Boolean, save: (suspend () -> Unit) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
+            source == Register.SALES && ops.profile.effectiveRole == "caisse" -> SaleTicket(ops, row.getString("id"))
             source == Register.PICKUPS && row.canCollect() -> {
                 var confirm by remember { mutableStateOf(false) }
                 Button({ confirm = true }, enabled = !busy) { Text("Remettre la commande") }
