@@ -43,6 +43,57 @@ internal class NativeOperations(private val auth: AuthRepository, val profile: N
         }
     }
 
+    suspend fun rename(first: String, last: String) {
+        require(profile.activeWorkspace == "client" && profile.effectiveRole == "client")
+        require(first.trim().length in 2..80 && last.trim().length in 2..80)
+        val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/profiles")
+            .addQueryParameter("id", "eq." + scopeId()).addQueryParameter("select", "id,first_name,last_name").build()
+        val fields = JSONObject().put("first_name", first.trim()).put("last_name", last.trim())
+        val response = execute(Request.Builder().url(url).header("Prefer", "return=representation")
+            .patch(fields.toString().toRequestBody("application/json".toMediaType())))
+        val result = JSONArray(response).getJSONObject(0)
+        check(result.getString("id") == scopeId() && result.getString("first_name") == first.trim() && result.getString("last_name") == last.trim())
+    }
+
+    suspend fun offices(): List<JSONObject> {
+        require(profile.activeWorkspace == "pharmacy" && profile.effectiveRole == "promoteur")
+        val result = JSONArray(send("my_pharmacies", JSONObject()))
+        val ids = List(result.length()) { result.getString(it) }.filter { isNaxaUuid(it) }.distinct()
+        return ids.chunked(40).flatMap { group ->
+            val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/pharmacies")
+                .addQueryParameter("select", "id,nom,ville,quartier,actif")
+                .addQueryParameter("id", "in(" + group.joinToString(",") + ")").build()
+            val rows = JSONArray(execute(Request.Builder().url(url)))
+            List(rows.length()) { rows.getJSONObject(it) }.filter { it.getString("id") in group }
+        }.sortedBy { it.optString("nom") }
+    }
+
+    suspend fun stockAction(name: String, data: JSONObject) {
+        require(profile.activeWorkspace == "pharmacy" && profile.effectiveRole in setOf("gestionnaire_stock", "magasinier"))
+        require(name in setOf("stock_lot_emplacement_modifier", "stock_lot_blocage_modifier",
+            "gestionnaire_stock_inventaire_demarrer", "gestionnaire_stock_inventaire_compter",
+            "inventaire_cloturer", "gestionnaire_stock_reservation_confirmer", "gestionnaire_stock_commande_preparation"))
+        val result = send(name, data)
+        if (name == "gestionnaire_stock_commande_preparation") check(result == "true")
+    }
+
+    suspend fun inventoryLines(id: String, offset: Int): List<JSONObject> {
+        require(isNaxaUuid(id) && profile.effectiveRole in setOf("gestionnaire_stock", "magasinier"))
+        val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/inventaire_lignes")
+            .addQueryParameter("select", "id,quantite_theorique,quantite_comptee,ecart,produits(nom,dosage),stocks_lots(numero_lot),inventaires!inner(pharmacie_id)")
+            .addQueryParameter("inventaires.pharmacie_id", "eq." + scopeId())
+            .addQueryParameter("inventaire_id", "eq." + id).addQueryParameter("limit", "21")
+            .addQueryParameter("offset", offset.toString()).addQueryParameter("order", "id.asc").build()
+        val rows = JSONArray(execute(Request.Builder().url(url)))
+        return List(rows.length()) { rows.getJSONObject(it) }
+    }
+
+    suspend fun appointment(row: JSONObject, status: String) {
+        require(profile.activeWorkspace == "medical_exams" && profile.effectiveRole in setOf("directeur", "accueil"))
+        require(status in setOf("confirmed", "cancelled", "completed"))
+        send("transition_exam_appointment", JSONObject().put("p_appointment_id", row.getString("id")).put("p_next_status", status))
+    }
+
     suspend fun read(source: Register, offset: Int): List<JSONObject> {
         val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder()
             .addPathSegments("rest/v1/" + source.table)
@@ -58,7 +109,12 @@ internal class NativeOperations(private val auth: AuthRepository, val profile: N
             "pharmacy" -> if (source == Register.OFFICE) "id" else "pharmacie_id"
             "medical_exams" -> "center_id"
             "partner" -> if (source == Register.PARTNER) "id" else "partner_id"
-            "client" -> "client_id"
+            "client" -> when (source) {
+                Register.PROFILE -> "id"
+                Register.FAVORITES, Register.REMINDERS -> "user_id"
+                Register.APPOINTMENTS, Register.SCRIPTS, Register.RESULTS -> "client_id"
+                else -> error("Rubrique indisponible")
+            }
             else -> error("Espace inconnu")
         }
         if (column != null) url.addQueryParameter(column, "eq." + scopeId())
@@ -150,10 +206,13 @@ internal fun JSONObject.canCollect() = optString("statut") == "payee" &&
     (optString("paiement_statut") == "effectue" || isNaxaUuid(optString("credit_request_id")))
 
 internal enum class Register(val table: String, val columns: String, val order: String = "created_at.desc,id.desc") {
+    PROFILE("profiles", "id,first_name,last_name,username,phone", "id"),
+    FAVORITES("favoris_client", "id,nom,dosage,pharmacie,prix,saved_at", "saved_at.desc,id"),
+    REMINDERS("naxa_favoris_rappels", "id,produit_nom,reminder_date,actif", "reminder_date.desc,id"),
     OFFICE("pharmacies", "id,nom,ville,quartier,livraison_active,rayon_livraison_km,actif"),
     TEAM("naxa_professional_assignments", "id,fonction,statut,commence_at,expire_at", "commence_at.desc,id.desc"),
     PLANS("abonnements", "id,formule,montant_mensuel,statut,debut,fin"),
-    ORDERS("reservations", "id,code_paiement,total,statut,paiement_statut,mode,created_at"),
+    ORDERS("reservations", "id,code_paiement,total,statut,paiement_statut,mode,preparation_statut,created_at,reservation_items(quantite,produits(nom,dosage))"),
     PICKUPS("reservations", "id,code_paiement,total,statut,paiement_statut,credit_request_id,created_at,reservation_items(quantite,produits(nom,dosage))"),
     CREDIT("client_credit_requests", "id,montant,statut,created_at,decided_at"),
     SALES("ventes", "id,numero_vente,total_net,statut,mode_paiement,created_at"),

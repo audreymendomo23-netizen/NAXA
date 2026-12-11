@@ -1,3 +1,4 @@
+import java.net.URI
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -31,10 +32,8 @@ android {
             providers.environmentVariable("NAXA_SUPPORT_E2E_SUBJECT").orElse("").get()
         buildConfigField("String", "NAXA_BASE_URL", quoted(naxaBaseUrl))
         buildConfigField("String", "SUPABASE_URL", quoted(supabaseUrl))
-        val clientKey = if (providers.gradleProperty("mobileProvisioning").orNull == "asset") {
-            "cm.naxa.app.NaxaApplication.mobileClientKey()"
-        } else quoted(supabaseAnonKey)
-        buildConfigField("String", "SUPABASE_ANON_KEY", clientKey)
+        buildConfigField("String", "SUPABASE_ANON_KEY", quoted(supabaseAnonKey))
+        manifestPlaceholders["naxaAllowHttp"] = (URI(naxaBaseUrl).host == "10.0.2.2").toString()
         buildConfigField("String", "FIREBASE_API_KEY", quoted(firebaseApiKey))
         buildConfigField("String", "FIREBASE_APP_ID", quoted(firebaseAppId))
         buildConfigField("String", "FIREBASE_PROJECT_ID", quoted(firebaseProjectId))

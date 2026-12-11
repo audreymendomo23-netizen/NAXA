@@ -358,7 +358,10 @@ internal fun NativeProfessionalWorkspaceScreen(
         page.title == "Stock" && activePharmacy != null && isNaxaUuid(activePharmacy)
     val sectionState = rememberSaveableStateHolder()
     val operations = remember(authRepository, profile) { NativeOperations(authRepository, profile) }
+    var chosenOffice by remember(profile.userId) { mutableStateOf<org.json.JSONObject?>(null) }
+    val promoter = workspace == "pharmacy" && profile.effectiveRole == "promoteur"
     val actions = buildList {
+        if (promoter && chosenOffice != null) add(WorkspaceAction("Changer de pharmacie") { chosenOffice = null })
         add(WorkspaceAction("Notifications", onOpenNotifications))
         add(WorkspaceAction("Assistance", onOpenSupport))
         add(WorkspaceAction("Se déconnecter", onLogout))
@@ -367,7 +370,7 @@ internal fun NativeProfessionalWorkspaceScreen(
         workspaceDestination(it.title)
     }
     NaxaWorkspaceScaffold(
-        title = definition.title,
+        title = chosenOffice?.optString("nom") ?: definition.title,
         destinations = destinations,
         selected = pageIndex,
         onSelect = { selectedPage = it },
@@ -379,12 +382,20 @@ internal fun NativeProfessionalWorkspaceScreen(
                     NativeStockScreen(stock, activePharmacy)
                     return@SaveableStateProvider
                 }
+                val office = chosenOffice
+                if (promoter && office == null) {
+                    PharmacyPicker(operations) { chosenOffice = it }
+                    return@SaveableStateProvider
+                }
+                val scoped = remember(operations, office) {
+                    if (office == null) operations else NativeOperations(authRepository, profile.copy(activePharmacyId = office.getString("id")))
+                }
                 val source = professionalRegister(workspace, profile.effectiveRole, page.title)
                 if (source == null) {
                     Text(definition.scopeNotice ?: "Accès indisponible pour ce poste.", Modifier.padding(20.dp))
                 } else {
-                    RegisterPage(operations, source, page.title) {
-                        if (source == Register.STAFF && profile.effectiveRole in setOf("responsable", "responsable_centre", "gestionnaire_centre")) {
+                    RegisterPage(scoped, source, page.title) {
+                        if (source == Register.STAFF && profile.effectiveRole == "directeur") {
                             TeamInvitations(operations)
                         }
                         if (workspace == "pharmacy" && profile.effectiveRole == "pharmacien" && pageIndex == 0) {

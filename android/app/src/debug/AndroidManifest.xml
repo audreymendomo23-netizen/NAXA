@@ -3,6 +3,6 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Runner-local HTTP endpoint is allowed only for debug emulator tests. -->
     <application
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="${naxaAllowHttp}"
         tools:replace="android:usesCleartextTraffic" />
 </manifest>

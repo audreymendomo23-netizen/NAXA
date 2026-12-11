@@ -1,5 +1,6 @@
 name: NAXA Android Alpha - native verification
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths: ['.github/workflows/naxa-android-native-alpha.yml']
@@ -10,8 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      SUPABASE_URL: https://eouwtuusnsuxaejsxknf.supabase.co
-      NAXA_BASE_URL: https://nnaxa.vercel.app
+      SUPABASE_URL: https://example.invalid
+      SUPABASE_ANON_KEY: compile-only-placeholder
+      NAXA_BASE_URL: https://example.invalid
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -34,43 +36,24 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;34.0.0" "build-tools;35.0.0"
       - name: Compile and run Android unit tests
         working-directory: android
-        run: gradle -PmobileProvisioning=asset --no-daemon --max-workers=2 --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+        run: gradle --no-daemon --max-workers=2 --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Check native Android contracts
         run: node scripts/test-native-support-android.cjs
       - name: Confirm local APK without publishing
         run: test -s android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Encrypt temporary APK for local signing
+      - name: Enable KVM
         run: |
-          cat > "$RUNNER_TEMP/recipient.pem" <<'PEM'
-          -----BEGIN CERTIFICATE-----
-          MIIEGzCCAoOgAwIBAgIUZw1LsHBO5Az6ce5VFGFtSYouxDEwDQYJKoZIhvcNAQEL
-          BQAwHTEbMBkGA1UEAwwSTkFYQS1BbmRyb2lkLUFscGhhMB4XDTI2MTIxMTIzMjAz
-          NVoXDTI2MTIxMzIzMjAzNVowHTEbMBkGA1UEAwwSTkFYQS1BbmRyb2lkLUFscGhh
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAt5s0+0r2qx/vgZAdkjBG
-          xQqSuuYruT4SsO3twkNUKiAm8E4/wdmmCm6D+qdoX6hKjXDF+2GoEIT0hNmACYX1
-          uPuYU9BwdCzuoAzoHtjoxHqU7M14P/BMZFM3ZBEJX3Kj7P7D3100Vwat6L31pBkd
-          1Ri55i7H/YQum9eWz9o2no8EAhnSrG3gDjNhKsv/V3EbWUIaBR4kDXrega7puiHW
-          o/H0DBzniSjJQQJopnK49EESsQK/3ZvKSBgOCwl5Wevk0S2rQyrKjakcWzB0IQbb
-          4R2CJaWhVhwsyKaeAUK2pqwlc5i+Rmt0f0AUBcrrgty+goPNyllrqvrNK4oDEynG
-          e0JIeOVKSx62JcQi2iwzjy7bbznE2bUrqt35h+sTRStda21Xg+2S9nEknKE/XbxR
-          cm8eox0+Q0+8t6OCvGQvxcHahfYinUQTOuMjaEflYKD3TEFfr93vtNhfTt6Rn2Pv
-          8vOt4fzygWZplcePQGfzM0WXBhOzZHu7cZMzdkqyLWBxAgMBAAGjUzBRMB0GA1Ud
-          DgQWBBTVdb9m6DLZIoRgeSD3mtNwohUOzzAfBgNVHSMEGDAWgBTVdb9m6DLZIoRg
-          eSD3mtNwohUOzzAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQCc
-          JX7IIJFL9TPdhbemBeqAF8S39IZZIZf2vLbMa4bpRF98zV0ajTbnuxMzH/rZcNCg
-          JQTZT6Wy8e/IQVRjBHEkeXJVi2QIOj/KDCiRs6JFFMpHwujq2C2OnOrUk3iwZd0K
-          nxhpQ8Qq0hX+bnPNyJUAWFWxwjLrIB/5kDrAxMRqhKIIqo7sDYk0IqDM6EIZLvNQ
-          DCDyUFvnTzyQaEHtv9N123FVGtR/Jaj6eyu3DXeTenGeobSdta+E2Jjaz9tncxIu
-          r+VVjJwNZg1OuSyWNgvbYvouZD91p4ZW5ahPR5JuvZyREjvHwQFYJkhpPc9ikMtL
-          RCdC2ic67geNXaCvncbNjsL9x3NOCEDJCM7ZhHMmxNS3ewi5/mt7VYzafF+ewgK2
-          NWB0FbEH1vdK6pRByTZY23K32vDY4PVo+oJT/oL+rRnd7bXhvAlHBwqWM2UmBb9s
-          C/DdnZ3nWmPPix29wtLzKNuHdqoYrLeQZtmGYvmHM+TrSac4825KSc4N0qYxrAo=
-          -----END CERTIFICATE-----
-          PEM
-          openssl cms -encrypt -binary -aes256 -outform DER -in android/app/build/outputs/apk/debug/app-debug.apk -out "$RUNNER_TEMP/android.cms" "$RUNNER_TEMP/recipient.pem"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Check native screens on Android 15
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          name: android-alpha-encrypted
-          path: ${{ runner.temp }}/android.cms
-          compression-level: 0
-          retention-days: 1
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb shell wm size 1080x2400
+            adb shell wm density 320
+            gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativeAlphaNavigationTest

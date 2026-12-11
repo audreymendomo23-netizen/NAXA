@@ -20,6 +20,8 @@ import java.text.NumberFormat
 import java.util.Locale
 
 private val fieldNames = mapOf(
+    "saved_at" to "Ajouté le", "reminder_date" to "Rappel", "produit_nom" to "Produit",
+    "total_fcfa" to "Total", "pickup_code" to "Code de retrait", "payment_status" to "Paiement",
     "total_net" to "Net", "created_at" to "Création", "status" to "État", "item_name" to "Examen",
     "price_fcfa" to "Tarif", "expected_amount" to "Montant attendu", "name" to "Nom", "title" to "Titre",
     "starts_at" to "Début", "ends_at" to "Fin", "duration_minutes" to "Durée (min)", "capacity" to "Capacité",
@@ -37,8 +39,8 @@ private fun JSONObject.fields(source: Register): List<Pair<String, String>> = bu
         val label = fieldNames[field] ?: field.replace('_', ' ').replaceFirstChar { it.uppercase() }
         val value = when {
             get(field) is Boolean -> if (getBoolean(field)) "Oui" else "Non"
-            field in setOf("total", "total_fcfa", "total_net", "price_fcfa", "montant", "expected_amount", "montant_mensuel") ->
-                NumberFormat.getIntegerInstance(Locale.FRANCE).format(getLong(field)) + " FCFA"
+            field in setOf("prix", "total", "total_fcfa", "total_net", "price_fcfa", "montant", "expected_amount", "montant_mensuel") ->
+                optString(field).toBigDecimalOrNull()?.let { NumberFormat.getIntegerInstance(Locale.FRANCE).format(it) + " FCFA" } ?: optString(field)
             else -> optString(field).replace('_', ' ')
         }
         if (value.isNotBlank()) add(label to value)
@@ -142,6 +144,7 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                     item { RecordActions(ops, source, row, busy, ::save) }
                 } else {
                     item { tools() }
+                    if (source == Register.COUNTS) item { NewInventory(ops, busy, ::save) }
                     if (source == Register.CONSULTS) item {
                         Button(onClick = { creating = true; message = null }, modifier = Modifier.fillMaxWidth()) {
                             Text("Nouvelle consultation")
@@ -196,6 +199,13 @@ private fun ConsultationForm(ops: NativeOperations, busy: Boolean, save: (suspen
 private fun RecordActions(ops: NativeOperations, source: Register, row: JSONObject, busy: Boolean, save: (suspend () -> Unit) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
+            source == Register.APPOINTMENTS && ops.profile.effectiveRole in setOf("accueil", "directeur") ->
+                AppointmentActions(ops, row, busy, save)
+            source == Register.COUNTS -> InventoryCount(ops, row)
+            source == Register.LOTS && ops.profile.effectiveRole in setOf("gestionnaire_stock", "magasinier") ->
+                LotActions(ops, row, busy, save)
+            source == Register.ORDERS && ops.profile.effectiveRole in setOf("gestionnaire_stock", "magasinier") ->
+                PreparationActions(ops, row, busy, save)
             source == Register.SALES && ops.profile.effectiveRole == "caisse" -> SaleTicket(ops, row.getString("id"))
             source == Register.PICKUPS && row.canCollect() -> {
                 var confirm by remember { mutableStateOf(false) }

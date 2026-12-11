@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
 @Serializable private data class PatientOrderRoute(val orderId: String) : NavKey
 @Serializable private data object NotificationsRoute : NavKey
 @Serializable private data object SupportRoute : NavKey
+@Serializable private data class PatientFileRoute(val section: PatientSection) : NavKey
 @Serializable private data object ConnectedHealthRoute : NavKey
 
 @Composable
@@ -334,6 +335,7 @@ private fun NaxaRoot(
                             )
                         else -> NativeHome(
                             profile = profile,
+                            onOpenFile = { open(PatientFileRoute(it)) },
                             clientHistory = clientHistory,
                             creditRepository = remember(repository) { NativePatientCreditRepository(repository) },
                             catalogue = catalogue,
@@ -401,6 +403,12 @@ private fun NaxaRoot(
                                 entry<PatientOrderRoute> { destination ->
                                     if (patientCart != null && isNaxaUuid(destination.orderId)) {
                                         NativeClientOrderDetailScreen(clientHistory, currentProfile.userId, destination.orderId, repository, ::goBack)
+                                    } else LaunchedEffect(Unit) { goBack() }
+                                }
+                                entry<PatientFileRoute> { route ->
+                                    if (patientCart != null) {
+                                        val operations = remember(repository, currentProfile) { NativeOperations(repository, currentProfile) }
+                                        PatientFilePage(operations, route.section, ::goBack)
                                     } else LaunchedEffect(Unit) { goBack() }
                                 }
                                 entry<SupportRoute> {
@@ -519,6 +527,7 @@ private fun LoginScreen(
 
 @Composable
 private fun NativeHome(
+    onOpenFile: (PatientSection) -> Unit,
     profile: NaxaProfile?,
     clientHistory: ClientHistoryRepository,
     creditRepository: NativePatientCreditRepository,
@@ -666,6 +675,7 @@ private fun NativeHome(
                         TextButton(onClick = onSignIn) { Text("Se connecter") }
                     } else {
                         Text("Votre compte", style = MaterialTheme.typography.titleLarge)
+                        PatientShortcuts(onOpenFile)
                         NativeNotificationSettings(fcmRegistration)
                         TextButton(onClick = onLogout) { Text("Se déconnecter") }
                     }
