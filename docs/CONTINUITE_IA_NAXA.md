@@ -2,7 +2,7 @@
 
 > **Priorité opérationnelle — 13/11/2026 :** `AGENTS.md` est la source de consignes. La branche de travail et de référence est `main`. Les anciens journaux de branches, PR et interdictions de fusion ci-dessous sont conservés comme archives et ne remplacent ni `AGENTS.md`, ni les ordres explicites plus récents de l'utilisateur.
 
-Dernière mise à jour : 2026-12-11
+Dernière mise à jour : 2026-12-12
 
 ## MANDAT PERMANENT NAXA+ — INTERDICTION DE LIVRAISON PARTIELLE ET PASSE À RENDEMENT MAXIMAL
 
@@ -47,6 +47,16 @@ Une limite avérée (outil, contrôle de sécurité, accès, secret, quota, envi
 Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / Point de reprise**. Les critères portent sur les exigences, non sur un pourcentage global inventé. Statuts : **VERT** = exigence applicable fermée et prouvée dans sa dimension ; **JAUNE** = correction ou qualification encore incomplète ; **ROUGE** = défaut avéré non corrigé ; **NON APPLICABLE** = exclusion motivée et justifiée par le mandat. Le BULK entier ne peut être déclaré livré que si toutes les exigences de son périmètre sont vertes ou non applicables dûment justifiées. Le passage à une nouvelle phase ne doit pas masquer un reste ouvert ; une phase indépendante peut progresser simultanément dans le même BULK.
 
 **Règle de reprise obligatoire :** pour chaque nouvelle demande de poursuite, commencer par ce mandat, le dernier registre de clôture et les preuves réelles, puis effectuer les actions utiles plutôt que répéter la stratégie. La finalité est de terminer NAXA+ sans dérive fonctionnelle, sans pertes de travail et sans faux verts.
+
+## 12 décembre 2026 · Android NAXA+ natif, parité ouverte
+
+Construction écran par écran en Kotlin et Compose Material 3. Navigation 3 en 1.1.0-alpha05, compilation SDK 36. Aucun écran WebView. Conserver le Web comme référence métier et vérifier les actions, permissions, erreurs et états visuels de chaque écran avant de le qualifier. [Rapprochements par route](ANDROID_PARITE_20261212.md) pour les 169 fichiers Web, dont 56 correspondances candidates et 113 à examiner. Les registres partagés ne prouvent jamais la fin d’un parcours.
+
+- Sources 2d33c0a8, 4cccb916, ce7a66d4, 3bdbbc3f et 16fe9110 sur main. Ajouts sur l’inscription, la récupération, le dossier patient, la livraison, la caisse, les inventaires, les consultations, le pilotage, les invitations, les conventions et l’apparence. Les appels utilisent les services existants et les droits du compte connecté.
+- APK de test 0.2.0-alpha, application cm.naxa.app, Android 8 minimum. Signature debug v2 vérifiée. SHA-256 c34776d463fc2fd078b5aa9b13f1e1bd1d62b6b57b4ed01846937816fa2345ad. Services réels configurés. Aucun déploiement, aucune migration ni écriture de recette sur la production.
+- Sur 16fe9110, assembleDebug, assembleDebugAndroidTest et testDebugUnitTest réussis localement, 45 tests réussis. Contrôles de marque, capture, authentification Bearer et assistance natifs réussis.
+- Recette émulateur sur 3bdbbc3f [Android 15](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/48898121557). La révision 16fe9110 ajoute ensuite le thème, le logo et la visibilité du mot de passe.
+- Restent ouverts les formulaires et opérations sans équivalent démontré, dont la comptabilité avancée, les règlements, les parcours administrateur, les examens, les services partenaires et le suivi GPS continu. La résolution du partenaire dépend de naxa_active_role_partner, absente lors du contrôle distant. Vérifier la réception des codes, les paiements, les droits croisés et les parcours sur appareil avant toute clôture. Aucun verdict global de parité.
 
 ## Règles opérationnelles courantes
 
