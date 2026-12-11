@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { deviceTokenFromRequest, hashDeviceToken } from "@/lib/appareil-token";
+import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
+import { hashDeviceToken } from "@/lib/appareil-token";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    const accessToken = deviceTokenFromRequest(request);
-    if (!accessToken) return NextResponse.json({ error: "Session NAXA requise." }, { status: 401 });
+    const auth = await authenticateSupabaseBearer(request);
+    if (!auth.ok) return NextResponse.json({ error: "Session NAXA indisponible." }, { status: auth.status, headers: { "Cache-Control": "no-store" } });
     const body = await request.json() as { deviceId?: string; deviceToken?: string; enabled?: boolean };
     const deviceId = String(body.deviceId ?? "");
     const token = String(body.deviceToken ?? "");
@@ -17,8 +18,6 @@ export async function POST(request: Request) {
     }
 
     const db = supabaseAdmin();
-    const { data: auth, error: authError } = await db.auth.getUser(accessToken);
-    if (authError || !auth.user) return NextResponse.json({ error: "Session NAXA invalide." }, { status: 401 });
 
     const { data: device, error: deviceError } = await db.from("naxa_payment_notification_devices")
       .select("id,user_id,workspace_type,workspace_id,device_token_hash,is_active")
