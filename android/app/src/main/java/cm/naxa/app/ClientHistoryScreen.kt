@@ -195,6 +195,7 @@ internal fun NativeClientOrderDetailScreen(
                 ReservationHistoryCard(current, eventLimit = 25)
                 if (!loading && error == null) {
                     androidx.compose.runtime.key(clientId, orderId, request) {
+                        ClientReceipt(actionsRepository,current)
                         NativePatientOrderActions(current, actionsRepository, refreshOrder = { request++ })
                     }
                 }

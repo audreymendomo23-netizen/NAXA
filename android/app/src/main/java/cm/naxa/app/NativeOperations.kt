@@ -17,6 +17,120 @@ import java.util.concurrent.TimeUnit
 internal class NativeOperations(private val auth: AuthRepository, val profile: NaxaProfile) {
     private val http = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false).build()
+    suspend fun acceptInvitation(invitation: StaffInvitation): NaxaProfile {
+        checkPatient()
+        require(isNaxaUuid(invitation.token))
+        val response = JSONObject(send(if (invitation.center) "exam_accept_staff_invite" else "naxa_accept_livreur_invite",
+            JSONObject().put("p_token",invitation.token)))
+        check(response.opt("accepted")==true && (!invitation.center || isNaxaUuid(response.optString("center_id"))))
+        return requireNotNull(auth.restoreSession())
+    }
+
+    suspend fun subscriptions(): List<JSONObject> {
+        if (NaxaNativeRole.supportsAdminWorkspace(profile.effectiveRole,profile.activeWorkspace))
+            return JSONArray(send("admin_lister_reglements_partenaires",JSONObject().put("p_status","pending"))).marketRecords()
+        require(profile.activeWorkspace=="partner")
+        val id=scopeId()
+        require(lookup("partner_members","partner_id","user_id" to "eq."+profile.userId,
+            "partner_id" to "eq.$id","member_role" to "eq.owner").single().getString("partner_id")==id)
+        val record=JSONObject(send("partner_lire_abonnement",JSONObject().put("p_partner_id",id)))
+        check(record.getString("partner_id")==id)
+        return listOf(record)
+    }
+
+    suspend fun submitSubscription(amount: Long, channel: String, payer: String, reference: String, at: java.time.Instant) {
+        require(profile.activeWorkspace=="partner" && payer.trim().length in 3..120 && reference.trim().length in 5..160)
+        require(subscriptions().single().canSubmitFee(amount,channel))
+        send("partner_soumettre_reglement_abonnement",JSONObject().put("p_partner_id",scopeId()).put("p_montant",amount)
+            .put("p_canal",channel).put("p_compte_payeur",payer.trim()).put("p_reference",reference.trim())
+            .put("p_paye_le",at.toString()).put("p_preuve_path",JSONObject.NULL))
+    }
+
+    suspend fun reviewFee(item: JSONObject, verified: Boolean, reason: String) {
+        require(NaxaNativeRole.supportsAdminWorkspace(profile.effectiveRole,profile.activeWorkspace))
+        val id=item.getString("id")
+        require(isNaxaUuid(id))
+        val current=subscriptions().single { it.getString("id")==id }
+        require(current.getString("status")=="pending" && listOf("partner_id","amount_fcfa","canal","transaction_reference","payer_account")
+            .all { current.get(it).toString()==item.get(it).toString() })
+        val args=JSONObject().put("p_reglement",id).put("p_admin",profile.userId)
+        if (verified && reason.isEmpty()) send("admin_confirmer_reglement_partenaire",args)
+        else {
+            require(!verified && reason.trim().length in 5..500)
+            send("admin_refuser_reglement_partenaire",args.put("p_motif",reason.trim()))
+        }
+    }
+    suspend fun ownProfile(): JSONObject {
+        require(isNaxaUuid(profile.userId))
+        return lookup("profiles","id,username,first_name,last_name,phone,actif,created_at",
+            "id" to "eq."+profile.userId).single().also {
+            check(it.getString("id")==profile.userId && it.getBoolean("actif"))
+        }
+    }
+
+    suspend fun assignments(): List<JSONObject> {
+        require(profile.activeWorkspace in setOf("livreur","pharmacy") && isNaxaUuid(profile.userId))
+        return lookup("naxa_professional_assignments","statut,nature_affectation,commence_at,expire_at,revoque_at,pharmacies(nom)",
+            "profile_id" to "eq."+profile.userId,"role_code" to "eq."+profile.effectiveRole,"order" to "commence_at.desc")
+    }
+
+    suspend fun editAdmin(values: Map<String,String>) {
+        require(NaxaNativeRole.supportsAdminWorkspace(profile.effectiveRole,profile.activeWorkspace))
+        require(values.keys==setOf("username","first_name","last_name","phone") && isNaxaUuid(profile.userId))
+        val url=BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/profiles")
+            .addQueryParameter("id","eq."+profile.userId).addQueryParameter("select","id").build()
+        val args=JSONObject()
+        values.forEach { (k,v) -> args.put(k,v.trim().ifBlank { null } ?: JSONObject.NULL) }
+        val saved=execute(Request.Builder().url(url).header("Prefer","return=representation")
+            .patch(args.toString().toRequestBody("application/json".toMediaType())))
+        check(JSONArray(saved).marketRecords().single().getString("id")==profile.userId)
+    }
+
+    suspend fun schedule(id: String?, name: String, dose: String, unit: String, hours: List<String>, reminders: Boolean) {
+        checkPatient()
+        require(name.trim().length in 1..100 && dose.trim().length in 1..40 && unit.trim().length in 1..40)
+        require(validHours(hours))
+        val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/naxa_posologie_schedules")
+            .addQueryParameter("select","id,user_id")
+        val args=JSONObject().put("medicament",name.trim()).put("dose",dose.trim()).put("unite",unit.trim())
+            .put("heures",JSONArray(hours)).put("rappels",reminders).put("timezone","Africa/Douala")
+            .put("updated_at",java.time.Instant.now().toString()).put("user_id",scopeId())
+        val request=Request.Builder().header("Prefer","return=representation")
+        if (id!=null) {
+            require(isNaxaUuid(id))
+            url.addQueryParameter("id","eq.$id").addQueryParameter("user_id","eq."+scopeId())
+        }
+        val body=args.toString().toRequestBody("application/json".toMediaType())
+        val saved=JSONArray(execute(request.url(url.build()).method(if (id==null) "POST" else "PATCH",body))).marketRecords().single()
+        check(saved.getString("user_id")==scopeId() && (id==null || saved.getString("id")==id))
+    }
+
+    suspend fun deleteSchedule(id: String) {
+        checkPatient()
+        require(isNaxaUuid(id))
+        val url=BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/naxa_posologie_schedules")
+            .addQueryParameter("select","id").addQueryParameter("id","eq.$id").addQueryParameter("user_id","eq."+scopeId()).build()
+        val saved=execute(Request.Builder().url(url).header("Prefer","return=representation").delete())
+        check(JSONArray(saved).marketRecords().single().getString("id")==id)
+    }
+
+    suspend fun product(id: String): JSONObject {
+        checkPatient()
+        require(isNaxaUuid(id))
+        return lookup("produits","id,nom,dci,dosage,forme,description,indications,precautions,source_fiche,fiche_maj,fabricant,sur_ordonnance",
+            "id" to "eq.$id").single()
+    }
+
+    suspend fun offer(id: String, pharmacy: String): JSONObject {
+        checkPatient()
+        require(isNaxaUuid(id) && isNaxaUuid(pharmacy))
+        val office=lookup("pharmacies","id,nom,quartier,adresse,garde_debut,garde_fin",
+            "id" to "eq.$pharmacy","actif" to "eq.true","visible_recherche" to "eq.true",
+            "est_demo" to "eq.false","archivee_le" to "is.null","nom" to "not.ilike.*démo*","nom" to "not.ilike.*test*").single()
+        val stock=JSONArray(send("marketplace_offre_stock_disponible",JSONObject()
+            .put("p_pharmacie",pharmacy).put("p_produit",id))).marketRecords().single()
+        return stock.put("office",office)
+    }
     suspend fun plan(): JSONObject {
         require(profile.activeWorkspace == "pharmacy" && profile.effectiveRole in setOf("comptable","promoteur"))
         val id = scopeId()
@@ -347,6 +461,8 @@ internal class NativeOperations(private val auth: AuthRepository, val profile: N
             .addQueryParameter("order", source.order)
             .addQueryParameter("offset", offset.toString())
             .addQueryParameter("limit", "31")
+        if (source in setOf(Register.INSURANCE,Register.COVER_EVENTS,Register.CONVENTIONS))
+            require(source in additionalRegisters(profile.activeWorkspace,profile.effectiveRole).values)
         val shiftOwner = when (source) {
             Register.ACCOUNT_SHIFT -> "comptable_id"
             Register.PHARMACIST_SHIFT -> "pharmacien_id"
@@ -372,7 +488,7 @@ internal class NativeOperations(private val auth: AuthRepository, val profile: N
             "partner" -> if (source == Register.PARTNER) "id" else "partner_id"
             "client" -> when (source) {
                 Register.PROFILE -> "id"
-                Register.FAVORITES, Register.REMINDERS -> "user_id"
+                Register.DOSAGE, Register.FAVORITES, Register.REMINDERS -> "user_id"
                 Register.HOME_REQUESTS, Register.APPOINTMENTS, Register.SCRIPTS, Register.RESULTS -> "client_id"
                 else -> error("Rubrique indisponible")
             }
@@ -467,6 +583,7 @@ internal fun JSONObject.canCollect() = optString("statut") == "payee" &&
     (optString("paiement_statut") == "effectue" || isNaxaUuid(optString("credit_request_id")))
 
 internal enum class Register(val table: String, val columns: String, val order: String = "created_at.desc,id.desc") {
+    DOSAGE("naxa_posologie_schedules","id,medicament,dose,unite,heures,rappels,created_at"),
     PROFILE("profiles", "id,first_name,last_name,username,phone", "id"),
     FAVORITES("favoris_client", "id,nom,dosage,pharmacie,prix,saved_at", "saved_at.desc,id"),
     REMINDERS("naxa_favoris_rappels", "id,produit_nom,reminder_date,actif", "reminder_date.desc,id"),
@@ -506,6 +623,9 @@ internal enum class Register(val table: String, val columns: String, val order: 
     STOCK_SHIFT("stock_service_sessions","id,opened_at,closed_at,status,opening_note,closing_note","opened_at.desc,id"),
     PERIOD("compta_periodes", "id,date_debut,date_fin,statut,cloturee_le", "date_debut.desc,id"),
     CONTROL("compta_controles_cloture", "controle_code,statut,reference_preuve,motif,controle_le", "controle_le.desc,periode_id,controle_code"),
+    INSURANCE("dossiers_assurance","id,statut,montant_total,montant_prise_en_charge,montant_client,montant_rembourse,statut_remboursement,created_at"),
+    COVER_EVENTS("assurance_evenements","id,type,montant_fcfa,reference,created_at"),
+    CONVENTIONS("assurance_conventions","id,reference_convention,statut,date_debut,date_fin","date_debut.desc,id"),
     CLAIM("dossiers_assurance", "id,reference_externe,statut,montant_total,montant_prise_en_charge,montant_client,soumis_at,traite_at"),
     REJECT("dossiers_assurance", "id,reference_externe,statut,motif_refus,montant_total,traite_at"),
     DOC("rapports", "id,periode,du,au,texte,created_at"),

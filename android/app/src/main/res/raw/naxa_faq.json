@@ -128,5 +128,45 @@
     "topic": "Assistance et contacts",
     "question": "Que se passe-t-il si l’équipe NAXA n’est pas disponible ?",
     "answer": "Tu peux tout de même laisser un message. Il est conservé dans ton dossier et tu peux revenir plus tard : les réponses apparaîtront dans la même conversation."
+  },
+  {
+    "topic": "Politique de sécurité",
+    "question": "Politique de sécurité et de protection des données",
+    "answer": "NAXA vérifie votre identité et vos droits avant de vous donner accès aux fonctions protégées."
+  },
+  {
+    "topic": "Politique de sécurité",
+    "question": "Authentification",
+    "answer": "Pour changer un mot de passe oublié, utilisez le code temporaire envoyé à votre adresse. Ne communiquez ce code à personne."
+  },
+  {
+    "topic": "Politique de sécurité",
+    "question": "Contrôle d'accès",
+    "answer": "Chaque poste donne accès aux dossiers et aux actions autorisés pour votre fonction et votre établissement."
+  },
+  {
+    "topic": "Politique de sécurité",
+    "question": "Protection des données",
+    "answer": "Évitez de laisser votre compte ouvert sur un appareil partagé. Déconnectez-vous après votre service."
+  },
+  {
+    "topic": "Politique de sécurité",
+    "question": "Ordonnances",
+    "answer": "Le scanner lit le texte de votre ordonnance sur cet appareil. Il ne transmet pas l’image à NAXA pendant la lecture."
+  },
+  {
+    "topic": "Politique de sécurité",
+    "question": "Validation de l'âge",
+    "answer": "Votre date de naissance permet de vérifier que vous avez au moins 18 ans pour accéder aux fonctions réservées aux adultes."
+  },
+  {
+    "topic": "Politique de sécurité",
+    "question": "Bonnes pratiques utilisateur",
+    "answer": "Gardez votre mot de passe confidentiel. Signalez toute activité inhabituelle à l’assistance."
+  },
+  {
+    "topic": "Politique de sécurité",
+    "question": "Évolution des contrôles",
+    "answer": "Les contrôles peuvent évoluer. Si une action est refusée, vérifiez le poste actif et contactez votre responsable en cas de doute."
   }
 ]

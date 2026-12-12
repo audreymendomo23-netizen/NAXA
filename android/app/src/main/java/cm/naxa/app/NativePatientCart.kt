@@ -424,7 +424,8 @@ internal fun NativeProductOfferActions(
     cart: NativeCartState?,
     onOpenCart: () -> Unit,
     onSignIn: () -> Unit,
-    canSignIn: Boolean
+    canSignIn: Boolean,
+    ops: NativeOperations? = null
 ) {
     if (medicine.partnerOffers.isEmpty()) return
     var message by remember(medicine.id) { mutableStateOf<String?>(null) }
@@ -434,6 +435,7 @@ internal fun NativeProductOfferActions(
         medicine.partnerOffers.take(visibleOffers).forEach { offer ->
             Card(colors = CardDefaults.cardColors(containerColor = NaxaCard), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (ops != null) OfferDetails(ops,medicine,offer)
                     Text(offer.pharmacyName, style = MaterialTheme.typography.titleSmall)
                     Text(offer.unitPrice?.let(::nativeCartMoney) ?: "Prix à confirmer")
                     if (cart != null) {

@@ -54,8 +54,10 @@ internal fun NaxaWorkspaceScaffold(
 ) {
     var help by rememberSaveable { mutableStateOf(false) }
     if (help) {
-        NativeHelp { help = false }
-        return
+        androidx.compose.ui.window.Dialog(onDismissRequest = { help=false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
+            Surface(Modifier.fillMaxSize()) { NativeHelp { help=false } }
+        }
     }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()

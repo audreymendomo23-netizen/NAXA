@@ -49,6 +49,9 @@ private fun JSONObject.fields(source: Register): List<Pair<String, String>> = bu
         if (field in setOf("id", "user_id", "prescription_id", "credit_request_id", "reservation_items", "produits") || isNull(field)) continue
         val label = fieldNames[field] ?: field.replace('_', ' ').replaceFirstChar { it.uppercase() }
         val value = when {
+            field.endsWith("status") || field == "state" -> readableStatus(optString(field))
+            field == "severity" -> severityLevels[optString(field)] ?: optString(field)
+            field == "heures" -> optJSONArray(field)?.join(", ")?.replace("\"","").orEmpty()
             get(field) is Boolean -> if (getBoolean(field)) "Oui" else "Non"
             field.endsWith("_fcfa") || field.startsWith("montant_") || field in setOf("prix", "total", "total_fcfa", "total_net", "price_fcfa", "montant", "expected_amount", "montant_mensuel") ->
                 optString(field).toBigDecimalOrNull()?.let { NumberFormat.getIntegerInstance(Locale.FRANCE).format(it) + " FCFA" } ?: optString(field)
@@ -155,6 +158,7 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                     item { RecordActions(ops, source, row, busy, ::save) }
                 } else {
                     item { tools() }
+                    if (source == Register.DOSAGE) item { ScheduleForm(ops,null,busy,::save) }
                     if (source == Register.EQUIPMENT) item { EquipmentForm(ops,null,busy,::save) }
                     if (!loading && error == null && offset == 0 && source in setOf(Register.ACCOUNT_SHIFT, Register.PHARMACIST_SHIFT)) item {
                         val active = rows.firstOrNull { it.isNull("ended_at") }
@@ -227,6 +231,7 @@ private fun RecordActions(ops: NativeOperations, source: Register, row: JSONObje
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
             source == Register.EQUIPMENT -> EquipmentForm(ops,row.getString("id"),busy,save)
+            source == Register.DOSAGE -> ScheduleForm(ops,row,busy,save)
             source == Register.THREAD -> ExamThread(ops,row.getString("id"),busy,save)
             source == Register.HOME_REQUESTS -> CareActions(ops,row,busy,save)
             source == Register.APPOINTMENTS && ops.profile.effectiveRole in setOf("accueil", "directeur") ->

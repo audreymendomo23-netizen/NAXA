@@ -113,6 +113,11 @@ internal fun additionalRegisters(workspace: String, role: String): Map<String,Re
         }
         if (role in setOf("pharmacien","comptable","gestionnaire_stock","responsable","promoteur"))
             put("Rappels de lots", RECALL)
+        if (role in setOf("promoteur","pharmacien","responsable","caisse","comptable")) {
+            put("Dossiers d’assurance",INSURANCE)
+            put("Événements d’assurance",COVER_EVENTS)
+            put("Conventions",CONVENTIONS)
+        }
         if (role == "promoteur") {
             put("Livraisons",DELIVERIES)
             put("Crédits",CREDIT)

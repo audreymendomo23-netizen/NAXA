@@ -99,6 +99,7 @@ internal fun NativeAdminWorkspaceScreen(
     operations: NativeOperations,
     deepLinkNotice: String?,
     onOpenNotifications: () -> Unit,
+    onProfile: () -> Unit = {},
     onLogout: () -> Unit
 ) {
     var selectedSection by rememberSaveable { mutableIntStateOf(0) }
@@ -106,13 +107,14 @@ internal fun NativeAdminWorkspaceScreen(
         WorkspaceDestination("Vue", Icons.Outlined.Dashboard, Icons.Rounded.Dashboard)
     ) + nativeAdminSections.map {
         workspaceDestination(it.title)
-    } + administrationPages.keys.map { workspaceDestination(it) }
+    } + administrationPages.keys.map { workspaceDestination(it) } + workspaceDestination("Abonnements partenaires")
     NaxaWorkspaceScaffold(
         title = "Administration",
         destinations = destinations,
         selected = selectedSection,
         onSelect = { selectedSection = it },
         menuActions = listOf(
+            WorkspaceAction("Mon profil",onProfile),
             WorkspaceAction("Notifications", onOpenNotifications),
             WorkspaceAction("Se déconnecter", onLogout)
         )
@@ -125,6 +127,8 @@ internal fun NativeAdminWorkspaceScreen(
                     onOpenNotifications = onOpenNotifications,
                     onLogout = onLogout
                 )
+            } else if (selectedSection == destinations.lastIndex) {
+                SubscriptionPage(operations)
             } else if (selectedSection > nativeAdminSections.size) {
                 val page = administrationPages.entries.elementAt(selectedSection - nativeAdminSections.size - 1)
                 RegisterPage(operations,page.value,page.key)

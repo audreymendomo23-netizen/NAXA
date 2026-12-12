@@ -113,6 +113,8 @@ class MainActivity : ComponentActivity() {
 @Serializable private data object PatientCartRoute : NavKey
 @Serializable private data class PatientOrderRoute(val orderId: String) : NavKey
 @Serializable private data object NotificationsRoute : NavKey
+@Serializable private data object InviteRoute : NavKey
+@Serializable private data object StaffProfileRoute : NavKey
 @Serializable private data object SupportRoute : NavKey
 @Serializable private data class PatientFileRoute(val section: PatientSection) : NavKey
 @Serializable private data object ConnectedHealthRoute : NavKey
@@ -286,6 +288,7 @@ private fun NaxaRoot(
                     when {
                         currentProfile != null && NaxaNativeRole.supportsAdminWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
                             NativeAdminWorkspaceScreen(
+                                onProfile = { open(StaffProfileRoute) },
                                 repository = adminDashboard,
                                 operations = remember(repository, currentProfile) { NativeOperations(repository, currentProfile) },
                                 deepLinkNotice = deepLinkNotice,
@@ -294,6 +297,7 @@ private fun NaxaRoot(
                             )
                         currentProfile != null && NaxaNativeRole.supportsCourierWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
                             NativeCourierWorkspaceScreen(
+                                onProfile = { open(StaffProfileRoute) },
                                 repository = courierRepository,
                                 onOpenNotifications = { open(NotificationsRoute) },
                                 onOpenSupport = { open(SupportRoute) },
@@ -301,6 +305,7 @@ private fun NaxaRoot(
                             )
                         currentProfile != null && NaxaNativeRole.supportsPharmacyWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace) ->
                             NativeProfessionalWorkspaceScreen(
+                                onProfile = { open(StaffProfileRoute) },
                                 profile = currentProfile,
                                 workspace = "pharmacy",
                                 authRepository = repository,
@@ -312,6 +317,7 @@ private fun NaxaRoot(
                             currentProfile.effectiveRole, currentProfile.activeWorkspace, currentProfile.activeCenterId
                         ) ->
                             NativeProfessionalWorkspaceScreen(
+                                onProfile = { open(StaffProfileRoute) },
                                 profile = currentProfile,
                                 workspace = "medical_exams",
                                 authRepository = repository,
@@ -323,6 +329,7 @@ private fun NaxaRoot(
                             currentProfile.effectiveRole, currentProfile.activeWorkspace, currentProfile.activePartnerId
                         ) ->
                             NativeProfessionalWorkspaceScreen(
+                                onProfile = { open(StaffProfileRoute) },
                                 profile = currentProfile,
                                 workspace = "partner",
                                 authRepository = repository,
@@ -338,6 +345,8 @@ private fun NaxaRoot(
                                 onLogout = ::logout
                             )
                         else -> NativeHome(
+                            ops = if (currentProfile != null && patientCart != null) remember(currentProfile,repository) { NativeOperations(repository,currentProfile) } else null,
+                            onInvite = { if (patientCart != null) open(InviteRoute) },
                             onMarket = { if (patientCart != null) open(MarketRoute(it)) },
                             profile = profile,
                             onOpenFile = { open(PatientFileRoute(it)) },
@@ -421,6 +430,20 @@ private fun NaxaRoot(
                                         val operations = remember(repository, currentProfile) { NativeOperations(repository, currentProfile) }
                                         PatientFilePage(operations, route.section, ::goBack)
                                     } else LaunchedEffect(Unit) { goBack() }
+                                }
+                                entry<InviteRoute> {
+                                    if (patientCart != null) {
+                                        val ops = remember(repository,currentProfile) { NativeOperations(repository,currentProfile) }
+                                        InvitationScreen(ops,::goBack) { updated ->
+                                            goHome()
+                                            profile=updated
+                                            deepLinkNotice="Invitation acceptée."
+                                        }
+                                    } else LaunchedEffect(Unit) { goBack() }
+                                }
+                                entry<StaffProfileRoute> {
+                                    val ops = remember(repository,currentProfile) { NativeOperations(repository,currentProfile) }
+                                    ProfessionalProfile(ops,::goBack)
                                 }
                                 entry<SupportRoute> {
                                     Box(Modifier.navigationBarsPadding()) {
@@ -548,6 +571,8 @@ private fun LoginScreen(
 
 @Composable
 private fun NativeHome(
+    onInvite: () -> Unit,
+    ops: NativeOperations?,
     onMarket: (Market) -> Unit,
     onOpenFile: (PatientSection) -> Unit,
     profile: NaxaProfile?,
@@ -609,7 +634,7 @@ private fun NativeHome(
             WorkspaceAction("Assistance", onOpenSupport)
         ),
         drawerActions = listOf(WorkspaceAction("Suivi connecté", onOpenSuiviBluetooth)) +
-            if (patientCart != null) listOf(WorkspaceAction("Mon panier", onOpenCart)) + Market.entries.map { m -> WorkspaceAction(m.label) { onMarket(m) } } else emptyList(),
+            if (patientCart != null) listOf(WorkspaceAction("Mon panier", onOpenCart), WorkspaceAction("Invitation professionnelle",onInvite)) + Market.entries.map { m -> WorkspaceAction(m.label) { onMarket(m) } } else emptyList(),
         showBottomBar = showBar
     ) { insets ->
         NaxaReadingPane(Modifier.fillMaxSize().padding(insets)) {
@@ -687,7 +712,7 @@ private fun NativeHome(
                     if (isGuest) TextButton(onClick = onSignIn) { Text("Se connecter") }
                 }
                 1 -> CatalogueScreen(
-                    catalogue,
+                    catalogue, ops,
                     patientCart = patientCart,
                     onOpenCart = onOpenCart,
                     onSignIn = onSignIn,
@@ -1069,6 +1094,7 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
 @Composable
 private fun CatalogueScreen(
     repository: CatalogueRepository,
+    ops: NativeOperations?,
     patientCart: NativeCartState?,
     onOpenCart: () -> Unit,
     onSignIn: () -> Unit,
@@ -1162,7 +1188,8 @@ private fun CatalogueScreen(
                         Column(Modifier.weight(.9f)) {
                             if (selected != null) {
                                 MedicineCard(selected)
-                                NativeProductOfferActions(selected, patientCart, onOpenCart, onSignIn, canSignIn)
+                                if (ops != null) selected.localProductId?.let { ProductInformation(ops,it) }
+                                NativeProductOfferActions(selected, patientCart, onOpenCart, onSignIn, canSignIn, ops)
                             } else Text("Sélectionnez un médicament pour consulter sa fiche.", color = NaxaMuted)
                         }
                     }
@@ -1174,7 +1201,8 @@ private fun CatalogueScreen(
                                 .padding(horizontal = 16.dp, vertical = 4.dp)
                         ) {
                             MedicineCard(selected)
-                            NativeProductOfferActions(selected, patientCart, onOpenCart, onSignIn, canSignIn)
+                            if (ops != null) selected.localProductId?.let { ProductInformation(ops,it) }
+                                NativeProductOfferActions(selected, patientCart, onOpenCart, onSignIn, canSignIn, ops)
                             TextButton(onClick = { selectedId = null }) { Text("Fermer la fiche") }
                         }
                     }

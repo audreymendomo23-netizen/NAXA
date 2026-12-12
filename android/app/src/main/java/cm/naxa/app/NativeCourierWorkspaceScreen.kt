@@ -35,6 +35,7 @@ internal fun NativeCourierWorkspaceScreen(
     repository: CourierRepository,
     onOpenNotifications: () -> Unit,
     onOpenSupport: () -> Unit,
+    onProfile: () -> Unit = {},
     onLogout: () -> Unit
 ) {
     var missions by remember { mutableStateOf<List<CourierMission>>(emptyList()) }
@@ -96,6 +97,7 @@ internal fun NativeCourierWorkspaceScreen(
         },
         drawerActions = listOf(WorkspaceAction("Assistance", onOpenSupport)),
         menuActions = listOf(
+            WorkspaceAction("Mon profil",onProfile),
             WorkspaceAction("Notifications", onOpenNotifications),
             WorkspaceAction("Actualiser") { if (!loading && busyMission == null) scope.launch { refresh() } },
             WorkspaceAction("Se déconnecter", onLogout)

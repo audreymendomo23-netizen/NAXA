@@ -84,6 +84,9 @@ internal class NativePatientOrderActionsRepository internal constructor(private 
             JSONObject().put("p_reservation", checked(orderId)).put("p_mode", mode), true)
         if (result.trim() != "true") throw IOException("Mode de paiement non confirmé.")
     }
+    suspend fun receipt(id: String) = JSONObject(call("/rest/v1/rpc/get_client_reservation_ticket",
+        JSONObject().put("p_reservation_id",checked(id)),true))
+
     suspend fun partnerState(id: String) =
         JSONObject(call("/api/client/paiements/univers/confirmation/"+checked(id),null,false))
 

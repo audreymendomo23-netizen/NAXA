@@ -340,6 +340,7 @@ internal fun NativeProfessionalWorkspaceScreen(
     authRepository: AuthRepository,
     onOpenNotifications: () -> Unit,
     onOpenSupport: () -> Unit,
+    onProfile: () -> Unit = {},
     onLogout: () -> Unit
 ) {
     val base = remember(profile.effectiveRole, workspace, profile.activePartnerType) {
@@ -351,8 +352,10 @@ internal fun NativeProfessionalWorkspaceScreen(
     }
     val extra = additionalRegisters(workspace,profile.effectiveRole)
     val plan = workspace == "pharmacy" && profile.effectiveRole in setOf("promoteur","comptable")
+    val subscriptions = workspace == "partner" && profile.effectiveRole in setOf("owner","partenaire","partner","promoteur")
     val definition = base.copy(pages = base.pages + extra.keys.map { NativeWorkspacePage(it, emptyList()) } +
-        if (plan) listOf(NativeWorkspacePage("Plan comptable",emptyList())) else emptyList())
+        (if (plan) listOf(NativeWorkspacePage("Plan comptable",emptyList())) else emptyList()) +
+        (if (subscriptions) listOf(NativeWorkspacePage("Mon abonnement",emptyList())) else emptyList()))
     var selectedPage by rememberSaveable { mutableIntStateOf(0) }
     val pageIndex = selectedPage.coerceIn(0, definition.pages.lastIndex)
     val page = definition.pages[pageIndex]
@@ -366,6 +369,7 @@ internal fun NativeProfessionalWorkspaceScreen(
     val promoter = workspace == "pharmacy" && profile.effectiveRole == "promoteur"
     val actions = buildList {
         if (promoter && chosenOffice != null) add(WorkspaceAction("Changer de pharmacie") { chosenOffice = null })
+        add(WorkspaceAction("Mon profil",onProfile))
         add(WorkspaceAction("Notifications", onOpenNotifications))
         add(WorkspaceAction("Assistance", onOpenSupport))
         add(WorkspaceAction("Se déconnecter", onLogout))
@@ -393,6 +397,10 @@ internal fun NativeProfessionalWorkspaceScreen(
                 }
                 val scoped = remember(operations, office) {
                     if (office == null) operations else NativeOperations(authRepository, profile.copy(activePharmacyId = office.getString("id")))
+                }
+                if (subscriptions && page.title == "Mon abonnement") {
+                    SubscriptionPage(scoped)
+                    return@SaveableStateProvider
                 }
                 if (plan && page.title == "Plan comptable") {
                     key(scoped) { AccountingPlan(scoped) }

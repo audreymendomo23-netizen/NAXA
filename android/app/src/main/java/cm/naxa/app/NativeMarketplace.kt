@@ -77,15 +77,39 @@ private fun JSONObject.headline() = listOf("name","nom","partner_name","pickup_c
     valueOfField(it).takeIf(String::isNotBlank)
 }.orEmpty()
 
+internal fun readableStatus(raw: String) = when(raw) {
+    "requested" -> "En attente de confirmation"
+    "confirmed" -> "Confirmé"
+    "awaiting_payment" -> "Paiement attendu"
+    "pending" -> "En attente"
+    "manual_review" -> "Vérification en cours"
+    "ready" -> "Prêt pour le retrait"
+    "completed" -> "Terminé"
+    "picked_up" -> "Retiré"
+    "cancelled" -> "Annulé"
+    "expired" -> "Expiré"
+    "active" -> "Actif"
+    "refused" -> "Refusé"
+    "closed" -> "Clôturé"
+    "open" -> "Ouvert"
+    "draft" -> "Brouillon"
+    "submitted" -> "Transmis"
+    "published" -> "Publié"
+    "unpaid" -> "Non réglé"
+    "paid" -> "Réglé"
+    else -> raw.replace('_',' ')
+}
+
 private fun JSONObject.subtitle() = listOf("partner_name","category","brand","city","ville","quartier","service_area_label","address_label","adresse","pickup_code","status","payment_status")
-    .map { valueOfField(it) }.filter { it.isNotBlank() && it != headline() }.joinToString(" · ")
+    .map { if (it.endsWith("status")) readableStatus(valueOfField(it)) else valueOfField(it) }.filter { it.isNotBlank() && it != headline() }.joinToString(" · ")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit, order: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var reload by remember { mutableIntStateOf(0) }
-    var rows by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var receipt by rememberSaveable { mutableStateOf("") }
+    var rows by remember(ops,market,reload,receipt) { mutableStateOf<List<JSONObject>?>(null) }
     var closed by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -94,8 +118,7 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
     var checkout by rememberSaveable { mutableStateOf(false) }
     var exam by rememberSaveable { mutableStateOf("") }
     var slot by rememberSaveable { mutableStateOf("") }
-    var receipt by rememberSaveable { mutableStateOf("") }
-    var cancel by remember { mutableStateOf(false) }
+    var cancel by remember(receipt) { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(reload, receipt) {

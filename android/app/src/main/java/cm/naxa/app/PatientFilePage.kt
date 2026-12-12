@@ -20,6 +20,7 @@ internal enum class PatientSection(val title: String, val source: Register) {
     PRESCRIPTIONS("Mes ordonnances", Register.SCRIPTS),
     APPOINTMENTS("Mes rendez-vous", Register.APPOINTMENTS),
     ADDRESS("Adresse de livraison", Register.PROFILE),
+    DOSAGE("Mes posologies", Register.DOSAGE),
     CARE("Mes soins à domicile", Register.HOME_REQUESTS),
     RESULTS("Mes résultats", Register.RESULTS)
 }
@@ -36,6 +37,7 @@ internal fun PatientShortcuts(open: (PatientSection) -> Unit) {
                     PatientSection.PRESCRIPTIONS -> Icons.Rounded.Description
                     PatientSection.APPOINTMENTS -> Icons.Rounded.CalendarMonth
                     PatientSection.ADDRESS -> Icons.Rounded.Place
+                    PatientSection.DOSAGE -> Icons.Rounded.Medication
                     PatientSection.CARE -> Icons.Rounded.Home
                     PatientSection.RESULTS -> Icons.Rounded.Science
                 }

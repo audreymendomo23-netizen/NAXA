@@ -1,6 +1,6 @@
 # NAXA+ · Correspondance Web et Android au 12 décembre 2026
 
-Référence Web de8979d6, Android 0.3.0-alpha sur la base 8051a36. Les lignes « Partiel » désignent des rapprochements de code, sans certification de parité ni de couverture transactionnelle. Les 169 fichiers incluent les maquettes, les routes dynamiques et les points d’entrée. Une route peut exiger plusieurs écrans et plusieurs routes peuvent partager un écran. Le tableau sert à retrouver le code. Chaque rapprochement reste à tester avec le rôle autorisé, les mêmes données, les refus et les erreurs réseau. Un tiret signifie que la correspondance reste à établir. Aucun pourcentage de parité ne se déduit de ce tableau.
+Référence Web de8979d6, Android 0.3.1-alpha après 25ddf6d5. Le serveur de session de référence laisse les comptes partenaires sans espace actif, ce qui empêche leur qualification. Les lignes « Partiel » désignent des rapprochements de code, sans certification de parité ni de couverture transactionnelle. Les 169 fichiers incluent les maquettes, les routes dynamiques et les points d’entrée. Une route peut exiger plusieurs écrans et plusieurs routes peuvent partager un écran. Le tableau sert à retrouver le code. Chaque rapprochement reste à tester avec le rôle autorisé, les mêmes données, les refus et les erreurs réseau. Un tiret signifie que la correspondance reste à établir. Aucun pourcentage de parité ne se déduit de ce tableau.
 
 | Route Web | Source Kotlin à examiner | Périmètre identifié |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Référence Web de8979d6, Android 0.3.0-alpha sur la base 8051a36. Les lignes «
 | [`/achats/credit`](../src/app/achats/credit/page.tsx) | [NativePatientCredit](../android/app/src/main/java/cm/naxa/app/NativePatientCredit.kt) | Crédit et historique |
 | [`/achats/credit/suivi`](../src/app/achats/credit/suivi/page.tsx) | [NativePatientCredit](../android/app/src/main/java/cm/naxa/app/NativePatientCredit.kt) | Crédit et historique |
 | [`/activation-agent`](../src/app/activation-agent/page.tsx) | — | À rapprocher |
-| [`/admin/abonnements-partenaires`](../src/app/admin/abonnements-partenaires/page.tsx) | — | À rapprocher |
+| [`/admin/abonnements-partenaires`](../src/app/admin/abonnements-partenaires/page.tsx) | [NativeAccess](../android/app/src/main/java/cm/naxa/app/NativeAccess.kt) | Partiel · Liste et décision après vérification explicite du paiement ou motif de refus. Recette serveur à faire |
 | [`/admin/alertes`](../src/app/admin/alertes/page.tsx) | — | À rapprocher |
 | [`/admin/configuration`](../src/app/admin/configuration/page.tsx) | — | À rapprocher |
 | [`/admin/examens`](../src/app/admin/examens/page.tsx) | [NativeAdminWorkspaceScreen](../android/app/src/main/java/cm/naxa/app/NativeAdminWorkspaceScreen.kt) | Partiel · Consultation des registres sous droits serveur. Couverture des commandes de gestion non établie |
@@ -33,7 +33,7 @@ Référence Web de8979d6, Android 0.3.0-alpha sur la base 8051a36. Les lignes «
 | [`/admin/prestations/demandes`](../src/app/admin/prestations/demandes/page.tsx) | [NativeAdminWorkspaceScreen](../android/app/src/main/java/cm/naxa/app/NativeAdminWorkspaceScreen.kt) | Partiel · Consultation des registres sous droits serveur. Couverture des commandes de gestion non établie |
 | [`/admin/prestations`](../src/app/admin/prestations/page.tsx) | [NativeAdminWorkspaceScreen](../android/app/src/main/java/cm/naxa/app/NativeAdminWorkspaceScreen.kt) | Partiel · Consultation des registres sous droits serveur. Couverture des commandes de gestion non établie |
 | [`/admin/produits`](../src/app/admin/produits/page.tsx) | [NativeAdminWorkspaceScreen](../android/app/src/main/java/cm/naxa/app/NativeAdminWorkspaceScreen.kt) | Partiel · Consultation des registres sous droits serveur. Couverture des commandes de gestion non établie |
-| [`/admin/profil`](../src/app/admin/profil/page.tsx) | — | À rapprocher |
+| [`/admin/profil`](../src/app/admin/profil/page.tsx) | [NativePersonal](../android/app/src/main/java/cm/naxa/app/NativePersonal.kt) | Partiel · Lecture et modification du profil administrateur |
 | [`/admin/promoteurs`](../src/app/admin/promoteurs/page.tsx) | [NativeAdminWorkspaceScreen](../android/app/src/main/java/cm/naxa/app/NativeAdminWorkspaceScreen.kt) | Consultation via les registres |
 | [`/admin/promoteurs/partenaires/[id]`](../src/app/admin/promoteurs/partenaires/[id]/page.tsx) | — | À rapprocher |
 | [`/admin/rappels-lots`](../src/app/admin/rappels-lots/page.tsx) | — | À rapprocher |
@@ -57,7 +57,7 @@ Référence Web de8979d6, Android 0.3.0-alpha sur la base 8051a36. Les lignes «
 | [`/client/messages`](../src/app/client/messages/page.tsx) | [DeliveryConversation](../android/app/src/main/java/cm/naxa/app/DeliveryConversation.kt) | Échanges liés à une livraison uniquement |
 | [`/client/ordonnances`](../src/app/client/ordonnances/page.tsx) | [PatientFilePage](../android/app/src/main/java/cm/naxa/app/PatientFilePage.kt) | Consultation depuis le dossier |
 | [`/client`](../src/app/client/page.tsx) | [MainActivity](../android/app/src/main/java/cm/naxa/app/MainActivity.kt) | Accueil, raccourcis et navigation |
-| [`/client/posologie`](../src/app/client/posologie/page.tsx) | — | À rapprocher |
+| [`/client/posologie`](../src/app/client/posologie/page.tsx) | [NativePersonal](../android/app/src/main/java/cm/naxa/app/NativePersonal.kt) | Partiel · Création, modification et suppression des horaires du compte. Rappels sur appareils déjà abonnés, pas de Push Alpha parallèle |
 | [`/client/profil/[section]`](../src/app/client/profil/[section]/page.tsx) | [PatientFilePage](../android/app/src/main/java/cm/naxa/app/PatientFilePage.kt) | Modification du nom et du prénom |
 | [`/client/profil/adresse`](../src/app/client/profil/adresse/page.tsx) | [PatientFilePage](../android/app/src/main/java/cm/naxa/app/PatientFilePage.kt) | Partiel · Modification de l’adresse par défaut, sans carnet multi-adresses |
 | [`/client/profil/apparence`](../src/app/client/profil/apparence/page.tsx) | [NaxaTheme](../android/app/src/main/java/cm/naxa/app/NaxaTheme.kt) | Choix du thème sur cet appareil |
@@ -75,15 +75,15 @@ Référence Web de8979d6, Android 0.3.0-alpha sur la base 8051a36. Les lignes «
 | [`/examens`](../src/app/examens/page.tsx) | [NativeMarketplace](../android/app/src/main/java/cm/naxa/app/NativeMarketplace.kt) | Partiel · Centres, examens et packs, créneaux ouverts et réservation. Vérifier la concurrence et les rôles |
 | [`/faq`](../src/app/faq/page.tsx) | [NativeHelp](../android/app/src/main/java/cm/naxa/app/NativeHelp.kt) | Partiel · Centre d’aide et recherche parmi 26 réponses. Vérifier le contenu propre aux professionnels |
 | [`/gardes`](../src/app/gardes/page.tsx) | [NativeMarketplace](../android/app/src/main/java/cm/naxa/app/NativeMarketplace.kt) | Partiel · Gardes actives vérifiées depuis moins de 24 h. Source externe non intégrée |
-| [`/invitation/livreur`](../src/app/invitation/livreur/page.tsx) | — | À rapprocher |
-| [`/invitation/personnel-examen`](../src/app/invitation/personnel-examen/page.tsx) | — | À rapprocher |
+| [`/invitation/livreur`](../src/app/invitation/livreur/page.tsx) | [NativeAccess](../android/app/src/main/java/cm/naxa/app/NativeAccess.kt) | Partiel · Acceptation par lien collé, contrôle de l’origine et relecture de session. Ouverture automatique depuis un courriel non intégrée |
+| [`/invitation/personnel-examen`](../src/app/invitation/personnel-examen/page.tsx) | [NativeAccess](../android/app/src/main/java/cm/naxa/app/NativeAccess.kt) | Partiel · Acceptation par lien collé, contrôle de l’origine et relecture de session. Ouverture automatique depuis un courriel non intégrée |
 | [`/naxa/cumuls`](../src/app/naxa/cumuls/page.tsx) | — | À rapprocher |
 | [`/notifications`](../src/app/notifications/page.tsx) | [NativeNotificationsScreen](../android/app/src/main/java/cm/naxa/app/NativeNotificationsScreen.kt) | Notifications |
-| [`/offre/[pharmacieId]/[produitId]`](../src/app/offre/[pharmacieId]/[produitId]/page.tsx) | — | À rapprocher |
+| [`/offre/[pharmacieId]/[produitId]`](../src/app/offre/[pharmacieId]/[produitId]/page.tsx) | [NativeReceipt](../android/app/src/main/java/cm/naxa/app/NativeReceipt.kt) | Partiel · Fiche et actualisation de l’offre dans la recherche authentifiée. Liens directs et images à compléter |
 | [`/`](../src/app/page.tsx) | [MainActivity](../android/app/src/main/java/cm/naxa/app/MainActivity.kt) | Entrée et déclaration locale |
 | [`/panier`](../src/app/panier/page.tsx) | [NativePatientCart](../android/app/src/main/java/cm/naxa/app/NativePatientCart.kt) | Panier et parcours de commande |
 | [`/parapharmacie`](../src/app/parapharmacie/page.tsx) | [NativeMarketplace](../android/app/src/main/java/cm/naxa/app/NativeMarketplace.kt) | Partiel · Catalogue authentifié et panier limité à un établissement, réservation selon le propriétaire du stock. Accès invité à compléter |
-| [`/partenaire/abonnement`](../src/app/partenaire/abonnement/page.tsx) | — | À rapprocher |
+| [`/partenaire/abonnement`](../src/app/partenaire/abonnement/page.tsx) | [NativeAccess](../android/app/src/main/java/cm/naxa/app/NativeAccess.kt) | Partiel · Lecture propriétaire et déclaration selon le contrat. Bloqué par la résolution serveur de l’espace partenaire |
 | [`/partenaire/affectations`](../src/app/partenaire/affectations/page.tsx) | [ProfessionalRegister](../android/app/src/main/java/cm/naxa/app/ProfessionalRegister.kt) | Accès partenaire bloqué côté serveur |
 | [`/partenaire/catalogue`](../src/app/partenaire/catalogue/page.tsx) | [ProfessionalRegister](../android/app/src/main/java/cm/naxa/app/ProfessionalRegister.kt) | Accès partenaire bloqué côté serveur |
 | [`/partenaire/examens`](../src/app/partenaire/examens/page.tsx) | — | À rapprocher |
@@ -95,7 +95,7 @@ Référence Web de8979d6, Android 0.3.0-alpha sur la base 8051a36. Les lignes «
 | [`/pharmacie/affectations`](../src/app/pharmacie/affectations/page.tsx) | [NativeManagement](../android/app/src/main/java/cm/naxa/app/NativeManagement.kt) | Invitations d’équipe |
 | [`/pharmacie/aide`](../src/app/pharmacie/aide/page.tsx) | [NativeHelp](../android/app/src/main/java/cm/naxa/app/NativeHelp.kt) | Partiel · Centre d’aide et recherche parmi 26 réponses. Vérifier le contenu propre aux professionnels |
 | [`/pharmacie/assistant`](../src/app/pharmacie/assistant/page.tsx) | — | À rapprocher |
-| [`/pharmacie/assurance`](../src/app/pharmacie/assurance/page.tsx) | — | À rapprocher |
+| [`/pharmacie/assurance`](../src/app/pharmacie/assurance/page.tsx) | [ProfessionalRegister](../android/app/src/main/java/cm/naxa/app/ProfessionalRegister.kt) | Partiel · Consultation des dossiers, événements et conventions. Règles et traitement des dossiers non couverts |
 | [`/pharmacie/caisse/[section]`](../src/app/pharmacie/caisse/[section]/page.tsx) | [CashDesk](../android/app/src/main/java/cm/naxa/app/CashDesk.kt) | Session et vente au comptoir |
 | [`/pharmacie/caisse/maquette-visuelle`](../src/app/pharmacie/caisse/maquette-visuelle/page.tsx) | — | À rapprocher |
 | [`/pharmacie/caisse`](../src/app/pharmacie/caisse/page.tsx) | [CashDesk](../android/app/src/main/java/cm/naxa/app/CashDesk.kt) | Session et vente au comptoir |
@@ -110,7 +110,7 @@ Référence Web de8979d6, Android 0.3.0-alpha sur la base 8051a36. Les lignes «
 | [`/pharmacie/comptable/journal-audit`](../src/app/pharmacie/comptable/journal-audit/page.tsx) | [ProfessionalRegister](../android/app/src/main/java/cm/naxa/app/ProfessionalRegister.kt) | Partiel · Consultation filtrée avec pagination. Mutations et exports non démontrés |
 | [`/pharmacie/comptable/journal-ventes`](../src/app/pharmacie/comptable/journal-ventes/page.tsx) | [ProfessionalRegister](../android/app/src/main/java/cm/naxa/app/ProfessionalRegister.kt) | Registre métier partagé |
 | [`/pharmacie/comptable`](../src/app/pharmacie/comptable/page.tsx) | [NativeProfessionalWorkspaceScreen](../android/app/src/main/java/cm/naxa/app/NativeProfessionalWorkspaceScreen.kt) | Partiel · Écrans du poste et registres dédiés. Rapports et cas dégradés à vérifier |
-| [`/pharmacie/comptable/profil`](../src/app/pharmacie/comptable/profil/page.tsx) | — | À rapprocher |
+| [`/pharmacie/comptable/profil`](../src/app/pharmacie/comptable/profil/page.tsx) | [NativePersonal](../android/app/src/main/java/cm/naxa/app/NativePersonal.kt) | Partiel · Profil personnel et affectations autorisées, opérations spécifiques au poste à vérifier |
 | [`/pharmacie/comptable/rapports-exports`](../src/app/pharmacie/comptable/rapports-exports/page.tsx) | — | À rapprocher |
 | [`/pharmacie/comptable/rapprochements`](../src/app/pharmacie/comptable/rapprochements/page.tsx) | [ProfessionalRegister](../android/app/src/main/java/cm/naxa/app/ProfessionalRegister.kt) | Registre métier partagé |
 | [`/pharmacie/comptable/referentiels`](../src/app/pharmacie/comptable/referentiels/page.tsx) | — | À rapprocher |
@@ -122,12 +122,12 @@ Référence Web de8979d6, Android 0.3.0-alpha sur la base 8051a36. Les lignes «
 | [`/pharmacie/gestionnaire-stock/inventaires`](../src/app/pharmacie/gestionnaire-stock/inventaires/page.tsx) | [InventoryPages](../android/app/src/main/java/cm/naxa/app/InventoryPages.kt) | Inventaire et comptage |
 | [`/pharmacie/gestionnaire-stock/lots-peremptions`](../src/app/pharmacie/gestionnaire-stock/lots-peremptions/page.tsx) | [InventoryPages](../android/app/src/main/java/cm/naxa/app/InventoryPages.kt) | Actions sur les lots |
 | [`/pharmacie/gestionnaire-stock`](../src/app/pharmacie/gestionnaire-stock/page.tsx) | [NativeProfessionalWorkspaceScreen](../android/app/src/main/java/cm/naxa/app/NativeProfessionalWorkspaceScreen.kt) | Partiel · Écrans du poste et registres dédiés. Rapports et cas dégradés à vérifier |
-| [`/pharmacie/gestionnaire-stock/profil`](../src/app/pharmacie/gestionnaire-stock/profil/page.tsx) | — | À rapprocher |
+| [`/pharmacie/gestionnaire-stock/profil`](../src/app/pharmacie/gestionnaire-stock/profil/page.tsx) | [NativePersonal](../android/app/src/main/java/cm/naxa/app/NativePersonal.kt) | Partiel · Profil personnel et affectations autorisées, opérations spécifiques au poste à vérifier |
 | [`/pharmacie/gestionnaire-stock/reservations`](../src/app/pharmacie/gestionnaire-stock/reservations/page.tsx) | [NativeProfessionalWorkspaceScreen](../android/app/src/main/java/cm/naxa/app/NativeProfessionalWorkspaceScreen.kt) | Partiel · Écrans du poste et registres dédiés. Rapports et cas dégradés à vérifier |
 | [`/pharmacie/gestionnaire-stock/service`](../src/app/pharmacie/gestionnaire-stock/service/page.tsx) | [NativeOperations](../android/app/src/main/java/cm/naxa/app/NativeOperations.kt) | Partiel · Historique personnel uniquement |
 | [`/pharmacie/gestionnaire-stock/stock-logistique`](../src/app/pharmacie/gestionnaire-stock/stock-logistique/page.tsx) | [NativeProfessionalWorkspaceScreen](../android/app/src/main/java/cm/naxa/app/NativeProfessionalWorkspaceScreen.kt) | Partiel · Écrans du poste et registres dédiés. Rapports et cas dégradés à vérifier |
 | [`/pharmacie/livreur`](../src/app/pharmacie/livreur/page.tsx) | [NativeCourierWorkspaceScreen](../android/app/src/main/java/cm/naxa/app/NativeCourierWorkspaceScreen.kt) | Missions et livraison |
-| [`/pharmacie/livreur/profil`](../src/app/pharmacie/livreur/profil/page.tsx) | — | À rapprocher |
+| [`/pharmacie/livreur/profil`](../src/app/pharmacie/livreur/profil/page.tsx) | [NativePersonal](../android/app/src/main/java/cm/naxa/app/NativePersonal.kt) | Partiel · Profil personnel et affectations autorisées, opérations spécifiques au poste à vérifier |
 | [`/pharmacie/messages`](../src/app/pharmacie/messages/page.tsx) | — | À rapprocher |
 | [`/pharmacie`](../src/app/pharmacie/page.tsx) | [ProfessionalRegister](../android/app/src/main/java/cm/naxa/app/ProfessionalRegister.kt) | Registre métier partagé |
 | [`/pharmacie/paiements`](../src/app/pharmacie/paiements/page.tsx) | — | À rapprocher |
@@ -146,7 +146,7 @@ Référence Web de8979d6, Android 0.3.0-alpha sur la base 8051a36. Les lignes «
 | [`/pharmacie/promoteur`](../src/app/pharmacie/promoteur/page.tsx) | [NativeManagement](../android/app/src/main/java/cm/naxa/app/NativeManagement.kt) | Indicateurs réseau |
 | [`/pharmacie/promoteur/paiements`](../src/app/pharmacie/promoteur/paiements/page.tsx) | [ProfessionalRegister](../android/app/src/main/java/cm/naxa/app/ProfessionalRegister.kt) | Partiel · Consultation par établissement. Actions et privilèges à compléter |
 | [`/pharmacie/promoteur/parametres`](../src/app/pharmacie/promoteur/parametres/page.tsx) | — | À rapprocher |
-| [`/pharmacie/promoteur/profil`](../src/app/pharmacie/promoteur/profil/page.tsx) | — | À rapprocher |
+| [`/pharmacie/promoteur/profil`](../src/app/pharmacie/promoteur/profil/page.tsx) | [NativePersonal](../android/app/src/main/java/cm/naxa/app/NativePersonal.kt) | Partiel · Profil personnel et affectations autorisées, opérations spécifiques au poste à vérifier |
 | [`/pharmacie/promoteur/reseau`](../src/app/pharmacie/promoteur/reseau/page.tsx) | [NativeManagement](../android/app/src/main/java/cm/naxa/app/NativeManagement.kt) | Indicateurs réseau |
 | [`/pharmacie/promoteur/securite`](../src/app/pharmacie/promoteur/securite/page.tsx) | — | À rapprocher |
 | [`/pharmacie/promoteur/services`](../src/app/pharmacie/promoteur/services/page.tsx) | — | À rapprocher |
@@ -155,15 +155,15 @@ Référence Web de8979d6, Android 0.3.0-alpha sur la base 8051a36. Les lignes «
 | [`/pharmacie/suspendue`](../src/app/pharmacie/suspendue/page.tsx) | — | À rapprocher |
 | [`/pharmacien/validations`](../src/app/pharmacien/validations/page.tsx) | — | À rapprocher |
 | [`/politique-confidentialite`](../src/app/politique-confidentialite/page.tsx) | [NativeAccountFlow](../android/app/src/main/java/cm/naxa/app/NativeAccountFlow.kt) | Lecture depuis le formulaire |
-| [`/politique-securite`](../src/app/politique-securite/page.tsx) | — | À rapprocher |
+| [`/politique-securite`](../src/app/politique-securite/page.tsx) | [NativeHelp](../android/app/src/main/java/cm/naxa/app/NativeHelp.kt) | Partiel · Rubrique de huit entrées adaptée au scanner local, dans le centre d’aide |
 | [`/prestations/demande/[id]`](../src/app/prestations/demande/[id]/page.tsx) | [NativeCare](../android/app/src/main/java/cm/naxa/app/NativeCare.kt) | Partiel · Liste, détail et annulation via le profil. Lien direct restant |
 | [`/prestations`](../src/app/prestations/page.tsx) | [NativeMarketplace](../android/app/src/main/java/cm/naxa/app/NativeMarketplace.kt) | Partiel · Catalogue, demande avec adresse et téléphone. Partage GPS facultatif non raccordé |
-| [`/produit/[id]`](../src/app/produit/[id]/page.tsx) | — | À rapprocher |
+| [`/produit/[id]`](../src/app/produit/[id]/page.tsx) | [NativeReceipt](../android/app/src/main/java/cm/naxa/app/NativeReceipt.kt) | Partiel · Fiche et actualisation de l’offre dans la recherche authentifiée. Liens directs et images à compléter |
 | [`/promoteur/paiements/[id]/recu`](../src/app/promoteur/paiements/[id]/recu/page.tsx) | — | À rapprocher |
 | [`/promoteur/paiements`](../src/app/promoteur/paiements/page.tsx) | — | À rapprocher |
 | [`/recherche`](../src/app/recherche/page.tsx) | [MainActivity](../android/app/src/main/java/cm/naxa/app/MainActivity.kt) | Recherche au catalogue |
 | [`/reservation/[id]`](../src/app/reservation/[id]/page.tsx) | [NativePatientOrderActions](../android/app/src/main/java/cm/naxa/app/NativePatientOrderActions.kt) | Actions depuis la commande |
-| [`/reservation/[id]/recu`](../src/app/reservation/[id]/recu/page.tsx) | — | À rapprocher |
+| [`/reservation/[id]/recu`](../src/app/reservation/[id]/recu/page.tsx) | [NativeReceipt](../android/app/src/main/java/cm/naxa/app/NativeReceipt.kt) | Partiel · Ticket de caisse contrôlé, assurance, QR et code manuel. Impression et export à compléter |
 | [`/resultats`](../src/app/resultats/page.tsx) | [MainActivity](../android/app/src/main/java/cm/naxa/app/MainActivity.kt) | Recherche au catalogue |
 | [`/scanner`](../src/app/scanner/page.tsx) | [NaxaOpticalCapture](../android/app/src/main/java/cm/naxa/app/NaxaOpticalCapture.kt) | Capture et recherche |
 | [`/suivi`](../src/app/suivi/page.tsx) | [MainActivity](../android/app/src/main/java/cm/naxa/app/MainActivity.kt) | Mesures Bluetooth |
