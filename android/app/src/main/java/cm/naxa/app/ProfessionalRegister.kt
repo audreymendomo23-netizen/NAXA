@@ -77,3 +77,64 @@ internal fun professionalRegister(workspace: String, role: String, title: String
         else -> null
     }
 }
+
+internal val accountingPages = mapOf(
+        "Clôtures" to Register.PERIOD,
+        "Contrôles de clôture" to Register.CONTROL,
+        "Créances et bordereaux" to Register.CLAIM,
+        "Rejets et relances" to Register.REJECT,
+        "Documents" to Register.DOC,
+        "Journal d’audit" to Register.LEDGER
+)
+
+internal val administrationPages = mapOf(
+        "Produits" to Register.PRODUCTS,
+        "Univers" to Register.UNIVERSES,
+        "Gardes" to Register.DUTY,
+        "Géolocalisation" to Register.GEO,
+        "Professionnels de santé" to Register.PROS,
+        "Zones de livraison" to Register.ZONES,
+        "Suivi des examens" to Register.TRACK,
+        "Configuration des univers" to Register.FLAGS,
+        "Offres de soins" to Register.HOME_OFFERS,
+        "Interventions" to Register.HOME_REQUESTS,
+        "Équipements" to Register.EQUIPMENT,
+        "Sécurité" to Register.INCIDENT,
+        "Comptabilité du centre" to Register.FINANCE,
+        "Livraisons" to DELIVERIES, "Catalogue des partenaires" to SERVICES
+)
+
+internal fun additionalRegisters(workspace: String, role: String): Map<String,Register> = buildMap {
+    if (workspace == "pharmacy") {
+        when (role) {
+            "comptable" -> { put("Mon service",ACCOUNT_SHIFT); putAll(accountingPages) }
+            "pharmacien" -> put("Mon service",PHARMACIST_SHIFT)
+            "gestionnaire_stock" -> put("Mon service",STOCK_SHIFT)
+        }
+        if (role in setOf("pharmacien","comptable","gestionnaire_stock","responsable","promoteur"))
+            put("Rappels de lots", RECALL)
+        if (role == "promoteur") {
+            put("Livraisons",DELIVERIES)
+            put("Crédits",CREDIT)
+            put("Paiements",PAYMENTS)
+            put("Caisses",TILLS)
+        }
+        if (role == "gestionnaire_stock") {
+            put("Commandes fournisseurs", PURCHASES)
+            put("Réservations", ORDERS)
+            put("Historique des lots", LOTS)
+        }
+    }
+    if (workspace == "medical_exams") {
+        if (role in setOf("directeur","caissier","comptable")) put("Comptabilité du centre",FINANCE)
+        if (role in setOf("directeur","caissier","technicien_laboratoire","biologiste","manipulateur_imagerie","radiologue","responsable_qualite")) {
+            put("Équipements",EQUIPMENT)
+            put("Maintenance",MAINTENANCE)
+        }
+        if (role in setOf("directeur","caissier","comptable","accueil","technicien_laboratoire","biologiste",
+                "manipulateur_imagerie","radiologue","responsable_qualite","responsable_securite")) {
+            put("Messagerie du centre",THREAD)
+            put("Sécurité",INCIDENT)
+        }
+    }
+}

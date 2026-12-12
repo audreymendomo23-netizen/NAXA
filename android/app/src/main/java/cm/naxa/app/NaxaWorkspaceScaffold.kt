@@ -1,5 +1,7 @@
 package cm.naxa.app
 
+import androidx.compose.runtime.saveable.rememberSaveable
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.RepeatMode
@@ -50,12 +52,17 @@ internal fun NaxaWorkspaceScaffold(
     showBottomBar: Boolean = true,
     content: @Composable (PaddingValues) -> Unit
 ) {
+    var help by rememberSaveable { mutableStateOf(false) }
+    if (help) {
+        NativeHelp { help = false }
+        return
+    }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
     val primary = destinations.take(4)
     val secondary = destinations.drop(4)
-    val hasDrawer = secondary.isNotEmpty() || drawerActions.isNotEmpty()
+    val hasDrawer = true
     ModalNavigationDrawer(
         drawerState = drawer,
         // Leave the system edge free for predictive back.
@@ -73,6 +80,8 @@ internal fun NaxaWorkspaceScaffold(
                             onClick = { onSelect(index); scope.launch { drawer.close() } }
                         )
                     }
+                    NavigationDrawerItem(label = { Text("Centre d’aide") }, selected = false,
+                        onClick = { scope.launch { drawer.close(); help = true } })
                     drawerActions.forEach { action ->
                         NavigationDrawerItem(
                             label = { Text(action.label) },

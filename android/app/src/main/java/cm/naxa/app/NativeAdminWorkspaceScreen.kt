@@ -106,7 +106,7 @@ internal fun NativeAdminWorkspaceScreen(
         WorkspaceDestination("Vue", Icons.Outlined.Dashboard, Icons.Rounded.Dashboard)
     ) + nativeAdminSections.map {
         workspaceDestination(it.title)
-    }
+    } + administrationPages.keys.map { workspaceDestination(it) }
     NaxaWorkspaceScaffold(
         title = "Administration",
         destinations = destinations,
@@ -125,6 +125,9 @@ internal fun NativeAdminWorkspaceScreen(
                     onOpenNotifications = onOpenNotifications,
                     onLogout = onLogout
                 )
+            } else if (selectedSection > nativeAdminSections.size) {
+                val page = administrationPages.entries.elementAt(selectedSection - nativeAdminSections.size - 1)
+                RegisterPage(operations,page.value,page.key)
             } else {
                 val section = nativeAdminSections[selectedSection - 1]
                 val source = when (selectedSection) {

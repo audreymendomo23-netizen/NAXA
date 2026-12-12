@@ -22,6 +22,15 @@ internal fun workspaceDestination(title: String): WorkspaceDestination {
         "Dispensation", "Services", "Partenaires et univers" -> Icons.Rounded.MedicalServices
         "Examens" -> Icons.Rounded.Science
         "Résultats", "Rapprochements", "Validations" -> Icons.Rounded.FactCheck
+        "Plan comptable", "Comptabilité du centre", "Clôtures", "Contrôles de clôture" -> Icons.Rounded.AccountBalance
+        "Messagerie du centre" -> Icons.Rounded.Forum
+        "Équipements", "Maintenance" -> Icons.Rounded.Build
+        "Sécurité", "Journal d’audit" -> Icons.Rounded.Security
+        "Mon service", "Gardes" -> Icons.Rounded.Schedule
+        "Rappels de lots", "Rejets et relances" -> Icons.Rounded.Warning
+        "Géolocalisation", "Zones de livraison" -> Icons.Rounded.Place
+        "Livraisons", "Commandes fournisseurs" -> Icons.Rounded.LocalShipping
+        "Documents", "Créances et bordereaux" -> Icons.Rounded.Description
         else -> Icons.Rounded.Inbox
     }
     val shortTitle = when (title) {

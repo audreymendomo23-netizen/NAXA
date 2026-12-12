@@ -4,8 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
-    id("com.google.gms.google-services")
 }
+if (providers.gradleProperty("NAXA_PARALLEL_ALPHA").orNull != "true") apply(plugin = "com.google.gms.google-services")
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 val naxaBaseUrl = providers.gradleProperty("NAXA_BASE_URL").orElse(providers.environmentVariable("NAXA_BASE_URL")).getOrElse("https://nnaxa.vercel.app")
 val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orElse(providers.environmentVariable("SUPABASE_URL")).getOrElse("")
@@ -21,8 +21,8 @@ android {
         applicationId = "cm.naxa.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0-alpha"
+        versionCode = 3
+        versionName = "0.3.0-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["naxaSupportE2EAccessToken"] =
             providers.environmentVariable("NAXA_SUPPORT_E2E_ACCESS_TOKEN").orElse("").get()
@@ -39,6 +39,12 @@ android {
         buildConfigField("String", "FIREBASE_PROJECT_ID", quoted(firebaseProjectId))
         buildConfigField("String", "FIREBASE_SENDER_ID", quoted(firebaseSenderId))
     }
+    val parallelAlpha = providers.gradleProperty("NAXA_PARALLEL_ALPHA").orNull == "true"
+    buildTypes.named("debug") {
+        if (parallelAlpha) applicationIdSuffix = ".alpha3"
+        manifestPlaceholders["naxaAppLabel"] = if (parallelAlpha) "NAXA+ Alpha 3" else "NAXA+"
+    }
+    defaultConfig.manifestPlaceholders["naxaAppLabel"] = "NAXA+"
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -19,6 +19,8 @@ internal enum class PatientSection(val title: String, val source: Register) {
     REMINDERS("Mes rappels", Register.REMINDERS),
     PRESCRIPTIONS("Mes ordonnances", Register.SCRIPTS),
     APPOINTMENTS("Mes rendez-vous", Register.APPOINTMENTS),
+    ADDRESS("Adresse de livraison", Register.PROFILE),
+    CARE("Mes soins à domicile", Register.HOME_REQUESTS),
     RESULTS("Mes résultats", Register.RESULTS)
 }
 
@@ -33,6 +35,8 @@ internal fun PatientShortcuts(open: (PatientSection) -> Unit) {
                     PatientSection.REMINDERS -> Icons.Rounded.Notifications
                     PatientSection.PRESCRIPTIONS -> Icons.Rounded.Description
                     PatientSection.APPOINTMENTS -> Icons.Rounded.CalendarMonth
+                    PatientSection.ADDRESS -> Icons.Rounded.Place
+                    PatientSection.CARE -> Icons.Rounded.Home
                     PatientSection.RESULTS -> Icons.Rounded.Science
                 }
                 Card(onClick = { open(section) }, modifier = Modifier.weight(1f),
@@ -55,6 +59,7 @@ internal fun PatientFilePage(ops: NativeOperations, section: PatientSection, bac
             Text("Mon compte")
         }
         if (section == PatientSection.PROFILE) EditPatientName(ops)
+        else if (section == PatientSection.ADDRESS) DeliveryAddress(ops)
         else RegisterPage(ops, section.source, section.title)
     }
 }
@@ -106,5 +111,55 @@ private fun EditPatientName(ops: NativeOperations) {
         }
         if (notice.isNotBlank()) Text(notice)
         TextButton({ refresh++ }, enabled = !loading) { Text("Actualiser") }
+    }
+}
+
+@Composable
+private fun DeliveryAddress(ops: NativeOperations) {
+    var address by remember { mutableStateOf("") }
+    var city by remember { mutableStateOf("") }
+    var area by remember { mutableStateOf("") }
+    var landmark by remember { mutableStateOf("") }
+    var pinned by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    var notice by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(retry) {
+        notice = ""
+        try {
+            val data = ops.address()
+            address = data.valueOfField("adresse_defaut")
+            city = data.valueOfField("ville_defaut")
+            area = data.valueOfField("quartier")
+            landmark = data.valueOfField("repere_defaut")
+            pinned = !data.isNull("latitude_defaut") || !data.isNull("longitude_defaut")
+            loaded = true
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { notice = "Adresse indisponible" }
+    }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("Adresse de livraison",style=MaterialTheme.typography.headlineSmall)
+        if (notice.isNotEmpty()) Text(notice)
+        if (!loaded) {
+            if (notice.isEmpty()) NaxaLoadingRows(Modifier.fillMaxWidth())
+            else TextButton(onClick={ retry++ }) { Text("Réessayer") }
+        } else {
+            OutlinedTextField(address,{ address=it.take(200) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Adresse complète") })
+            OutlinedTextField(city,{ city=it.take(100) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Ville") })
+            OutlinedTextField(area,{ area=it.take(100) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Quartier") })
+            OutlinedTextField(landmark,{ landmark=it.take(180) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Repère") })
+            if (pinned) Text("Enregistrer cette adresse remplacera la position GPS enregistrée par une adresse sans position.")
+            Button(enabled=!busy && address.trim().length >= 5 && city.trim().length >= 2,onClick={
+                busy=true
+                scope.launch {
+                    try { ops.saveAddress(address,city,area,landmark); pinned=false; notice="Adresse enregistrée" }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { notice="Adresse non confirmée. Vérifiez votre connexion." }
+                    finally { busy=false }
+                }
+            }) { Text("Enregistrer l’adresse") }
+        }
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -20,6 +21,16 @@ import java.text.NumberFormat
 import java.util.Locale
 
 private val fieldNames = mapOf(
+    "ended_at" to "Fin de service", "opened_at" to "Début de service", "start_note" to "Note d’ouverture",
+    "end_note" to "Note de fin", "opening_note" to "Note d’ouverture", "closing_note" to "Note de fin",
+    "severity" to "Gravité", "state" to "État", "subject" to "Objet", "updated_at" to "Mise à jour",
+    "offer_name" to "Prestation", "service_area_label" to "Zone", "preferred_at" to "Date souhaitée",
+    "scheduled_at" to "Date prévue", "next_maintenance_at" to "Prochaine maintenance",
+    "payment_method" to "Moyen de paiement", "amount_fcfa" to "Montant", "event_date" to "Date",
+    "display_name" to "Nom", "professional_role" to "Fonction", "verified" to "Vérifié",
+    "enabled" to "Activé", "manufacturer" to "Fabricant", "serial_number" to "Numéro de série",
+    "maintenance_type" to "Type de maintenance", "resolution_summary" to "Résolution",
+    "provider_name" to "Prestataire", "cost_fcfa" to "Coût", "performed_at" to "Réalisée le",
     "saved_at" to "Ajouté le", "reminder_date" to "Rappel", "produit_nom" to "Produit",
     "total_fcfa" to "Total", "pickup_code" to "Code de retrait", "payment_status" to "Paiement",
     "total_net" to "Net", "created_at" to "Création", "status" to "État", "item_name" to "Examen",
@@ -39,7 +50,7 @@ private fun JSONObject.fields(source: Register): List<Pair<String, String>> = bu
         val label = fieldNames[field] ?: field.replace('_', ' ').replaceFirstChar { it.uppercase() }
         val value = when {
             get(field) is Boolean -> if (getBoolean(field)) "Oui" else "Non"
-            field in setOf("prix", "total", "total_fcfa", "total_net", "price_fcfa", "montant", "expected_amount", "montant_mensuel") ->
+            field.endsWith("_fcfa") || field.startsWith("montant_") || field in setOf("prix", "total", "total_fcfa", "total_net", "price_fcfa", "montant", "expected_amount", "montant_mensuel") ->
                 optString(field).toBigDecimalOrNull()?.let { NumberFormat.getIntegerInstance(Locale.FRANCE).format(it) + " FCFA" } ?: optString(field)
             else -> optString(field).replace('_', ' ')
         }
@@ -57,9 +68,9 @@ private fun JSONObject.fields(source: Register): List<Pair<String, String>> = bu
 @Composable
 internal fun RegisterPage(ops: NativeOperations, source: Register, title: String, tools: @Composable () -> Unit = {}) {
     key(ops, source, title) {
-        var offset by remember { mutableIntStateOf(0) }
+        var offset by rememberSaveable { mutableIntStateOf(0) }
         var refresh by remember { mutableIntStateOf(0) }
-        var query by remember { mutableStateOf("") }
+        var query by rememberSaveable { mutableStateOf("") }
         var rows by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
         var loading by remember { mutableStateOf(true) }
         var error by remember { mutableStateOf<String?>(null) }
@@ -132,7 +143,7 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                 message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
                 if (creating) {
                     item { ConsultationForm(ops, busy, ::save) }
-                } else if (row != null && source == Register.TILLS) {
+                } else if (row != null && source == Register.TILLS && ops.profile.effectiveRole == "caisse") {
                     item { CashDesk(ops, row) }
                 } else if (row != null) {
                     items(row.fields(source)) { (label, value) ->
@@ -144,6 +155,22 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                     item { RecordActions(ops, source, row, busy, ::save) }
                 } else {
                     item { tools() }
+                    if (source == Register.EQUIPMENT) item { EquipmentForm(ops,null,busy,::save) }
+                    if (!loading && error == null && offset == 0 && source in setOf(Register.ACCOUNT_SHIFT, Register.PHARMACIST_SHIFT)) item {
+                        val active = rows.firstOrNull { it.isNull("ended_at") }
+                        var note by remember(active) { mutableStateOf("") }
+                        var confirm by remember { mutableStateOf(false) }
+                        val label = if (active == null) "Prendre mon service" else "Terminer mon service"
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(note,{ note=it.take(1000) },Modifier.fillMaxWidth(),label={ Text("Note facultative") })
+                            Button(onClick={ confirm=true },enabled=!busy) { Text(label) }
+                        }
+                        if (confirm) AlertDialog(onDismissRequest={ confirm=false },title={ Text(label+" ?") },
+                            confirmButton={ Button(onClick={ confirm=false; save { ops.shift(active?.getString("id"),note); note="" } }) { Text("Confirmer") } },
+                            dismissButton={ TextButton(onClick={ confirm=false }) { Text("Retour") } })
+                    }
+                    if (source == Register.INCIDENT && ops.profile.activeWorkspace == "medical_exams")
+                        item { IncidentForm(ops,busy,::save) }
                     if (source == Register.COUNTS) item { NewInventory(ops, busy, ::save) }
                     if (source == Register.CONSULTS) item {
                         Button(onClick = { creating = true; message = null }, modifier = Modifier.fillMaxWidth()) {
@@ -199,6 +226,9 @@ private fun ConsultationForm(ops: NativeOperations, busy: Boolean, save: (suspen
 private fun RecordActions(ops: NativeOperations, source: Register, row: JSONObject, busy: Boolean, save: (suspend () -> Unit) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
+            source == Register.EQUIPMENT -> EquipmentForm(ops,row.getString("id"),busy,save)
+            source == Register.THREAD -> ExamThread(ops,row.getString("id"),busy,save)
+            source == Register.HOME_REQUESTS -> CareActions(ops,row,busy,save)
             source == Register.APPOINTMENTS && ops.profile.effectiveRole in setOf("accueil", "directeur") ->
                 AppointmentActions(ops, row, busy, save)
             source == Register.COUNTS -> InventoryCount(ops, row)

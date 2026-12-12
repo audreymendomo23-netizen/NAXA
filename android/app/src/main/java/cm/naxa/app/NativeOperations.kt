@@ -1,6 +1,7 @@
 package cm.naxa.app
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -16,6 +17,251 @@ import java.util.concurrent.TimeUnit
 internal class NativeOperations(private val auth: AuthRepository, val profile: NaxaProfile) {
     private val http = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false).build()
+    suspend fun plan(): JSONObject {
+        require(profile.activeWorkspace == "pharmacy" && profile.effectiveRole in setOf("comptable","promoteur"))
+        val id = scopeId()
+        val allowed = JSONArray(send("compta_plan_lister_pharmacies",JSONObject())).marketRecords()
+        require(allowed.any { it.getString("pharmacie_id") == id })
+        val args = JSONObject().put("p_pharmacie",id)
+        val data = JSONObject(send("compta_plan_lire",args))
+        require(data.getString("pharmacie_id") == id)
+        val config = JSONObject(send("compta_config_lire",args))
+        return data.put("journaux",config.getJSONArray("journaux")).put("periodes",config.getJSONArray("periodes"))
+    }
+
+    suspend fun updatePlan(operation: String, args: JSONObject) {
+        require(operation in planOperations)
+        val fresh = plan()
+        require(fresh.opt("ecriture_autorisee") == true)
+        if (operation == "compta_plan_enregistrer_mapping") {
+            require(fresh.getJSONArray("comptes").marketRecords().any {
+                it.getString("statut") == "valide" && it.getString("id") == args.getString("p_compte")
+            })
+        }
+        send(operation,args.put("p_pharmacie",scopeId()))
+    }
+
+    suspend fun equipment(id: String?, kind: String, name: String, model: String, extra: String, schedule: String, cost: Long) {
+        require(profile.activeWorkspace == "medical_exams" && profile.effectiveRole in equipmentManagers)
+        val row = JSONObject().put("center_id",scopeId()).put("created_by",profile.userId)
+        if (id == null) {
+            require(kind in equipmentKinds && name.trim().length in 2..180 && model.length <= 120 && extra.length <= 120)
+            insertCenter("exam_equipment",row.put("category",kind).put("name",name.trim()).put("model",model.trim())
+                .put("serial_number",extra.trim().ifBlank { null } ?: JSONObject.NULL).put("is_public",false))
+        } else {
+            require(isNaxaUuid(id) && kind in maintenanceKinds && cost in 0L..1000000000L && name.length <= 180 && extra.length <= 1500)
+            val at = if (schedule.isBlank()) JSONObject.NULL else requireNotNull(appointmentInstant(schedule)).toString()
+            require(lookup("exam_equipment","id","id" to "eq.$id","center_id" to "eq."+scopeId()).single().getString("id") == id)
+            insertCenter("exam_equipment_maintenance",row.put("equipment_id",id).put("maintenance_type",kind)
+                .put("scheduled_at",at).put("cost_fcfa",cost).put("provider_name",name.trim()).put("notes",extra.trim()))
+        }
+    }
+    suspend fun shift(id: String?, note: String) {
+        val role = profile.effectiveRole
+        require(profile.activeWorkspace == "pharmacy" && role in setOf("pharmacien","comptable"))
+        require(note.length <= 1000)
+        val active = send("naxa_active_role_pharmacy",JSONObject()).trim().trim('"')
+        check(active == scopeId())
+        if (role == "comptable") check(send("compta_scope_autorise", JSONObject().put("p_pharmacie",active)) == "true")
+        val args = JSONObject().put("p_note",note.trim().ifBlank { null } ?: JSONObject.NULL)
+        if (id == null) send(role+"_service_demarrer",args)
+        else {
+            require(isNaxaUuid(id))
+            send(role+"_service_terminer",args.put("p_session",id))
+        }
+    }
+    suspend fun address(): JSONObject {
+        checkPatient()
+        return lookup("client_preferences","adresse_defaut,ville_defaut,quartier,repere_defaut,latitude_defaut,longitude_defaut",
+            "user_id" to "eq."+scopeId()).singleOrNull() ?: JSONObject()
+    }
+
+    suspend fun saveAddress(address: String, city: String, area: String, landmark: String) {
+        checkPatient()
+        require(address.trim().length in 5..200 && city.trim().length in 2..100 && area.length <= 100 && landmark.length <= 180)
+        val body = JSONObject().put("user_id",scopeId()).put("adresse_defaut",address.trim()).put("ville_defaut",city.trim())
+            .put("quartier",area.trim()).put("repere_defaut",landmark.trim()).put("updated_at",java.time.Instant.now().toString())
+            .put("latitude_defaut",JSONObject.NULL).put("longitude_defaut",JSONObject.NULL)
+        val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/client_preferences")
+            .addQueryParameter("on_conflict","user_id").addQueryParameter("select","user_id,adresse_defaut").build()
+        val result = execute(Request.Builder().url(url).header("Prefer","resolution=merge-duplicates,return=representation")
+            .post(body.toString().toRequestBody("application/json".toMediaType())))
+        val saved = JSONArray(result).marketRecords().single()
+        check(saved.getString("user_id") == scopeId() && saved.getString("adresse_defaut") == address.trim())
+    }
+    private suspend fun requireOpen(market: Market) {
+        val slug = when (market) {
+            Market.HOME -> "prestations"
+            Market.EXAMS -> "examens"
+            Market.BABY, Market.PARA -> market.slug
+            else -> return
+        }
+        val status = JSONArray(send("get_universe_public_status",JSONObject())).marketRecords()
+        if (status.singleOrNull { it.optString("slug") == slug }?.opt("enabled") != true) throw ClosedMarket()
+    }
+
+    suspend fun requestCare(offer: String, area: String, address: String, phone: String, note: String) {
+        checkPatient()
+        requireOpen(Market.HOME)
+        require(isNaxaUuid(offer) && area.trim().length in 2..180 && address.trim().length in 5..500 &&
+            phone.trim().length in 7..40 && note.length <= 500)
+        val result = send("request_home_service",JSONObject().put("p_offer_id",offer)
+            .put("p_area_label",area.trim()).put("p_exact_address",address.trim())
+            .put("p_contact_phone",phone.trim()).put("p_client_note",note.trim()).put("p_preferred_at",JSONObject.NULL))
+        check(isNaxaUuid(result.trim().trim('"')))
+    }
+
+    suspend fun careAction(id: String, next: String, whenAt: java.time.Instant?) {
+        require(isNaxaUuid(id))
+        val client = profile.activeWorkspace == "client"
+        if (client) {
+            checkPatient()
+            require(next == "cancelled")
+        } else {
+            require(profile.activeWorkspace == "partner" && profile.activePartnerType == "professionnel_domicile")
+            require(next in setOf("confirmed","completed"))
+            val membership = lookup("partner_members","member_role,partners!inner(status,partner_type)",
+                "partner_id" to "eq."+scopeId(),"user_id" to "eq."+profile.userId,
+                "partners.status" to "eq.active","partners.partner_type" to "eq.professionnel_domicile").single()
+            require(membership.getString("member_role") in setOf("owner","manager","operator"))
+        }
+        suspend fun status(): String = lookup("home_service_requests","status,scheduled_at","id" to "eq.$id",
+            (if (client) "client_id" else "partner_id") to "eq."+scopeId()).single().getString("status")
+        val before = status()
+        val args = JSONObject().put("p_request_id",id)
+        if (next == "confirmed") {
+            require(before == "requested" && whenAt != null && whenAt.isAfter(java.time.Instant.now().plusSeconds(300)))
+            send("confirm_home_service_appointment",args.put("p_scheduled_at",whenAt.toString()))
+        } else {
+            require(before == "confirmed" || (client && before == "requested"))
+            send("transition_home_service_request",args.put("p_status",next))
+        }
+        check(status() == next)
+    }
+
+    private suspend fun insertCenter(table: String, data: JSONObject) {
+        require(profile.activeWorkspace == "medical_exams")
+        val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/$table").build()
+        execute(Request.Builder().url(url).post(data.toString().toRequestBody("application/json".toMediaType())))
+    }
+
+    suspend fun incident(category: String, severity: String, title: String, description: String) {
+        require(Register.INCIDENT in additionalRegisters(profile.activeWorkspace,profile.effectiveRole).values)
+        require(category in incidentTypes && severity in severityLevels && title.trim().length in 3..180 &&
+            description.trim().length in 3..5000)
+        insertCenter("exam_security_incidents", JSONObject().put("center_id",scopeId()).put("opened_by",profile.userId)
+            .put("category",category).put("severity",severity).put("title",title.trim()).put("description",description.trim()))
+    }
+
+    private suspend fun verifyThread(thread: String) {
+        require(Register.THREAD in additionalRegisters(profile.activeWorkspace,profile.effectiveRole).values && isNaxaUuid(thread))
+        require(lookup("exam_conversations","id","id" to "eq.$thread","center_id" to "eq."+scopeId())
+            .single().getString("id") == thread)
+    }
+
+    suspend fun messages(thread: String): List<JSONObject> {
+        verifyThread(thread)
+        return lookup("exam_messages","id,sender_id,body,created_at","conversation_id" to "eq.$thread",
+            "order" to "created_at.desc","limit" to "100").reversed()
+    }
+
+    suspend fun reply(thread: String, body: String) {
+        require(profile.effectiveRole in examWriters && body.trim().length in 1..5000)
+        verifyThread(thread)
+        insertCenter("exam_messages",JSONObject().put("conversation_id",thread).put("sender_id",profile.userId).put("body",body.trim()))
+    }
+    fun partnerPayments(): NativePatientOrderActionsRepository {
+        checkPatient()
+        return NativePatientOrderActionsRepository(auth)
+    }
+
+    private fun checkPatient() {
+        require(profile.ageVerified && NaxaNativeRole.supportsClientWorkspace(profile.effectiveRole,profile.activeWorkspace))
+    }
+
+    private suspend fun lookup(table: String, columns: String, vararg filters: Pair<String,String>): List<JSONObject> {
+        val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/$table")
+            .addQueryParameter("select",columns)
+        filters.forEach { (key,value) -> url.addQueryParameter(key,value) }
+        return JSONArray(execute(Request.Builder().url(url.build()))).marketRecords()
+    }
+
+    suspend fun marketRows(market: Market, receipt: String = ""): List<JSONObject> {
+        checkPatient()
+        if (receipt.isNotEmpty()) {
+            require(isNaxaUuid(receipt))
+            return JSONArray(send("get_universe_reservation_receipt",JSONObject().put("p_reservation_id",receipt))).marketRecords().also {
+                require(it.single().getString("reservation_id") == receipt)
+                it.single().getJSONArray("items")
+            }
+        }
+        requireOpen(market)
+        val now = java.time.Instant.now()
+        return when (market) {
+            Market.PARA, Market.BABY -> JSONArray(send("get_universe_catalog_v2",
+                JSONObject().put("p_universe_slug",market.slug))).marketRecords().filter { it.eligible(market) }
+            Market.HOME -> JSONArray(send("get_home_service_catalog_for_client",JSONObject())).marketRecords()
+            Market.HISTORY -> lookup("universe_reservations","id,pickup_code,total_fcfa,status,payment_status,created_at",
+                "client_id" to "eq."+scopeId(),"order" to "created_at.desc")
+            Market.DUTY -> lookup("pharmacies","id,nom,ville,quartier,adresse,garde_fin",
+                "actif" to "eq.true","visible_recherche" to "eq.true","est_demo" to "eq.false",
+                "archivee_le" to "is.null","de_garde" to "eq.true","garde_debut" to "lte.$now",
+                "garde_fin" to "gt.$now","garde_source_url" to "not.is.null",
+                "garde_verifiee_le" to "gte."+now.minusSeconds(86400),"order" to "ville,nom")
+            Market.EXAMS -> kotlinx.coroutines.coroutineScope {
+                val centers = async { lookup("exam_centers","id,display_name,address_label,city","status" to "eq.active").associateBy { it.getString("id") } }
+                val slots = async { lookup("exam_slots","id,center_id,starts_at,reserved_count,capacity","status" to "eq.open",
+                    "starts_at" to "gt.$now","order" to "starts_at","limit" to "200").filter {
+                        it.getInt("reserved_count") < it.getInt("capacity")
+                    }.groupBy { it.getString("center_id") } }
+                listOf("exam_services","exam_packs").map { table -> async {
+                    lookup(table,"id,center_id,name,description,price_fcfa","status" to "eq.active","order" to "name")
+                        .mapNotNull { item ->
+                            val id = item.getString("center_id")
+                            val center = centers.await()[id] ?: return@mapNotNull null
+                            item.put("pack",table=="exam_packs").put("partner_name",center.getString("display_name"))
+                                .put("city",center.opt("city")).put("address_label",center.opt("address_label"))
+                                .put("slots",JSONArray(slots.await()[id].orEmpty()))
+                        }
+                } }.flatMap { it.await() }
+            }
+        }
+    }
+
+    suspend fun reserve(market: Market, rows: List<JSONObject>, cart: Map<String,Int>): Pair<Boolean,String> {
+        checkPatient()
+        val args = reservationBody(market,rows,cart)
+        val fresh = marketRows(market).filter { it.itemKey() in cart }
+        reservationBody(market,fresh,cart)
+        require(rows.associate { it.itemKey() to it.getLong("price_fcfa") } ==
+            fresh.associate { it.itemKey() to it.getLong("price_fcfa") })
+        val pharmacy = args.has("p_pharmacie")
+        val id = if (pharmacy) JSONObject(send("reserve_pharmacy_stock_in_universe",args)).getString("id")
+            else send("reserve_universe_products",args).trim().trim('"')
+        require(isNaxaUuid(id))
+        return pharmacy to id
+    }
+
+    suspend fun cancelPartner(id: String) {
+        require(marketRows(Market.HISTORY,id).single().canCancelPartner(java.time.Instant.now()))
+        send("transition_universe_reservation",JSONObject().put("p_reservation_id",id).put("p_status","cancelled"))
+        check(marketRows(Market.HISTORY,id).single().getString("status") == "cancelled")
+    }
+
+    suspend fun bookExam(item: JSONObject, slot: String) {
+        checkPatient()
+        requireOpen(Market.EXAMS)
+        val id = item.getString("id")
+        require(isNaxaUuid(slot) && isNaxaUuid(id) && item.getJSONArray("slots").marketRecords().any {
+            it.getString("id") == slot && it.getString("center_id") == item.getString("center_id") &&
+                java.time.Instant.parse(it.getString("starts_at")).isAfter(java.time.Instant.now())
+        })
+        val pack = item.getBoolean("pack")
+        send("book_exam_appointment",JSONObject().put("p_slot_id",slot)
+            .put("p_service_id",if (pack) JSONObject.NULL else id).put("p_pack_id",if (pack) id else JSONObject.NULL)
+            .put("p_client_note",JSONObject.NULL))
+    }
+
 
     fun scopeId(): String {
         val id = when (profile.activeWorkspace) {
@@ -101,6 +347,21 @@ internal class NativeOperations(private val auth: AuthRepository, val profile: N
             .addQueryParameter("order", source.order)
             .addQueryParameter("offset", offset.toString())
             .addQueryParameter("limit", "31")
+        val shiftOwner = when (source) {
+            Register.ACCOUNT_SHIFT -> "comptable_id"
+            Register.PHARMACIST_SHIFT -> "pharmacien_id"
+            Register.STOCK_SHIFT -> "gestionnaire_id"
+            else -> null
+        }
+        if (shiftOwner != null) {
+            require(source in additionalRegisters(profile.activeWorkspace,profile.effectiveRole).values)
+            url.addQueryParameter(shiftOwner,"eq."+profile.userId)
+        }
+        if (source in accountingPages.values || source == Register.ACCOUNT_SHIFT) {
+            require(profile.activeWorkspace == "pharmacy" && profile.effectiveRole == "comptable")
+            check(send("compta_scope_autorise",JSONObject().put("p_pharmacie",scopeId())) == "true")
+        }
+        if (source == Register.REJECT) url.addQueryParameter("or","(statut.ilike.*rejet*,statut.ilike.*refus*)")
         val column = when (profile.activeWorkspace) {
             "admin" -> {
                 require(profile.effectiveRole == "admin")
@@ -112,7 +373,7 @@ internal class NativeOperations(private val auth: AuthRepository, val profile: N
             "client" -> when (source) {
                 Register.PROFILE -> "id"
                 Register.FAVORITES, Register.REMINDERS -> "user_id"
-                Register.APPOINTMENTS, Register.SCRIPTS, Register.RESULTS -> "client_id"
+                Register.HOME_REQUESTS, Register.APPOINTMENTS, Register.SCRIPTS, Register.RESULTS -> "client_id"
                 else -> error("Rubrique indisponible")
             }
             else -> error("Espace inconnu")
@@ -240,5 +501,30 @@ internal enum class Register(val table: String, val columns: String, val order: 
     PURCHASES("commandes_fournisseurs", "id,reference,statut,date_commande,date_reception"),
     PROMOTERS("abonnements_promoteurs", "id,montant_mensuel,statut,debut,echeance"),
     DELIVERIES("naxa_delivery_missions", "id,statut,ready_at,accepted_at,picked_up_at,delivered_at", "ready_at.desc,id.desc"),
+    ACCOUNT_SHIFT("comptable_service_sessions","id,started_at,ended_at,start_note,end_note","started_at.desc,id"),
+    PHARMACIST_SHIFT("pharmacien_service_sessions","id,started_at,ended_at,start_note,end_note","started_at.desc,id"),
+    STOCK_SHIFT("stock_service_sessions","id,opened_at,closed_at,status,opening_note,closing_note","opened_at.desc,id"),
+    PERIOD("compta_periodes", "id,date_debut,date_fin,statut,cloturee_le", "date_debut.desc,id"),
+    CONTROL("compta_controles_cloture", "controle_code,statut,reference_preuve,motif,controle_le", "controle_le.desc,periode_id,controle_code"),
+    CLAIM("dossiers_assurance", "id,reference_externe,statut,montant_total,montant_prise_en_charge,montant_client,soumis_at,traite_at"),
+    REJECT("dossiers_assurance", "id,reference_externe,statut,motif_refus,montant_total,traite_at"),
+    DOC("rapports", "id,periode,du,au,texte,created_at"),
+    LEDGER("compta_audit", "sequence_no,action,objet_type,resultat,motif,horodatage", "horodatage.desc,sequence_no"),
+    RECALL("rappels_lots", "id,reference_rappel,motif,statut,date_rappel,created_at"),
+    EQUIPMENT("exam_equipment", "id,name,category,status,manufacturer,model,serial_number,next_maintenance_at"),
+    MAINTENANCE("exam_equipment_maintenance", "id,maintenance_type,status,scheduled_at,performed_at,provider_name,cost_fcfa,notes", "scheduled_at.desc,id"),
+    INCIDENT("exam_security_incidents", "id,title,severity,state,category,description,created_at,resolution_summary"),
+    FINANCE("exam_accounting_events", "id,label,direction,category,amount_fcfa,payment_method,event_date,status,reference", "event_date.desc,id"),
+    THREAD("exam_conversations", "id,subject,status,updated_at", "updated_at.desc,id"),
+    HOME_OFFERS("home_service_offers", "id,name,category,price_fcfa,status,service_area_label,description"),
+    HOME_REQUESTS("home_service_requests", "id,offer_name,status,service_area_label,preferred_at,scheduled_at,price_fcfa,created_at"),
+    PRODUCTS("produits", "id,nom,dci,dosage,forme,source_fiche", "nom,id"),
+    UNIVERSES("universes", "name,enabled,slug,display_order", "display_order,slug"),
+    DUTY("pharmacies", "id,nom,ville,quartier,de_garde,garde_debut,garde_fin,garde_verifiee_le", "nom,id"),
+    GEO("pharmacies", "id,nom,ville,quartier,adresse,lat,lng,actif", "nom,id"),
+    PROS("suivi_professionals", "display_name,professional_role,verified,created_at", "created_at.desc,user_id"),
+    ZONES("naxa_delivery_tariff_zones", "id,nom,zone_type,rayon_km,supplement_fcfa,actif", "nom,id"),
+    TRACK("exam_appointments", "id,item_name,status,price_fcfa,created_at"),
+    FLAGS("feature_flags", "flag_key,enabled,description", "flag_key"),
     AUDIT("audit_log", "id,action,entity_type,created_at")
 }

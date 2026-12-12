@@ -1,0 +1,132 @@
+[
+  {
+    "topic": "Comprendre NAXA",
+    "question": "Qu’est-ce que NAXA ?",
+    "answer": "NAXA est une plateforme de mise en relation qui aide les Clients à découvrir les pharmacies, établissements et professionnels partenaires, leurs offres et les services qu’ils proposent."
+  },
+  {
+    "topic": "Comprendre NAXA",
+    "question": "NAXA est-elle une pharmacie ou un établissement de santé ?",
+    "answer": "Non. NAXA n’est ni une pharmacie ni un établissement de soins. Les produits, examens et prestations sont proposés et réalisés sous la responsabilité des établissements et professionnels concernés."
+  },
+  {
+    "topic": "Comprendre NAXA",
+    "question": "L’accès à l’espace Client est-il payant ?",
+    "answer": "Non. L’accès à l’espace Client NAXA est gratuit. Les produits et prestations éventuellement proposés restent soumis aux prix et conditions de l’établissement qui les fournit."
+  },
+  {
+    "topic": "Comprendre NAXA",
+    "question": "NAXA garantit-elle les informations publiées par les pharmacies ?",
+    "answer": "Non. Chaque pharmacie est responsable des fiches, prix, stocks, lots, disponibilités et informations qu’elle crée et publie. NAXA facilite leur visibilité et la mise en relation, sans certifier les déclarations des établissements."
+  },
+  {
+    "topic": "Les six espaces NAXA",
+    "question": "Quels sont les six espaces proposés ?",
+    "answer": "Pharmacie, Parapharmacie, Bébé & Maman, Dispositifs connectés, Examens médicaux et Soins & Prestations à domicile."
+  },
+  {
+    "topic": "Les six espaces NAXA",
+    "question": "À quoi sert l’espace Pharmacie ?",
+    "answer": "Il permet notamment de rechercher des pharmacies, consulter les offres publiées et découvrir les services proposés par les pharmacies partenaires."
+  },
+  {
+    "topic": "Les six espaces NAXA",
+    "question": "À quoi sert l’espace Parapharmacie ?",
+    "answer": "Il regroupe les offres de parapharmacie publiées par les partenaires concernés, sous leur propre responsabilité."
+  },
+  {
+    "topic": "Les six espaces NAXA",
+    "question": "Pourquoi Bébé & Maman est-il un espace connecté ?",
+    "answer": "Cet espace regroupe des offres liées à la maman et au bébé publiées par les propriétaires de stock Pharmacie ou Parapharmacie. Il ne constitue pas un écosystème professionnel autonome séparé."
+  },
+  {
+    "topic": "Les six espaces NAXA",
+    "question": "Que signifie Dispositifs connectés ?",
+    "answer": "Cet espace concerne le suivi et les services associés aux dispositifs compatibles. Il ne s’agit pas d’un catalogue commercial autonome d’appareils."
+  },
+  {
+    "topic": "Les six espaces NAXA",
+    "question": "Que trouve-t-on dans Examens médicaux et Soins à domicile ?",
+    "answer": "Ces espaces facilitent la découverte des examens proposés par les centres partenaires et des soins ou prestations à domicile proposés par les professionnels concernés. La disponibilité doit être confirmée auprès du prestataire."
+  },
+  {
+    "topic": "Les six espaces NAXA",
+    "question": "Pourquoi un espace est-il visible mais verrouillé ?",
+    "answer": "Les six espaces restent visibles pour présenter l’offre NAXA. Leur accès dépend de leur activation effective. Si un espace est verrouillé, la notification affichée par NAXA indique que l’accès n’est pas disponible."
+  },
+  {
+    "topic": "Recherche et offres",
+    "question": "Pourquoi un médicament apparaît-il sans prix ou sans disponibilité ?",
+    "answer": "Un médicament peut être présent dans le référentiel même si aucune pharmacie partenaire n’a publié de stock disponible. NAXA distingue les informations de référence des offres réelles des pharmacies."
+  },
+  {
+    "topic": "Recherche et offres",
+    "question": "Les prix et les stocks sont-ils garantis en temps réel ?",
+    "answer": "Les prix et quantités affichés proviennent des informations publiées par les pharmacies. Comme ils peuvent évoluer, confirme toujours le prix et la disponibilité auprès de la pharmacie avant de te déplacer."
+  },
+  {
+    "topic": "Recherche et offres",
+    "question": "Qui corrige une fiche produit incorrecte ?",
+    "answer": "La pharmacie qui a créé et publié la fiche est responsable de sa correction et de sa mise à jour. Tu peux également signaler à NAXA un problème d’affichage ou d’utilisation de la plateforme."
+  },
+  {
+    "topic": "Commandes, paiements et livraisons",
+    "question": "Puis-je payer mes achats directement à NAXA ?",
+    "answer": "Non. L’espace Client ne réalise pas de transaction financière. Le paiement, le retrait et, le cas échéant, la livraison sont organisés directement avec la pharmacie ou le prestataire concerné."
+  },
+  {
+    "topic": "Commandes, paiements et livraisons",
+    "question": "Qui confirme une commande ou une disponibilité ?",
+    "answer": "La pharmacie ou l’établissement concerné confirme la disponibilité et les modalités de traitement. Une information affichée sur NAXA ne remplace pas cette confirmation."
+  },
+  {
+    "topic": "Commandes, paiements et livraisons",
+    "question": "Comment suivre mes réservations et commandes ?",
+    "answer": "Retrouve tes réservations et commandes dans les onglets correspondants de ton espace Client. Les informations visibles dépendent des événements transmis par l’établissement."
+  },
+  {
+    "topic": "Compte et sécurité",
+    "question": "Que faire si je n’arrive plus à me connecter ?",
+    "answer": "Vérifie l’adresse e-mail ou le numéro utilisé et les informations saisies. Utilise la procédure de récupération du mot de passe proposée sur l’écran de connexion. En cas de blocage persistant, écris à l’équipe NAXA."
+  },
+  {
+    "topic": "Compte et sécurité",
+    "question": "Comment protéger mon compte ?",
+    "answer": "Ne partage jamais ton mot de passe ni un code de validation à usage unique. Évite d’envoyer des coordonnées bancaires ou des documents personnels dans les conversations d’assistance."
+  },
+  {
+    "topic": "Compte et sécurité",
+    "question": "Comment signaler un problème de confidentialité ?",
+    "answer": "Ouvre une demande auprès de l’équipe NAXA en sélectionnant la catégorie « Confidentialité et données personnelles ». N’inclus pas de mot de passe ni de code OTP dans le message."
+  },
+  {
+    "topic": "Assistance et contacts",
+    "question": "Qui peut contacter directement l’assistance NAXA ?",
+    "answer": "Tous les Clients et tous les comptes professionnels actifs peuvent écrire individuellement à NAXA, quel que soit leur rôle ou leur écosystème : Promoteur, Responsable, Pharmacien, Gestionnaire de stock, Caissier, Comptable, Livreur ou autre professionnel autorisé. Il n’est pas nécessaire de passer par un Responsable ou un Promoteur."
+  },
+  {
+    "topic": "Assistance et contacts",
+    "question": "Mon Responsable ou mon Promoteur peut-il lire mes conversations avec NAXA ?",
+    "answer": "Non. Chaque dossier est personnel au compte qui l’a ouvert. Les autres membres de la structure ne peuvent pas lire tes échanges ; seuls les agents NAXA autorisés à traiter l’assistance y ont accès."
+  },
+  {
+    "topic": "Assistance et contacts",
+    "question": "Comment écrire directement à NAXA ?",
+    "answer": "Ouvrez le menu de votre espace, puis Assistance. Sélectionnez un dossier ou créez une demande."
+  },
+  {
+    "topic": "Assistance et contacts",
+    "question": "Quand faut-il contacter une pharmacie plutôt que NAXA ?",
+    "answer": "Pour une question sur un prix, un stock, une disponibilité, un produit, un retrait ou une livraison propre à une pharmacie, contacte directement la pharmacie. NAXA traite les questions relatives à la plateforme et à ton compte."
+  },
+  {
+    "topic": "Assistance et contacts",
+    "question": "L’assistance est-elle un service d’urgence médicale ?",
+    "answer": "Non. Le chat NAXA aide pour l’utilisation de la plateforme et le suivi des demandes. Il ne fournit aucun diagnostic et ne remplace pas les services d’urgence ou un professionnel de santé."
+  },
+  {
+    "topic": "Assistance et contacts",
+    "question": "Que se passe-t-il si l’équipe NAXA n’est pas disponible ?",
+    "answer": "Tu peux tout de même laisser un message. Il est conservé dans ton dossier et tu peux revenir plus tard : les réponses apparaîtront dans la même conversation."
+  }
+]

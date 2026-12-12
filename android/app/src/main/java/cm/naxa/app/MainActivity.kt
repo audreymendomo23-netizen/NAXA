@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Serializable private data object WorkspaceRoute : NavKey
+@Serializable private data class MarketRoute(val market: Market) : NavKey
 @Serializable private data object PatientCartRoute : NavKey
 @Serializable private data class PatientOrderRoute(val orderId: String) : NavKey
 @Serializable private data object NotificationsRoute : NavKey
@@ -337,6 +338,7 @@ private fun NaxaRoot(
                                 onLogout = ::logout
                             )
                         else -> NativeHome(
+                            onMarket = { if (patientCart != null) open(MarketRoute(it)) },
                             profile = profile,
                             onOpenFile = { open(PatientFileRoute(it)) },
                             clientHistory = clientHistory,
@@ -406,6 +408,12 @@ private fun NaxaRoot(
                                 entry<PatientOrderRoute> { destination ->
                                     if (patientCart != null && isNaxaUuid(destination.orderId)) {
                                         NativeClientOrderDetailScreen(clientHistory, currentProfile.userId, destination.orderId, repository, ::goBack)
+                                    } else LaunchedEffect(Unit) { goBack() }
+                                }
+                                entry<MarketRoute> { route ->
+                                    if (patientCart != null) {
+                                        val ops = remember(repository, currentProfile) { NativeOperations(repository, currentProfile) }
+                                        MarketPage(ops, route.market, ::goBack) { open(PatientOrderRoute(it)) }
                                     } else LaunchedEffect(Unit) { goBack() }
                                 }
                                 entry<PatientFileRoute> { route ->
@@ -540,6 +548,7 @@ private fun LoginScreen(
 
 @Composable
 private fun NativeHome(
+    onMarket: (Market) -> Unit,
     onOpenFile: (PatientSection) -> Unit,
     profile: NaxaProfile?,
     clientHistory: ClientHistoryRepository,
@@ -600,7 +609,7 @@ private fun NativeHome(
             WorkspaceAction("Assistance", onOpenSupport)
         ),
         drawerActions = listOf(WorkspaceAction("Suivi connecté", onOpenSuiviBluetooth)) +
-            if (patientCart != null) listOf(WorkspaceAction("Mon panier", onOpenCart)) else emptyList(),
+            if (patientCart != null) listOf(WorkspaceAction("Mon panier", onOpenCart)) + Market.entries.map { m -> WorkspaceAction(m.label) { onMarket(m) } } else emptyList(),
         showBottomBar = showBar
     ) { insets ->
         NaxaReadingPane(Modifier.fillMaxSize().padding(insets)) {
@@ -648,6 +657,29 @@ private fun NativeHome(
                             "Assistance NAXA", "Consulter vos dossiers et joindre un agent.",
                             Icons.Rounded.HeadsetMic, Modifier.fillMaxWidth(), onClick = onOpenSupport
                         )
+                    }
+                    if (patientCart != null) {
+                        Text("Nos univers", style = MaterialTheme.typography.titleLarge)
+                        Market.entries.chunked(2).forEach { pair ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                pair.forEach { market ->
+                                    Card(onClick = { onMarket(market) }, modifier = Modifier.weight(1f),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                                        Column(Modifier.padding(14.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Icon(when (market) {
+                                                Market.PARA -> Icons.Rounded.Spa
+                                                Market.BABY -> Icons.Rounded.ChildCare
+                                                Market.HOME -> Icons.Rounded.Home
+                                                Market.EXAMS -> Icons.Rounded.Science
+                                                Market.DUTY -> Icons.Rounded.LocalPharmacy
+                                                Market.HISTORY -> Icons.Rounded.ReceiptLong
+                                            },null,tint = NaxaGreen)
+                                            Text(market.label, style = MaterialTheme.typography.titleMedium)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     PharmaciesScreen(pharmacies)
                     NaxaActionTile("Suivi connecté", "Associer un dispositif Bluetooth.", Icons.Rounded.MonitorHeart,

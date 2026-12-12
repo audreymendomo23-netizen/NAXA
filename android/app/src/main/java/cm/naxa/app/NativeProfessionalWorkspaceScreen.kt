@@ -342,13 +342,17 @@ internal fun NativeProfessionalWorkspaceScreen(
     onOpenSupport: () -> Unit,
     onLogout: () -> Unit
 ) {
-    val definition = remember(profile.effectiveRole, workspace, profile.activePartnerType) {
+    val base = remember(profile.effectiveRole, workspace, profile.activePartnerType) {
         when (workspace) {
             "medical_exams" -> NaxaNativeWorkspaceCatalog.medicalExams(profile.effectiveRole)
             "partner" -> NaxaNativeWorkspaceCatalog.partner(profile.effectiveRole, profile.activePartnerType)
             else -> NaxaNativeWorkspaceCatalog.pharmacy(profile.effectiveRole)
         }
     }
+    val extra = additionalRegisters(workspace,profile.effectiveRole)
+    val plan = workspace == "pharmacy" && profile.effectiveRole in setOf("promoteur","comptable")
+    val definition = base.copy(pages = base.pages + extra.keys.map { NativeWorkspacePage(it, emptyList()) } +
+        if (plan) listOf(NativeWorkspacePage("Plan comptable",emptyList())) else emptyList())
     var selectedPage by rememberSaveable { mutableIntStateOf(0) }
     val pageIndex = selectedPage.coerceIn(0, definition.pages.lastIndex)
     val page = definition.pages[pageIndex]
@@ -390,7 +394,15 @@ internal fun NativeProfessionalWorkspaceScreen(
                 val scoped = remember(operations, office) {
                     if (office == null) operations else NativeOperations(authRepository, profile.copy(activePharmacyId = office.getString("id")))
                 }
-                val source = professionalRegister(workspace, profile.effectiveRole, page.title)
+                if (plan && page.title == "Plan comptable") {
+                    key(scoped) { AccountingPlan(scoped) }
+                    return@SaveableStateProvider
+                }
+                val source = when {
+                    workspace == "partner" && profile.activePartnerType == "professionnel_domicile" && page.title == "Services" -> Register.HOME_OFFERS
+                    workspace == "partner" && profile.activePartnerType == "professionnel_domicile" && page.title == "Demandes" -> Register.HOME_REQUESTS
+                    else -> extra[page.title] ?: professionalRegister(workspace, profile.effectiveRole, page.title)
+                }
                 if (source == null) {
                     Text(definition.scopeNotice ?: "Accès indisponible pour ce poste.", Modifier.padding(20.dp))
                 } else {

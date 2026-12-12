@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit
 internal class NativePatientOrderActionsRepository internal constructor(private val accessToken: suspend () -> String) {
     constructor(auth: AuthRepository) : this({ auth.currentAccessToken() })
     private val http = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).build()
+        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
     private suspend fun call(path: String, body: JSONObject?, rpc: Boolean): String {
         val token = accessToken()
         return withContext(Dispatchers.IO) {
@@ -84,6 +84,28 @@ internal class NativePatientOrderActionsRepository internal constructor(private 
             JSONObject().put("p_reservation", checked(orderId)).put("p_mode", mode), true)
         if (result.trim() != "true") throw IOException("Mode de paiement non confirmé.")
     }
+    suspend fun partnerState(id: String) =
+        JSONObject(call("/api/client/paiements/univers/confirmation/"+checked(id),null,false))
+
+    suspend fun partnerDetails(id: String, channel: String): JSONObject {
+        require(channel in setOf("mtn_momo","orange_money"))
+        return JSONObject(call("/api/pay/universe/"+checked(id)+"?canal="+channel,null,false))
+    }
+
+    suspend fun cancelPartnerMode(id: String) {
+        check(JSONObject(call("/api/client/paiements/univers/cancel",
+            JSONObject().put("reservationId",checked(id)),false)).optBoolean("cancelled"))
+    }
+
+    suspend fun partnerProof(id: String, channel: String, amount: Long, reference: String, paidAt: Instant) {
+        require(channel in setOf("mtn_momo","orange_money") && amount > 0 && reference.trim().length in 5..120)
+        val fields = JSONObject().put("amount","manual_entry").put("reference","manual_entry")
+            .put("paidAt","manual_entry").put("payerNumber","not_provided")
+        val args = JSONObject().put("reservationId",checked(id)).put("canal",channel).put("amount",amount)
+            .put("reference",reference.trim()).put("paidAt",paidAt.toString()).put("fieldSources",fields)
+        check(JSONObject(call("/api/client/paiements/univers/share",args,false)).optBoolean("received"))
+    }
+
     suspend fun paymentDetails(orderId: String): JSONObject =
         JSONObject(call("/api/pay/" + checked(orderId), null, false))
     suspend fun confirmation(orderId: String): JSONObject =
