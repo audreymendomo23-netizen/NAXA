@@ -14,7 +14,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** The server enforces RLS. Each read is also limited to the selected workspace. */
-internal class NativeOperations(private val auth: AuthRepository, val profile: NaxaProfile) {
+internal class NativeOperations(internal val auth: AuthRepository, val profile: NaxaProfile) {
     private val http = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false).build()
     suspend fun acceptInvitation(invitation: StaffInvitation): NaxaProfile {
@@ -293,7 +293,7 @@ internal class NativeOperations(private val auth: AuthRepository, val profile: N
         require(profile.ageVerified && NaxaNativeRole.supportsClientWorkspace(profile.effectiveRole,profile.activeWorkspace))
     }
 
-    private suspend fun lookup(table: String, columns: String, vararg filters: Pair<String,String>): List<JSONObject> {
+    internal suspend fun lookup(table: String, columns: String, vararg filters: Pair<String,String>): List<JSONObject> {
         val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/$table")
             .addQueryParameter("select",columns)
         filters.forEach { (key,value) -> url.addQueryParameter(key,value) }
@@ -389,7 +389,7 @@ internal class NativeOperations(private val auth: AuthRepository, val profile: N
             ?: throw IOException("Sélectionnez un établissement actif avant de continuer.")
     }
 
-    private suspend fun execute(builder: Request.Builder): String = withContext(Dispatchers.IO) {
+    internal suspend fun execute(builder: Request.Builder): String = withContext(Dispatchers.IO) {
         val request = builder.header("apikey", BuildConfig.SUPABASE_ANON_KEY)
             .header("Authorization", "Bearer " + auth.currentAccessToken()).build()
         http.newCall(request).execute().use { response ->
@@ -545,7 +545,7 @@ internal class NativeOperations(private val auth: AuthRepository, val profile: N
         return send(action, data.put("p_center_id", scopeId()))
     }
 
-    private suspend fun send(name: String, args: JSONObject): String {
+    internal suspend fun send(name: String, args: JSONObject): String {
         val result = execute(Request.Builder().url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/rpc/" + name)
             .post(args.toString().toRequestBody("application/json; charset=utf-8".toMediaType())))
         if (result == "false" || (result.startsWith("{") && JSONObject(result).optBoolean("ok", true).not())) {

@@ -1,0 +1,64 @@
+package cm.naxa.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+internal val LocalModules = staticCompositionLocalOf<List<WorkspaceAction>> { emptyList() }
+
+internal fun availableModules(p: NaxaProfile) = buildMap<String, String> {
+    if (!p.ageVerified) return@buildMap
+    val admin = NaxaNativeRole.supportsAdminWorkspace(p.effectiveRole, p.activeWorkspace)
+    if (NaxaNativeRole.supportsClientWorkspace(p.effectiveRole, p.activeWorkspace)) {
+        put("payment", "Moyen de paiement")
+        put("language", "Langue")
+    }
+    if (admin) put("staff", "Équipe et messagerie")
+    if (pharmacyToolsAllowed(p)) put("tools", "Services de l’officine")
+    if (pilotageAllowed(p)) put("reports", "Pilotage et rapports")
+    if (p.activeWorkspace == "pharmacy" && p.effectiveRole in setOf("promoteur","responsable","pharmacie","comptable"))
+        put("office", "Finances et habilitations")
+    if (centerAssistantAllowed(p)) put("assistant", "Assistant du centre")
+    if (NaxaNativeRole.supportsPartnerWorkspace(p.effectiveRole,p.activeWorkspace,p.activePartnerId)) {
+        if (p.activePartnerType == "professionnel_domicile") put("reminders","Rappels de prestations")
+        if (p.effectiveRole in setOf("owner","manager")) put("exams","Centres et rendez-vous")
+    }
+    put("follow", "Suivi professionnel")
+    put("govern", if (admin) "Administration et alertes" else "Mes cumuls")
+}
+
+@Composable
+internal fun ModulePage(id: String, source: NativeOperations, back: () -> Unit) {
+    val p = source.profile
+    if (id !in availableModules(p)) {
+        LaunchedEffect(id) { back() }
+        return
+    }
+    var office by remember(source, id) { mutableStateOf<String?>(null) }
+    val choose = p.effectiveRole == "promoteur" && p.activeWorkspace == "pharmacy" &&
+        id in setOf("tools","office")
+    if (choose && office == null) {
+        Column(Modifier.fillMaxSize()) {
+            TextButton(back) { Text("Retour") }
+            PharmacyPicker(source) { office = it.getString("id") }
+        }
+        return
+    }
+    val ops = remember(source, office) {
+        if (choose) NativeOperations(source.auth, p.copy(activePharmacyId = office)) else source
+    }
+    Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+        when (id) {
+            "payment", "language" -> ClientPreferences(p.userId, id, back)
+            "staff" -> StaffSupportPage(ops, back)
+            "govern" -> GovernancePage(ops, back)
+            "assistant", "exams", "reminders" -> ClinicalOperationsPage(id, ops, back)
+            "follow" -> FollowUpPage(ops, back)
+            "reports" -> PilotagePage(ops, back)
+            "office" -> OfficePage(ops, back)
+            "tools" -> PharmacyToolsPage(ops, back)
+        }
+    }
+}

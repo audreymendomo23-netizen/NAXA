@@ -2,7 +2,7 @@
 
 > **Priorité opérationnelle — 13/11/2026 :** `AGENTS.md` est la source de consignes. La branche de travail et de référence est `main`. Les anciens journaux de branches, PR et interdictions de fusion ci-dessous sont conservés comme archives et ne remplacent ni `AGENTS.md`, ni les ordres explicites plus récents de l'utilisateur.
 
-Dernière mise à jour : 2026-12-12
+Dernière mise à jour : 2026-12-13
 
 ## MANDAT PERMANENT NAXA+ — INTERDICTION DE LIVRAISON PARTIELLE ET PASSE À RENDEMENT MAXIMAL
 
@@ -47,6 +47,25 @@ Une limite avérée (outil, contrôle de sécurité, accès, secret, quota, envi
 Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / Point de reprise**. Les critères portent sur les exigences, non sur un pourcentage global inventé. Statuts : **VERT** = exigence applicable fermée et prouvée dans sa dimension ; **JAUNE** = correction ou qualification encore incomplète ; **ROUGE** = défaut avéré non corrigé ; **NON APPLICABLE** = exclusion motivée et justifiée par le mandat. Le BULK entier ne peut être déclaré livré que si toutes les exigences de son périmètre sont vertes ou non applicables dûment justifiées. Le passage à une nouvelle phase ne doit pas masquer un reste ouvert ; une phase indépendante peut progresser simultanément dans le même BULK.
 
 **Règle de reprise obligatoire :** pour chaque nouvelle demande de poursuite, commencer par ce mandat, le dernier registre de clôture et les preuves réelles, puis effectuer les actions utiles plutôt que répéter la stratégie. La finalité est de terminer NAXA+ sans dérive fonctionnelle, sans pertes de travail et sans faux verts.
+
+## 13 décembre 2026 · NAXA+ Android 0.4.0-alpha · parité non certifiée
+
+Reprise du commit 2777eba3 sans modification Web, PWA, serveur, base ou workflow. Candidat local de test uniquement. La clé de test de 0.3.1 n’était plus disponible. L’Alpha 4, cm.naxa.app.alpha4, code 5, Android 8 ou supérieur, s’installe à côté de l’Alpha 3 et exige une nouvelle connexion. Ne pas désinstaller l’ancienne variante pour migrer les données locales. Push Firebase de cette variante parallèle non qualifié.
+
+### Évolution et preuves
+
+1. Navigation 3, tiroir par profil, choix du périmètre officine. Entrée distincte Équipe d’assistance depuis la connexion. Dossiers agents, administration, messagerie, pilotage et indicateurs PDF/CSV. Les API exigeant des cookies utilisent une session distincte en mémoire avec authentification explicite.
+2. Postes métier. Référentiels et synthèses comptables, habilitations de caisse, droits, abonnement promoteur, ordonnances et messagerie. Dossiers de suivi sous consentement, demande, justificatifs, convention et disponibilités. Synthèse des rendez-vous du centre, préférences de langue et numéro payeur chiffré par utilisateur. Aucun paiement ni décision clinique réelle exécuté.
+3. Compilation locale Gradle 8.11.1, JDK 17, SDK 36, option -PNAXA_PARALLEL_ALPHA=true. Correction de la fermeture du PDF puis extraction de ToolsContent après erreur D8. Dernier build réussi pour :app:testDebugUnitTest, :app:assembleDebug et :app:assembleDebugAndroidTest. 88 tests sur 20 suites, contre 61 sur 13. Zéro échec, erreur ou test ignoré. Scripts test-native-bearer-api-contract (4/4), test-android-notification-capture et test-native-support-android réussis. Tests instrumentés compilés uniquement. Aucun émulateur exécuté. Appareils physiques et visa pharmacien hors périmètre.
+4. Intégrité ZIP, configuration publique et signature v2 vérifiées. SHA-256 de l’APK 0325a87f2d51615e609e0ce1a67edba4730f6bf29ae3a4a5aa4e263e0d13494e. Empreinte du certificat de test 520bd800df64b7217051495dca2980193e9d85d7427f244f25504c8e666ac58d.
+5. [Matrice de parité](ANDROID_PARITE_20261212.md) sur 169 routes. 56 correspondances héritées à vérifier, 104 partielles contre 62, 9 à rapprocher contre 51. Le delta de 42 inclut des alias et des pages à accès bloqué. Aucune équivalence complète ne se déduit de ces comptages.
+
+### Point de reprise et réserves
+
+- P0 · Identité et paiements. Le serveur src/app/api/v1/auth/session/route.ts renvoie partner_context_unresolved, sans identifiant actif. Conserver le refus. Les paramètres de rappels et la consultation partenaire sont codés mais non accessibles via cette session. Les deux pages de règlements du pilotage, la configuration marchande partenaire et le reçu promoteur exigent un contrat serveur autorisé. Aucun secret privilégié embarqué. Le paiement promoteur garde l’intention en mémoire et sa reprise après interruption reste à traiter.
+- P1 · Accès et métiers. Compléter le parcours Google avec session Google valide (migration 078), distinguer la suspension d’officine du refus générique PROFILE_INACTIVE, sans exposer de motif supposé. Compléter les sections dynamiques du pharmacien, l’envoi de rappels J-1, les mutations partenaire, les exports comptables audités, les appels côté agent et les notifications temps réel. Rejouer les droits, refus, révocations, erreurs réseau et scénarios avec comptes de qualification. Vérifier commande après accord, GPS et remise sur la version intégrée.
+- P1 · Android. Tester les écrans de la matrice en mode clair et sombre, petits et grands formats, restauration, retour prédictif, accessibilité et hors connexion. Traduction partielle. La compilation et les tests unitaires ne qualifient ni la conformité visuelle ni les échanges réels avec le serveur.
+- P2 · Trois références de démonstration restent distinguées des six routes métier sans rapprochement. Il s’agit de /demo/otp, /pharmacie/caisse/maquette-visuelle et /pharmacie/caisse/parcours-ui. Ne pas introduire de données de démonstration dans les parcours de production.
 
 ## 12 décembre 2026 · NAXA+ Android 0.3.1-alpha · parité non certifiée
 

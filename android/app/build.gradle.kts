@@ -21,8 +21,8 @@ android {
         applicationId = "cm.naxa.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.1-alpha"
+        versionCode = 5
+        versionName = "0.4.0-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["naxaSupportE2EAccessToken"] =
             providers.environmentVariable("NAXA_SUPPORT_E2E_ACCESS_TOKEN").orElse("").get()
@@ -41,8 +41,8 @@ android {
     }
     val parallelAlpha = providers.gradleProperty("NAXA_PARALLEL_ALPHA").orNull == "true"
     buildTypes.named("debug") {
-        if (parallelAlpha) applicationIdSuffix = ".alpha3"
-        manifestPlaceholders["naxaAppLabel"] = if (parallelAlpha) "NAXA+ Alpha 3" else "NAXA+"
+        if (parallelAlpha) applicationIdSuffix = ".alpha4"
+        manifestPlaceholders["naxaAppLabel"] = if (parallelAlpha) "NAXA+ Alpha 4" else "NAXA+"
     }
     defaultConfig.manifestPlaceholders["naxaAppLabel"] = "NAXA+"
     buildFeatures { compose = true; buildConfig = true }

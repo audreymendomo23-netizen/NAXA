@@ -84,7 +84,7 @@ internal fun NaxaWorkspaceScaffold(
                     }
                     NavigationDrawerItem(label = { Text("Centre d’aide") }, selected = false,
                         onClick = { scope.launch { drawer.close(); help = true } })
-                    drawerActions.forEach { action ->
+                    (LocalModules.current + drawerActions).forEach { action ->
                         NavigationDrawerItem(
                             label = { Text(action.label) },
                             selected = false,

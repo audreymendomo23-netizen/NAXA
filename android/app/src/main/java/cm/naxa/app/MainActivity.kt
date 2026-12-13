@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Serializable private data class ModuleRoute(val id: String) : NavKey
 @Serializable private data object WorkspaceRoute : NavKey
 @Serializable private data class MarketRoute(val market: Market) : NavKey
 @Serializable private data object PatientCartRoute : NavKey
@@ -401,7 +402,18 @@ private fun NaxaRoot(
                             },
                             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
                             entryProvider = entryProvider {
-                                entry<WorkspaceRoute> { workspace(patientCart) }
+                                entry<WorkspaceRoute> {
+                                    val links = availableModules(currentProfile).map { (id, label) ->
+                                        WorkspaceAction(label) { open(ModuleRoute(id)) }
+                                    }
+                                    androidx.compose.runtime.CompositionLocalProvider(LocalModules provides links) {
+                                        workspace(patientCart)
+                                    }
+                                }
+                                entry<ModuleRoute> { route ->
+                                    val ops = remember(repository, currentProfile) { NativeOperations(repository, currentProfile) }
+                                    ModulePage(route.id, ops, ::goBack)
+                                }
                                 entry<PatientCartRoute> {
                                     if (patientCart != null) {
                                         val reservations = remember(repository) { NativePatientReservationRepository(repository) }
@@ -513,6 +525,12 @@ private fun LoginScreen(
     onGuest: () -> Unit
 ) {
     var accountMode by remember { mutableStateOf<Boolean?>(null) }
+    var staff by rememberSaveable { mutableStateOf(false) }
+    if (staff) {
+        androidx.activity.compose.BackHandler { staff = false }
+        StaffAgentLogin { staff = false }
+        return
+    }
     val signup = accountMode
     if (signup != null) {
         NativeAccountFlow(signup, auth) { accountMode = null }
@@ -563,6 +581,9 @@ private fun LoginScreen(
         TextButton({ accountMode = false }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Mot de passe oublié") }
         TextButton(onClick = onGuest, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Text("Continuer en visiteur")
+        }
+        TextButton({ staff = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text("Équipe d’assistance")
         }
     }
 }

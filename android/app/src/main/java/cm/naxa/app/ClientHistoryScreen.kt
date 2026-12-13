@@ -196,7 +196,7 @@ internal fun NativeClientOrderDetailScreen(
                 if (!loading && error == null) {
                     androidx.compose.runtime.key(clientId, orderId, request) {
                         ClientReceipt(actionsRepository,current)
-                        NativePatientOrderActions(current, actionsRepository, refreshOrder = { request++ })
+                        NativePatientOrderActions(current, actionsRepository, clientId, refreshOrder = { request++ })
                     }
                 }
             }

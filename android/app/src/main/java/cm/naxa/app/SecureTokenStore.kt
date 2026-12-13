@@ -36,6 +36,23 @@ class SecureTokenStore(context: Context) {
 
     fun clear() { prefs.edit().remove("session").apply() }
 
+    internal fun sealPreference(name: String, value: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getKey())
+        cipher.updateAAD(name.toByteArray())
+        val data = cipher.iv + cipher.doFinal(value.toByteArray())
+        check(prefs.edit().putString("pref.$name", Base64.encodeToString(data, Base64.NO_WRAP)).commit())
+    }
+
+    internal fun preference(name: String): String? {
+        val raw = prefs.getString("pref.$name", null) ?: return null
+        val bytes = Base64.decode(raw, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+        cipher.updateAAD(name.toByteArray())
+        return String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
+    }
+
     private fun getKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }

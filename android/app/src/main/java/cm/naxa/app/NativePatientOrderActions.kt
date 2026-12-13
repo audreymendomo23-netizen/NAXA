@@ -142,6 +142,7 @@ private fun lifecycleOwner(context: Context): LifecycleOwner? {
 internal fun NativePatientOrderActions(
     order: ClientReservationHistory,
     repository: NativePatientOrderActionsRepository,
+    clientId: String,
     refreshOrder: () -> Unit
 ) {
     val context = LocalContext.current
@@ -156,7 +157,6 @@ internal fun NativePatientOrderActions(
     var trackingError by remember(order.id) { mutableStateOf(false) }
     var reference by remember(order.id) { mutableStateOf("") }
     var payerSms by remember(order.id) { mutableStateOf("") }
-    var payer by remember(order.id) { mutableStateOf("") }
     var note by remember(order.id) { mutableStateOf("") }
     var amount by remember(order.id, order.total, order.deliveryFee) { mutableStateOf((order.total + order.deliveryFee).toString()) }
     val dateFormat = remember { DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(java.time.format.ResolverStyle.STRICT) }
@@ -165,6 +165,11 @@ internal fun NativePatientOrderActions(
         "mtn_marchand" -> "mtn_momo"
         "orange_money" -> "orange_money"
         else -> null
+    }
+    var payer by remember(order.id, clientId, channel) { mutableStateOf("") }
+    LaunchedEffect(clientId, order.id, channel) {
+        val saved = loadPayment(context, clientId)
+        if (channel != null && saved.method == channel && payer.isBlank()) payer = saved.number(channel)
     }
     val eligible = PatientOrderPolicy.isPaymentEligible(order.orderStatus, order.status, order.paymentStatus, order.stockConfirmedAt)
     val canPay = PatientOrderPolicy.canStartPayment(eligible, confirmation?.present("status"))
