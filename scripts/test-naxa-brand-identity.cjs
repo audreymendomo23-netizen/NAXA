@@ -30,7 +30,11 @@ test("PWA NAXA+ assets exist and PNG streams decode at intended dimensions",()=>
 });
 test("Android source declares new brand without changing the application identifier",()=>{
   const manifest=read("android/app/src/main/AndroidManifest.xml");
-  assert.match(manifest,/android:label="NAXA\+"/);
+  const gradle=read("android/app/build.gradle.kts");
+  assert.match(manifest,/android:label="\$\{naxaAppLabel\}"/);
+  assert.match(gradle,/applicationId = "cm\.naxa\.app"/);
+  assert.match(gradle,/manifestPlaceholders\["naxaAppLabel"\] = if \(parallelAlpha\) "NAXA\+ Alpha 4" else "NAXA\+"/);
+  assert.match(gradle,/defaultConfig\.manifestPlaceholders\["naxaAppLabel"\] = "NAXA\+"/);
   assert.match(manifest,/@drawable\/naxa_brand_icon/);
   assert.match(read("android/app/src/main/java/cm/naxa/app/NaxaBrandWordmark.kt"),/contentDescription = "NAXA\+"/);
   assert.ok(fs.existsSync("android/payment-companion/app/src/main/res/drawable/naxa_brand_icon.xml"));

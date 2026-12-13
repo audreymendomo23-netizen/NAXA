@@ -31,7 +31,17 @@ class ParityActionsTest {
     @Test fun invitations() {
         for(role in listOf("livreur","personnel-examen")) {
             val link="/invitation/$role?token=$id"
-            assertTrue(resolve(link) is NaxaNativeDeepLink.Invitation)
+            // Replay runs on cleartext emulator loopback. Invitations require HTTPS even there.
+            val origin=BuildConfig.NAXA_BASE_URL.trimEnd('/')
+            val destination=resolve(link)
+            if (origin.startsWith("https://")) {
+                assertTrue(destination is NaxaNativeDeepLink.Invitation)
+                assertEquals(origin+link,(destination as NaxaNativeDeepLink.Invitation).raw)
+            } else {
+                assertTrue(destination is NaxaNativeDeepLink.Unsupported)
+            }
+            assertNotNull(invitationLink("https://example.invalid"+link,"https://example.invalid"))
+            assertNull(invitationLink("http://10.0.2.2:3000"+link,"http://10.0.2.2:3000"))
             assertTrue(resolve(link,"admin") is NaxaNativeDeepLink.Unsupported)
             assertTrue(resolve(link+"&token=$other") is NaxaNativeDeepLink.Unsupported)
             assertTrue(resolve(link+"#x") is NaxaNativeDeepLink.Unsupported)

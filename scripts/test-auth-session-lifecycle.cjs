@@ -101,7 +101,11 @@ const source = p => fs.readFileSync(path.join(__dirname,"..",p),"utf8");
 test("B00 : Android sérialise connexion, renouvellement et déconnexion, conserve le jeton renouvelé et choisit logout local",()=>{
   const s=source("android/app/src/main/java/cm/naxa/app/AuthRepository.kt");
   assert.match(s,/sessionMutex = Mutex\(\)/);
-  assert.equal((s.match(/sessionMutex\.withLock/g)||[]).length,4);
+  for (const method of ["startGoogle","exchangeGoogle","abandonGoogle","finishGoogle","signIn","restoreSession","signOut","currentAccessToken"]) {
+    const body=s.split("suspend fun "+method+"(")[1]?.split("\n    }")[0];
+    assert.ok(body,method);
+    assert.match(body,/sessionMutex\.withLock\s*\{/,method);
+  }
   assert.match(s,/tokenStore\.save\(access, refresh\)\s+val profile = try/);
   assert.match(s,/logout\?scope=local/);
   assert.match(s,/optString\("error_code"\)/);

@@ -74,7 +74,7 @@ jobs:
           gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
 
       - name: Publish internal main-app debug APK
-        if: ${{ success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        if: ${{ success() && github.event.repository.private == true && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         id: archive
         shell: bash
         env:
@@ -151,7 +151,7 @@ jobs:
             cd android && gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest
 
       - name: Publish emulator instrumentation reports
-        if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        if: ${{ always() && github.event.repository.private == true && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         id: archive
         shell: bash
         env:
@@ -250,7 +250,7 @@ jobs:
           check_variant admin yes
 
       - name: Publish private debug APKs only
-        if: ${{ success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        if: ${{ success() && github.event.repository.private == true && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         id: archive
         shell: bash
         env:

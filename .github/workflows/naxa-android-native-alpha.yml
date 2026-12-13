@@ -3,7 +3,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/naxa-android-native-alpha.yml']
+    paths:
+      - '.github/workflows/naxa-android-native-alpha.yml'
+      - 'android/app/src/main/java/cm/naxa/app/ClientTicket.kt'
+      - 'android/app/src/androidTest/java/cm/naxa/app/TicketPdfDeviceTest.kt'
 permissions:
   contents: read
 jobs:
@@ -54,6 +57,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
+            gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.TicketPdfDeviceTest
+            grep -rF 'generatesOnlyTheRequestedSheets' android/app/build/outputs/androidTest-results/connected/ --include='*.xml' -l
+            echo "TicketPdfDeviceTest passed on Android 15"
             adb shell wm size 1080x2400
             adb shell wm density 320
             gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativeAlphaNavigationTest

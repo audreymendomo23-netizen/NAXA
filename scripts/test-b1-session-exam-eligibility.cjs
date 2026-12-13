@@ -8,6 +8,9 @@ const path = require("node:path");
 const ts = require("typescript");
 const source = fs.readFileSync(path.join(__dirname, "../src/app/api/v1/auth/session/route.ts"), "utf8");
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+const partner = {};
+const partnerSource = fs.readFileSync(path.join(__dirname, "../src/lib/supabase/android-partner.ts"), "utf8");
+new Function("exports", ts.transpileModule(partnerSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(partner);
 const row = (role_key, center_id = "center-a", active_role = true) => ({ id: center_id + role_key, center_id, role_key, active_role });
 async function invoke({ role = "client", root = "client", assignments = [], centers = [], centerError = null, pharmacy = "pharmacy-a", memberships = [], inactive = false } = {}) {
   const queries = [];
@@ -30,11 +33,13 @@ async function invoke({ role = "client", root = "client", assignments = [], cent
       return q;
     },
     async rpc(name) {
+      if (name === "naxa_active_role_partner") return { data: null, error: null };
       assert.ok(["naxa_business_function", "naxa_active_role_pharmacy"].includes(name));
       return { data: name === "naxa_business_function" ? role : pharmacy, error: null };
     },
   };
   const fakeRequire = name => {
+    if (name === "@/lib/supabase/android-partner") return partner;
     if (name === "next/server") return { NextResponse: { json: (body, init) => ({ body, status: init.status }) } };
     if (name === "@/lib/supabase/bearer-auth") return { authenticateSupabaseBearer: async () => ({ ok: true, user: { id: "user-a" }, supabase: sb }) };
     throw Error("unexpected dependency " + name);
