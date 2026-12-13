@@ -1,5 +1,8 @@
 package cm.naxa.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -106,8 +109,8 @@ internal fun GoogleProfilePage(auth:AuthRepository,callback:Uri?,consume:()->Uni
             return@Column
         }
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            NaxaBrandWordmark()
-            Text("Mon profil Google",style=MaterialTheme.typography.headlineMedium)
+            if(grant==null) AccountBanner(R.drawable.naxa_profile,"Mon profil Google")
+            else AccountHeading("Compléter mon profil",Icons.Rounded.Person)
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             val session=grant
             if(session==null) {
@@ -173,8 +176,7 @@ internal fun SuspendedPharmacy(back:()->Unit) {
     BackHandler { back() }
     Column(Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement=Arrangement.spacedBy(18.dp)) {
-        NaxaBrandWordmark()
-        Text("Pharmacie temporairement suspendue",style=MaterialTheme.typography.headlineMedium)
+        AccountHeading("Pharmacie temporairement suspendue",Icons.Rounded.PauseCircle)
         Card {
             Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Text("Si la validité mensuelle a expiré",style=MaterialTheme.typography.titleLarge)

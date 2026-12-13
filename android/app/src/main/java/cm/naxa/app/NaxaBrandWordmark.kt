@@ -30,10 +30,10 @@ internal fun NaxaBrandWordmark() {
             pulse.animateTo(1f, tween(380))
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.background(Color(0xFF07372D), RoundedCornerShape(13.dp)).padding(horizontal = 12.dp, vertical = 7.dp).semantics(mergeDescendants = true) { contentDescription = "NAXA+" }) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.background(Color(0xFF03190F), RoundedCornerShape(13.dp)).padding(horizontal = 12.dp, vertical = 7.dp).semantics(mergeDescendants = true) { contentDescription = "NAXA+" }) {
         Image(painterResource(R.drawable.naxa_brand_word), contentDescription = null,
-            modifier = Modifier.size(81.dp, 25.dp), colorFilter = ColorFilter.tint(Color(0xFFFFD600)))
+            modifier = Modifier.size(81.dp, 25.dp), colorFilter = ColorFilter.tint(Color(0xFFFFDF00)))
         Image(painterResource(R.drawable.naxa_brand_plus), contentDescription = null, modifier = Modifier.size(20.dp, 25.dp).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value },
-            colorFilter = ColorFilter.tint(Color(0xFF4AE692)))
+            colorFilter = ColorFilter.tint(Color(0xFF159447)))
     }
 }

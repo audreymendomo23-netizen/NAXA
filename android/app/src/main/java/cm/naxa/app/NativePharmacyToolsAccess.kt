@@ -1,6 +1,8 @@
 package cm.naxa.app
 
 import androidx.compose.material3.*
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -107,14 +109,14 @@ internal fun PromoteurTools(row:JSONObject,tool:PharmacyTool,office:String) {
     var message by remember { mutableStateOf("") }
     val settings=tool==PharmacyTool.SETTINGS
     if(settings) {
-        Text("Architecture · "+row.valueOfField("architecture_code").ifBlank { "Non renseignée" })
+        Text("Organisation · "+row.valueOfField("architecture_code").ifBlank { "Non renseignée" },style=MaterialTheme.typography.titleMedium)
         Text("Niveau · "+row.valueOfField("niveau_interne").ifBlank { "Non renseigné" })
     } else Text("Calendrier de haute surveillance · lecture seule")
     Text("Confirmez votre identité · "+row.valueOfField("username"))
-    OutlinedTextField(current,{ current=it.take(1024) },enabled=!busy,label={ Text("Mot de passe actuel") },singleLine=true,visualTransformation=PasswordVisualTransformation())
+    OutlinedTextField(current,{ current=it.take(1024) },modifier=Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Mot de passe actuel") },singleLine=true,visualTransformation=PasswordVisualTransformation())
     if(settings) {
-        OutlinedTextField(next,{ next=it.take(1024) },enabled=!busy,label={ Text("Nouveau · 8 caractères minimum") },singleLine=true,visualTransformation=PasswordVisualTransformation())
-        OutlinedTextField(confirmation,{ confirmation=it.take(1024) },enabled=!busy,label={ Text("Confirmer le mot de passe") },singleLine=true,visualTransformation=PasswordVisualTransformation())
+        OutlinedTextField(next,{ next=it.take(1024) },modifier=Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Nouveau · 8 caractères minimum") },singleLine=true,visualTransformation=PasswordVisualTransformation())
+        OutlinedTextField(confirmation,{ confirmation=it.take(1024) },modifier=Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Confirmer le mot de passe") },singleLine=true,visualTransformation=PasswordVisualTransformation())
         if(confirmation.isNotEmpty() && next!=confirmation) Text("Les mots de passe diffèrent.")
     }
     Button(enabled=!busy && current.isNotBlank() && (!settings || (next.length>=8 && next==confirmation && next!=current)),onClick={

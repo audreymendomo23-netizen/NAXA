@@ -1,6 +1,13 @@
 package cm.naxa.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -319,32 +326,61 @@ internal fun NativePatientCartScreen(
         )
     }
     val haptics = LocalHapticFeedback.current
+    val groups = cart.lines.groupBy { it.pharmacyId }
+    var activeOffice by rememberSaveable { mutableStateOf<String?>(null) }
+    val currentOffice = activeOffice?.takeIf { it in groups } ?: groups.keys.firstOrNull()
+    var removing by remember { mutableStateOf<NativeCartLine?>(null) }
+    removing?.let { line ->
+        AlertDialog(onDismissRequest={ removing=null },
+            title={Text("Retirer du panier ?")},
+            text={Text(line.productName+" × "+line.quantity+" · "+line.pharmacyName)},
+            dismissButton={TextButton({ removing=null }) { Text("Conserver") }},
+            confirmButton={ TextButton({
+                removing=null
+                if (line in cart.lines && !cart.hasPending(line.pharmacyId)) {
+                    cart.remove(line)
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            },enabled=!sending && !cart.hasPending(line.pharmacyId)) { Text("Retirer",color=MaterialTheme.colorScheme.error) } })
+    }
+    val scroll=rememberScrollState()
     NaxaReadingPane(Modifier.fillMaxSize().navigationBarsPadding()) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
+            Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") }
                 Text("Mon panier", style = MaterialTheme.typography.headlineMedium)
             }
-            status?.let { Text(it, modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
+            status?.let { CareNotice(it) }
             latestOrder?.let { id ->
                 OutlinedButton(onClick = { onOpenOrder(id) }) { Text("Suivre la commande") }
             }
             if (cart.lines.isEmpty()) {
-                Text("Votre panier est vide.", style = MaterialTheme.typography.bodyLarge)
+                CareHero(R.drawable.naxa_cart,"Votre panier est vide","Mes achats")
                 OutlinedButton(onClick = onBack) { Text("Revenir au catalogue") }
             }
             if (cart.lines.isNotEmpty()) Text("Les quantités et prix sont à confirmer avant la commande.")
-            cart.lines.groupBy { it.pharmacyId }.forEach { (pharmacyId, items) ->
+            if (groups.size>1) {
+                Text("Choisir une pharmacie",style=MaterialTheme.typography.titleLarge)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    groups.forEach { (office,lines) ->
+                        FilterChip(office==currentOffice,{
+                            activeOffice=office
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },label={Text(lines.first().pharmacyName+" · "+lines.sumOf { it.quantity })},enabled=!sending)
+                    }
+                }
+            }
+            groups.filterKeys { it==currentOffice }.forEach { (pharmacyId, items) ->
                 val pending = cart.hasPending(pharmacyId)
                 val deliveryDraft = cart.deliveryDrafts[pharmacyId]
                 val creditDraft = cart.creditDrafts[pharmacyId]
-                Card(colors = CardDefaults.cardColors(containerColor = NaxaCard)) {
+                Card(modifier=Modifier.animateContentSize(),colors = CardDefaults.cardColors(containerColor = NaxaCard)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(items.first().pharmacyName, style = MaterialTheme.typography.titleLarge)
-                        items.forEach { line ->
+                        items.forEach { line -> key(line.pharmacyId,line.productId) {
                             HorizontalDivider()
                             Text(line.productName, style = MaterialTheme.typography.titleMedium)
                             Text(line.unitPrice?.let { "${nativeCartMoney(it)} l’unité" } ?: "Prix à confirmer")
@@ -354,20 +390,23 @@ internal fun NativePatientCartScreen(
                                         cart.changeQuantity(line, line.quantity - 1)
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     },
-                                    enabled = !pending && line.quantity > 1, modifier = Modifier.heightIn(min = 48.dp)
+                                    enabled = !sending && !pending && line.quantity > 1, modifier = Modifier.heightIn(min = 48.dp)
                                 ) { Text("−", modifier = Modifier.cartActionLabel("Réduire la quantité de ${line.productName}")) }
-                                Box(Modifier.padding(top = 15.dp)) { Text("${line.quantity}") }
+                                Box(Modifier.padding(top = 12.dp)) { AnimatedContent(line.quantity,label="Quantité") {
+                                    Text(it.toString(),style=MaterialTheme.typography.titleLarge)
+                                } }
                                 OutlinedButton(
                                     onClick = {
                                         cart.changeQuantity(line, line.quantity + 1)
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     },
-                                    enabled = !pending && line.quantity < line.maxQuantity, modifier = Modifier.heightIn(min = 48.dp)
+                                    enabled = !sending && !pending && line.quantity < line.maxQuantity, modifier = Modifier.heightIn(min = 48.dp)
                                 ) { Text("+", modifier = Modifier.cartActionLabel("Augmenter la quantité de ${line.productName}")) }
+                                IconButton(onClick={ removing=line },enabled=!pending && !sending) {
+                                    Icon(Icons.Rounded.DeleteOutline,"Retirer "+line.productName,tint=MaterialTheme.colorScheme.error)
+                                }
                             }
-                            TextButton(onClick = { cart.remove(line) }, enabled = !pending, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text("Retirer ${line.productName}")
-                            }
+                        }
                         }
                         HorizontalDivider()
                         val knownTotal = items.sumOf { (it.unitPrice ?: 0) * it.quantity }
@@ -375,7 +414,7 @@ internal fun NativePatientCartScreen(
                             if (items.any { it.unitPrice == null }) {
                                 "Sous-total connu ${nativeCartMoney(knownTotal)} · Certains prix restent à confirmer"
                             } else "Sous-total ${nativeCartMoney(knownTotal)}",
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleLarge, color=NaxaGreen
                         )
                         if (creditDraft != null) {
                             Button(enabled = !sending, onClick = {
@@ -435,9 +474,9 @@ internal fun NativeProductOfferActions(
         medicine.partnerOffers.take(visibleOffers).forEach { offer ->
             Card(colors = CardDefaults.cardColors(containerColor = NaxaCard), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (ops != null) OfferDetails(ops,medicine,offer)
                     Text(offer.pharmacyName, style = MaterialTheme.typography.titleSmall)
-                    Text(offer.unitPrice?.let(::nativeCartMoney) ?: "Prix à confirmer")
+                    Text(offer.unitPrice?.let(::nativeCartMoney) ?: "Prix à confirmer",style=MaterialTheme.typography.titleLarge,color=NaxaGreen)
+                    if (ops != null) OfferDetails(ops,medicine,offer)
                     if (cart != null) {
                         val exists = cart.lines.any { it.productId == medicine.localProductId && it.pharmacyId == offer.pharmacyId }
                         OutlinedButton(

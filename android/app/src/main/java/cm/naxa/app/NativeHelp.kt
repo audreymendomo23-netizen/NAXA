@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
@@ -35,6 +37,7 @@ internal fun NativeHelp(close: () -> Unit) {
             Text("Centre d’aide",style = MaterialTheme.typography.headlineSmall)
         }
         OutlinedTextField(query,{ query = it }, Modifier.fillMaxWidth(),singleLine=true,
+            trailingIcon={ if(query.isNotEmpty()) IconButton({query=""}) { Icon(Icons.Rounded.Close,"Effacer") } },
             leadingIcon={ Icon(Icons.Rounded.Search,null) },label={ Text("Rechercher une réponse") })
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf("") + questions.map { it.getString("topic") }.distinct()) { category ->
@@ -42,16 +45,22 @@ internal fun NativeHelp(close: () -> Unit) {
             }
         }
         key(query,topic) {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=20.dp)) {
-                if (visible.isEmpty()) item { Text("Aucune réponse. Essayez un autre mot.") }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp),contentPadding=PaddingValues(bottom=20.dp)) {
+                item { Text("${visible.size} réponse"+if(visible.size>1)"s" else "",style=MaterialTheme.typography.labelLarge,color=NaxaMuted) }
+                if (visible.isEmpty()) item {
+                    Text("Aucune réponse. Essayez un autre mot.")
+                    TextButton({query=""; topic=""; expanded=""}) { Text("Effacer les filtres") }
+                }
                 items(visible) { entry ->
                     val title = entry.getString("question")
                     val open = expanded == title
-                    Card(onClick={ expanded = if (open) "" else title },colors=CardDefaults.cardColors(containerColor=NaxaCard)) {
+                    val rotation by animateFloatAsState(if(open)180f else 0f,label="Réponse")
+                    HorizontalDivider()
+                    Card(onClick={ expanded = if (open) "" else title },colors=CardDefaults.cardColors(
+                        containerColor=if(open)NaxaCard else MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                             Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-                            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                if (open) "Réduire" else "Afficher la réponse")
+                            Icon(Icons.Rounded.ExpandMore, if (open) "Réduire" else "Afficher la réponse",Modifier.graphicsLayer { rotationZ=rotation })
                         }
                         androidx.compose.animation.AnimatedVisibility(visible=open) {
                             Text(entry.getString("answer"),Modifier.padding(start=16.dp,end=16.dp,bottom=16.dp))

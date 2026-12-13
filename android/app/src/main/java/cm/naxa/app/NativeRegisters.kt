@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -49,7 +51,9 @@ private fun JSONObject.fields(source: Register): List<Pair<String, String>> = bu
         if (field in setOf("id", "user_id", "prescription_id", "credit_request_id", "reservation_items", "produits") || isNull(field)) continue
         val label = fieldNames[field] ?: field.replace('_', ' ').replaceFirstChar { it.uppercase() }
         val value = when {
-            field.endsWith("status") || field == "state" -> readableStatus(optString(field))
+            field in setOf("status","statut","state") -> workLabel(this@fields)
+            field.endsWith("status") || field.endsWith("_statut") -> readableStatus(optString(field))
+            field.endsWith("_at") || field.startsWith("date_") || field in setOf("debut","fin","du","au","echeance","horodatage") -> workDate(optString(field))
             field == "severity" -> severityLevels[optString(field)] ?: optString(field)
             field == "heures" -> optJSONArray(field)?.join(", ")?.replace("\"","").orEmpty()
             get(field) is Boolean -> if (getBoolean(field)) "Oui" else "Non"
@@ -123,24 +127,34 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
             }
         }
         BackHandler(detail) { close() }
+        val listState = key(offset) { rememberLazyListState() }
+        val detailState = key(detail) { rememberLazyListState() }
+        var filter by rememberSaveable(offset) { mutableStateOf<String?>(null) }
+        val page = remember(rows,source) { rows.take(30).map { Triple(it,workLabel(it),it.fields(source)) } }
+        val statuses = page.map { it.second }
+        val activeFilter = filter?.takeIf { wanted -> statuses.any { it.ifBlank { "Sans état" } == wanted } }
+        val visible = page.filter { (_,status,fields) ->
+            (activeFilter == null || status.ifBlank { "Sans état" } == activeFilter) &&
+                (query.isBlank() || fields.any { it.second.contains(query.trim(), true) })
+        }
         key(offset, detail) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+            LazyColumn(Modifier.fillMaxSize().imePadding(), state=if(detail) detailState else listState, contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primary) {
-                        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (detail) IconButton(onClick = ::close, enabled = !busy) {
-                                Icon(Icons.Rounded.Close, "Fermer")
-                            }
-                            Text(if (creating) "Nouvelle consultation" else title,
-                                Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            if (!detail) FilledIconButton(onClick = { refresh++ }, enabled = !loading,
-                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.tertiary,
-                                    contentColor = MaterialTheme.colorScheme.onTertiary)) {
-                                Icon(Icons.Rounded.Refresh, "Actualiser")
-                            }
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        if (detail) IconButton(onClick=::close,enabled=!busy) { Icon(Icons.Rounded.Close,"Fermer") }
+                        Column(Modifier.weight(1f)) {
+                            WorkHeadline(if(creating)"Nouvelle consultation" else title,when {
+                                creating -> "Patient"
+                                detail -> "Détail"
+                                else -> "Page "+(offset/30+1)
+                            })
+                        }
+                        if (!detail) FilledTonalIconButton(onClick={refresh++},enabled=!loading && !busy) {
+                            Icon(Icons.Rounded.Refresh,"Actualiser")
                         }
                     }
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
                 error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
                 message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
@@ -152,7 +166,7 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                     items(row.fields(source)) { (label, value) ->
                         Column {
                             Text(label, color = NaxaMuted, style = MaterialTheme.typography.labelMedium)
-                            Text(value, style = MaterialTheme.typography.bodyLarge)
+                            Text(value, style = if (value.endsWith(" FCFA")) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyLarge)
                         }
                     }
                     item { RecordActions(ops, source, row, busy, ::save) }
@@ -186,25 +200,22 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                             leadingIcon = { Icon(Icons.Rounded.Search, null) }, label = { Text("Rechercher dans cette page") })
                     }
-                    val visible = rows.take(30).filter { record -> record.fields(source).any { it.second.contains(query.trim(), true) } }
-                    if (!loading && error == null && visible.isEmpty()) item { Text("Aucun résultat sur cette page.") }
-                    items(visible) { record ->
-                        val fields = record.fields(source)
-                        Card(onClick = { selected = record; message = null }, modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Text(fields.firstOrNull()?.second ?: title, fontWeight = FontWeight.Bold)
-                                    Text(fields.drop(1).take(3).joinToString("  ·  ") { it.second }, color = NaxaMuted)
-                                }
-                                Icon(Icons.Rounded.ChevronRight, "Consulter", tint = NaxaGreen)
-                            }
+                    if (statuses.any { it.isNotBlank() }) item {
+                        WorkDistribution(statuses,activeFilter) { filter=it }
+                    }
+                    if (!loading && error == null && visible.isEmpty()) item {
+                        WorkEmpty("Aucun résultat sur cette page.")
+                        if (query.isNotBlank() || activeFilter!=null) TextButton({ query=""; filter=null }) {
+                            Text("Effacer les filtres")
                         }
+                    }
+                    items(visible) { (record,status,fields) ->
+                        WorkRecordLine(title,fields,status) { if(!busy) { selected=record; message=null } }
                     }
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton({ offset -= 30; query = "" }, enabled = offset > 0 && !loading) { Text("Précédent") }
-                            TextButton({ offset += 30; query = "" }, enabled = rows.size > 30 && !loading) { Text("Suivant") }
+                            TextButton({ offset -= 30; query = "" }, enabled = offset > 0 && !loading && !busy) { Text("Précédent") }
+                            TextButton({ offset += 30; query = "" }, enabled = rows.size > 30 && !loading && !busy) { Text("Suivant") }
                         }
                     }
                 }
@@ -216,13 +227,27 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
 @Composable
 private fun ConsultationForm(ops: NativeOperations, busy: Boolean, save: (suspend () -> Unit) -> Unit) {
     val values = remember { mutableStateListOf("", "", "", "", "") }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf("Nom du patient", "Motif", "Observations", "Conclusion", "Recommandations").forEachIndexed { index, label ->
-            OutlinedTextField(values[index], { values[index] = it }, Modifier.fillMaxWidth(),
-                enabled = !busy, label = { Text(label) }, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
+    var step by remember { mutableIntStateOf(0) }
+    val labels=listOf("Nom du patient", "Motif", "Observations", "Conclusion", "Recommandations")
+    val ready=values[0].isNotBlank() && values[1].isNotBlank()
+    BackHandler(step>0) { if(!busy) step-- }
+    Column(Modifier.animateContentSize(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        WorkProgress(if(step==0) "Identification" else "Compte rendu",step+1,2)
+        if (step==1) {
+            Text(values[0],style=MaterialTheme.typography.titleLarge)
+            Text(values[1],color=NaxaMuted)
         }
-        Button({ save { ops.recordConsultation(values[0], values[1], values[2], values[3], values[4]) } },
-            enabled = !busy && values[0].isNotBlank() && values[1].isNotBlank()) { Text("Enregistrer la consultation") }
+        for(index in if(step==0) 0..1 else 2..4) {
+            OutlinedTextField(values[index], { values[index] = it }, Modifier.fillMaxWidth(),
+                enabled = !busy, label = { Text(labels[index]) }, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
+        }
+        if (step==0) Button({step=1},enabled=ready && !busy,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
+            Text("Continuer")
+        } else {
+            TextButton({step=0},enabled=!busy) { Text("Modifier le patient ou le motif") }
+            Button({ save { ops.recordConsultation(values[0], values[1], values[2], values[3], values[4]) } },
+                modifier=Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy && ready) { Text("Enregistrer la consultation") }
+        }
     }
 }
 

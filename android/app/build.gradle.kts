@@ -21,8 +21,8 @@ android {
         applicationId = "cm.naxa.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4.1-alpha"
+        versionCode = 7
+        versionName = "0.5.0-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["naxaSupportE2EAccessToken"] =
             providers.environmentVariable("NAXA_SUPPORT_E2E_ACCESS_TOKEN").orElse("").get()

@@ -1,237 +1,121 @@
 package cm.naxa.app
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
+private val alertFormat=DateTimeFormatter.ofPattern("d MMM yyyy · HH:mm",Locale.FRENCH).withZone(ZoneId.systemDefault())
 
 @Composable
 internal fun NativeNotificationsScreen(
     repository: NativeNotificationsRepository,
     currentUserId: String,
     onBack: () -> Unit
-) {
-    var items by remember { mutableStateOf<List<NaxaNotificationItem>>(emptyList()) }
+) = key(currentUserId) {
+    var messages by remember { mutableStateOf<List<NaxaNotificationItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var marking by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var unreadOnly by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val unreadCount = items.count { it.readAt == null }
+    val haptic=LocalHapticFeedback.current
+    val unread=messages.filter { it.readAt==null }
+    val visible=if(unreadOnly) unread else messages
 
     suspend fun refresh() {
         loading = true
         error = null
-        try {
-            items = repository.load()
-        } catch (exception: Exception) {
-            error = exception.message ?: "Notifications indisponibles."
-        } finally {
-            loading = false
-        }
+        try { messages = repository.load() }
+        catch(e:CancellationException){ throw e }
+        catch (_:Exception){ error="Notifications indisponibles. Actualisez pour réessayer." }
+        finally { loading=false }
     }
-
-    LaunchedEffect(Unit) { refresh() }
-
-    Surface(modifier = Modifier.fillMaxSize(), color = NaxaBackground) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "NAXA  /  MESSAGES",
-                        color = NaxaGreen,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.1.sp
-                    )
-                    Text(
-                        "Notifications",
-                        color = NaxaInk,
-                        fontSize = 27.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-                OutlinedButton(onClick = onBack) { Text("Retour") }
+    LaunchedEffect(repository) { refresh() }
+    Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=18.dp)) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+            IconButton(onClick=onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Retour") }
+            Text("Notifications",style=MaterialTheme.typography.titleLarge)
+            IconButton({scope.launch { refresh() }},enabled=!loading && marking==null) {
+                Icon(Icons.Rounded.Refresh,"Actualiser")
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    "$unreadCount non lue(s)",
-                    color = NaxaInk.copy(alpha = 0.72f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !loading) {
-                    Text("Actualiser")
+        }
+        if (loading && messages.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+        error?.let {
+            Text(it,Modifier.semantics{liveRegion=LiveRegionMode.Polite},color=MaterialTheme.colorScheme.error)
+        }
+        LazyColumn(contentPadding=PaddingValues(bottom=24.dp)) {
+            item {
+                Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    FilterChip(!unreadOnly,{unreadOnly=false},label={Text("Toutes")})
+                    FilterChip(unreadOnly,{unreadOnly=true},label={
+                        Text(if (loading && messages.isEmpty()) "Non lues" else "Non lues · ${unread.size}")})
                 }
             }
-
-            error?.let { message ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(message, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 13.sp)
-                        Button(
-                            onClick = { scope.launch { refresh() } },
-                            enabled = !loading,
-                            colors = ButtonDefaults.buttonColors(containerColor = NaxaGreen)
-                        ) { Text("Réessayer") }
-                    }
-                }
+            if (loading && messages.isEmpty()) item { NaxaLoadingRows() }
+            else if (visible.isEmpty() && error==null) item {
+                AccountBanner(R.drawable.naxa_alerts,if (unreadOnly) "Tout est lu" else "Aucune notification")
+                if(unreadOnly) TextButton({ unreadOnly=false }) { Text("Voir tous les messages") }
             }
-
-            if (loading && items.isEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 34.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    CircularProgressIndicator(color = NaxaGreen)
-                }
-            } else if (items.isEmpty() && error == null) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = NaxaCard),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(Modifier.padding(18.dp)) {
-                        Text("Aucune notification", color = NaxaInk, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Les messages et mises à jour liés à votre compte ou à votre périmètre autorisé apparaîtront ici.",
-                            color = NaxaInk.copy(alpha = 0.68f),
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-            }
-
-            items.forEach { item ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = NaxaCard),
-                    shape = RoundedCornerShape(15.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(15.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                item.title,
-                                modifier = Modifier.weight(1f),
-                                color = NaxaInk,
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (item.readAt == null) {
-                                Surface(
-                                    color = NaxaAmber,
-                                    shape = RoundedCornerShape(50)
-                                ) {
-                                    Text(
-                                        "Non lue",
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                        color = NaxaOnAmber,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                        Text(item.body, color = NaxaInk.copy(alpha = 0.82f), fontSize = 13.sp)
-                        Text(
-                            item.createdAt,
-                            color = NaxaInk.copy(alpha = 0.55f),
-                            fontSize = 10.sp
-                        )
-                        if (item.readAt == null && item.userId == currentUserId) {
-                            OutlinedButton(
-                                onClick = {
-                                    scope.launch {
-                                        try {
-                                            val marked = repository.markRead(item.id)
-                                            if (marked) {
-                                                items = items.map { row ->
-                                                    if (row.id == item.id) row.copy(readAt = "lu") else row
-                                                }
-                                                error = null
-                                            } else {
-                                                error = "La notification n’a pas pu être marquée comme lue."
-                                            }
-                                        } catch (exception: Exception) {
-                                            error = exception.message ?: "Mise à jour impossible."
+            items(visible,key={it.id}) { item ->
+                val opened=expanded==item.id
+                val fresh=item.readAt==null
+                val date=remember(item.createdAt) { runCatching { alertFormat.format(Instant.parse(item.createdAt)) }.getOrDefault(item.createdAt) }
+                HorizontalDivider()
+                Surface(onClick={expanded=if(opened)null else item.id},
+                    modifier=Modifier.fillMaxWidth().semantics { stateDescription=if(opened)"Ouvert" else "Replié" }) {
+                    Row(Modifier.padding(vertical=16.dp).animateContentSize(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Icon(if(fresh)Icons.Rounded.MarkEmailUnread else Icons.Rounded.Drafts,
+                            if(fresh)"Non lue" else "Lue",tint=if(fresh)NaxaGreen else NaxaMuted)
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                            Text(date,style=MaterialTheme.typography.labelMedium,color=NaxaMuted)
+                            Text(item.title,style=MaterialTheme.typography.titleMedium,
+                                fontWeight=if(fresh)FontWeight.ExtraBold else FontWeight.Medium)
+                            Text(item.body,style=MaterialTheme.typography.bodyMedium,
+                                maxLines=if(opened) Int.MAX_VALUE else 2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            if (fresh && item.userId == currentUserId) {
+                                TextButton(enabled=marking==null && !loading,onClick={
+                                    if(marking==null && !loading) {
+                                        marking=item.id
+                                        scope.launch {
+                                            try {
+                                                if(repository.markRead(item.id)) {
+                                                    messages=messages.map { if(it.id==item.id) it.copy(readAt="lu") else it }
+                                                    error=null
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                } else error="Lecture non enregistrée. Actualisez les messages."
+                                            } catch(e:CancellationException) { throw e }
+                                            catch(_:Exception) { error="Impossible de mettre à jour ce message." }
+                                            finally { marking=null }
                                         }
                                     }
-                                }
-                            ) {
-                                Text("Marquer comme lue")
-                            }
-                        } else if (item.readAt == null) {
-                            Text(
-                                "Notification du périmètre professionnel : traitement réservé à l’espace associé.",
-                                color = NaxaInk.copy(alpha = 0.58f),
-                                fontSize = 11.sp
-                            )
+                                }) { Text(if(marking==item.id)"Enregistrement…" else "Marquer comme lue") }
+                            } else if(fresh) Text("À traiter dans l’espace professionnel.",style=MaterialTheme.typography.labelMedium,color=NaxaMuted)
                         }
+                        Icon(if(opened)Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,null)
                     }
                 }
             }
-
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Les données affichées sont limitées par les autorisations du compte connecté.",
-                color = NaxaInk.copy(alpha = 0.55f),
-                fontSize = 11.sp
-            )
         }
     }
 }

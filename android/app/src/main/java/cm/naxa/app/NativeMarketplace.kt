@@ -1,6 +1,11 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -148,6 +153,14 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
         if (receipt.isNotEmpty()) { receipt = ""; notice = "" } else back()
     }
     androidx.activity.compose.BackHandler(enabled = receipt.isNotEmpty() || busy) { if (!busy) close() }
+    val list = rememberLazyListState()
+    var clear by remember { mutableStateOf(false) }
+    if (clear) AlertDialog(
+        onDismissRequest={ clear=false },
+        title={Text("Vider ce panier ?")},
+        text={Text("Les articles de cet établissement seront retirés.")},
+        confirmButton={ TextButton({ cart=hashMapOf(); clear=false },enabled=!busy) { Text("Vider le panier",color=MaterialTheme.colorScheme.error) } },
+        dismissButton={ TextButton({clear=false}) { Text("Conserver") } })
     val data = rows.orEmpty()
     val basket = if (receipt.isEmpty() && market.slug.isNotEmpty()) data.filter { it.itemKey() in cart } else emptyList()
     val total = basket.sumOf { it.getLong("price_fcfa") * cart.getValue(it.itemKey()) }
@@ -157,8 +170,8 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
             Text(if (receipt.isBlank()) market.label else "Ma réservation", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             IconButton(onClick = { reload++ }, enabled = !busy) { Icon(Icons.Rounded.Refresh,"Actualiser") }
         }
-        if (notice.isNotEmpty()) Text(notice, Modifier.padding(8.dp))
-        if (closed) Text("Cet espace est actuellement fermé.", Modifier.padding(16.dp))
+        CareNotice(notice)
+        if (closed) CareNotice("Cet espace est actuellement fermé.",Icons.Rounded.Lock)
         else if (failure) OutlinedButton(onClick = { reload++ }) { Text("Chargement impossible · Réessayer") }
         else if (rows == null) NaxaLoadingRows(Modifier.fillMaxWidth())
         else if (receipt.isNotBlank()) {
@@ -184,19 +197,49 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 leadingIcon = { Icon(Icons.Rounded.Search,null) }, label = { Text("Rechercher") }, shape = RoundedCornerShape(24.dp))
             val visible = data.filter { (it.headline()+" "+it.subtitle()).contains(query.trim(),true) }
-            val list = rememberLazyListState()
+
             LaunchedEffect(query) { if (query.isNotEmpty()) list.scrollToItem(0) }
             LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (visible.isEmpty()) item { Text("Aucune disponibilité pour cette recherche.") }
+                if (query.isBlank() && market!=Market.HISTORY) item(key="editorial") {
+                    val (image,title) = when(market) {
+                        Market.DUTY -> R.drawable.naxa_duty to "Trouver une officine"
+                        Market.HOME -> R.drawable.naxa_welcome to "Des soins chez vous"
+                        Market.EXAMS -> R.drawable.naxa_record to "Choisir mon examen"
+                        Market.BABY -> R.drawable.naxa_cart to "Bébé & Maman"
+                        else -> R.drawable.naxa_market to "Parapharmacie"
+                    }
+                    CareHero(image,title,if (market==Market.DUTY) "De garde" else "NAXA+") {
+                        list.firstVisibleItemScrollOffset
+                    }
+                }
+                if (visible.isEmpty()) item {
+                    CareNotice(if (market==Market.HISTORY && query.isBlank()) "Aucune réservation partenaire."
+                        else "Aucune disponibilité pour cette recherche.",Icons.Rounded.Search)
+                    if (query.isNotEmpty()) TextButton({query=""}) { Text("Effacer la recherche") }
+                }
                 items(visible, key = { when (market) { Market.PARA, Market.BABY -> it.itemKey(); Market.HOME -> it.getString("offer_id"); else -> it.getString("id") } }) { row ->
-                    Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = NaxaCard)) {
+                    Surface(shape=RoundedCornerShape(24.dp), color=if(market.slug.isNotEmpty()) NaxaCard else NaxaBackground,
+                        modifier=Modifier.animateContentSize()) {
                         Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(row.headline(), style = MaterialTheme.typography.titleLarge)
+                            if(market.slug.isEmpty()) HorizontalDivider()
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer) {
+                                    Icon(when (market) {
+                                        Market.HISTORY -> Icons.Rounded.ReceiptLong
+                                        Market.DUTY -> Icons.Rounded.LocalPharmacy
+                                        Market.EXAMS -> Icons.Rounded.Science
+                                        Market.HOME -> Icons.Rounded.Home
+                                        Market.PARA -> Icons.Rounded.Spa
+                                        Market.BABY -> Icons.Rounded.ChildCare
+                                    },null,Modifier.padding(10.dp),tint=NaxaGreen)
+                                }
+                                Text(row.headline(),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                            }
                             Text(row.subtitle(), color = NaxaMuted)
                             if (!row.isNull("description")) Text(row.getString("description"))
                             for (key in listOf("price_fcfa","total_fcfa")) if (!row.isNull(key))
-                                Text(row.getLong(key).toString()+" FCFA", color = NaxaGreen, style = MaterialTheme.typography.titleMedium)
+                                Text(nativeCartMoney(row.getLong(key)), color = NaxaGreen, style = MaterialTheme.typography.titleLarge)
                             when (market) {
                                 Market.DUTY -> Text("De garde jusqu’au " + dateText(row.getString("garde_fin")))
                                 Market.HOME -> {
@@ -216,9 +259,13 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
                                     else {
                                         val slots = row.getJSONArray("slots").marketRecords()
                                         if (slots.isEmpty()) Text("Aucun créneau libre")
-                                        slots.forEach { s ->
-                                            FilterChip(selected = slot == s.getString("id"), onClick = { slot = s.getString("id") },
-                                                label = { Text(dateText(s.getString("starts_at"))) })
+                                        LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                            items(slots,key={it.getString("id")}) { s ->
+                                                FilterChip(selected = slot == s.getString("id"), enabled=!busy,onClick = {
+                                                    slot = s.getString("id")
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                },label = { Text(dateText(s.getString("starts_at"))) })
+                                            }
                                         }
                                         Button(enabled = !busy && slots.any { it.getString("id") == slot }, onClick = {
                                             submit {
@@ -238,11 +285,16 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
                                         cart = HashMap(cart).apply { if (n == 0) remove(key) else put(key,n) }
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (qty > 0) {
-                                            IconButton(onClick = { change(qty-1) }) { Icon(Icons.Rounded.Remove,"Retirer") }
-                                            androidx.compose.animation.AnimatedContent(qty,label="Quantité") { Text(it.toString()) }
+                                        AnimatedVisibility(qty>0) {
+                                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                                IconButton(enabled=qty>0, onClick = { if(qty>0) change(qty-1) }) {
+                                                    Icon(Icons.Rounded.Remove,"Retirer une unité de "+row.headline())
+                                                }
+                                                androidx.compose.animation.AnimatedContent(qty,label="Quantité") { Text(it.toString()) }
+                                                Spacer(Modifier.width(10.dp))
+                                            }
                                         }
-                                        FilledTonalButton(onClick = { change(qty+1) }, enabled = same && qty < minOf(10,row.getInt("available_quantity")) &&
+                                        FilledTonalButton(onClick = { change(qty+1) }, modifier=Modifier.semantics { contentDescription="Ajouter une unité de "+row.headline() }, enabled = same && qty < minOf(10,row.getInt("available_quantity")) &&
                                             (qty > 0 || cart.size < if (row.getString("owner_type")=="pharmacie") 10 else 20)) {
                                             Text(if (qty == 0) "Ajouter" else "+")
                                         }
@@ -256,9 +308,9 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
             if (cart.isNotEmpty()) {
                 Text("Une réservation par établissement")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { cart = hashMapOf() }) { Text("Vider") }
+                    TextButton(onClick = { clear=true },enabled=!busy) { Text("Vider") }
                     Button(onClick = { checkout = true }, enabled = basket.size == cart.size, modifier = Modifier.weight(1f)) {
-                        Text(if (basket.size == cart.size) "Panier · $total FCFA" else "Disponibilité modifiée")
+                        Text(if (basket.size == cart.size) "Panier · "+nativeCartMoney(total) else "Disponibilité modifiée")
                     }
                 }
             }
@@ -269,7 +321,7 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
             item { Text(basket.first().getString("partner_name"),style=MaterialTheme.typography.titleLarge) }
             items(basket) { Text(it.headline()+" × "+cart.getValue(it.itemKey())) }
             item {
-                Text("Total · $total FCFA")
+                Text(nativeCartMoney(total),style=MaterialTheme.typography.headlineMedium)
                 Text("Le professionnel doit confirmer la disponibilité avant le paiement.")
                 Button(enabled = !busy && basket.size == cart.size, onClick = {
                     submit {

@@ -1,4 +1,8 @@
 package cm.naxa.app
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -177,11 +181,18 @@ internal fun OfficePage(ops:NativeOperations,back:()->Unit) {
     var selected by remember(ops) { mutableStateOf<OfficeSection?>(null) }
     val section=selected
     if(section==null) {
-        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
             TextButton(onClick=back) { Text("Retour") }
             Text("Gestion de l’officine",style=MaterialTheme.typography.titleLarge)
             if(sections.isEmpty()) Text("Aucune rubrique accessible à ce poste.")
-            sections.forEach { item -> OutlinedButton(onClick={ selected=item }) { Text(item.title) } }
+            FinanceActions(sections.map { item -> item.title to when(item) {
+                OfficeSection.REFERENCES -> Icons.Rounded.Inventory
+                OfficeSection.REPORTS -> Icons.Rounded.BarChart
+                OfficeSection.RIGHTS -> Icons.Rounded.Lock
+                OfficeSection.TILLS -> Icons.Rounded.PointOfSale
+                OfficeSection.PAYMENT -> Icons.Rounded.Receipt
+                OfficeSection.MERCHANT -> Icons.Rounded.Payments
+            } }) { index -> selected=sections[index] }
         }
         return
     }
@@ -222,7 +233,7 @@ internal fun OfficePage(ops:NativeOperations,back:()->Unit) {
                     val dates=officeDates(start,end)
                     Button(enabled=dates!=null,onClick={ period=requireNotNull(dates); version++ }) { Text("Calculer") }
                     if(dates==null) Text("Vérifiez les dates et leur ordre.")
-                    Text("Historique des exports uniquement. La génération exige une session Web auditée.")
+                    Text("Consultez les exports ici. Créez un nouvel export depuis le Web.",style=MaterialTheme.typography.bodySmall)
                 }
                 if(section==OfficeSection.MERCHANT) Text("100 dernières ventes réglées. La configuration des destinations marchandes est réservée au service Web.")
                 if(notice.isNotEmpty()) Text(notice)
@@ -234,11 +245,12 @@ internal fun OfficePage(ops:NativeOperations,back:()->Unit) {
             if(lines!=null && section==OfficeSection.PAYMENT) item { OfficePayment(ops) }
             else if(lines?.isEmpty()==true) item { Text("Aucune donnée visible.") }
             items(lines.orEmpty()) { line ->
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
+                Column(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(vertical=10.dp)) {
                         Text(line.text)
                         line.action?.let { title -> TextButton(enabled=!busy,onClick={ pending=line }) { Text(title) } }
                     }
+                    HorizontalDivider()
                 }
             }
         }

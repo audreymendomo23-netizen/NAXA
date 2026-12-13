@@ -1,16 +1,16 @@
 package cm.naxa.app
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -18,9 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,65 +70,13 @@ internal fun NativeAdminDashboardScreen(
                 .padding(horizontal = 18.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "NAXA  /  ADMINISTRATION",
-                        color = NaxaGreen,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.1.sp
-                    )
-                    Text(
-                        text = "Tableau de bord",
-                        color = NaxaInk,
-                        fontSize = 27.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = "Vue d’ensemble du réseau et des opérations",
-                        color = NaxaInk.copy(alpha = 0.72f),
-                        fontSize = 13.sp
-                    )
-                }
-                OutlinedButton(onClick = onLogout) {
-                    Text("Quitter")
-                }
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text("Mon réseau",modifier=Modifier.weight(1f),style=MaterialTheme.typography.headlineLarge)
+                IconButton(onClick=onOpenNotifications) { Icon(Icons.Rounded.Notifications,"Notifications") }
+                IconButton({scope.launch { refresh() }},enabled=!loading) { Icon(Icons.Rounded.Refresh,"Actualiser") }
+                IconButton(onClick=onLogout) { Icon(Icons.Rounded.Logout,"Se déconnecter") }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        "Poste Admin actif",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                OutlinedButton(onClick = onOpenNotifications) {
-                    Text("Notifications")
-                }
-                OutlinedButton(
-                    onClick = { scope.launch { refresh() } },
-                    enabled = !loading
-                ) {
-                    Text("Actualiser")
-                }
-            }
-
+            if (loading && snapshot!=null) LinearProgressIndicator(Modifier.fillMaxWidth())
             deepLinkNotice?.let { message ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = NaxaAmber),
@@ -163,15 +109,7 @@ internal fun NativeAdminDashboardScreen(
                 }
             }
 
-            if (loading && snapshot == null) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 38.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = NaxaGreen)
-                }
-            }
-
+            if (loading && snapshot == null) NaxaLoadingRows(label="Actualisation du réseau")
             snapshot?.let { data ->
                 if (data.partial) {
                     Card(
@@ -187,104 +125,14 @@ internal fun NativeAdminDashboardScreen(
                     }
                 }
 
-                Text(
-                    text = "Indicateurs du réseau",
-                    color = NaxaInk,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AdminMetricCard(
-                        modifier = Modifier.weight(1f),
-                        title = "Pharmacies",
-                        value = data.summary.pharmaciesTotal?.toString() ?: "—",
-                        detail = "Hors comptes de démonstration"
-                    )
-                    AdminMetricCard(
-                        modifier = Modifier.weight(1f),
-                        title = "Stocks horodatés",
-                        value = data.summary.stockTimestamped?.toString() ?: "—",
-                        detail = "Avec date de mise à jour"
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AdminMetricCard(
-                        modifier = Modifier.weight(1f),
-                        title = "À actualiser",
-                        value = data.summary.stockNeedsUpdate?.toString() ?: "—",
-                        detail = "Sans date de stock connue"
-                    )
-                    AdminMetricCard(
-                        modifier = Modifier.weight(1f),
-                        title = "Quartiers",
-                        value = data.summary.neighborhoodsCovered?.toString() ?: "—",
-                        detail = "Quartiers déclarés distincts"
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AdminMetricCard(
-                        modifier = Modifier.weight(1f),
-                        title = "Alertes Promoteurs",
-                        value = data.summary.promoterAlerts?.toString() ?: "—",
-                        detail = "Impayés ou échéances dépassées"
-                    )
-                    AdminMetricCard(
-                        modifier = Modifier.weight(1f),
-                        title = "Pharmacies inactives",
-                        value = data.summary.inactivePharmacies?.toString() ?: "—",
-                        detail = "Inactives ou non visibles"
-                    )
-                }
-
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = NaxaCard),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Actualisation des stocks", color = NaxaInk, fontWeight = FontWeight.Bold)
-                            Text(
-                                data.summary.stockProgressPercent?.let { "$it%" } ?: "—",
-                                color = NaxaGreen,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                        data.summary.stockProgressPercent?.let { value ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(9.dp)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(50))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(value.coerceIn(0, 100) / 100f)
-                                        .height(9.dp)
-                                        .background(NaxaGreen, RoundedCornerShape(50))
-                                )
-                            }
-                        }
-                        Text(
-                            data.summary.lastStockUpdate?.let { "Dernière mise à jour : $it" }
-                                ?: "Date de dernière mise à jour indisponible",
-                            color = NaxaInk.copy(alpha = 0.68f),
-                            fontSize = 12.sp
-                        )
-                        Text(
-                            "Alertes réseau : ${data.summary.alertsTotal?.toString() ?: "—"}",
-                            color = NaxaInk,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
+                val summary=data.summary
+                if(error!=null) Text("Derniers chiffres reçus · Actualisation échouée",color=NaxaMuted)
+                FinanceTotals("Pharmacies hors démonstration", summary.pharmaciesTotal?.toString() ?: "—",
+                    "${summary.neighborhoodsCovered ?: "—"} quartiers déclarés")
+                FinanceStockPulse(summary)
+                Text("Alertes réseau · ${summary.alertsTotal ?: "—"}",style=MaterialTheme.typography.titleLarge)
+                FinanceRow("Échéances promoteurs", summary.promoterAlerts?.toString() ?: "—","Impayés ou échéances dépassées")
+                FinanceRow("Pharmacies indisponibles", summary.inactivePharmacies?.toString() ?: "—","Inactives ou masquées")
                 Text(
                     text = "Dernières actions administratives",
                     color = NaxaInk,
@@ -299,52 +147,16 @@ internal fun NativeAdminDashboardScreen(
                     )
                 } else {
                     data.recentActivity.forEach { entry ->
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = NaxaCard),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(13.dp)) {
-                                Text(entry.action, color = NaxaInk, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    "${entry.entityType} · ${entry.createdAt}",
-                                    color = NaxaInk.copy(alpha = 0.68f),
-                                    fontSize = 11.sp
-                                )
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Rounded.History,null,tint=NaxaGreen)
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.action,style=MaterialTheme.typography.titleMedium)
+                                Text("${entry.entityType} · ${entry.createdAt}",color=NaxaMuted,style=MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
             }
-
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Console native NAXA · données chargées par API Admin authentifiée",
-                color = NaxaInk.copy(alpha = 0.55f),
-                fontSize = 11.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun AdminMetricCard(
-    modifier: Modifier = Modifier,
-    title: String,
-    value: String,
-    detail: String
-) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = NaxaCard),
-        shape = RoundedCornerShape(15.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(13.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(title, color = NaxaInk.copy(alpha = 0.72f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            Text(value, color = NaxaInk, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-            Text(detail, color = NaxaInk.copy(alpha = 0.62f), fontSize = 10.sp)
         }
     }
 }

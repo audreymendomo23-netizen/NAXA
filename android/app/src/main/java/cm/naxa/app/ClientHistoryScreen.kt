@@ -1,5 +1,11 @@
 package cm.naxa.app
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.key
+import androidx.compose.material3.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,9 +56,12 @@ internal fun NativeClientHistoryScreen(
     var snapshot by remember(clientId) { mutableStateOf<ClientHistorySnapshot?>(null) }
     var loading by remember(clientId) { mutableStateOf(true) }
     var error by remember(clientId) { mutableStateOf<String?>(null) }
-    var showPurchases by remember(clientId) { mutableStateOf(false) }
+    var showPurchases by rememberSaveable(clientId) { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    var orderLimit by rememberSaveable(clientId) { mutableIntStateOf(6) }
+    var paidLimit by rememberSaveable(clientId) { mutableIntStateOf(8) }
 
-    LaunchedEffect(clientId) {
+    LaunchedEffect(clientId,retry) {
         loading = true
         error = null
         try {
@@ -67,52 +76,51 @@ internal fun NativeClientHistoryScreen(
     }
 
     Column(Modifier.fillMaxWidth()) {
-        Text("Mes achats et commandes", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NaxaInk)
-        Spacer(Modifier.height(5.dp))
-        Text(
-            "Données de votre compte NAXA. Les états reflètent les informations enregistrées par la pharmacie.",
-            fontSize = 12.sp, color = NaxaMuted
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Mon activité",style=MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !showPurchases, onClick = { showPurchases = false }, label = { Text("Commandes") })
             FilterChip(selected = showPurchases, onClick = { showPurchases = true }, label = { Text("Achats confirmés") })
         }
         if (loading) {
             Spacer(Modifier.height(20.dp))
-            CircularProgressIndicator()
+            NaxaLoadingRows(label="Recherche de vos opérations")
         } else if (error != null) {
             Spacer(Modifier.height(12.dp))
-            Text(error!!, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+            Text(error!!, color = MaterialTheme.colorScheme.error)
+            TextButton({retry++}) {Text("Réessayer")}
         } else {
             val data = snapshot ?: ClientHistorySnapshot(emptyList(), emptyList(), false)
             if (!showPurchases) {
-                val visible = data.reservations.take(50)
+                val visible = data.reservations.take(orderLimit)
                 if (visible.isEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     Text("Aucune commande ou réservation enregistrée.", color = NaxaMuted, fontSize = 13.sp)
                 }
                 visible.forEach { order ->
-                    ReservationHistoryCard(order, if (order.mode == "commande") ({ onOpenOrder(order.id) }) else null)
+                    key(order.id) {
+                        ReservationHistoryCard(order, if (order.mode == "commande") ({ onOpenOrder(order.id) }) else null)
+                    }
                 }
                 if (data.reservations.size > visible.size) {
-                    Text("50 dernières commandes affichées sur ${data.reservations.size}.", color = NaxaMuted, fontSize = 11.sp)
+                    TextButton({orderLimit+=6}) { Text("Voir les commandes précédentes · ${visible.size}/${data.reservations.size}") }
                 }
             } else if (data.purchasesUnavailable) {
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Le détail des achats n'est pas disponible dans cet environnement. Les réservations restent consultables dans l'onglet Commandes.",
+                    "Achats indisponibles. Vos réservations restent dans Commandes.",
                     color = NaxaOnAmber, fontSize = 12.sp
                 )
             } else {
-                val visible = data.purchases.filter { it.status == "payee" || it.status == "retiree" }.take(60)
+                val paid = data.purchases.filter { it.status == "payee" || it.status == "retiree" }
+                val visible = paid.take(paidLimit)
                 if (visible.isEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     Text("Aucun achat payé ou retiré n'est enregistré.", color = NaxaMuted, fontSize = 13.sp)
                 }
                 visible.forEach { PurchaseHistoryCard(it) }
-                if (data.purchases.size > visible.size) {
-                    Text("Les 60 dernières lignes d'achat sont affichées.", color = NaxaMuted, fontSize = 11.sp)
+                if (paid.size > visible.size) {
+                    TextButton({paidLimit+=8}) { Text("Voir les achats précédents · ${visible.size}/${paid.size}") }
                 }
             }
         }
@@ -121,35 +129,41 @@ internal fun NativeClientHistoryScreen(
 
 @Composable
 private fun ReservationHistoryCard(item: ClientReservationHistory, onOpen: (() -> Unit)? = null, eventLimit: Int = 5) {
-    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = NaxaCard)) {
-        Column(Modifier.padding(14.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(item.pharmacy, color = NaxaInk, fontWeight = FontWeight.Bold)
-                    Text("${if (item.mode == "commande") "Commande" else "Réservation"} · ${shortId(item.id)}", color = NaxaMuted, fontSize = 11.sp)
+    var expanded by rememberSaveable(item.id) { mutableStateOf(false) }
+    val state=item.orderStatus ?: item.status
+    val colour=when(state.lowercase(Locale.ROOT)) {
+        "annulee","annule","cancelled","expiree","expired","failed","refusee" -> MaterialTheme.colorScheme.error
+        "livree","retiree","payee","confirmee","acceptee" -> NaxaGreen
+        else -> NaxaMuted
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+        Text("${if(item.mode=="commande") "Commande" else "Réservation"} · ${shortId(item.id)}",
+            style=MaterialTheme.typography.labelLarge,color=NaxaMuted)
+        Text(item.pharmacy,style=MaterialTheme.typography.titleLarge)
+        Text(statusLabel(state),style=MaterialTheme.typography.titleMedium,color=colour)
+        Text(formatDate(item.createdAt),style=MaterialTheme.typography.bodySmall,color=NaxaMuted)
+        Text(money(item.total),style=MaterialTheme.typography.headlineSmall)
+        Text("Paiement · ${statusLabel(item.paymentStatus)}",style=MaterialTheme.typography.bodyMedium)
+        item.paymentReference?.takeIf { it.isNotBlank() }?.let {
+            Text("Référence · $it",color=NaxaMuted,style=MaterialTheme.typography.bodySmall)
+        }
+        if(onOpen!=null) FilledTonalButton(onOpen,Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("Suivre la commande") }
+        if(item.events.isNotEmpty()) {
+            TextButton({expanded=!expanded}) {
+                Text(if(expanded)"Masquer les étapes" else "Voir la chronologie")
+            }
+            AnimatedVisibility(expanded) {
+                Column {
+                    val events=item.events.take(eventLimit)
+                    events.forEachIndexed { index,event ->
+                        DeliveryHistoryLine(eventLabel(event.eventType)+(event.toStatus?.let { " · ${statusLabel(it)}" } ?: ""),
+                            formatDate(event.occurredAt),index==0,index==events.lastIndex)
+                    }
                 }
-                Text(statusLabel(item.orderStatus ?: item.status), color = NaxaGreen, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             }
-            Spacer(Modifier.height(6.dp))
-            Text("${formatDate(item.createdAt)} · ${money(item.total)}", color = NaxaMuted, fontSize = 12.sp)
-            Text("Paiement : ${statusLabel(item.paymentStatus)}", color = NaxaMuted, fontSize = 12.sp)
-            item.paymentReference?.takeIf { it.isNotBlank() }?.let {
-                Text("Référence : $it", color = NaxaMuted, fontSize = 11.sp)
-            }
-            if (item.events.isNotEmpty()) {
-                Spacer(Modifier.height(9.dp))
-                Text("Chronologie", color = NaxaInk, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                item.events.take(eventLimit).forEach { event ->
-                    Text(
-                        "• ${eventLabel(event.eventType)} · ${formatDate(event.occurredAt)}" +
-                            (event.toStatus?.let { " · ${statusLabel(it)}" } ?: ""),
-                        color = NaxaMuted, fontSize = 11.sp
-                    )
-                }
-            }
-            onOpen?.let { OutlinedButton(onClick = it) { Text("Suivre la commande") } }
         }
     }
+    HorizontalDivider()
 }
 
 @Composable
@@ -189,7 +203,7 @@ internal fun NativeClientOrderDetailScreen(
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") }
                 Text("Suivi de commande", style = MaterialTheme.typography.headlineSmall)
             }
-            if (loading) CircularProgressIndicator()
+            if (loading) NaxaLoadingRows(label="Actualisation du suivi")
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             order?.let { current ->
                 ReservationHistoryCard(current, eventLimit = 25)
@@ -207,17 +221,16 @@ internal fun NativeClientOrderDetailScreen(
 
 @Composable
 private fun PurchaseHistoryCard(item: ClientPurchaseLine) {
-    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = NaxaCard)) {
-        Column(Modifier.padding(14.dp)) {
-            Text(item.pharmacy, color = NaxaInk, fontWeight = FontWeight.Bold)
-            Text("${item.medicine}${item.dosage?.let { " · $it" } ?: ""}${item.form?.let { " · $it" } ?: ""}", color = NaxaInk, fontSize = 14.sp)
-            Text("Quantité : ${item.quantity} · ${money(item.lineTotal)}", color = NaxaMuted, fontSize = 12.sp)
-            Text("${formatDate(item.purchasedAt ?: item.createdAt)} · ${statusLabel(item.status)}", color = NaxaMuted, fontSize = 11.sp)
-            item.paymentReference?.takeIf { it.isNotBlank() }?.let {
-                Text("Référence paiement : $it", color = NaxaMuted, fontSize = 11.sp)
-            }
+    Column(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+        Text(item.pharmacy,style=MaterialTheme.typography.labelLarge,color=NaxaMuted)
+        Text(listOfNotNull(item.medicine,item.dosage,item.form).joinToString(" · "),style=MaterialTheme.typography.titleMedium)
+        Text("Quantité ${item.quantity} · ${money(item.lineTotal)}",style=MaterialTheme.typography.titleSmall)
+        Text("${formatDate(item.purchasedAt ?: item.createdAt)} · ${statusLabel(item.status)}",style=MaterialTheme.typography.bodySmall,color=NaxaMuted)
+        item.paymentReference?.takeIf { it.isNotBlank() }?.let {
+            Text("Référence · $it",style=MaterialTheme.typography.bodySmall,color=NaxaMuted)
         }
     }
+    HorizontalDivider()
 }
 
 private fun money(value: Long): String = NumberFormat.getIntegerInstance(Locale.FRANCE).format(value) + " FCFA"

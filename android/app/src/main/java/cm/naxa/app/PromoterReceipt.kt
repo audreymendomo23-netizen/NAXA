@@ -183,7 +183,10 @@ internal fun PromoterReceiptPage(ops:NativeOperations,back:()->Unit) = key(ops) 
     val selected=current
     val leave:()->Unit={ if(selected==null) back() else { current=null; message="" } }
     BackHandler(onBack=leave)
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    val history=androidx.compose.foundation.lazy.rememberLazyListState()
+    val detail=androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(selected?.id) { if(selected!=null) detail.scrollToItem(0) }
+    LazyColumn(Modifier.fillMaxSize(),state=if(selected==null) history else detail,contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         item {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 TextButton(leave) { Text("Retour") }
@@ -192,7 +195,7 @@ internal fun PromoterReceiptPage(ops:NativeOperations,back:()->Unit) = key(ops) 
             Text(if(selected==null) "Reçus de paiement" else "Reçu n° "+selected.number,
                 style=MaterialTheme.typography.headlineSmall)
             Text("Abonnement mensuel Promoteur")
-            if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(busy && receipts==null) NaxaLoadingRows(label="Recherche des reçus") else if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(message.isNotBlank()) Text(message)
         }
         if(selected==null) {
@@ -208,12 +211,10 @@ internal fun PromoterReceiptPage(ops:NativeOperations,back:()->Unit) = key(ops) 
             }
         } else {
             item {
-                Text(selected.amount,style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.primary)
-                Text("Encaissement confirmé par NAXA · Heure de Douala")
+                FinanceTotals("Encaissement confirmé par NAXA",selected.amount,"Heure de Douala")
             }
             items(selected.fields) { (label,value) ->
-                Text(label,style=MaterialTheme.typography.labelMedium)
-                Text(value,style=MaterialTheme.typography.bodyLarge)
+                FinanceRow(label,value)
             }
             item {
                 Button({ export.launch("Recu-NAXA.pdf") },enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("Enregistrer en PDF") }

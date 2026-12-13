@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -56,13 +57,14 @@ internal fun OfficePayment(ops:NativeOperations) {
         }
     }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text("La préparation enregistre ce téléphone et réserve le canal pendant 30 minutes. Aucun débit automatique. Restez sur cet écran jusqu’à la déclaration.")
+        if (!sent) Text("La préparation enregistre ce téléphone et réserve le canal pendant 30 minutes. Aucun débit automatique. Restez sur cet écran jusqu’à la déclaration.")
         if(busy) LinearProgressIndicator()
+        if(sent) FinanceStatus("Déclaration transmise · En attente de vérification")
         if(notice.isNotBlank()) Text(notice)
         val row=intent
         if(row==null && !sent) {
             for((channel,label) in listOf("orange_money" to "Orange Money","mtn_momo" to "MTN MoMo")) {
-                OutlinedButton(enabled=!busy,onClick={ submit {
+                OutlinedButton(modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=!busy,onClick={ submit {
                     val installation=withContext(Dispatchers.IO) {
                         val prefs=context.getSharedPreferences("office_installation",Context.MODE_PRIVATE)
                         prefs.getString("id",null) ?: UUID.randomUUID().toString().also {
@@ -78,7 +80,7 @@ internal fun OfficePayment(ops:NativeOperations) {
                     val prepared=ops.promoterPost("intent",JSONObject().put("canal",channel),enrolled).getJSONObject("intent")
                     check(validOfficeIntent(prepared,channel,Instant.now()))
                     intent=prepared
-                } }) { Text("Préparer · $label") }
+                } }) { FinanceProvider(channel,"Préparer · $label") }
             }
         } else if(row!=null) {
             val destination=row.getJSONObject("destination_snapshot")
@@ -92,7 +94,7 @@ internal fun OfficePayment(ops:NativeOperations) {
                 Text("Délai expiré. Vérifiez votre règlement avant de recommencer.")
                 TextButton(enabled=!busy,onClick={intent=null; phone=""; reference=""; date=""}) { Text("Retour aux canaux") }
             } else {
-                Text("${row.getLong("expected_amount")} FCFA · $channel",style=MaterialTheme.typography.titleLarge)
+                FinanceTotals("Montant à régler", "${row.getLong("expected_amount")} FCFA", if(channel=="orange_money") "Orange Money" else "MTN MoMo")
                 Text(destination.getString("beneficiaire")+" · "+destination.getString("reference_destination"))
                 Text(destination.valueOfField("instructions"))
                 OutlinedTextField(phone,{phone=it.filter(Char::isDigit).take(15)},enabled=!busy,label={Text("Numéro payeur")})
@@ -108,8 +110,8 @@ internal fun OfficePayment(ops:NativeOperations) {
                     val result=ops.promoterPost("share",args)
                     check(result.opt("received")==true && isNaxaUuid(result.valueOfField("reglementId")))
                     sent=true; intent=null; device=null; phone=""; reference=""; date=""
-                    notice="Déclaration transmise pour vérification · "+result.getString("reglementId")+
-                        "\nLe reçu définitif reste disponible dans l’espace Web après confirmation."
+                    notice="Référence · "+result.getString("reglementId")+
+                        "\nLe reçu sera disponible après confirmation."
                 } }) { Text("Déclarer mon règlement") }
             }
         }

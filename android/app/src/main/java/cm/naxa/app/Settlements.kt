@@ -1,6 +1,8 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -99,8 +101,8 @@ internal fun SettlementsPage(ops:NativeOperations,configuration:Boolean,back:()-
             if(message.isNotBlank()) Text(message)
         }
         if(section!=1) item {
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                networks.forEach { (key,title) -> FilterChip(channel==key,{channel=key;message=""},{Text(title)},enabled=!busy) }
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                networks.forEach { (key,title) -> FilterChip(channel==key,{channel=key;message=""},{FinanceProvider(key,title)},enabled=!busy) }
             }
             key(channel) { MerchantPhone(ops,channel,busy,submit) }
         }
@@ -114,6 +116,10 @@ internal fun SettlementsPage(ops:NativeOperations,configuration:Boolean,back:()-
             } else {
                 val filtered=records.filter { it.valueOfField("statut") in
                     if(section==0) listOf("en_attente") else listOf("confirme","conteste") }
+                if(filtered.isNotEmpty()) item {
+                    val title=if(section==0) "Dossiers à examiner" else "Décisions récentes"
+                    Text("$title · ${filtered.size}",style=MaterialTheme.typography.titleLarge)
+                }
                 if(filtered.isEmpty()) item { Text("Aucun règlement dans cette rubrique.") }
                 items(filtered) { row ->
                     key(row,reload) { ReviewCard(ops,row,busy,submit) }
@@ -215,7 +221,7 @@ private fun ReviewCard(ops:NativeOperations,row:JSONObject,busy:Boolean,submit:S
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(row.valueOfField("promoteur_nom").ifBlank { "Promoteur non renseigné" },style=MaterialTheme.typography.titleMedium)
             if(sites!=null) Text((0 until sites.length()).joinToString(" · "){sites.optString(it)})
-            Text(amount,style=MaterialTheme.typography.headlineMedium)
+            Text(amount,style=MaterialTheme.typography.headlineMedium,color=NaxaInk)
             Text(listOf(networks[network] ?: network,ref,row.valueOfField("compte_payeur"),row.valueOfField("paye_le")).joinToString(" · "))
             row.optJSONObject("destination_snapshot")?.let {
                 Text(it.valueOfField("beneficiaire")+" · "+it.valueOfField("reference_destination"))

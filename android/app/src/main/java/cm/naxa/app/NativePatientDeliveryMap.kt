@@ -1,6 +1,10 @@
 package cm.naxa.app
 
 import android.content.Context
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -145,19 +149,43 @@ internal fun NativePatientDeliveryMap(lat: Double, lng: Double, orderId: String)
             } }
             val loaded = frame?.let { !it.failed && it.tiles.isNotEmpty() } == true
             val description = if (loaded) "Carte chargée, position du livreur, zoom $zoom" else "Carte non chargée"
-            Canvas(Modifier.fillMaxWidth().height(260.dp).clipToBounds().onSizeChanged { viewport = it }
+            val accent=MaterialTheme.colorScheme.primary
+            val paper=MaterialTheme.colorScheme.surfaceVariant
+            val halo=remember(orderId) { Animatable(0f) }
+            LaunchedEffect(lat,lng,loaded) {
+                if (loaded) {
+                    halo.snapTo(0f)
+                    halo.animateTo(1f,tween(460))
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(300.dp).clip(MaterialTheme.shapes.large)) {
+            Canvas(Modifier.fillMaxSize().clipToBounds().onSizeChanged { viewport = it }
                 .semantics { contentDescription = description }) {
-                drawRect(Color(0xFFE7E9EC))
+                drawRect(paper)
                 frame?.tiles?.forEach { (tile, bitmap) ->
                     drawImage(bitmap, dstOffset = IntOffset(tile.left, tile.top),
                         dstSize = IntSize(tilePixels, tilePixels))
                 }
                 if (loaded) {
-                    drawCircle(Color.White, radius = 10.dp.toPx(), center = center)
-                    drawCircle(Color(0xFFD32F2F), radius = 7.dp.toPx(), center = center)
+                    // The map stays centred on the last reported fix. Only the halo animates.
+                    drawCircle(accent.copy(alpha=.27f-.12f*halo.value),radius=(15f+15f*halo.value).dp.toPx())
+                    drawCircle(Color.White, radius = 13.dp.toPx())
+                    drawCircle(accent, radius = 10.dp.toPx())
+                    drawCircle(Color.White, radius = 3.dp.toPx())
                 }
             }
-            if (frame == null) Text("Chargement de la carte…")
+            if (frame == null) LinearProgressIndicator(Modifier.align(Alignment.Center).fillMaxWidth(.65f))
+            if (loaded) Surface(Modifier.align(Alignment.TopStart).padding(10.dp),shape=MaterialTheme.shapes.large,
+                color=MaterialTheme.colorScheme.surface.copy(alpha=.94f),shadowElevation=2.dp) {
+                Text("Livreur · Dernier signal",Modifier.padding(horizontal=14.dp,vertical=8.dp),style=MaterialTheme.typography.labelLarge)
+            }
+            Surface(Modifier.align(Alignment.BottomStart),color=MaterialTheme.colorScheme.surface.copy(alpha=.95f),
+                shape=MaterialTheme.shapes.medium) {
+                TextButton(onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright"))) }
+                }) { Text("© OpenStreetMap contributors",style=MaterialTheme.typography.labelSmall) }
+            }
+            }
             if (frame?.failed == true) {
                 Text("Carte momentanément indisponible.")
                 OutlinedButton(onClick = { retry++ }) { Text("Réessayer") }
@@ -166,10 +194,7 @@ internal fun NativePatientDeliveryMap(lat: Double, lng: Double, orderId: String)
                 OutlinedButton(enabled = zoom > 14, onClick = { zoom-- }) { Text("Zoom −") }
                 OutlinedButton(enabled = zoom < 18, onClick = { zoom++ }) { Text("Zoom +") }
             }
-            TextButton(onClick = {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright"))) }
-            }) { Text("© OpenStreetMap contributors") }
-            OutlinedButton(onClick = { enabled = false }) { Text("Masquer la carte") }
+            TextButton(onClick = { enabled = false }) { Text("Masquer la carte") }
         }
     }
 }

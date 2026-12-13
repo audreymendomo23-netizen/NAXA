@@ -1,6 +1,9 @@
 package cm.naxa.app
 
 import android.Manifest
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,13 +34,16 @@ internal fun DeliveryConversation(
     rpc: suspend (String, JSONObject) -> JSONObject
 ) {
     var visible by remember(reservation) { mutableStateOf(false) }
-    OutlinedButton({ visible = true }, Modifier.fillMaxWidth()) {
+    FilledTonalButton({ visible = true }, Modifier.fillMaxWidth().heightIn(min=56.dp)) {
+        Icon(Icons.Rounded.ChatBubbleOutline,null)
+        Spacer(Modifier.width(10.dp))
         Text(if (mission == null) "Écrire au livreur" else "Messages et suivi de la course")
     }
     if (!visible) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
+    var loaded by remember { mutableStateOf(false) }
     var messages by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     var canSend by remember { mutableStateOf(false) }
@@ -102,20 +108,28 @@ internal fun DeliveryConversation(
                 if (changed && next.isNotEmpty()) list.scrollToItem(next.lastIndex)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { canSend = false; notice = "Conversation indisponible." }
+            loaded=true
             delay(5000)
         }
     }
-    Dialog(onDismissRequest = { if (!busy) visible = false }) {
+    Dialog(onDismissRequest = { if (!busy && !locating) visible = false },properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(shape = MaterialTheme.shapes.extraLarge) {
-            Column(Modifier.fillMaxWidth().fillMaxHeight(.88f).imePadding().padding(16.dp),
+            Column(Modifier.widthIn(max=640.dp).fillMaxWidth().fillMaxHeight(.94f).imePadding().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Livraison", style = MaterialTheme.typography.titleLarge)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(if (mission==null) "Mon livreur" else "Client", style = MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
+                    TextButton({ visible = false }, enabled = !busy && !locating) { Text("Fermer") }
+                }
+                if(!loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else if(messages.isEmpty() && notice==null) Text("Aucun message",color=NaxaMuted)
                 LazyColumn(Modifier.weight(1f), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(messages) { item ->
                         val mine = item.optString("sender_role") == if (mission == null) "client" else "livreur"
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-                            Surface(color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                shape = MaterialTheme.shapes.large) {
+                            val location=item.optString("message_type")=="location"
+                            Surface(Modifier.fillMaxWidth(if(location)1f else .86f),
+                                color=if(mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                shape=RoundedCornerShape(18.dp,18.dp,if(mine)4.dp else 18.dp,if(mine)18.dp else 4.dp)) {
                                 if (item.optString("message_type") == "location") {
                                     val lat = item.optDouble("latitude")
                                     val lng = item.optDouble("longitude")
@@ -149,7 +163,7 @@ internal fun DeliveryConversation(
                         }
                     }
                 }
-                TextButton({ visible = false }, enabled = !busy) { Text("Fermer") }
+
             }
         }
     }

@@ -1,6 +1,10 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -91,14 +95,20 @@ internal fun AccountingPlan(ops: NativeOperations) {
         .associate { it.getString("id") to (it.getString("code")+" · "+it.getString("libelle")) }
     val list = data?.optJSONArray(section)?.marketRecords().orEmpty()
     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text("Plan comptable",style=MaterialTheme.typography.headlineSmall)
+        Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Plan comptable",Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall)
+            IconButton({reload++},enabled=!busy) { Icon(Icons.Rounded.Refresh,"Actualiser") }
+        }
         if (error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
         if (busy) NaxaLoadingRows(Modifier.fillMaxWidth())
         else {
-            Row {
-                Choice(sections,section) { section=it; adding=false }
-                TextButton(onClick={ reload++ }) { Text("Actualiser") }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                sections.forEach { (code,title) ->
+                    FilterChip(section==code,{ section=code; adding=false },label={Text(title)})
+                }
             }
+            if(data!=null) Text("${list.size} éléments · "+if(writable)"Édition autorisée" else "Lecture seule",
+                color=NaxaMuted,style=MaterialTheme.typography.labelLarge)
             key(section) {
                 LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     if (writable) item {

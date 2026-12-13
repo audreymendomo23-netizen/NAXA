@@ -2,6 +2,10 @@ package cm.naxa.app
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.Alignment
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,6 +44,7 @@ internal fun JSONObject.matchesReceipt(id: String) = runCatching {
     true
 }.getOrDefault(false)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ClientReceipt(api: NativePatientOrderActionsRepository, order: ClientReservationHistory) {
     var show by remember(order.id) { mutableStateOf(false) }
@@ -65,23 +70,34 @@ internal fun ClientReceipt(api: NativePatientOrderActionsRepository, order: Clie
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { failed=true }
     }
-    if (failed) Text("Aucun reçu vérifiable pour cette réservation.",color=MaterialTheme.colorScheme.error)
-    else if (data==null) NaxaLoadingRows(Modifier.fillMaxWidth())
-    data?.let { ticket ->
-        val sale=ticket.getJSONObject("sale")
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text(order.pharmacy,style=MaterialTheme.typography.titleLarge)
-                Text("Ticket "+sale.valueOfField("numero_vente")+" · "+sale.valueOfField("paid_at"))
-                ticket.getJSONArray("items").marketRecords().forEach {
-                    Text(it.valueOfField("produit_nom")+" "+it.valueOfField("produit_dosage")+" × "+it.optString("quantite")+" · "+it.optString("total_ligne")+" FCFA")
+    ModalBottomSheet(onDismissRequest={show=false}) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+                Text("Reçu de caisse",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                TextButton({show=false}) { Text("Fermer") }
+            }
+            if (failed) Text("Aucun reçu vérifiable pour cette réservation.",color=MaterialTheme.colorScheme.error)
+            else if (data==null) NaxaLoadingRows(Modifier.fillMaxWidth())
+            data?.let { ticket ->
+                val sale=ticket.getJSONObject("sale")
+                Surface(Modifier.fillMaxWidth().animateContentSize(),color=MaterialTheme.colorScheme.surface) {
+                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text(order.pharmacy,style=MaterialTheme.typography.titleLarge)
+                        Text(sale.optString("total_net")+" FCFA",style=MaterialTheme.typography.headlineLarge,color=NaxaGreen)
+                        Text("Total net réglé",style=MaterialTheme.typography.labelLarge)
+                        HorizontalDivider()
+                        Text("Ticket "+sale.valueOfField("numero_vente")+" · "+sale.valueOfField("paid_at"))
+                        ticket.getJSONArray("items").marketRecords().forEach {
+                            Text(it.valueOfField("produit_nom")+" "+it.valueOfField("produit_dosage")+" × "+it.optString("quantite")+" · "+it.optString("total_ligne")+" FCFA")
+                        }
+                        HorizontalDivider()
+                        Text("Règlements",style=MaterialTheme.typography.titleMedium)
+                        ticket.getJSONArray("payments").marketRecords().forEach { Text(it.optString("mode")+" · "+it.optString("montant")+" FCFA") }
+                        ticket.optJSONObject("assurance")?.let { Text(it.valueOfField("assureur_nom")+" · "+it.optString("montant_assureur_fcfa")+" FCFA") }
+                        qr?.let { Image(it.asImageBitmap(),"Code du reçu",Modifier.align(Alignment.CenterHorizontally).size(212.dp)) }
+                        Text("Code · "+(order.id.takeLast(8).toLong(16)%1000000).toString().padStart(6,'0'))
+                    }
                 }
-                HorizontalDivider()
-                Text("Total net · "+sale.optString("total_net")+" FCFA",style=MaterialTheme.typography.titleLarge)
-                ticket.getJSONArray("payments").marketRecords().forEach { Text(it.optString("mode")+" · "+it.optString("montant")+" FCFA") }
-                ticket.optJSONObject("assurance")?.let { Text(it.valueOfField("assureur_nom")+" · "+it.optString("montant_assureur_fcfa")+" FCFA") }
-                qr?.let { Image(it.asImageBitmap(),"Code du reçu",Modifier.size(190.dp)) }
-                Text("Code · "+(order.id.takeLast(8).toLong(16)%1000000).toString().padStart(6,'0'))
             }
         }
     }

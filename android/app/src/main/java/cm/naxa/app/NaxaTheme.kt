@@ -27,24 +27,25 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.unit.dp
 
-private val ClinicalWhite = Color(0xFFFFFFFF)
+private val ClinicalWhite = NaxaPalette.white
 private val ClinicalContainer = Color(0xFFF6F8F7)
-private val PharmacyGreen = Color(0xFF00875A)
-private val DeepGreen = Color(0xFF006F48)
-private val Canary = Color(0xFFFFD600)
+private val PharmacyGreen = NaxaPalette.leaf
+private val DeepGreen = NaxaPalette.forest
+private val Canary = NaxaPalette.sun
 private val Anthracite = Color(0xFF111827)
-private val Mint = Color(0xFFE3F5EE)
-private val Slate = Color(0xFF0F292E)
-private val Coral = Color(0xFFE53935)
-private val Amber = Color(0xFFFF9800)
+private val Mint = NaxaPalette.mint
+private val Slate = NaxaPalette.ink
+private val Coral = NaxaPalette.danger
+private val Amber = NaxaPalette.waiting
 private val Pearl = Color(0xFFE2E8F0)
 
 private val Light = lightColorScheme(
     primary = DeepGreen, onPrimary = ClinicalWhite,
     primaryContainer = Mint, onPrimaryContainer = Slate,
-    secondary = PharmacyGreen, onSecondary = ClinicalWhite,
+    secondary = PharmacyGreen, onSecondary = Color(0xFF02190A),
     secondaryContainer = Mint, onSecondaryContainer = DeepGreen,
     tertiary = Canary, onTertiary = Anthracite,
     tertiaryContainer = Color(0xFFFFEBB5), onTertiaryContainer = Color(0xFF542D00),
@@ -58,16 +59,16 @@ private val Light = lightColorScheme(
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFF2CEAA3), onPrimary = Color(0xFF003824),
+    primary = Color(0xFF69DE95), onPrimary = Color(0xFF003824),
     primaryContainer = Color(0xFF173D30), onPrimaryContainer = Color(0xFFD1F8E7),
     secondary = Color(0xFF82DCB6), onSecondary = Color(0xFF063527),
     secondaryContainer = Color(0xFF173D30), onSecondaryContainer = Color(0xFFB7F5DB),
     tertiary = Color(0xFFFFE14D), onTertiary = Anthracite,
     tertiaryContainer = Color(0xFF472C0A), onTertiaryContainer = Color(0xFFFFD5A3),
-    background = Color(0xFF0B1210), onBackground = Color(0xFFE7F5EF),
-    surface = Color(0xFF0B1210), onSurface = Color(0xFFE7F5EF),
-    surfaceVariant = Color(0xFF14201C), onSurfaceVariant = Color(0xFFB5CFC3),
-    surfaceContainer = Color(0xFF14201C), surfaceContainerHigh = Color(0xFF1B3028),
+    background = NaxaPalette.night, onBackground = Color(0xFFE7F5EF),
+    surface = NaxaPalette.night, onSurface = Color(0xFFE7F5EF),
+    surfaceVariant = NaxaPalette.panel, onSurfaceVariant = Color(0xFFB5CFC3),
+    surfaceContainer = NaxaPalette.panel, surfaceContainerHigh = Color(0xFF1B3028),
     outline = Color(0xFF86A396), outlineVariant = Color(0xFF324C42),
     error = Color(0xFFFFB4AC), onError = Color(0xFF690006),
     errorContainer = Color(0xFF542121), onErrorContainer = Color(0xFFFFDAD6)
@@ -91,15 +92,13 @@ private val NaxaShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp)
 )
 
-private val DisplayFont = FontFamily(
-    Font(R.font.jakarta_semibold, FontWeight.SemiBold),
-    Font(R.font.jakarta_bold, FontWeight.Bold)
-)
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private val ReadingFont = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.jakarta_bold, FontWeight.Bold)
+    listOf(400,500,600,700,800).map { weight ->
+        Font(R.font.manrope,FontWeight(weight),variationSettings=FontVariation.Settings(FontVariation.weight(weight)))
+    }
 )
+private val DisplayFont = ReadingFont
 private fun TextStyle.display(weight: FontWeight = FontWeight.SemiBold) =
     copy(fontFamily = DisplayFont, fontWeight = weight, fontFeatureSettings = "tnum")
 private fun TextStyle.reading() = copy(fontFamily = ReadingFont)
@@ -128,6 +127,17 @@ internal fun NaxaTheme(content: @Composable () -> Unit) {
     val prefs = remember(context) { context.getSharedPreferences("naxa_display", 0) }
     var mode by remember { mutableStateOf(prefs.getString("appearance", null) ?: "system") }
     val dark = if (mode == "system") isSystemInDarkTheme() else mode == "dark"
+    val window=(context as? android.app.Activity)?.window
+    val view=androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(dark,window) {
+        window?.let {
+            androidx.core.view.WindowCompat.getInsetsController(it,view).apply {
+                isAppearanceLightStatusBars=!dark
+                isAppearanceLightNavigationBars=!dark
+            }
+        }
+        onDispose {}
+    }
     CompositionLocalProvider(LocalAppearance provides Appearance(mode) { next ->
         prefs.edit().putString("appearance", next).apply()
         mode = next

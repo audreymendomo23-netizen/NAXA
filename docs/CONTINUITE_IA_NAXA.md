@@ -48,6 +48,15 @@ Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / P
 
 **Règle de reprise obligatoire :** pour chaque nouvelle demande de poursuite, commencer par ce mandat, le dernier registre de clôture et les preuves réelles, puis effectuer les actions utiles plutôt que répéter la stratégie. La finalité est de terminer NAXA+ sans dérive fonctionnelle, sans pertes de travail et sans faux verts.
 
+## 13 décembre 2026 · Android 0.5.0-alpha · Refonte immersive en qualification · NO-GO
+
+- Reprise depuis 641283b. Android uniquement. Continuer sur ce socle sans réinitialiser le catalogue, réécrire les moteurs ni distribuer une version partielle.
+- Inventaire reproductible par `python docs/android-design/catalogue.py /tmp/naxa-atlas`. 169 correspondances du registre antérieur (110 partielles, 56 héritées, 3 démonstrations) et 22 sous-vues. Les 191 fiches sont des propositions déclinées par intention. Les sept états du prototype par fiche ne certifient ni une vue Compose distincte ni une recette réussie.
+- Entrée par photo en parallaxe, gestion de la barre système, Manrope, couleurs jour/nuit, démarrage Nav3 corrigé (visibilité de WorkspaceRoute pour la sérialisation), accueil et recherche, accès directs, tiroir, quatre destinations visibles, retour vers l’accueil et conservation par onglet. Présentation métier reprise pour compte, soins, officine, finances, administration et livraison.
+- Références visionnées par échantillonnage. Zee Palm inspire la recherche superposée, Kree8 la profondeur photographique au défilement, Sabir la hiérarchie des indicateurs, DailyFlutterUI le suivi par état. Vérifier séparément les transitions continues et la carte avec GPS consenti. Ne pas substituer une photo d’ambiance à une référence produit.
+- Première compilation locale debug et androidTest, 106 tests JVM réussis. Contrôles Node support (accès client rétabli), notifications, Bearer et finance réussis. Premiers rendus Robolectric graphiques natifs API 35 en français. Aucun déploiement.
+- Toujours ouverts : confrontation individuelle des maquettes et sous-états avec le rendu, transitions et retours, lecture TalkBack, grands caractères, tablette, hors ligne, profils authentifiés avec données autorisées, performances et vidéos sur émulateur. Conserver les réserves de parité tant que leurs preuves métier manquent. Ne pas déduire la parité d’un titre, d’un aperçu ou d’un build.
+
 ## 13 décembre 2026 · Android 0.4.1-alpha · décision NO-GO
 
 Reprise de 0e9a349b. Les neuf lignes sans correspondance ont été traitées dans la [matrice](ANDROID_PARITE_20261212.md). Les 169 routes de référence se répartissent entre 56 correspondances héritées à vérifier, 110 partielles et 3 démonstrations debug. Ces nombres mesurent le repérage du code et ne certifient aucune parité. Le profil Google et la suspension partagent un fichier. Les deux vues de règlements partagent leur composant.

@@ -1,6 +1,10 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,19 +31,35 @@ internal fun PharmacyPicker(ops: NativeOperations, select: (JSONObject) -> Unit)
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { failed = true }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var query by remember(ops) { mutableStateOf("") }
+    val filtered=rows.orEmpty().filter { office ->
+        listOf("nom","ville","quartier").any { office.valueOfField(it).contains(query.trim(),true) }
+    }
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text("Mes pharmacies", style = MaterialTheme.typography.headlineMedium)
+            WorkHeadline("Mes pharmacies","Choisir une officine")
+            if (!rows.isNullOrEmpty()) {
+                OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
+                    label={Text("Nom, ville ou quartier")},leadingIcon={Icon(Icons.Rounded.Search,null)})
+                if(filtered.isEmpty()) WorkEmpty("Aucun résultat")
+            }
             if (failed) TextButton({ reload++ }) { Text("Réessayer") }
-            else if (rows == null) LinearProgressIndicator()
+            else if (rows == null) NaxaLoadingRows(Modifier.fillMaxWidth())
             else if (rows.isNullOrEmpty()) Text("Aucune pharmacie rattachée à votre compte.")
         }
-        items(rows.orEmpty()) { office ->
-            Card(onClick = { select(office) }, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp)) {
-                    Text(office.getString("nom"), style = MaterialTheme.typography.titleLarge)
-                    Text(listOf("ville", "quartier").filterNot { office.isNull(it) }.joinToString(" · ") { office.getString(it) })
-                    Text(if (office.optBoolean("actif")) "Active" else "Inactive", color = NaxaGreen)
+        items(filtered) { office ->
+            val active=office.optBoolean("actif")
+            Surface(onClick={select(office)}, modifier=Modifier.fillMaxWidth().heightIn(min=72.dp),
+                shape=MaterialTheme.shapes.large,color=if(active) MaterialTheme.colorScheme.primaryContainer else NaxaCard) {
+                Row(Modifier.padding(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.LocalPharmacy,null,tint=if(active) NaxaGreen else NaxaMuted)
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text(office.getString("nom"),style=MaterialTheme.typography.titleLarge)
+                        val place=listOf("ville","quartier").map { office.valueOfField(it) }.filter(String::isNotBlank)
+                        if(place.isNotEmpty()) Text(place.joinToString(" · "))
+                        Text(if(active)"Active" else "Inactive", style=MaterialTheme.typography.labelLarge)
+                    }
+                    Icon(Icons.Rounded.ChevronRight,null)
                 }
             }
         }
@@ -142,20 +162,29 @@ internal fun InventoryCount(ops: NativeOperations, row: JSONObject) {
     }
     LaunchedEffect(page) { lines = emptyList(); update {} }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Comptage des articles", style = MaterialTheme.typography.titleMedium)
+        WorkHeadline("Comptage des articles","Page "+(page+1))
+        val batch = lines.take(20)
+        WorkProgress("Comptés sur cette page",batch.count { !it.isNull("quantite_comptee") },batch.size)
         if (busy) LinearProgressIndicator()
         if (notice.isNotEmpty()) Text(notice)
         if (closed) Text("Inventaire clôturé.")
         TextButton({ update {} }, enabled = !busy) { Text("Actualiser les quantités") }
-        lines.take(20).forEach { line ->
+        batch.forEach { line ->
             key(line.getString("id"), line.optString("quantite_comptee")) {
                 val product = line.optJSONObject("produits")
                 Text(listOfNotNull(product?.optString("nom"), product?.optString("dosage"),
                     line.optJSONObject("stocks_lots")?.optString("numero_lot")).joinToString(" · "))
-                Text("Théorique · " + line.optInt("quantite_theorique") + "   Compté · " + line.optString("quantite_comptee", "—"))
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    listOf("Théorique" to "quantite_theorique", "Compté" to "quantite_comptee", "Écart" to "ecart").forEach { (label,key) ->
+                        Column(Modifier.weight(1f).animateContentSize()) {
+                            Text(label,color=NaxaMuted,style=MaterialTheme.typography.labelLarge)
+                            Text(line.valueOfField(key).ifBlank { "—" },style=MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
                 if (editable) {
                     var count by remember { mutableStateOf("") }
-                    OutlinedTextField(count, { count = it.filter(Char::isDigit).take(9) }, label = { Text("Quantité constatée") },
+                    OutlinedTextField(count, { count = it.filter(Char::isDigit).take(9) },Modifier.fillMaxWidth(),singleLine=true,label = { Text("Quantité constatée") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), enabled = !busy)
                     Button({ update {
                         ops.stockAction("gestionnaire_stock_inventaire_compter", JSONObject().put("p_ligne", line.getString("id")).put("p_quantite", count.toInt()))

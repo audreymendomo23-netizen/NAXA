@@ -2,6 +2,7 @@ package cm.naxa.app
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -142,9 +143,9 @@ internal fun PartnerMerchantPage(ops:NativeOperations, back:()->Unit) = key(ops)
             if(allowed && account==null && !busy) OutlinedButton({version++}) { Text("Réessayer") }
             account?.let { current ->
                 Text(current.name,style=MaterialTheme.typography.titleLarge)
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     merchantChannels.forEach { (id,title) ->
-                        FilterChip(channel==id,{channel=id},{ Text(title) },enabled=!busy)
+                        FilterChip(channel==id,{channel=id},{ FinanceProvider(id,title) },enabled=!busy)
                     }
                 }
                 key(current) {
@@ -168,7 +169,8 @@ private fun MerchantForm(initial:MerchantDestination, draft:MerchantDestination,
     val normalized=draft.copy(name=draft.name.trim(),phone=draft.phone.trim())
     Card(shape=RoundedCornerShape(24.dp)) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text(if(initial.active) "Actif" else "Désactivé",style=MaterialTheme.typography.titleMedium)
+            Text(if(initial.active) "Canal actif" else "Canal désactivé",style=MaterialTheme.typography.titleMedium)
+            if (initial!=normalized) Text("Modifications non enregistrées",style=MaterialTheme.typography.labelLarge)
             OutlinedTextField(draft.name,{edit(draft.copy(name=it.take(120)))},Modifier.fillMaxWidth(),enabled=!busy,
                 label={Text("Nom exact du bénéficiaire")},singleLine=true)
             OutlinedTextField(draft.phone,{edit(draft.copy(phone=it.take(32)))},Modifier.fillMaxWidth(),enabled=!busy,

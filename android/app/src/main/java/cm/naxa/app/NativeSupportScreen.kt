@@ -1,6 +1,17 @@
 package cm.naxa.app
 
 import android.Manifest
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.width
+import androidx.compose.animation.animateContentSize
 import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
@@ -61,6 +72,7 @@ import java.util.UUID
 
 private val TerminalCallStates = setOf("completed", "cancelled", "declined", "failed", "missed")
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun NativeSupportScreen(
     profile: NaxaProfile,
@@ -367,7 +379,7 @@ internal fun NativeSupportScreen(
 
     Surface(Modifier.fillMaxSize(), color = NaxaBackground) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+            Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
@@ -375,11 +387,7 @@ internal fun NativeSupportScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("NAXA  /  ASSISTANCE", color = NaxaGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text("Assistance NAXA", color = NaxaInk, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Profil : ${profile.effectiveRole}", color = NaxaInk.copy(alpha = .65f), fontSize = 12.sp)
-                }
+                Text("Assistance",Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium)
                 OutlinedButton(onClick = {
                     val active = currentCall
                     if (active != null && active.status !in TerminalCallStates) finishCall()
@@ -387,11 +395,16 @@ internal fun NativeSupportScreen(
                 }) { Text("Retour") }
             }
 
-            Text(
-                "Décrivez votre demande à l’équipe NAXA. L’appel audio est proposé lorsqu’un Agent prend le dossier ; le partage d’écran reste facultatif.",
-                color = NaxaInk.copy(alpha = .75f),
-                fontSize = 13.sp
-            )
+            if(currentCall==null) {
+                Button(onClick={ newTicketVisible=true }, enabled=!creating,
+                    modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
+                    Icon(Icons.Rounded.AddComment,null)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Nouveau dossier")
+                }
+                Text("Un agent pourra vous proposer un appel audio. Le partage d’écran est facultatif.",
+                    style=MaterialTheme.typography.bodyMedium,color=NaxaMuted)
+            }
 
             if (ticketError != null) {
                 SupportErrorCard(ticketError!!)
@@ -476,30 +489,21 @@ internal fun NativeSupportScreen(
                 }
             }
 
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Mes dossiers", color = NaxaInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                OutlinedButton(onClick = { newTicketVisible = true }, enabled = !creating && currentCall == null) {
-                    Text("Nouveau dossier")
-                }
-            }
+            AccountHeading("Mes dossiers",Icons.Rounded.FolderOpen,
+                if(loading && tickets.isEmpty()) "" else "${tickets.size} demande"+if(tickets.size>1)"s" else "")
 
             if (loading && tickets.isEmpty()) {
-                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally), color = NaxaGreen)
+                NaxaLoadingRows()
             } else if (tickets.isEmpty() && ticketError == null) {
                 SupportInfoCard("Aucun dossier", "Vous n’avez pas encore envoyé de demande d’assistance.")
             }
 
             tickets.forEach { ticket ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = NaxaCard),
-                    shape = RoundedCornerShape(15.dp)
-                ) {
+                HorizontalDivider()
+                androidx.compose.runtime.key(ticket.id) {
+                    var open by remember { mutableStateOf(false) }
                     Column(
-                        Modifier.fillMaxWidth().padding(14.dp),
+                        Modifier.fillMaxWidth().animateContentSize().padding(vertical=8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(
@@ -507,11 +511,14 @@ internal fun NativeSupportScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(ticket.reference, color = NaxaGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(ticket.status, color = NaxaInk.copy(alpha = .6f), fontSize = 10.sp)
+                            Text(ticket.status.replace("_"," "),color=NaxaMuted,style=MaterialTheme.typography.labelMedium)
                         }
-                        Text(ticket.subject, color = NaxaInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Catégorie : ${ticket.category}", color = NaxaInk.copy(alpha = .65f), fontSize = 11.sp)
-                        Button(
+                        TextButton({open=!open},Modifier.fillMaxWidth()) {
+                            Text(ticket.subject, Modifier.weight(1f), color=NaxaInk,style=MaterialTheme.typography.titleMedium)
+                            Icon(if(open)Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if(open)"Réduire" else "Détails")
+                        }
+                        if(open) Text("Catégorie · "+ticket.category.replace("_"," "),color=NaxaMuted,style=MaterialTheme.typography.bodyMedium)
+                        if (ticket.status !in setOf("resolu","ferme")) OutlinedButton(
                             onClick = { requestCall(ticket.id) },
                             enabled = !openingTicket && currentCall == null && ticket.status !in setOf("resolu", "ferme"),
                             modifier = Modifier.fillMaxWidth()
@@ -521,41 +528,44 @@ internal fun NativeSupportScreen(
             }
 
             Text(
-                "Le canal audio est privé. Le partage est déclenché séparément par l’utilisateur ; aucune image ni vidéo n’est stockée par NAXA.",
-                color = NaxaInk.copy(alpha = .55f),
-                fontSize = 10.sp
+                "Votre accord est requis avant chaque partage d’écran.",
+                color = NaxaMuted,
+                fontSize = 13.sp
             )
         }
     }
 
     if (newTicketVisible) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { if (!creating) newTicketVisible = false },
-            title = { Text("Nouvelle demande d’assistance") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true,
+                confirmValueChange={ !creating || it!=androidx.compose.material3.SheetValue.Hidden })
+        ) {
+            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AccountHeading("Nouvelle demande",Icons.Rounded.SupportAgent)
                     OutlinedTextField(
-                        value = subject,
+                        value = subject,enabled=!creating,
                         onValueChange = { subject = it },
                         label = { Text("Sujet (5–100 caractères)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
-                        value = message,
+                        value = message,enabled=!creating,
                         onValueChange = { message = it },
                         label = { Text("Décrivez votre demande") },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
-                }
-            },
-            confirmButton = {
-                TextButton(
+                ticketError?.let { SupportErrorCard(it) }
+                Button(
+                    modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),
                     enabled = !creating && subject.trim().length in 5..100 && message.trim().isNotEmpty(),
                     onClick = {
-                        scope.launch {
+                        if (!creating) {
                             creating = true
+                            scope.launch {
                             ticketError = null
                             try {
                                 val created = repository.createTicket("technique", subject, message)
@@ -568,14 +578,13 @@ internal fun NativeSupportScreen(
                             } finally {
                                 creating = false
                             }
+                            }
                         }
                     }
                 ) { Text(if (creating) "Création…" else "Envoyer la demande") }
-            },
-            dismissButton = {
                 TextButton(onClick = { newTicketVisible = false }, enabled = !creating) { Text("Annuler") }
             }
-        )
+        }
     }
 }
 

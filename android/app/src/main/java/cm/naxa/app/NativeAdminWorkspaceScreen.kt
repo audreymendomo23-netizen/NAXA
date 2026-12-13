@@ -108,6 +108,7 @@ internal fun NativeAdminWorkspaceScreen(
     ) + nativeAdminSections.map {
         workspaceDestination(it.title)
     } + administrationPages.keys.map { workspaceDestination(it) } + workspaceDestination("Abonnements partenaires")
+    val sections=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     NaxaWorkspaceScaffold(
         title = "Administration",
         destinations = destinations,
@@ -120,32 +121,34 @@ internal fun NativeAdminWorkspaceScreen(
         )
     ) { innerPadding ->
         NaxaReadingPane(Modifier.fillMaxSize().padding(innerPadding)) {
-            if (selectedSection == 0) {
-                NativeAdminDashboardScreen(
-                    repository = repository,
-                    deepLinkNotice = deepLinkNotice,
-                    onOpenNotifications = onOpenNotifications,
-                    onLogout = onLogout
-                )
-            } else if (selectedSection == destinations.lastIndex) {
-                SubscriptionPage(operations)
-            } else if (selectedSection > nativeAdminSections.size) {
-                val page = administrationPages.entries.elementAt(selectedSection - nativeAdminSections.size - 1)
-                RegisterPage(operations,page.value,page.key)
-            } else {
-                val section = nativeAdminSections[selectedSection - 1]
-                val source = when (selectedSection) {
-                    1 -> Register.OFFICE
-                    2 -> Register.PROMOTERS
-                    3 -> Register.PARTNER
-                    4 -> Register.PAYMENTS
-                    5 -> Register.ORDERS
-                    else -> Register.AUDIT
-                }
-                when (selectedSection) {
-                    2 -> PromoterContracts(operations)
-                    6 -> RegisterPage(operations, source, "Journal d’audit") { NetworkReport(operations) }
-                    else -> RegisterPage(operations, source, section.title)
+            sections.SaveableStateProvider(selectedSection) {
+                if (selectedSection == 0) {
+                    NativeAdminDashboardScreen(
+                        repository = repository,
+                        deepLinkNotice = deepLinkNotice,
+                        onOpenNotifications = onOpenNotifications,
+                        onLogout = onLogout
+                    )
+                } else if (selectedSection == destinations.lastIndex) {
+                    SubscriptionPage(operations)
+                } else if (selectedSection > nativeAdminSections.size) {
+                    val page = administrationPages.entries.elementAt(selectedSection - nativeAdminSections.size - 1)
+                    RegisterPage(operations,page.value,page.key)
+                } else {
+                    val section = nativeAdminSections[selectedSection - 1]
+                    val source = when (selectedSection) {
+                        1 -> Register.OFFICE
+                        2 -> Register.PROMOTERS
+                        3 -> Register.PARTNER
+                        4 -> Register.PAYMENTS
+                        5 -> Register.ORDERS
+                        else -> Register.AUDIT
+                    }
+                    when (selectedSection) {
+                        2 -> PromoterContracts(operations)
+                        6 -> RegisterPage(operations, source, "Journal d’audit") { NetworkReport(operations) }
+                        else -> RegisterPage(operations, source, section.title)
+                    }
                 }
             }
         }

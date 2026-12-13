@@ -1,6 +1,14 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,6 +30,8 @@ private fun fcfa(value: Long) = NumberFormat.getIntegerInstance(Locale.FRANCE).f
 internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
     val id = till.getString("id")
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    var stage by remember(id) { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<CounterState?>(null) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -48,6 +58,8 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
                 state = null
                 notice = result
                 state = ops.counterState(id)
+                if (state?.draft == null) stage=0
+                if (result!=null) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 state = null
@@ -77,63 +89,112 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
     val draft = current?.draft
     val value = amount.toLongOrNull()?.takeIf { it >= 0 }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(till.getString("nom"), style = MaterialTheme.typography.titleLarge)
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                WorkHeadline(till.getString("nom"),when {
+                    current==null -> "Comptoir"
+                    session==null -> "Session fermée"
+                    draft==null -> "Session ouverte"
+                    else -> "Vente en cours"
+                })
+            }
+            FilledTonalIconButton({ perform() }, enabled=!busy) {
+                Icon(Icons.Rounded.Refresh,"Vérifier la caisse")
+            }
+        }
         notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        OutlinedButton({ perform() }, enabled = !busy) { Text("Vérifier la caisse") }
+
         if (current == null) return@Column
         if (session != null) Text("Fond initial · " + fcfa(session.getLong("fond_initial")))
         if (draft != null) {
             val sale = draft.getString("id")
             val lines = draft.getJSONArray("vente_lignes")
             val total = draft.getLong("total_net")
-            if (!busy) CounterBarcodeCapture { search(it) }
-            OutlinedTextField(query, { query = it; matches = emptyList() }, label = { Text("Produit ou référence") }, enabled = !busy)
-            TextButton({ search() }, enabled = !busy && query.isNotBlank()) { Text("Rechercher") }
-            matches.forEach { product ->
-                OutlinedButton({
-                    perform {
-                        ops.counterCall("vente_ajouter_produit", JSONObject().put("p_vente", sale)
-                            .put("p_produit", product.getString("produit_id")).put("p_quantite", 1))
-                        query = ""
-                        "Produit ajouté."
-                    }
-                }, enabled = !busy && product.optInt("quantite") > 0) {
-                    Text("+ " + product.getString("nom") + " " + product.optString("dosage", "") + " · " + fcfa(product.getLong("prix")))
+            Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=MaterialTheme.shapes.large,modifier=Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp).animateContentSize(),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                    Text("Total du panier · "+lines.length()+" ligne"+(if(lines.length()>1)"s" else ""),style=MaterialTheme.typography.labelLarge)
+                    Text(fcfa(total), style=MaterialTheme.typography.headlineMedium)
                 }
             }
-            Text("Panier", style = MaterialTheme.typography.titleMedium)
-            for (i in 0 until lines.length()) {
-                val line = lines.getJSONObject(i)
-                val product = line.optJSONObject("produits")
-                val name = product?.optString("nom").orEmpty() + " " + product?.optString("dosage", "").orEmpty()
-                Text(name + " × " + line.getInt("quantite") + " · " + fcfa(line.getLong("total_ligne")))
-                TextButton({
-                    ask("Retirer toutes les unités de $name ?") {
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                listOf("Produits","Panier","Espèces").forEachIndexed { index,label ->
+                    FilterChip(selected=stage==index, enabled=!busy,
+                        onClick={ stage=index; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                        label={Text(label)},modifier=Modifier.heightIn(min=48.dp))
+                }
+            }
+            if (stage==0) {
+                if (!busy) CounterBarcodeCapture { search(it) }
+                OutlinedTextField(query, { query = it; matches = emptyList() },Modifier.fillMaxWidth(),singleLine=true,leadingIcon={Icon(Icons.Rounded.Search,null)}, label = { Text("Produit ou référence") }, enabled = !busy)
+                Button({ search() }, modifier=Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy && query.isNotBlank()) { Text("Rechercher") }
+                matches.forEach { product ->
+                    OutlinedButton({
                         perform {
-                            ops.counterCall("vente_produit_retirer", JSONObject().put("p_vente", sale)
-                                .put("p_produit", line.getString("produit_id")))
-                            "Panier actualisé."
+                            ops.counterCall("vente_ajouter_produit", JSONObject().put("p_vente", sale)
+                                .put("p_produit", product.getString("produit_id")).put("p_quantite", 1))
+                            query = ""
+                            "Produit ajouté."
+                        }
+                    }, enabled = !busy && product.optInt("quantite") > 0) {
+                        Text("+ " + product.getString("nom") + " " + product.optString("dosage", "") + " · " + fcfa(product.getLong("prix")))
+                    }
+                }
+                if(lines.length()>0) OutlinedButton({stage=1},Modifier.fillMaxWidth(),enabled=!busy) { Text("Vérifier le panier") }
+            }
+            if(stage==1) {
+                if(lines.length()==0) WorkEmpty("Votre panier est vide.")
+                for (i in 0 until lines.length()) {
+                    val line = lines.getJSONObject(i)
+                    val product = line.optJSONObject("produits")
+                    val name = product?.optString("nom").orEmpty() + " " + product?.optString("dosage", "").orEmpty()
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name + " × " + line.getInt("quantite"),style=MaterialTheme.typography.titleMedium)
+                            Text(fcfa(line.getLong("total_ligne")),style=MaterialTheme.typography.titleLarge)
+                        }
+                    TextButton({
+                        ask("Retirer toutes les unités de $name ?") {
+                            perform {
+                                ops.counterCall("vente_produit_retirer", JSONObject().put("p_vente", sale)
+                                    .put("p_produit", line.getString("produit_id")))
+                                "Panier actualisé."
+                            }
+                        }
+                    }, enabled = !busy) { Text("Retirer",color=MaterialTheme.colorScheme.error) }
+                    }
+                    HorizontalDivider()
+                }
+                Button({ stage=2 },Modifier.fillMaxWidth().heightIn(min=52.dp), enabled=!busy && total>0 && lines.length()>0) {
+                    Text("Passer au règlement")
+                }
+                TextButton({
+                    ask("Abandonner ce panier ?") {
+                        perform {
+                            ops.counterCall("vente_brouillon_abandonner", JSONObject().put("p_vente", sale))
+                            "Panier abandonné."
                         }
                     }
-                }, enabled = !busy) { Text("Retirer") }
+                }, enabled = !busy) { Text("Abandonner le panier",color=MaterialTheme.colorScheme.error) }
             }
-            Text("Total · " + fcfa(total), style = MaterialTheme.typography.headlineSmall)
-            TextButton({
-                ask("Abandonner ce panier ?") {
-                    perform {
-                        ops.counterCall("vente_brouillon_abandonner", JSONObject().put("p_vente", sale))
-                        "Panier abandonné."
-                    }
+            if (stage!=2) return@Column
+        }
+        if (session!=null && draft==null) {
+            Button({
+                perform {
+                    ops.counterCall("vente_creer", JSONObject().put("p_session", session.getString("id")).put("p_client", JSONObject.NULL))
+                    "Vente créée."
                 }
-            }, enabled = !busy) { Text("Abandonner le panier") }
+            },Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy) { Text("Nouvelle vente") }
+            HorizontalDivider()
+            Text("Fin de service",style=MaterialTheme.typography.titleMedium)
         }
         val label = when {
             session == null -> "Fond initial"
             draft == null -> "Montant compté à la clôture"
             else -> "Espèces reçues"
         }
-        OutlinedTextField(amount, { amount = it.filter(Char::isDigit).take(12) }, enabled = !busy,
+        OutlinedTextField(amount, { amount = it.filter(Char::isDigit).take(12) },Modifier.fillMaxWidth(),singleLine=true, enabled = !busy,
             label = { Text("$label (FCFA)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         when {
             session == null -> Button({
@@ -143,12 +204,6 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
                 }
             }, enabled = !busy && value != null) { Text("Ouvrir la session") }
             draft == null -> {
-                Button({
-                    perform {
-                        ops.counterCall("vente_creer", JSONObject().put("p_session", session.getString("id")).put("p_client", JSONObject.NULL))
-                        "Vente créée."
-                    }
-                }, enabled = !busy) { Text("Nouvelle vente") }
                 OutlinedTextField(adjustment, { adjustment = it }, enabled = !busy, label = { Text("Justification d’écart éventuel") })
                 OutlinedButton({
                     ask("Clôturer la session avec $amount FCFA ?") {
@@ -163,7 +218,8 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
             else -> {
                 val total = draft.getLong("total_net")
                 val enough = value != null && value >= total && total > 0
-                if (enough) Text("À rendre · " + fcfa(requireNotNull(value) - total))
+                if (enough) Text("À rendre · " + fcfa(requireNotNull(value) - total),style=MaterialTheme.typography.titleLarge)
+                else if(value!=null && value<total) Text("Reste à recevoir · "+fcfa(total-value),color=MaterialTheme.colorScheme.error)
                 Button({
                     ask("Encaisser " + fcfa(total) + " en espèces ?") {
                         perform {
@@ -172,7 +228,7 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
                             "Encaissement confirmé · Monnaie " + fcfa(result.getLong("monnaie_rendue"))
                         }
                     }
-                }, enabled = !busy && enough && draft.getJSONArray("vente_lignes").length() > 0) { Text("Encaisser") }
+                }, modifier=Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy && enough && draft.getJSONArray("vente_lignes").length() > 0) { Text("Encaisser") }
             }
         }
     }

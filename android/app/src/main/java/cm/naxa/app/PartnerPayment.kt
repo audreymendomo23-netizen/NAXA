@@ -77,18 +77,17 @@ internal fun PartnerPayment(ops: NativeOperations, receipt: JSONObject, refresh:
             "financially_confirmed" -> {
                 val proof=state?.optJSONObject("confirmation")
                 if (proof!=null && proof.optLong("amount")==total && proof.valueOfField("receiptNumber").isNotBlank()) {
-                    Text("Paiement confirmé · "+proof.getString("receiptNumber"),color=NaxaGreen)
+                    FinanceStatus("Paiement confirmé · "+proof.getString("receiptNumber"),verified=true)
                     Text(proof.valueOfField("merchantName")+" · "+proof.valueOfField("confirmedAt"))
                 } else Text("Reçu à vérifier auprès du partenaire")
             }
-            "manual_review" -> Text("Déclaration en vérification")
-            "awaiting_pair" -> Text("En attente du rapprochement marchand")
+            "manual_review" -> FinanceStatus("Déclaration en vérification")
+            "awaiting_pair" -> FinanceStatus("En attente du rapprochement marchand")
             "not_submitted","intent_active" -> if (receipt.partnerPayable(Instant.now())) {
                 val d=details
                 val channel=state?.valueOfField("intentChannel").orEmpty()
                 if (status=="intent_active" && d!=null && d.validIntent(channel,total,Instant.now())) {
-                    Text(d.getString("merchant_name")+" · Code "+d.getString("merchant_code"))
-                    Text("Montant à régler · $total FCFA")
+                    FinanceTotals("Montant à régler", "$total FCFA", d.getString("merchant_name")+" · Code "+d.getString("merchant_code"))
                     Button(enabled=!busy,onClick={
                         if (receipt.partnerPayable(Instant.now()) && d.validIntent(channel,total,Instant.now()))
                             runCatching { context.startActivity(Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",d.getString("ussd"),null))) }
@@ -108,13 +107,13 @@ internal fun PartnerPayment(ops: NativeOperations, receipt: JSONObject, refresh:
                 } else {
                     for ((mode,label) in listOf("orange_money" to "Orange Money","mtn_momo" to "MTN MoMo")) {
                         if (status=="intent_active" && channel!=mode) continue
-                        OutlinedButton(enabled=!busy,onClick={ runAction {
+                        OutlinedButton(modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=!busy,onClick={ runAction {
                             check(receipt.partnerPayable(Instant.now()))
                             val result=api.partnerDetails(id,mode)
                             check(result.validIntent(mode,total,Instant.now()))
                             details=result
                             state=api.partnerState(id)
-                        } }) { Text(label) }
+                        } }) { FinanceProvider(mode,label) }
                     }
                 }
                 if (status=="intent_active") TextButton(enabled=!busy,onClick={ confirm=true }) { Text("Annuler le choix électronique") }

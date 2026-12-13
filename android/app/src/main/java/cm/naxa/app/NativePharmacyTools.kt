@@ -141,7 +141,7 @@ private fun ToolsContent(ops:NativeOperations,back:()->Unit,tools:List<PharmacyT
             TextButton(enabled=!busy,onClick={ if(selected!=null) { selected=null; notice="" } else back() }) { Text("Retour") }
             TextButton(enabled=!busy,onClick={ version++; notice="" }) { Text("Actualiser") }
         }
-        Text(if(ops.profile.effectiveRole=="pharmacien") "Poste Pharmacien" else "Outils de l’officine",style=MaterialTheme.typography.headlineSmall)
+        WorkHeadline(tool.title,if(ops.profile.effectiveRole=="pharmacien") "Poste pharmacien" else "Officine")
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             tools.forEach { t -> FilterChip(tool==t,{ tool=t; selected=null; notice="" },{ Text(t.title) },enabled=!busy) }
         }
@@ -157,7 +157,7 @@ private fun ToolsContent(ops:NativeOperations,back:()->Unit,tools:List<PharmacyT
             }
             val rows=data
             if(error) Text("Données indisponibles ou accès expiré. Vérifiez votre affectation et actualisez.")
-            else if(rows==null) LinearProgressIndicator()
+            else if(rows==null) NaxaLoadingRows(Modifier.fillMaxWidth())
             else {
                 if(tool==PharmacyTool.INBOX && item!=null) {
                     var body by remember { mutableStateOf("") }
@@ -168,30 +168,39 @@ private fun ToolsContent(ops:NativeOperations,back:()->Unit,tools:List<PharmacyT
                         check(isNaxaUuid(ops.send("repondre_message",JSONObject().put("p_fil",item).put("p_corps",body.trim())).trim().trim('"')))
                     } }) { Text("Envoyer") }
                 }
-                if(rows.isEmpty()) Text("Aucun élément accessible pour cette sélection.")
+                if(rows.isEmpty()) WorkEmpty("Aucun élément accessible pour cette sélection.")
                 LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     items(rows) { r ->
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                                 when(tool) {
                                     PharmacyTool.INBOX -> if(item==null) {
-                                        Text(r.getString("libelle")+" · "+r.optInt("non_lus")+" non lu(s)")
+                                        Text(r.getString("libelle"),style=MaterialTheme.typography.titleMedium)
+                                        if(r.optInt("non_lus")>0) Text(r.optInt("non_lus").toString()+" non lu(s)",style=MaterialTheme.typography.labelLarge,color=NaxaGreen)
                                         Text(r.parts("dernier_message","date_dernier_message"))
                                         OutlinedButton(enabled=!busy,onClick={ selected=r.getString("fil_id"); notice="" }){ Text("Ouvrir la conversation") }
                                     } else { Text(r.parts("expediteur","created_at")); Text(r.getString("corps")) }
                                     PharmacyTool.FOLLOW -> Unit
                                     PharmacyTool.REVIEW -> {
-                                        Text("Ordonnance "+r.getString("id").take(8)+" · "+r.getString("created_at"))
+                                        Text("Ordonnance "+r.getString("id").take(8),style=MaterialTheme.typography.titleLarge)
+                                        Text(workDate(r.getString("created_at")),style=MaterialTheme.typography.bodyMedium,color=NaxaMuted)
                                         if(item==null) OutlinedButton(enabled=!busy,onClick={ selected=r.getString("id"); notice="" }) { Text("Examiner") }
                                         else PrescriptionReview(ops,id,r,busy,::update)
                                     }
                                     PharmacyTool.SERVICES -> {
                                         if (r.has("stock")) {
-                                            Text("Indicateurs visibles pour cette officine",style=MaterialTheme.typography.titleMedium)
-                                            Text("Références à 5 unités ou moins · "+r.getInt("stock"))
-                                            Text("Réservations en attente ou confirmées · "+r.getInt("reservations"))
-                                            Text("Jusqu’à 1 000 lignes visibles par indicateur.")
-                                            Text("Affectations accordées par vous · "+r.getInt("assignments")+" (500 maximum)")
+                                            Text("Activité de l’officine",style=MaterialTheme.typography.titleLarge)
+                                            listOf("Références à 5 unités ou moins" to "stock",
+                                                "Réservations en attente ou confirmées" to "reservations",
+                                                "Affectations accordées par vous" to "assignments").forEach { (label,field) ->
+                                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                                    Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge)
+                                                    Text(r.getInt(field).toString(),style=MaterialTheme.typography.headlineSmall)
+                                                }
+                                                HorizontalDivider()
+                                            }
+                                            Text("Jusqu’à 1 000 références, 1 000 réservations et 500 affectations.",
+                                                style=MaterialTheme.typography.bodySmall,color=NaxaMuted)
                                         } else {
                                             Text(r.parts("fonction","statut").replace('_',' '))
                                             Text("Début · "+r.valueOfField("commence_at"))

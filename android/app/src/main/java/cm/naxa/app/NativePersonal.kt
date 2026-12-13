@@ -1,6 +1,9 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -36,12 +39,19 @@ internal fun ProfessionalProfile(ops: NativeOperations, back: () -> Unit) {
         verticalArrangement=Arrangement.spacedBy(12.dp)) {
         TextButton(onClick=back) { Text("Retour") }
         Text("Mon profil",style=MaterialTheme.typography.headlineMedium)
-        Text(ops.profile.effectiveRole.replace('_',' '),color=NaxaGreen)
+        Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.primaryContainer) {
+            Text(ops.profile.effectiveRole.replace('_',' '),Modifier.padding(horizontal=16.dp,vertical=8.dp),
+                style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onPrimaryContainer)
+        }
         if (busy) NaxaLoadingRows(Modifier.fillMaxWidth())
-        if (message.isNotBlank()) Text(message)
+        if (message.isNotBlank()) CareNotice(message)
         if (fields.isNotEmpty()) {
             labels.forEach { (key,label) ->
-                OutlinedTextField(fields.getValue(key),{ fields=fields+(key to it) },Modifier.fillMaxWidth(),
+                if (!admin) {
+                    Text(label,style=MaterialTheme.typography.labelLarge,color=NaxaMuted)
+                    Text(fields.getValue(key).ifBlank { "Non renseigné" },style=MaterialTheme.typography.titleMedium)
+                    HorizontalDivider()
+                } else OutlinedTextField(fields.getValue(key),{ fields=fields+(key to it) },Modifier.fillMaxWidth(),
                     label={ Text(label) },singleLine=true,readOnly=!admin,enabled=!busy)
             }
             if (admin) Button(enabled=!busy,onClick={
@@ -81,7 +91,7 @@ internal fun ScheduleForm(ops: NativeOperations, row: JSONObject?, busy: Boolean
     var times by remember { mutableStateOf(row?.optJSONArray("heures")?.join(", ")?.replace("\"","").orEmpty()) }
     var reminders by remember { mutableStateOf(row?.optBoolean("rappels")==true) }
     val hours=times.split(",").map { it.trim() }
-    Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.animateContentSize(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick={ show=!show }) { Text(if (show) "Fermer" else if (row==null) "Ajouter une posologie" else "Modifier") }
         if (show) {
             OutlinedTextField(name,{name=it.take(100)},label={ Text("Médicament") })
@@ -89,9 +99,20 @@ internal fun ScheduleForm(ops: NativeOperations, row: JSONObject?, busy: Boolean
             OutlinedTextField(unit,{unit=it.take(40)},label={ Text("Unité") })
             OutlinedTextField(times,{times=it},label={ Text("Heures de Douala · HH:MM, HH:MM") },isError=times.isNotEmpty() && !validHours(hours))
             Text("De 1 à 8 horaires distincts, séparés par des virgules.")
-            Row {
-                Checkbox(checked=reminders,onCheckedChange={ reminders=it })
-                Text("Rappels sur les appareils déjà abonnés",Modifier.padding(top=10.dp))
+            if(validHours(hours)) {
+                hours.sorted().chunked(3).forEach { group ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        group.forEach { hour ->
+                            Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=MaterialTheme.shapes.large,modifier=Modifier.weight(1f)) {
+                                Text(hour,Modifier.padding(10.dp),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Switch(checked=reminders,onCheckedChange={ reminders=it },enabled=!busy)
+                Text("Rappels sur les appareils déjà abonnés")
             }
             Button(enabled=!busy && name.isNotBlank() && dose.isNotBlank() && unit.isNotBlank() && validHours(hours),onClick={
                 save { ops.schedule(row?.getString("id"),name,dose,unit,hours,reminders)

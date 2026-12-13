@@ -9,6 +9,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.rounded.History
@@ -85,11 +91,15 @@ internal fun NativeCourierWorkspaceScreen(
         title = "Livraisons",
         destinations = listOf(
             WorkspaceDestination("Courses", Icons.Outlined.LocalShipping, Icons.Rounded.LocalShipping),
-            WorkspaceDestination("Historique", Icons.Outlined.History, Icons.Rounded.History)
+            WorkspaceDestination("Historique", Icons.Outlined.History, Icons.Rounded.History),
+            WorkspaceDestination("Alertes", Icons.Outlined.Notifications, Icons.Rounded.Notifications),
+            WorkspaceDestination("Profil", Icons.Outlined.Person, Icons.Rounded.Person)
         ),
         selected = if (includeHistory) 1 else 0,
         onSelect = {
-            if (busyMission == null && includeHistory != (it == 1)) {
+            if (it==2 && busyMission==null) onOpenNotifications()
+            else if(it==3 && busyMission==null) onProfile()
+            else if (busyMission == null && includeHistory != (it == 1)) {
                 missions = emptyList()
                 loading = true
                 includeHistory = it == 1
@@ -111,7 +121,7 @@ internal fun NativeCourierWorkspaceScreen(
             ) {
                 item {
                     Text(
-                        if (includeHistory) "Historique des courses" else "Courses en cours",
+                        if (includeHistory) "Mon activité" else if (loading || error!=null) "Mes courses" else "Mes courses · ${missions.size}",
                         style = MaterialTheme.typography.headlineSmall
                     )
                 }
@@ -190,7 +200,7 @@ private fun CourierMissionCard(
     }
     Card(colors = CardDefaults.cardColors(containerColor = NaxaCard), shape = MaterialTheme.shapes.large) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(courierStatus(mission.status), color = NaxaGreen, style = MaterialTheme.typography.titleMedium)
+            MissionMilestones(mission.status,courierStatus(mission.status))
             Text("Commande n° ${mission.reservationId.take(8)}", color = NaxaMuted)
             val place = listOfNotNull(mission.address, mission.district, mission.city).joinToString(" · ")
             Text(
@@ -199,8 +209,9 @@ private fun CourierMissionCard(
                 fontSize = 20.sp
             )
             mission.landmark?.let { Text("Repère · $it", color = NaxaMuted) }
+            HorizontalDivider()
             mission.paymentStatus?.let { Text("Paiement · ${courierPaymentStatus(it)}", color = NaxaMuted) }
-            mission.orderTotal?.let { Text("Commande · ${money(it)}", style = MaterialTheme.typography.titleSmall) }
+            mission.orderTotal?.let { Text("Commande · ${money(it)}", style = MaterialTheme.typography.titleMedium) }
             mission.deliveryFee?.let { Text("Livraison · ${money(it)}") }
 
             val phone = mission.phone?.filter { it.isDigit() || it == '+' }?.takeIf { it.length in 7..16 }
@@ -208,7 +219,7 @@ private fun CourierMissionCard(
                 OutlinedButton(
                     onClick = { openCourierIntent(context, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)), onIntentError) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                ) { Text("Appeler le client") }
+                ) { Icon(Icons.Rounded.Call,null); Spacer(Modifier.width(10.dp)); Text("Appeler le client") }
             }
             if (destination != null) {
                 val map = Uri.parse("https://www.google.com/maps/dir/").buildUpon()
@@ -222,7 +233,11 @@ private fun CourierMissionCard(
                         containerColor = MaterialTheme.colorScheme.tertiary,
                         contentColor = MaterialTheme.colorScheme.onTertiary
                     )
-                ) { Text(if (mission.status == "accepted") "Itinéraire vers la pharmacie" else "Itinéraire vers le client") }
+                ) {
+                    Icon(Icons.Rounded.Directions,null)
+                    Spacer(Modifier.width(10.dp))
+                    Text(if (mission.status == "accepted") "Itinéraire vers la pharmacie" else "Itinéraire vers le client")
+                }
             }
 
             when (mission.status) {
@@ -261,6 +276,7 @@ private fun CourierCashForm(due: Long, enabled: Boolean, onDeclare: (Long) -> Un
         singleLine = true,
         modifier = Modifier.fillMaxWidth()
     )
+    if(amount!=null) Text("Monnaie à rendre · ${money(amount-due)}",style=MaterialTheme.typography.titleMedium)
     CourierAction("Déclarer les espèces reçues", enabled && amount != null) {
         amount?.let(onDeclare)
     }
@@ -340,10 +356,11 @@ private fun CourierPerformance(repository: CourierRepository) {
         Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.extraLarge) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Mes 30 derniers jours", style = MaterialTheme.typography.titleLarge)
-                listOf("total" to "Missions", "acceptance_rate" to "Acceptation (%)",
+                CourierAcceptance(report.valueOfField("total").toLongOrNull(),report.valueOfField("acceptance_rate").toDoubleOrNull())
+                listOf("delivered" to "Livrées", "in_progress" to "En cours",
                     "avg_accept_minutes" to "Prise en charge (min)", "avg_delivery_minutes" to "Livraison (min)").forEach { (key, label) ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(label)
+                        Text(label,Modifier.weight(1f))
                         Text(if (report.isNull(key)) "—" else report.getString(key), style = MaterialTheme.typography.titleMedium)
                     }
                 }

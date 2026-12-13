@@ -1,5 +1,8 @@
 package cm.naxa.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -59,8 +62,8 @@ internal fun ClientPreferences(user: String, page: String, back: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(back) { Text(tr("Retour","Back")) }
-        Text(if (language) tr("Langue","Language") else tr("Moyen de paiement","Payment method"),
-            style = MaterialTheme.typography.headlineMedium)
+        AccountHeading(if (language) tr("Langue","Language") else tr("Moyen de paiement","Payment method"),
+            if(language) Icons.Rounded.Translate else Icons.Rounded.Payments)
         if (!language && saved == null) {
             LinearProgressIndicator()
             return@Column
@@ -69,8 +72,10 @@ internal fun ClientPreferences(user: String, page: String, back: () -> Unit) {
             else mapOf("mtn_momo" to "MTN MoMo", "orange_money" to "Orange Money", "cash" to tr("Espèces","Cash"))
         options.forEach { (key, label) ->
             val selected = if (language) en == (key == "en") else choice.method == key
-            Surface(shape = RoundedCornerShape(24.dp), color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceVariant) {
+            val tone by androidx.compose.animation.animateColorAsState(if(selected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surface,label="Sélection")
+            Surface(shape = RoundedCornerShape(24.dp), color = tone,contentColor=NaxaInk,
+                border=androidx.compose.foundation.BorderStroke(if(selected)2.dp else 1.dp,if(selected)NaxaGreen else MaterialTheme.colorScheme.outlineVariant)) {
                 Row(Modifier.fillMaxWidth().selectable(selected, !busy, Role.RadioButton) {
                     message = ""
                     if (language) {
@@ -80,7 +85,8 @@ internal fun ClientPreferences(user: String, page: String, back: () -> Unit) {
                 }.padding(18.dp),verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected, null)
                     Spacer(Modifier.width(14.dp))
-                    Text(label,style = MaterialTheme.typography.titleMedium)
+                    Text(label,style = MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
+                    if(!language) Icon(if(key=="cash") Icons.Rounded.Payments else Icons.Rounded.PhoneAndroid,null)
                 }
             }
         }

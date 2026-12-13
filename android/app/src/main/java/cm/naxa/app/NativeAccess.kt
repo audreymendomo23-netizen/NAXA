@@ -1,6 +1,11 @@
 package cm.naxa.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,9 +37,9 @@ internal fun InvitationScreen(ops: NativeOperations, back: ()->Unit, accepted:(N
     var confirm by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     val link=invitationLink(url,BuildConfig.NAXA_BASE_URL)
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         TextButton(onClick=back,enabled=!busy) { Text("Retour") }
-        Text("Invitation professionnelle",style=MaterialTheme.typography.headlineMedium)
+        AccountBanner(R.drawable.naxa_record,"Invitation professionnelle")
         Text("Utilisez le compte qui a reçu l’invitation de l’officine ou du centre d’examens.")
         OutlinedTextField(url,{ url=it.take(1024) },Modifier.fillMaxWidth(),label={ Text("Coller le lien d’invitation") },
             singleLine=true,visualTransformation=PasswordVisualTransformation(),enabled=!busy)
@@ -90,7 +95,7 @@ internal fun SubscriptionPage(ops: NativeOperations) {
     }
     LazyColumn(Modifier.fillMaxSize().imePadding(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
-            Text(if (admin) "Règlements à vérifier" else "Mon abonnement",style=MaterialTheme.typography.headlineSmall)
+            AccountHeading(if (admin) "Règlements à vérifier" else "Mon abonnement",Icons.Rounded.ReceiptLong)
             TextButton(onClick={ retry++; message="" },enabled=!busy) { Text("Actualiser") }
             if (message.isNotBlank()) Text(message)
             if (busy) NaxaLoadingRows(Modifier.fillMaxWidth())
@@ -112,7 +117,8 @@ private fun FeeReview(row:JSONObject,busy:Boolean,ops:NativeOperations,submit:(s
     var checked by remember(row) { mutableStateOf(false) }
     var reason by remember(row) { mutableStateOf("") }
     var confirm by remember(row) { mutableStateOf(false) }
-    Text(row.optString("amount_fcfa")+" FCFA · "+row.optString("canal"))
+    Text(row.optString("amount_fcfa")+" FCFA",style=MaterialTheme.typography.headlineMedium)
+    Text(when(val channel=row.optString("canal")){"orange_money"->"Orange Money";"mtn_momo"->"MTN MoMo";else->channel})
     Text(row.optString("payer_account")+" · "+row.optString("transaction_reference"))
     Text(row.optString("paid_at"))
     Row { Checkbox(checked,{ checked=it },enabled=!busy && reason.isBlank()); Text("Encaissement vérifié") }

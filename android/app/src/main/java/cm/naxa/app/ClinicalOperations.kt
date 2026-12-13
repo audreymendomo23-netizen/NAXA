@@ -1,6 +1,9 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -156,13 +159,19 @@ internal fun ClinicalOperationsPage(id:String, ops:NativeOperations, back:()->Un
             catch (_:Exception) { notice = "Résultat incertain. Actualisez avant de réessayer."; lines = null; busy = false }
         }
     }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    var query by remember { mutableStateOf("") }
+    val filtered=lines.orEmpty().filter { it.first.contains(query.trim(),true) || it.second.contains(query.trim(),true) }
+    LazyColumn(Modifier.fillMaxSize().imePadding(),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 TextButton(back) { Text("Retour") }
                 TextButton({ notice=""; refresh++ },enabled=!busy) { Text("Actualiser") }
             }
-            Text(availableModules(ops.profile).getValue(id),style=MaterialTheme.typography.headlineMedium)
+            WorkHeadline(availableModules(ops.profile).getValue(id),when(id) {
+                "assistant"->"Journal personnel"
+                "exams"->"Agenda"
+                else->"Mes préférences"
+            })
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (notice.isNotBlank()) Text(notice)
         }
@@ -179,14 +188,21 @@ internal fun ClinicalOperationsPage(id:String, ops:NativeOperations, back:()->Un
                 if (id=="assistant" && ops.profile.effectiveRole!="responsable_securite") {
                     item { Button(::submit,enabled=!busy) { Text("Préparer une synthèse") } }
                 }
-                if (lines.orEmpty().isEmpty()) item { Text("Aucune entrée disponible.") }
-                items(lines.orEmpty()) { row ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp)) {
+                if(!lines.isNullOrEmpty()) item {
+                    OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
+                        leadingIcon={Icon(Icons.Rounded.Search,null)},label={Text("Filtrer les résultats")})
+                }
+                if(filtered.isEmpty()) item { WorkEmpty("Aucune entrée disponible.") }
+                items(filtered) { row ->
+                    Row(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),
+                        verticalAlignment=Alignment.Top) {
+                        Icon(if(id=="assistant") Icons.Rounded.FactCheck else Icons.Rounded.CalendarMonth,null,tint=NaxaGreen)
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                             Text(row.first,style=MaterialTheme.typography.titleMedium)
-                            Text(row.second)
+                            if(row.second.isNotBlank()) Text(row.second,color=NaxaMuted)
                         }
                     }
+                    HorizontalDivider()
                 }
             }
         }

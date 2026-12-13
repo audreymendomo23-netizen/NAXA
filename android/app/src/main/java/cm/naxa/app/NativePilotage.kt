@@ -1,4 +1,5 @@
 package cm.naxa.app
+import androidx.compose.animation.animateContentSize
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
@@ -33,7 +34,7 @@ internal fun PilotagePage(ops: NativeOperations, back: () -> Unit) = key(ops.pro
             Text("Pilotage indisponible pour ce poste.")
             return@Column
         }
-        Text("Pilotage · " + ops.profile.effectiveRole, style = MaterialTheme.typography.headlineSmall)
+        Text("Pilotage", style = MaterialTheme.typography.headlineSmall)
         val sections = if (admin) Section.entries.toList() else listOf(Section.OVERVIEW, Section.REPORT)
         Choices(sections.map { it.title }, section.title) { title -> section = sections.first { it.title == title } }
         key(section) {
@@ -66,7 +67,7 @@ private fun <T : Any> LoadPanel(request: Any, load: suspend () -> T, display: @C
     }
     val data = result?.getOrNull()
     when {
-        result == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        result == null -> NaxaLoadingRows(label="Chargement du bilan")
         data == null -> {
             Text("Données indisponibles. Vérifiez votre accès et la connexion.")
             OutlinedButton({ attempt++ }) { Text("Réessayer") }
@@ -93,25 +94,25 @@ private fun Indicators(ops: NativeOperations, reload: Int, report: Boolean, admi
         }) { (data, accounts) ->
             val metrics = remember(data) { data.pilotMetrics(accounts) }
             val series = data.optJSONArray("serie")?.marketRecords().orEmpty()
-            val peak = series.maxOfOrNull { it.optInt("reservations") }?.coerceAtLeast(1) ?: 1
+            var details by remember { mutableStateOf(false) }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
                 if (admin && accounts == null) item { Text("Indicateurs de comptes indisponibles.") }
                 if (report) item {
                     PilotageExports(ops.profile.effectiveRole, period, metrics)
                 }
-                items(metrics) { metric ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(metric.title, Modifier.weight(1f))
-                            Text(metric.display(), style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
+                item {
+                    FinanceTotals("Chiffre d’affaires",metrics.first().display()+" FCFA",
+                        if(period==1) "Sur un jour" else "Sur $period jours")
                 }
-                if (series.isNotEmpty()) item { Text("Réservations quotidiennes", style = MaterialTheme.typography.titleMedium) }
-                items(series) { point ->
-                    Text(point.pilotValue("jour") + " · " + point.pilotValue("reservations"))
-                    LinearProgressIndicator(progress = { (point.optInt("reservations").toFloat() / peak).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth())
+                if(series.isNotEmpty()) item { FinanceSeries(series) }
+                items(metrics.drop(1)) { metric ->
+                    FinanceRow(metric.title,metric.display())
+                }
+                if(series.isNotEmpty()) item {
+                    TextButton({details=!details}) { Text(if(details)"Réduire le détail quotidien" else "Toutes les journées") }
+                }
+                if(details) items(series) { point ->
+                    FinanceRow(point.pilotValue("jour"),point.pilotValue("reservations"))
                 }
             }
         }
@@ -176,7 +177,7 @@ private fun Orders(ops: NativeOperations, reload: Int) {
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    Text("${filtered.size} résultat(s) sur les ${rows.size} dossiers chargés · limite 100")
+                    Text("${filtered.size} sur ${rows.size} réservations · 100 maximum",style=MaterialTheme.typography.titleMedium)
                     val review = rows.count { it.optBoolean("stock_decremented") && !it.optBoolean("stock_restored") && it.isNull("consumed_at") }
                     val issues = rows.count { it.optBoolean("stock_restored") && !it.isNull("consumed_at") }
                     Text("Stock à vérifier · $review   Incohérences · $issues")
@@ -184,11 +185,11 @@ private fun Orders(ops: NativeOperations, reload: Int) {
                 items(filtered, key = { it.getString("id") }) { row ->
                     val id = row.getString("id")
                     var expanded by remember { mutableStateOf(false) }
-                    Card(Modifier.fillMaxWidth()) {
+                    Card(Modifier.fillMaxWidth().animateContentSize()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text((row.optJSONObject("pharmacies")?.pilotValue("nom") ?: "Pharmacie") +
                                 " · " + row.pilotValue("statut"), style = MaterialTheme.typography.titleMedium)
-                            Text(row.pilotValue("mode") + " · " + row.pilotValue("total") + " FCFA")
+                            Text(row.pilotValue("mode") + " · " + row.pilotValue("total") + " FCFA",style=MaterialTheme.typography.titleLarge)
                             Text(id, style = MaterialTheme.typography.bodySmall)
                             Text("Paiement · " + row.pilotValue("paiement_statut") + " · " + row.pilotValue("paiement_mode"))
                             TextButton({ expanded = !expanded }) { Text(if (expanded) "Réduire" else "Produits et historique") }

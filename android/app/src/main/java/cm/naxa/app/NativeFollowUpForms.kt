@@ -1,4 +1,5 @@
 package cm.naxa.app
+import androidx.compose.ui.unit.dp
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,31 +57,41 @@ internal fun FollowApplication(ops: NativeOperations, existing: JSONObject?, sub
     val fields=remember { mutableStateMapOf<String,String>() }
     fun value(k: String)=fields[k] ?: existing?.valueOfField(k).orEmpty()
     var date by remember { mutableStateOf(value("verification_expires_at").take(10)) }
-    Text("Demande d’agrément",style=MaterialTheme.typography.titleLarge)
+    Text("Demande d’agrément",style=MaterialTheme.typography.headlineSmall)
     Text("Cet agrément médical ne donne aucun droit de publication indépendante.")
     if (existing!=null) Text(when {
         expired -> "Agrément expiré. Joignez un justificatif renouvelé."
         existing.optString("verification_status")=="rejected" -> "Demande rejetée"
         else -> "En attente de vérification"
     })
-    FollowChoice(professions,role) { role=it }
-    mapOf("display_name" to "Nom professionnel","registration_number" to "Numéro d’inscription",
-        "issuing_authority" to "Autorité émettrice","specialty" to "Spécialité (facultatif)").forEach { (k,label) ->
-        OutlinedTextField(value(k),{ fields[k]=it.take(if(k=="registration_number")120 else 160) },
-            Modifier.fillMaxWidth(),label={ Text(label) })
-    }
-    OutlinedTextField(date,{date=it.take(10)},Modifier.fillMaxWidth(),label={Text("Expiration éventuelle (AAAA-MM-JJ)")})
+    var second by remember { mutableStateOf(false) }
     val expiry=runCatching { LocalDate.parse(date).atTime(23,59,59).atZone(ZoneId.systemDefault()).toInstant() }.getOrNull()
     val valid=date.isEmpty() || expiry?.isAfter(Instant.now())==true
+    val ready=role in professions && value("display_name").trim().length>=2 && value("registration_number").trim().length>=3 &&
+        value("issuing_authority").trim().length>=2
+    Text(if(second) "2 sur 2 · Justificatif" else "1 sur 2 · Identité professionnelle",style=MaterialTheme.typography.titleMedium)
+    LinearProgressIndicator(progress={if(second) 1f else .5f},modifier=Modifier.fillMaxWidth())
+    if(!second) {
+        FollowChoice(professions,role) { role=it }
+        mapOf("display_name" to "Nom professionnel","registration_number" to "Numéro d’inscription",
+            "issuing_authority" to "Autorité émettrice","specialty" to "Spécialité (facultatif)").forEach { (k,label) ->
+            OutlinedTextField(value(k),{ fields[k]=it.take(if(k=="registration_number")120 else 160) },
+                Modifier.fillMaxWidth(),label={ Text(label) })
+        }
+        Button({ second=true },enabled=ready,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text("Continuer") }
+        return
+    }
+    TextButton({second=false}) { Text("Modifier les informations") }
+    Text(value("display_name")+" · "+professions[role].orEmpty(),style=MaterialTheme.typography.titleMedium)
+    Text(value("registration_number")+" · "+value("issuing_authority"),color=NaxaMuted)
+    OutlinedTextField(date,{date=it.take(10)},Modifier.fillMaxWidth(),label={Text("Expiration éventuelle (AAAA-MM-JJ)")})
     if (!valid) Text("Indiquez une date valide, non échue.")
     OutlinedButton({ picker.launch(types) }) {
         Text(if (file!=null) "Remplacer le document sélectionné" else "Joindre un justificatif privé")
     }
     Text("PDF, JPEG ou PNG • 10 Mo maximum")
     if (!expired && credentialOwned(uid,old) && file==null) Text("Le justificatif précédent sera conservé.")
-    Button(enabled=valid && role in professions && value("display_name").trim().length>=2 &&
-        value("registration_number").trim().length>=3 && value("issuing_authority").trim().length>=2 &&
-        (file!=null || (!expired && credentialOwned(uid,old))), onClick={
+    Button(enabled=valid && ready && (file!=null || (!expired && credentialOwned(uid,old))), onClick={
         val uri=file
         val args=JSONObject().put("user_id",uid).put("professional_role",role)
             .put("display_name",value("display_name").trim()).put("registration_number",value("registration_number").trim())
@@ -161,14 +172,14 @@ internal fun FollowAgreement(ops: NativeOperations, submit: FollowAction) {
     Text("Convention indépendante",style=MaterialTheme.typography.titleLarge)
     Text("Les disponibilités individuelles exigent une convention active, distincte de votre agrément ou contrat de travail.")
     if (failed) Text("Vérification impossible. Actualisez la page.")
-    else if (rows==null) CircularProgressIndicator()
+    else if (rows==null) NaxaLoadingRows(Modifier.fillMaxWidth(),"Vérification de la convention")
     else if (rows.isNullOrEmpty()) Text("Aucun Partenaire indépendant actif à votre nom. NAXA doit d’abord valider votre dossier personnel.")
     rows?.forEach { row ->
         val template=row.template
         Text(row.name,style=MaterialTheme.typography.titleMedium)
         when {
-            row.status=="active" -> Text("Convention active")
-            row.status=="pending_review" -> Text("En attente de validation NAXA")
+            row.status=="active" -> CareNotice("Convention active")
+            row.status=="pending_review" -> CareNotice("En attente de validation NAXA")
             template==null || template.valueOfField("body").isBlank() -> Text("Aucun texte officiel publié.")
             else -> {
                 var checked by remember(row.id,template) { mutableStateOf(false) }

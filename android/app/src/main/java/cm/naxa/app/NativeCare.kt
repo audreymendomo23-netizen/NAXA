@@ -1,6 +1,10 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -17,25 +21,36 @@ internal val incidentTypes = mapOf("cyber" to "Informatique","confidentialite" t
 internal val severityLevels = mapOf("low" to "Faible","medium" to "Modérée","high" to "Élevée","critical" to "Critique")
 internal val examWriters = setOf("directeur","accueil","caissier")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CareForm(offer: JSONObject, busy: Boolean, send: (String,String,String,String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    if (!open) {
-        OutlinedButton(onClick = { open = true }) { Text("Demander une intervention") }
-        return
-    }
     var area by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    OutlinedTextField(area,{ area = it.take(180) },label={ Text("Quartier ou zone") })
-    OutlinedTextField(address,{ address = it.take(500) },label={ Text("Adresse précise") })
-    OutlinedTextField(phone,{ phone = it.take(40) },label={ Text("Téléphone") })
-    OutlinedTextField(note,{ note = it.take(500) },label={ Text("Précisions facultatives") })
-    Text("Le professionnel confirmera l’horaire. Aucun paiement en ligne.")
-    Button(enabled = !busy && area.trim().length >= 2 && address.trim().length >= 5 && phone.trim().length >= 7,
-        onClick = { send(area,address,phone,note) }) { Text("Envoyer à " + offer.optString("partner_name")) }
-    TextButton(onClick = { open = false },enabled = !busy) { Text("Fermer") }
+    if (!open) {
+        OutlinedButton(onClick = { open = true },enabled=!busy) { Text("Demander une intervention") }
+        return
+    }
+    ModalBottomSheet(onDismissRequest={ if(!busy) open=false }) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Text("Lieu de l’intervention",style=MaterialTheme.typography.headlineSmall)
+            Text(offer.valueOfField("partner_name"),style=MaterialTheme.typography.titleMedium,color=NaxaGreen)
+            OutlinedTextField(area,{ area=it.take(180) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Quartier ou zone") })
+            OutlinedTextField(address,{ address=it.take(500) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Adresse précise") })
+            OutlinedTextField(phone,{ phone=it.take(40) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Téléphone") },
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone))
+            OutlinedTextField(note,{ note=it.take(500) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Précisions facultatives") })
+            Text("Le professionnel confirmera l’horaire. Aucun paiement en ligne.")
+            Button(enabled=!busy && area.trim().length>=2 && address.trim().length>=5 && phone.trim().length>=7,
+                modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),onClick={ open=false; send(area,address,phone,note) }) {
+                Text("Envoyer la demande")
+            }
+            TextButton({ open=false },enabled=!busy) { Text("Fermer") }
+        }
+    }
 }
 
 internal fun appointmentInstant(input: String) = runCatching {

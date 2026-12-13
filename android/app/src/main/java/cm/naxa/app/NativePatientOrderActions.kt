@@ -174,12 +174,16 @@ internal fun NativePatientOrderActions(
     val eligible = PatientOrderPolicy.isPaymentEligible(order.orderStatus, order.status, order.paymentStatus, order.stockConfirmedAt)
     val canPay = PatientOrderPolicy.canStartPayment(eligible, confirmation?.present("status"))
     val payable = order.total + order.deliveryFee
+    var askingReceipt by remember(order.id) { mutableStateOf(false) }
+    var trackingLoaded by remember(order.id) { mutableStateOf(false) }
+    var financeLoaded by remember(order.id) { mutableStateOf(false) }
     suspend fun refreshTracking() {
         try {
             tracking = repository.tracking(order.id)
             trackingError = false
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { tracking = null; trackingError = true }
+        finally { trackingLoaded=true }
     }
     LaunchedEffect(order.id, owner) {
         if (owner != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -198,6 +202,7 @@ internal fun NativePatientOrderActions(
                 try { confirmation = repository.confirmation(order.id) }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { confirmation = null }
+                finally { financeLoaded=true }
             }
             if (owner != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 refreshFinancialState()
@@ -228,7 +233,7 @@ internal fun NativePatientOrderActions(
             catch (_: Exception) {
                 uncertain = true
                 details = null
-                error = "Résultat non confirmé. Actualisez l’état serveur avant toute nouvelle action."
+                error = "Résultat non confirmé. Actualisez la commande avant toute nouvelle action."
             } finally { busy = false }
         }
     }
@@ -250,10 +255,12 @@ internal fun NativePatientOrderActions(
                     else -> "État financier à vérifier. Ne payez pas de nouveau."
                 })
             }
+            eligible && !financeLoaded -> LinearProgressIndicator(Modifier.fillMaxWidth())
             eligible && confirmation == null -> Text("État financier indisponible. Aucun nouveau paiement proposé.")
             !canPay -> Text("Le paiement sera proposé après accord de l’officine, lorsque la commande sera éligible.")
             else -> {
-                Text("Total articles et livraison : $payable FCFA")
+                Text("Articles et livraison",style=MaterialTheme.typography.labelLarge,color=NaxaMuted)
+                Text(java.text.NumberFormat.getIntegerInstance(java.util.Locale.FRANCE).format(payable)+" FCFA",style=MaterialTheme.typography.headlineMedium)
                 if (order.paymentMode == "especes_livraison") {
                     Text("Espèces à la remise : le règlement sera rapproché par la Caisse.")
                 } else {
@@ -311,10 +318,11 @@ internal fun NativePatientOrderActions(
         Text("Suivi du livreur", style = MaterialTheme.typography.titleLarge)
         if (trackingError) Text("Suivi momentanément indisponible.", color = MaterialTheme.colorScheme.error)
         val t = tracking
-        if (t == null && !trackingError) Text("Aucune mission attribuée ou disponible.")
+        if (!trackingLoaded) NaxaLoadingRows(label="Recherche de votre livraison")
+        else if (t == null && !trackingError) Text("Aucune mission attribuée ou disponible.")
         if (t != null) {
             val status = t.present("statut")
-            Text(when (status) {
+            MissionMilestones(status,when (status) {
                 "available" -> "Recherche d’un livreur"
                 "accepted" -> "Livreur attribué"
                 "picked_up" -> "En route"
@@ -332,7 +340,7 @@ internal fun NativePatientOrderActions(
             if (position != null && status in setOf("accepted", "picked_up", "arrived")) {
                 val lat = position.second.optDouble("latitude")
                 val lng = position.second.optDouble("longitude")
-                Text("Dernière position reçue : ${position.first.atZone(ZoneId.of("Africa/Douala")).format(dateFormat)}")
+                Text("Dernière position · ${position.first.atZone(ZoneId.of("Africa/Douala")).format(dateFormat)} · Douala",style=MaterialTheme.typography.bodySmall,color=NaxaMuted)
                 NativePatientDeliveryMap(lat, lng, order.id)
                 OutlinedButton(onClick = {
                     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng"))) }
@@ -349,14 +357,22 @@ internal fun NativePatientOrderActions(
                 Text("Confirmation du livreur : ${if (t.present("livreur_confirme_at") == null) "en attente" else "enregistrée"}")
                 if (mission != null && isNaxaUuid(mission) && PatientOrderPolicy.canConfirmReceipt(status, received)) {
                     OutlinedTextField(value = note, onValueChange = { note = it.take(300) }, label = { Text("Commentaire facultatif") })
-                    Button(enabled = !busy && !uncertain, onClick = {
-                        action { repository.confirmReceipt(mission, note); note = ""; refreshTracking() }
-                    }) { Text("Confirmer que j’ai reçu la commande") }
+                    Button(enabled = !busy && !uncertain, onClick = { askingReceipt=true },
+                        modifier=Modifier.fillMaxWidth()) { Text("Confirmer la réception") }
+                    if (askingReceipt) AlertDialog(onDismissRequest={askingReceipt=false},
+                        title={Text("Colis reçu ?")},
+                        text={Text("Confirmez uniquement si le livreur vous a remis la commande de ${order.pharmacy}.")},
+                        dismissButton={TextButton({askingReceipt=false}) {Text("Pas encore")}},
+                        confirmButton={Button(enabled=!busy && !uncertain,onClick={
+                            askingReceipt=false
+                            action { repository.confirmReceipt(mission, note); note = ""; refreshTracking() }
+                        }) {Text("J’ai reçu la commande")}})
+
                 }
             }
         }
         if (busy) CircularProgressIndicator()
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        OutlinedButton(enabled = !busy, onClick = { refreshOrder() }) { Text("Recharger les états serveur") }
+        OutlinedButton(enabled = !busy, onClick = { refreshOrder() }) { Text("Actualiser le paiement et la livraison") }
     }
 }

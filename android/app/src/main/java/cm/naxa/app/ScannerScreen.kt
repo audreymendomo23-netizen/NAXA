@@ -1,6 +1,12 @@
 package cm.naxa.app
 
 import android.net.Uri
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -107,19 +113,17 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
 
     val capture = rememberPrescriptionCapture(onResult = { analyze(it, knownPdf = true) }, onError = { message = it })
     Column(Modifier.fillMaxWidth()) {
-        Text("Scanner une ordonnance", style = MaterialTheme.typography.headlineSmall, color = NaxaInk)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Photographiez le document ou choisissez une image / un PDF. Le texte est reconnu sur le téléphone.",
-            color = NaxaMuted, fontSize = 13.sp
-        )
-        Spacer(Modifier.height(14.dp))
-        Button(
-            onClick = capture, enabled = !scanning,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Numériser l’ordonnance") }
+        if (extractedText.isBlank() && !scanning) {
+            CareHero(R.drawable.naxa_orders,"Mon ordonnance","Lecture sur ce téléphone")
+            Spacer(Modifier.height(14.dp))
+        }
+        Button(onClick = capture, enabled = !scanning, modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
+            Icon(Icons.Rounded.DocumentScanner,null)
+            Spacer(Modifier.width(10.dp))
+            Text(if(extractedText.isBlank()) "Numériser l’ordonnance" else "Numériser à nouveau")
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
+            OutlinedButton(
                 enabled = !scanning,
                 modifier = Modifier.weight(1f),
                 onClick = {
@@ -137,14 +141,19 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
                     }
                 }
             ) {
-                Text("Prendre une photo")
+                Icon(Icons.Rounded.PhotoCamera,null)
+                Spacer(Modifier.width(6.dp))
+                Text("Photo")
             }
-            Button(
+            OutlinedButton(
                 enabled = !scanning,
                 modifier = Modifier.weight(1f),
-                onClick = { documentLauncher.launch(arrayOf("image/*", "application/pdf")) }
+                onClick = {
+                    try { documentLauncher.launch(arrayOf("image/*", "application/pdf")) }
+                    catch (_:Exception) { message="Impossible d’ouvrir le sélecteur. Essayez la caméra." }
+                }
             ) {
-                Text("Galerie / PDF")
+                Text("Image ou PDF")
             }
         }
 
@@ -160,14 +169,14 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
 
         if (pageSummary != null) {
             Spacer(Modifier.height(10.dp))
-            Text(pageSummary!!, color = NaxaGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(pageSummary!!, color = NaxaGreen, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
 
         if (extractedText.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
             Card(colors = CardDefaults.cardColors(containerColor = NaxaCard)) {
                 Column(Modifier.padding(14.dp)) {
-                    Text("Texte reconnu — conservé sur le téléphone", fontWeight = FontWeight.Bold, color = NaxaInk)
+                    Text("Vérifier le texte reconnu", fontWeight = FontWeight.Bold, color = NaxaInk)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = extractedText,
@@ -179,7 +188,7 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     Text(
                         "Saisissez uniquement le nom du médicament à rechercher. Ne transmettez pas le texte personnel de l'ordonnance.",
-                        color = NaxaMuted, fontSize = 11.sp
+                        color = NaxaMuted, fontSize = 14.sp
                     )
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
@@ -202,9 +211,6 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
         }
 
         Spacer(Modifier.height(10.dp))
-        Text(
-            "Confidentialité : le document original et le texte OCR ne sont pas envoyés automatiquement. Seul le nom que vous saisissez dans le champ de recherche est transmis au catalogue.",
-            color = NaxaMuted, fontSize = 11.sp
-        )
+        CareNotice("Votre ordonnance reste sur ce téléphone. Seul le nom saisi dans la recherche est envoyé au catalogue.",Icons.Rounded.Lock)
     }
 }

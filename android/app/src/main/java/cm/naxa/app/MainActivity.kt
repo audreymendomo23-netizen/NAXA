@@ -46,6 +46,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.*
@@ -112,17 +113,17 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Serializable private data class ModuleRoute(val id: String) : NavKey
-@Serializable private data object WorkspaceRoute : NavKey
-@Serializable private data class MarketRoute(val market: Market) : NavKey
-@Serializable private data object PatientCartRoute : NavKey
-@Serializable private data class PatientOrderRoute(val orderId: String) : NavKey
-@Serializable private data object NotificationsRoute : NavKey
-@Serializable private data object InviteRoute : NavKey
-@Serializable private data object StaffProfileRoute : NavKey
-@Serializable private data object SupportRoute : NavKey
-@Serializable private data class PatientFileRoute(val section: PatientSection) : NavKey
-@Serializable private data object ConnectedHealthRoute : NavKey
+@Serializable internal data class ModuleRoute(val id: String) : NavKey
+@Serializable internal data object WorkspaceRoute : NavKey
+@Serializable internal data class MarketRoute(val market: Market) : NavKey
+@Serializable internal data object PatientCartRoute : NavKey
+@Serializable internal data class PatientOrderRoute(val orderId: String) : NavKey
+@Serializable internal data object NotificationsRoute : NavKey
+@Serializable internal data object InviteRoute : NavKey
+@Serializable internal data object StaffProfileRoute : NavKey
+@Serializable internal data object SupportRoute : NavKey
+@Serializable internal data class PatientFileRoute(val section: PatientSection) : NavKey
+@Serializable internal data object ConnectedHealthRoute : NavKey
 
 @Composable
 private fun NaxaRoot(
@@ -256,7 +257,7 @@ private fun NaxaRoot(
         onOpenPathHandled()
     }
     Surface(Modifier.fillMaxSize(), color = NaxaBackground) {
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(if (!adultDeclared || (!loading && profile == null && !guestMode)) WindowInsetsSides.Horizontal else WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
         when {
             !adultDeclared -> AgeDeclarationScreen(
                 onConfirm = {
@@ -493,34 +494,23 @@ private fun NaxaRoot(
 
 @Composable
 private fun AgeDeclarationScreen(onConfirm: () -> Unit, onDecline: () -> Unit) {
-    NaxaReadingPane(Modifier.fillMaxSize()) {
-    Column(
-        Modifier.widthIn(max = 480.dp).fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center
-    ) {
-        NaxaBrandWordmark()
-        Spacer(Modifier.height(20.dp))
-        Text("Confirmez votre majorité", style = MaterialTheme.typography.headlineMedium, color = NaxaInk)
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "L'accès public à NAXA est réservé aux personnes majeures. Avant d'ouvrir l'espace visiteur, confirmez avoir 18 ans ou plus.",
-            color = NaxaMuted, fontSize = 15.sp
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "Votre compte peut nécessiter une vérification distincte.",
-            color = NaxaMuted, fontSize = 12.sp
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+    EntryScene(age=true) {
+        Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.tertiary) {
+            Text("18 ans et plus",Modifier.padding(horizontal=16.dp,vertical=8.dp),style=MaterialTheme.typography.labelLarge)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("Confirmez votre majorité",style=MaterialTheme.typography.headlineLarge,color=NaxaInk)
+        Spacer(Modifier.height(14.dp))
+        Text("L’accès à NAXA+ est réservé aux personnes majeures. Une vérification distincte peut être demandée à la connexion.",
+            style=MaterialTheme.typography.bodyLarge,color=NaxaMuted)
+        Spacer(Modifier.height(28.dp))
+        Button(onClick=onConfirm,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
             Text("Je confirme avoir 18 ans ou plus")
         }
-        TextButton(onClick = onDecline, modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick=onDecline,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
             Text("Je ne suis pas majeur(e)")
         }
     }
-}
-
 }
 
 @Composable
@@ -537,17 +527,20 @@ private fun LoginScreen(
     var google by rememberSaveable { mutableStateOf(false) }
     if (BuildConfig.DEBUG && lab) {
         androidx.activity.compose.BackHandler { lab = false }
-        AlphaLab { lab = false }
+        Box(Modifier.statusBarsPadding()) { AlphaLab { lab = false }
+        }
         return
     }
     if (suspended) {
-        SuspendedPharmacy { suspended = false }
+        Box(Modifier.statusBarsPadding()) { SuspendedPharmacy { suspended = false }
+        }
         return
     }
     if (google || (callback != null && !busy)) {
-        GoogleProfilePage(auth,callback,{ google = true; consume() },authenticated) {
+        Box(Modifier.statusBarsPadding()) { GoogleProfilePage(auth,callback,{ google = true; consume() },authenticated) {
             consume()
             google = false
+        }
         }
         return
     }
@@ -555,35 +548,29 @@ private fun LoginScreen(
     var staff by rememberSaveable { mutableStateOf(false) }
     if (staff) {
         androidx.activity.compose.BackHandler { staff = false }
-        StaffAgentLogin { staff = false }
+        Box(Modifier.statusBarsPadding()) { StaffAgentLogin { staff = false }
+        }
         return
     }
     val signup = accountMode
     if (signup != null) {
-        NativeAccountFlow(signup, auth) { accountMode = null }
+        Box(Modifier.statusBarsPadding()) { NativeAccountFlow(signup, auth) { accountMode = null }
+        }
         return
     }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    NaxaReadingPane(Modifier.fillMaxSize()) {
-    Column(
-        Modifier.widthIn(max = 480.dp).fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            NaxaBrandWordmark()
-            AppearanceButton()
-        }
-        Spacer(Modifier.height(26.dp))
-        Text("Votre pharmacie, à portée de main", style = MaterialTheme.typography.headlineMedium, color = NaxaInk)
+    var more by rememberSaveable { mutableStateOf(false) }
+    EntryScene(age=false) {
+        Text("Me connecter",style=MaterialTheme.typography.headlineLarge,color=NaxaInk)
         Spacer(Modifier.height(8.dp))
-        Text("Connectez-vous pour retrouver votre espace.", color = NaxaMuted)
-        Spacer(Modifier.height(32.dp))
-        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Adresse e-mail") }, singleLine = true,
+        Text("Retrouvez votre espace NAXA+",color=NaxaMuted)
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), leadingIcon={Icon(Icons.Rounded.Email,null)},label = { Text("Adresse e-mail") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Mot de passe") },
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), leadingIcon={Icon(Icons.Rounded.Lock,null)},label = { Text("Mot de passe") },
             singleLine = true, visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
                 IconButton({ showPassword = !showPassword }) {
@@ -596,34 +583,36 @@ private fun LoginScreen(
             Spacer(Modifier.height(12.dp))
             Text(error, color = MaterialTheme.colorScheme.error)
         }
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = { onLogin(email, password) },
-            enabled = !busy && email.contains("@") && password.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
-            else Text("Se connecter")
+        TextButton({ accountMode=false },enabled=!busy,modifier=Modifier.align(Alignment.End)) { Text("Mot de passe oublié") }
+        Button(onClick={ onLogin(email.trim(),password) },
+            enabled=!busy && email.contains("@") && password.isNotBlank(),
+            modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)) {
+            androidx.compose.animation.AnimatedContent(busy,label="Connexion") { pending ->
+                if(pending) CircularProgressIndicator(Modifier.size(22.dp),strokeWidth=2.dp)
+                else Text("Se connecter")
+            }
         }
-        Spacer(Modifier.height(20.dp))
-        OutlinedButton({ google = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton({google=true},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)) {
             Text("Continuer avec Google")
         }
-        OutlinedButton({ accountMode = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Créer mon compte") }
-        TextButton({ accountMode = false }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Mot de passe oublié") }
-        TextButton(onClick = onGuest, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text("Continuer en visiteur")
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            TextButton({accountMode=true},enabled=!busy,modifier=Modifier.weight(1f)) { Text("Créer mon compte") }
+            TextButton(onGuest,enabled=!busy,modifier=Modifier.weight(1f)) { Text("Continuer en visiteur") }
         }
-        TextButton({ staff = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text("Équipe d’assistance")
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        TextButton({more=!more},modifier=Modifier.fillMaxWidth(),enabled=!busy) {
+            Text("Accès professionnels et aide")
+            Icon(if(more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,null)
         }
-        TextButton({ suspended = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text("Accès à mon officine suspendu")
-        }
-        if (BuildConfig.DEBUG) TextButton({ lab = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text("Démonstrations")
+        androidx.compose.animation.AnimatedVisibility(visible=more) {
+            Column {
+                TextButton({staff=true},enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("Équipe d’assistance") }
+                TextButton({suspended=true},enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("Accès à mon officine suspendu") }
+                if(BuildConfig.DEBUG) TextButton({lab=true},enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("Démonstrations") }
+            }
         }
     }
-}
-
 }
 
 @Composable
@@ -674,6 +663,7 @@ private fun NativeHome(
             }
         }
     }
+    androidx.activity.compose.BackHandler(enabled = selected != 0) { selected = 0; showBar = true }
     val destinations = listOf(
         WorkspaceDestination("Accueil", Icons.Outlined.Home, Icons.Rounded.Home),
         WorkspaceDestination("Recherche", Icons.Outlined.Search, Icons.Rounded.Search),
@@ -696,6 +686,7 @@ private fun NativeHome(
     ) { insets ->
         NaxaReadingPane(Modifier.fillMaxSize().padding(insets)) {
             tabState.SaveableStateProvider(selected) {
+                Entrance(Modifier.fillMaxSize()) {
                 Column(
                     Modifier.fillMaxSize().nestedScroll(scrollBehavior).verticalScroll(rememberScrollState())
                         .padding(horizontal = 18.dp, vertical = 16.dp),
@@ -713,55 +704,36 @@ private fun NativeHome(
             }
             when (selected) {
                 0 -> {
-                    Text("Votre pharmacie", style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.semantics { heading() })
-                    NaxaActionTile(
-                        title = "Rechercher un médicament",
-                        subtitle = "Consulter les disponibilités et les prix des partenaires.",
-                        icon = Icons.Rounded.Search, highlighted = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { selected = 1; showBar = true }
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        NaxaActionTile("Scanner", "Rechercher depuis une photo.", Icons.Rounded.CameraAlt,
-                            Modifier.weight(1f), onClick = { selected = 2; showBar = true })
-                        NaxaActionTile("Mes achats", "Suivre vos commandes.", Icons.Rounded.ShoppingBag,
-                            Modifier.weight(1f), onClick = { selected = 3; showBar = true })
+                    SearchScene { selected=1; showBar=true }
+                    Text("Accès rapide",style=MaterialTheme.typography.titleLarge)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        DeskShortcut("Scanner",Icons.Rounded.CameraAlt,Modifier.weight(1f),true) { selected=2;showBar=true }
+                        DeskShortcut("Mes achats",Icons.Rounded.ShoppingBag,Modifier.weight(1f)) { selected=3;showBar=true }
                     }
-                    if (patientCart != null) {
-                        NaxaActionTile(
-                            "Mon panier", "Retrouver les articles sélectionnés.", Icons.Rounded.ShoppingCart,
-                            Modifier.fillMaxWidth(), onClick = onOpenCart
-                        )
-                    }
-                    if (!isGuest) {
-                        NaxaActionTile(
-                            "Assistance NAXA", "Consulter vos dossiers et joindre un agent.",
-                            Icons.Rounded.HeadsetMic, Modifier.fillMaxWidth(), onClick = onOpenSupport
-                        )
-                    }
-                    if (patientCart != null) {
-                        Text("Nos univers", style = MaterialTheme.typography.titleLarge)
-                        Market.entries.chunked(2).forEach { pair ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                pair.forEach { market ->
-                                    Card(onClick = { onMarket(market) }, modifier = Modifier.weight(1f),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                                        Column(Modifier.padding(14.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Icon(when (market) {
-                                                Market.PARA -> Icons.Rounded.Spa
-                                                Market.BABY -> Icons.Rounded.ChildCare
-                                                Market.HOME -> Icons.Rounded.Home
-                                                Market.EXAMS -> Icons.Rounded.Science
-                                                Market.DUTY -> Icons.Rounded.LocalPharmacy
-                                                Market.HISTORY -> Icons.Rounded.ReceiptLong
-                                            },null,tint = NaxaGreen)
-                                            Text(market.label, style = MaterialTheme.typography.titleMedium)
-                                        }
-                                    }
+                    if(patientCart!=null) {
+                        FilledTonalButton(onOpenCart,Modifier.fillMaxWidth().heightIn(min=52.dp)) {
+                            Icon(Icons.Rounded.ShoppingCart,null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Mon panier · "+patientCart.lines.sumOf { it.quantity })
+                        }
+                        Text("Nos univers",style=MaterialTheme.typography.titleLarge)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Market.entries.forEach { market ->
+                                val icon=when(market) {
+                                    Market.PARA -> Icons.Rounded.Spa
+                                    Market.BABY -> Icons.Rounded.ChildCare
+                                    Market.HOME -> Icons.Rounded.Home
+                                    Market.EXAMS -> Icons.Rounded.Science
+                                    Market.DUTY -> Icons.Rounded.LocalPharmacy
+                                    Market.HISTORY -> Icons.Rounded.ReceiptLong
                                 }
+                                DeskShortcut(market.label,icon,Modifier.width(152.dp)) { onMarket(market) }
                             }
                         }
+                    }
+                    if (!isGuest) {
+                        NaxaActionTile("Assistance NAXA", "Contacter le support", Icons.Rounded.SupportAgent,
+                            Modifier.fillMaxWidth(), onClick = onOpenSupport)
                     }
                     PharmaciesScreen(pharmacies)
                     NaxaActionTile("Suivi connecté", "Associer un dispositif Bluetooth.", Icons.Rounded.MonitorHeart,
@@ -813,6 +785,8 @@ private fun NativeHome(
             }
         }
     }
+}
+
 }
 
 private data class NativeBleDevice(val id: String, val name: String, val rssi: Int)
@@ -1197,7 +1171,8 @@ private fun CatalogueScreen(
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Catalogue médicaments", style = MaterialTheme.typography.headlineSmall, color = NaxaInk)
+        if (submittedQuery==null) CareHero(R.drawable.naxa_market,"Trouver un médicament","Catalogue")
+        else Text("Résultats",style=MaterialTheme.typography.headlineMedium)
         OutlinedTextField(
             value = query,
             onValueChange = { query = it; error = null },

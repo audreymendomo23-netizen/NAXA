@@ -1,6 +1,10 @@
 package cm.naxa.app
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -78,6 +82,7 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var cooldown by remember { mutableIntStateOf(0) }
+    var contact by remember { mutableStateOf(false) }
     var document by remember { mutableStateOf<String?>(null) }
     val country = mapOf("+237" to "CM", "+236" to "CF", "+235" to "TD", "+242" to "CG",
         "+243" to "CD", "+240" to "GQ", "+241" to "GA", "+239" to "ST", "+244" to "AO",
@@ -117,10 +122,18 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
         step = AccountStep.CODE
     }
     LaunchedEffect(cooldown) { if (cooldown > 0) { delay(1000); cooldown-- } }
-    BackHandler { if (document != null) document = null else if (!busy) exit() }
-    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(20.dp)) {
-        TextButton({ if (document != null) document = null else exit() }, enabled = !busy) {
-            Text(if (document != null) "Retour au formulaire" else "Retour à la connexion")
+    fun back() {
+        if (busy) return
+        if (document!=null) document=null
+        else if(step==AccountStep.DETAILS && contact) { contact=false; error=null }
+        else exit()
+    }
+    BackHandler { back() }
+    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal=20.dp)) {
+        TextButton(::back, enabled = !busy) {
+            Text(when { document!=null -> "Retour au formulaire"
+                step==AccountStep.DETAILS && contact -> "Retour à mon identité"
+                else -> "Retour à la connexion" })
         }
         val asset = document
         if (asset != null) {
@@ -129,19 +142,46 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
             Text(copy, Modifier.verticalScroll(rememberScrollState()))
             return@Column
         }
-        key(step) {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                NaxaBrandWordmark()
-                Text(if (signup) "Créer mon compte" else "Retrouver mon compte", style = MaterialTheme.typography.headlineMedium)
+        val scroll=rememberScrollState()
+        LaunchedEffect(step,contact) { scroll.scrollTo(0) }
+        Box {
+            Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val count=if(signup) 4 else 3
+                val position=when(step){
+                    AccountStep.DETAILS -> if(contact)2 else 1
+                    AccountStep.CODE -> count-1
+                    else -> count
+                }
+                if(step!=AccountStep.DONE) AccountStages(position,count)
+                AnimatedContent(step to contact,label="Étape du compte") { (screen,second) ->
+                    when(screen) {
+                        AccountStep.DETAILS -> if(signup && !second) AccountBanner(R.drawable.naxa_profile,"Créer mon compte")
+                            else if(second) AccountHeading("Mes coordonnées",Icons.Rounded.ContactMail)
+                            else AccountHeading("Retrouver mon compte",Icons.Rounded.LockReset)
+                        AccountStep.CODE -> AccountHeading("Vérifier mon adresse",Icons.Rounded.MarkEmailUnread)
+                        AccountStep.PASSWORD -> AccountHeading("Mon mot de passe",Icons.Rounded.Lock,"Code vérifié")
+                        AccountStep.FINALIZE -> AccountHeading("Mon profil",Icons.Rounded.Person)
+                        AccountStep.DONE -> AccountResult()
+                    }
+                }
                 when (step) {
                     AccountStep.DETAILS -> {
-                        AccountField("Nom d’utilisateur", username, busy) { username = it }
-                        if (signup) {
+                        if (!contact) AccountField("Nom d’utilisateur", username, busy) { username = it }
+                        if (signup && !contact) {
                             AccountField("Prénom", first, busy) { first = it }
                             AccountField("Nom", last, busy) { last = it }
+                            AccountField("Naissance (AAAA-MM-JJ)", birth, busy) { birth = it }
+                            Button({
+                                if (runCatching { LocalDate.parse(birth).plusYears(18) <= LocalDate.now() }.getOrDefault(false)) {
+                                    contact=true; error=null
+                                } else error="Vérifiez votre date de naissance. L’âge minimum est de 18 ans."
+                            },Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=username.isNotBlank() && first.isNotBlank() && last.isNotBlank() && birth.isNotBlank()) {
+                                Text("Continuer")
+                            }
+                        }
+                        if (signup && contact) {
                             AccountField("Adresse e-mail", email, busy, KeyboardType.Email) { email = it }
                             AccountField("Téléphone avec indicatif", phone, busy, KeyboardType.Phone) { phone = it.filterNot(Char::isWhitespace) }
-                            AccountField("Naissance (AAAA-MM-JJ)", birth, busy) { birth = it }
                             TextButton({ document = "conditions-utilisation.txt" }) { Text("Conditions d’utilisation") }
                             TextButton({ document = "politique-confidentialite.txt" }) { Text("Politique de confidentialité") }
                             Row {
@@ -149,11 +189,11 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
                                 Text("J’accepte les conditions d’utilisation et la politique de confidentialité.")
                             }
                         }
-                        Button(::requestCode, enabled = !busy && username.isNotBlank() && (!signup || consent)) { Text("Recevoir mon code") }
+                        if (!signup || contact) Button(::requestCode, Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy && username.isNotBlank() && (!signup || consent)) { Text("Recevoir mon code") }
                     }
                     AccountStep.CODE -> {
                         Text("Saisissez les six chiffres reçus par e-mail.")
-                        AccountField("Code de vérification", code, busy, KeyboardType.NumberPassword) { code = it.filter(Char::isDigit).take(6) }
+                        AccountOtp(code,busy,error!=null) { code=it;error=null }
                         Button({
                             runStep {
                                 val field = if (signup) "email" else "username"
@@ -162,7 +202,7 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
                                 code = ""
                                 step = AccountStep.PASSWORD
                             }
-                        }, enabled = !busy && code.length == 6) { Text("Vérifier mon code") }
+                        }, Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy && code.length == 6) { Text("Vérifier mon code") }
                         TextButton(::requestCode, enabled = !busy && cooldown == 0) {
                             Text(if (cooldown == 0) "Renvoyer le code" else "Nouvel envoi dans $cooldown s")
                         }
@@ -185,17 +225,18 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
                                 confirmation = ""
                                 step = AccountStep.DONE
                             }
-                        }, enabled = !busy && password.length >= 6 && password == confirmation) {
+                        }, Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy && password.length >= 6 && password == confirmation) {
                             Text(if (signup) "Finaliser mon compte" else "Modifier mon mot de passe")
                         }
                     }
                     AccountStep.DONE -> {
                         Text(if (signup) "Compte créé. Connectez-vous avec votre adresse e-mail." else "Votre mot de passe a été modifié.")
-                        Button(exit) { Text("Se connecter") }
+                        Button(exit,Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text("Se connecter") }
                     }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                error?.let { Text(it,Modifier.semantics { liveRegion=LiveRegionMode.Polite },color = MaterialTheme.colorScheme.error) }
+                Spacer(Modifier.height(14.dp))
             }
         }
     }

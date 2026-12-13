@@ -1,0 +1,122 @@
+package cm.naxa.app
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+
+internal object NaxaPalette {
+    val white=Color.White
+    val leaf=Color(0xFF159447)
+    val sun=Color(0xFFFFDF00)
+    val mint=Color(0xFFE2F5E9)
+    val info=Color(0xFF2878C8)
+    val transit=Color(0xFF159C9A)
+    val waiting=Color(0xFFE99A24)
+    val danger=Color(0xFFD94C55)
+    val slate=Color(0xFF64748B)
+    val ink=Color(0xFF0B1D15)
+    val forest=Color(0xFF096D35)
+    val night=Color(0xFF0B1511)
+    val panel=Color(0xFF152820)
+}
+
+@Composable internal fun Entrance(modifier:Modifier=Modifier, content:@Composable ()->Unit) {
+    val progress=remember { Animatable(if(android.animation.ValueAnimator.areAnimatorsEnabled()) 0f else 1f) }
+    LaunchedEffect(Unit) { if(progress.value<1f) progress.animateTo(1f,tween(310,easing=FastOutSlowInEasing)) }
+    Box(modifier.graphicsLayer { alpha=progress.value; translationY=(1f-progress.value)*18.dp.toPx() }) { content() }
+}
+
+@Composable internal fun EntryScene(age:Boolean, body:@Composable ColumnScope.()->Unit) {
+    val scroll=rememberScrollState()
+    val height=LocalConfiguration.current.screenHeightDp
+    val window=(LocalContext.current as? android.app.Activity)?.window
+    val view=LocalView.current
+    val dark=MaterialTheme.colorScheme.background.luminance()<.5f
+    val hero=(height*(if(age) .45f else .31f)).coerceIn(165f,460f).dp
+    val threshold=with(LocalDensity.current) { hero.toPx()*.61f }
+    val underPhoto by remember(threshold) { derivedStateOf { scroll.value<threshold } }
+    DisposableEffect(window,dark,underPhoto) {
+        val controller=window?.let { WindowCompat.getInsetsController(it,view) }
+        controller?.isAppearanceLightStatusBars=!dark && !underPhoto
+        onDispose { controller?.isAppearanceLightStatusBars=!dark }
+    }
+    val base=NaxaBackground
+    NaxaReadingPane(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).navigationBarsPadding()) {
+            Box(Modifier.fillMaxWidth().height(hero).clip(RectangleShape)) {
+                Image(painterResource(if(age) R.drawable.naxa_duty else R.drawable.naxa_welcome),null,
+                    Modifier.fillMaxSize().graphicsLayer {
+                        val shift=(scroll.value/size.height).coerceIn(0f,.9f)
+                        translationY=shift*size.height*.35f
+                        scaleX=1.01f+shift*.11f
+                        scaleY=scaleX
+                    },contentScale=ContentScale.Crop)
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to Color(0xAA001C10),.36f to Color.Transparent,.65f to Color.Transparent,1f to base)))
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(20.dp,12.dp),
+                    horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                    NaxaBrandWordmark()
+                    Surface(shape=CircleShape,color=base.copy(alpha=.95f)) { AppearanceButton() }
+                }
+            }
+            Entrance(Modifier.align(Alignment.CenterHorizontally).widthIn(max=520.dp).fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(horizontal=24.dp).padding(bottom=20.dp),content=body)
+            }
+        }
+    }
+}
+
+@Composable internal fun SearchScene(onSearch:()->Unit) {
+    val haptic=LocalHapticFeedback.current
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))) {
+        Image(painterResource(R.drawable.naxa_market),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
+            Color(0x1502190D),Color(0xEF021E12)))))
+        Column(Modifier.fillMaxWidth().heightIn(min=(LocalConfiguration.current.screenHeightDp*.32f).coerceIn(212f,330f).dp)
+            .padding(18.dp),verticalArrangement=Arrangement.Bottom) {
+            Text("Votre pharmacie",style=MaterialTheme.typography.headlineLarge,color=Color.White,
+                modifier=Modifier.semantics { heading() })
+            Spacer(Modifier.height(16.dp))
+            Surface(onClick={haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);onSearch()},
+                color=Color.White,contentColor=NaxaPalette.ink,shape=RoundedCornerShape(32.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(start=16.dp,end=8.dp,top=6.dp,bottom=6.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Rounded.Search,null,tint=NaxaPalette.forest)
+                    Text("Rechercher un médicament",Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
+                    Icon(Icons.Rounded.ArrowForward,null,Modifier.background(NaxaPalette.sun,CircleShape).padding(9.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable internal fun DeskShortcut(title:String,icon:ImageVector,modifier:Modifier=Modifier,
+                                      emphasis:Boolean=false,action:()->Unit) {
+    val palette=MaterialTheme.colorScheme
+    Surface(onClick=action,modifier=modifier,shape=RoundedCornerShape(24.dp),
+        color=if(emphasis)palette.primary else palette.surfaceContainer,
+        contentColor=if(emphasis)palette.onPrimary else palette.onSurface) {
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            Icon(icon,null,Modifier.size(30.dp),tint=if(emphasis)palette.onPrimary else palette.primary)
+            Text(title,style=MaterialTheme.typography.titleMedium)
+        }
+    }
+}

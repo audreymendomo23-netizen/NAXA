@@ -53,7 +53,7 @@ internal fun FollowUpPage(ops: NativeOperations, back: ()->Unit) = key(ops) {
             TextButton(::leave,enabled=!busy) { Text("Retour") }
             TextButton({ refresh++; notice="" },enabled=!busy) { Text("Actualiser") }
         }
-        if (notice.isNotEmpty()) Text(notice)
+        if (notice.isNotEmpty()) CareNotice(notice)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         else key(patient,agreement,refresh) {
             val id=patient
@@ -83,19 +83,25 @@ internal fun FollowUpPage(ops: NativeOperations, back: ()->Unit) = key(ops) {
                 val patients=data
                 when {
                     failed -> Text("Accès indisponible. Vérifiez la connexion, l’agrément et le rattachement professionnel, puis actualisez.")
-                    current==null -> CircularProgressIndicator()
+                    current==null -> NaxaLoadingRows(Modifier.fillMaxWidth(),"Chargement du suivi")
                     agreement -> FollowAgreement(ops,submit)
                     else -> {
                         if (id==null) OutlinedButton({ agreement=true; notice="" }) { Text("Disponibilités et convention") }
                         if (!current.verified) FollowApplication(ops,current.application,submit)
                         else if (patients!=null && id==null) {
-                            Text("Patients suivis",style=MaterialTheme.typography.titleLarge)
+                            Text("Patients suivis",style=MaterialTheme.typography.headlineMedium)
+                            Text("${patients.patients.size} dossiers partagés",color=NaxaMuted)
                             var search by remember { mutableStateOf("") }
-                            OutlinedTextField(search,{search=it},label={Text("Rechercher par identifiant")})
+                            OutlinedTextField(search,{search=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Rechercher par identifiant")})
                             val visible=patients.patients.filter { it.contains(search.trim(),true) }
                             if (visible.isEmpty()) Text("Aucun patient partagé pour cette recherche.")
                             visible.forEach { uid ->
-                                OutlinedButton({ patient=uid; notice="" },Modifier.fillMaxWidth()) { Text(patientLabel(uid)) }
+                                Surface(onClick={patient=uid; notice=""},modifier=Modifier.fillMaxWidth().heightIn(min=56.dp),shape=MaterialTheme.shapes.medium,color=NaxaCard) {
+                                    Row(Modifier.padding(16.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+                                        Text(patientLabel(uid),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                                        Text("Ouvrir",color=NaxaGreen)
+                                    }
+                                }
                             }
                         } else if (patients!=null && id!=null && id in patients.patients) {
                             Text(patientLabel(id),style=MaterialTheme.typography.titleLarge)
@@ -217,16 +223,12 @@ private fun SharedReadings(data: FollowPatients) {
     if (trend!=null) {
         val points=rows.filter { it.optString("measurement_type")==trend.optString("measurement_type") &&
             it.optString("unit")==trend.optString("unit") }.mapNotNull { it.valueOfField("value_numeric").toFloatOrNull() }
-            .take(20).reversed()
+            .filter { it.isFinite() }.take(20).reversed()
         if (points.size>1) {
             val min=points.min()
             val max=points.max()
             Text(trend.optString("measurement_type").replace('_',' ')+" • Min $min • Max $max "+trend.valueOfField("unit"))
-            val color=MaterialTheme.colorScheme.primary
-            Canvas(Modifier.fillMaxWidth().height(96.dp).padding(6.dp)) {
-                fun point(i: Int)=Offset(size.width*i/(points.size-1),size.height*(if (min==max) 0.5f else (max-points[i])/(max-min)))
-                for (i in 1 until points.size) drawLine(color,point(i-1),point(i),3.dp.toPx())
-            }
+            CareTrend(points,min,max,trend.valueOfField("unit"))
         }
     }
     var limit by remember(dates,type) { mutableIntStateOf(30) }

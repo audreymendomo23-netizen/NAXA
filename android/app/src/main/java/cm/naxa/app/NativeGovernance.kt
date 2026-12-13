@@ -1,4 +1,6 @@
 package cm.naxa.app
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
@@ -50,8 +52,16 @@ internal fun GovernancePage(ops: NativeOperations, back: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { TextButton(back) { Text("Retour au tableau de bord") } }
             item { Text("Administration du réseau", style = MaterialTheme.typography.headlineSmall) }
-            items(GovernanceSection.values().toList()) { option ->
-                OutlinedButton({ section = option }, Modifier.fillMaxWidth()) { Text(option.title) }
+            item {
+                val options=GovernanceSection.entries
+                FinanceActions(options.map { item -> item.title to when(item) {
+                    GovernanceSection.ALERTS -> Icons.Rounded.NotificationsActive
+                    GovernanceSection.RECALLS -> Icons.Rounded.Warning
+                    GovernanceSection.AGREEMENTS -> Icons.Rounded.Description
+                    GovernanceSection.PARTNERS -> Icons.Rounded.Groups
+                    GovernanceSection.CUMUL -> Icons.Rounded.Work
+                    GovernanceSection.SETTINGS -> Icons.Rounded.Settings
+                } }) { index -> section=options[index] }
             }
             item { TextButton(back) { Text("Pharmaciens · Tableau de bord") } }
         }
@@ -106,7 +116,7 @@ private fun GovernanceList(ops: NativeOperations, section: GovernanceSection, ba
                 TextButton({ revision++; message = "" }, enabled = !busy) { Text("Actualiser") }
         }
         Text(section.title, style = MaterialTheme.typography.titleLarge)
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy && data==null) NaxaLoadingRows(label="Chargement") else if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
         if (message.isNotEmpty()) Text(message, color = NaxaGreen)
         val result = data ?: return@Column
@@ -118,7 +128,7 @@ private fun GovernanceList(ops: NativeOperations, section: GovernanceSection, ba
                 when(section) {
                     GovernanceSection.SETTINGS -> item { Settings(ops.profile.userId) }
                     GovernanceSection.ALERTS -> {
-                        item { Text("Une date de stock manquante ne suffit pas à conclure à une rupture.") }
+                        item { Text("Une date manquante ne signifie pas que le produit est en rupture.",style=MaterialTheme.typography.bodyMedium) }
                         if (!result.officesUnavailable) {
                             val missing = result.rows.filter { it.valueOfField("stock_updated_at").isBlank() }
                             val hidden = result.rows.filter { it.opt("actif") == false || it.opt("visible_recherche") == false }

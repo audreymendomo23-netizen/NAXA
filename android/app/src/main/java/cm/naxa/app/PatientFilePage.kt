@@ -1,6 +1,12 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,9 +33,24 @@ internal enum class PatientSection(val title: String, val source: Register) {
 
 @Composable
 internal fun PatientShortcuts(open: (PatientSection) -> Unit) {
-    PatientSection.entries.chunked(2).forEach { pair ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            pair.forEach { section ->
+    val groups = remember { listOf(
+        "Ma santé" to listOf(PatientSection.PRESCRIPTIONS,PatientSection.DOSAGE,PatientSection.REMINDERS,PatientSection.RESULTS),
+        "Mes soins" to listOf(PatientSection.APPOINTMENTS,PatientSection.CARE),
+        "Mon compte" to listOf(PatientSection.PROFILE,PatientSection.ADDRESS,PatientSection.FAVORITES)
+    ) }
+    var index by rememberSaveable { mutableIntStateOf(0) }
+    val haptic = LocalHapticFeedback.current
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        groups.forEachIndexed { i,group ->
+            FilterChip(index==i, { if(index!=i) {
+                index=i
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            } },label={Text(group.first)})
+        }
+    }
+    AnimatedContent(index,label="Rubriques du dossier") { i ->
+        Column(Modifier.fillMaxWidth()) {
+            groups[i].second.forEach { section ->
                 val icon = when (section) {
                     PatientSection.PROFILE -> Icons.Rounded.Person
                     PatientSection.FAVORITES -> Icons.Rounded.Favorite
@@ -41,13 +62,17 @@ internal fun PatientShortcuts(open: (PatientSection) -> Unit) {
                     PatientSection.CARE -> Icons.Rounded.Home
                     PatientSection.RESULTS -> Icons.Rounded.Science
                 }
-                Card(onClick = { open(section) }, modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(icon, null, tint = NaxaGreen)
-                        Text(section.title, style = MaterialTheme.typography.titleSmall)
+                Surface(onClick={ open(section) },modifier=Modifier.fillMaxWidth(),color=NaxaBackground) {
+                    Row(Modifier.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                        Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=MaterialTheme.shapes.medium) {
+                            Icon(icon,null,Modifier.padding(10.dp),tint=NaxaGreen)
+                        }
+                        Text(section.title,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                        Icon(Icons.Rounded.ChevronRight,null,tint=NaxaMuted)
                     }
                 }
+                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
@@ -93,7 +118,7 @@ private fun EditPatientName(ops: NativeOperations) {
         finally { loading = false }
     }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Mes informations", style = MaterialTheme.typography.headlineMedium)
+        CareHero(R.drawable.naxa_profile,"Mes informations","Mon profil")
         if (loading) LinearProgressIndicator()
         if (loaded) {
             Text(listOf(handle, phone).filter { it.isNotBlank() }.joinToString(" · "))
@@ -111,7 +136,7 @@ private fun EditPatientName(ops: NativeOperations) {
                 }
             }, enabled = !loading && first.trim().length >= 2 && last.trim().length >= 2) { Text("Enregistrer") }
         }
-        if (notice.isNotBlank()) Text(notice)
+        if (notice.isNotBlank()) CareNotice(notice)
         TextButton({ refresh++ }, enabled = !loading) { Text("Actualiser") }
     }
 }
@@ -143,7 +168,7 @@ private fun DeliveryAddress(ops: NativeOperations) {
     }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Adresse de livraison",style=MaterialTheme.typography.headlineSmall)
-        if (notice.isNotEmpty()) Text(notice)
+        if (notice.isNotEmpty()) CareNotice(notice)
         if (!loaded) {
             if (notice.isEmpty()) NaxaLoadingRows(Modifier.fillMaxWidth())
             else TextButton(onClick={ retry++ }) { Text("Réessayer") }
@@ -152,8 +177,12 @@ private fun DeliveryAddress(ops: NativeOperations) {
             OutlinedTextField(city,{ city=it.take(100) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Ville") })
             OutlinedTextField(area,{ area=it.take(100) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Quartier") })
             OutlinedTextField(landmark,{ landmark=it.take(180) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Repère") })
-            if (pinned) Text("Enregistrer cette adresse remplacera la position GPS enregistrée par une adresse sans position.")
-            Button(enabled=!busy && address.trim().length >= 5 && city.trim().length >= 2,onClick={
+            var replacePin by remember(address,city,area,landmark) { mutableStateOf(false) }
+            if (pinned) Row(verticalAlignment=Alignment.CenterVertically) {
+                Checkbox(replacePin,{replacePin=it},enabled=!busy)
+                Text("Je confirme le remplacement de la position GPS par cette adresse.",Modifier.weight(1f))
+            }
+            Button(enabled=!busy && (!pinned || replacePin) && address.trim().length >= 5 && city.trim().length >= 2,onClick={
                 busy=true
                 scope.launch {
                     try { ops.saveAddress(address,city,area,landmark); pinned=false; notice="Adresse enregistrée" }
@@ -161,7 +190,7 @@ private fun DeliveryAddress(ops: NativeOperations) {
                     catch (_: Exception) { notice="Adresse non confirmée. Vérifiez votre connexion." }
                     finally { busy=false }
                 }
-            }) { Text("Enregistrer l’adresse") }
+            },modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text("Enregistrer l’adresse") }
         }
     }
 }

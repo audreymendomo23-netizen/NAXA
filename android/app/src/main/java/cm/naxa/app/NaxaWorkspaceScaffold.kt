@@ -62,6 +62,11 @@ internal fun NaxaWorkspaceScaffold(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    fun select(index: Int) {
+        if (index != selected) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        onSelect(index)
+    }
     val primary = destinations.take(4)
     val secondary = destinations.drop(4)
     val hasDrawer = true
@@ -79,7 +84,7 @@ internal fun NaxaWorkspaceScaffold(
                             label = { Text(destination.label) },
                             icon = { Icon(destination.icon(index == selected), null) },
                             selected = index == selected,
-                            onClick = { onSelect(index); scope.launch { drawer.close() } }
+                            onClick = { select(index); scope.launch { drawer.close() } }
                         )
                     }
                     NavigationDrawerItem(label = { Text("Centre d’aide") }, selected = false,
@@ -155,7 +160,7 @@ internal fun NaxaWorkspaceScaffold(
                                         primary.forEachIndexed { index, destination ->
                                             NavigationBarItem(
                                                 selected = selected == index,
-                                                onClick = { onSelect(index) },
+                                                onClick = { select(index) },
                                                 icon = { Icon(destination.icon(selected == index), null) },
                                                 label = { Text(destination.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                                 colors = NavigationBarItemDefaults.colors(
@@ -177,7 +182,7 @@ internal fun NaxaWorkspaceScaffold(
                             primary.forEachIndexed { index, destination ->
                                 NavigationRailItem(
                                     selected = selected == index,
-                                    onClick = { onSelect(index) },
+                                    onClick = { select(index) },
                                     icon = { Icon(destination.icon(selected == index), null) },
                                     label = { Text(destination.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 )

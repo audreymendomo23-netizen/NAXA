@@ -1,6 +1,12 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -105,17 +111,27 @@ internal fun NativeStockScreen(repository: NativeStockRepository, pharmacyId: St
         }
     }
 
-    val filtered = rows.filter { it.name.contains(query.trim(), ignoreCase = true) }
+    val today = LocalDate.now(ZoneId.of("Africa/Douala"))
+    var status by rememberSaveable(page,pharmacyId) { mutableStateOf<String?>(null) }
+    val labels=rows.map { it.stockLabel(today) }
+    val active=status?.takeIf { it in labels }
+    val filtered = rows.filter { (active==null || it.stockLabel(today)==active) && it.name.contains(query.trim(), ignoreCase = true) }
     val selected = filtered.firstOrNull { it.id == selectedId }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val expanded = maxWidth >= 650.dp
         Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    Text("Stock de l’officine", style = MaterialTheme.typography.headlineSmall)
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { WorkHeadline("Stock de l’officine","Page "+(page+1)) }
+                        FilledTonalIconButton({ retry++ },enabled=!loading) { Icon(Icons.Rounded.Refresh,"Actualiser") }
+                    }
+                    WorkStockOverview(labels,active) { status=it; selectedId=null }
                     OutlinedTextField(
                         value = query, onValueChange = { query = it },
                         label = { Text("Filtrer cette page") },
+                        leadingIcon = { Icon(Icons.Rounded.Search,null) },
+                        trailingIcon = { if(query.isNotEmpty()) IconButton({query=""}) { Icon(Icons.Rounded.Close,"Effacer") } },
                         singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -126,15 +142,16 @@ internal fun NativeStockScreen(repository: NativeStockRepository, pharmacyId: St
                         TextButton(onClick = { retry++ }) { Text("Réessayer") }
                     }
                 }
-                if (!loading && error == null && filtered.isEmpty()) item { Text("Aucun article sur cette page.") }
+                if (!loading && error == null && filtered.isEmpty()) item { WorkEmpty("Aucun article sur cette page.") }
                 items(filtered, key = { it.id }) { item ->
                     Card(
                         onClick = { selectedId = if (selectedId == item.id) null else item.id },
-                        colors = CardDefaults.cardColors(containerColor = NaxaCard),
+                        colors = CardDefaults.cardColors(containerColor = if(selectedId==item.id) MaterialTheme.colorScheme.primaryContainer else NaxaBackground),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         StockItemDetails(item, showDetails = !expanded && selectedId == item.id)
                     }
+                    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                 }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -150,7 +167,7 @@ internal fun NativeStockScreen(repository: NativeStockRepository, pharmacyId: St
             }
             if (expanded) {
                 Surface(Modifier.weight(.75f), color = NaxaCard, shape = MaterialTheme.shapes.large) {
-                    if (selected != null) StockItemDetails(selected, showDetails = true)
+                    if (selected != null) Column(Modifier.verticalScroll(rememberScrollState())) { StockItemDetails(selected, showDetails = true) }
                     else Text("Sélectionnez un article pour consulter sa date et son emplacement.", Modifier.padding(16.dp))
                 }
             }
@@ -160,29 +177,30 @@ internal fun NativeStockScreen(repository: NativeStockRepository, pharmacyId: St
 
 @Composable
 private fun StockItemDetails(item: NativeStockItem, showDetails: Boolean) {
-    val scheme = MaterialTheme.colorScheme
-    val today = LocalDate.now(ZoneId.of("Africa/Douala"))
-    val expired = item.expiry?.isBefore(today) == true
-    val status = when {
-        expired -> "Date dépassée"
-        item.quantity <= 0 -> "Rupture"
-        item.quantity <= 5 -> "Stock faible"
-        else -> "Disponible"
+    val status=item.stockLabel(LocalDate.now(ZoneId.of("Africa/Douala")))
+    val symbol=when(status) {
+        "Rupture","Date dépassée" -> Icons.Rounded.Warning
+        "Stock faible" -> Icons.Rounded.Inventory2
+        else -> Icons.Rounded.CheckCircle
     }
-    val indicator = when {
-        expired || item.quantity <= 0 -> NaxaCoral
-        item.quantity <= 5 -> scheme.tertiary
-        else -> scheme.primary
+    val tint=when(status) {
+        "Rupture","Date dépassée" -> MaterialTheme.colorScheme.error
+        "Stock faible" -> NaxaStockAmber
+        else -> NaxaGreen
     }
-    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(item.name, style = MaterialTheme.typography.titleMedium)
-        Text("$status · ${item.quantity} en stock", style = MaterialTheme.typography.bodyMedium)
-        LinearProgressIndicator(
-            progress = { if (expired) 1f else (item.quantity / 10f).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth(), color = indicator
-        )
+    Column(Modifier.fillMaxWidth().animateContentSize().padding(12.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            Icon(symbol,null,tint=tint)
+            Column(Modifier.weight(1f)) {
+                Text(item.name,style=MaterialTheme.typography.titleMedium)
+                Text(status,style=MaterialTheme.typography.bodyMedium,color=NaxaMuted)
+            }
+            Text(item.quantity.toString(),style=MaterialTheme.typography.titleLarge,
+                modifier=Modifier.widthIn(max=100.dp))
+        }
         if (showDetails) {
-            Text(item.expiry?.let { "Péremption · $it" } ?: "Péremption non renseignée")
+            Text("Quantité en stock · "+item.quantity)
+            Text(item.expiry?.let { "Péremption · "+workDate(it.toString()) } ?: "Péremption non renseignée")
             Text(item.location?.takeIf(String::isNotBlank)?.let { "Emplacement · $it" } ?: "Emplacement non renseigné")
         }
     }

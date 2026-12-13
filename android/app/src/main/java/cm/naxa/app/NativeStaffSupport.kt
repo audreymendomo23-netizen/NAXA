@@ -1,5 +1,8 @@
 package cm.naxa.app
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -220,7 +223,9 @@ private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
             confirmButton = { TextButton({ temporary = "" }) { Text("Masquer définitivement") } })
         key(view) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (admin) "Administration du support" else "Service client NAXA", style = MaterialTheme.typography.headlineSmall)
+                if(view==StaffView.LOGIN || view==StaffView.ACTIVATE) AccountBanner(R.drawable.naxa_record,
+                    if (admin) "Administration du support" else "Service client NAXA")
+                else if(view!=StaffView.THREAD) AccountHeading(if (admin) "Assistance" else "Service client",Icons.Rounded.HeadsetMic)
                 when (view) {
                     StaffView.LOGIN, StaffView.ACTIVATE -> {
                         val activate = view == StaffView.ACTIVATE
@@ -271,8 +276,17 @@ private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
                         }
                     }
                     StaffView.HOME, StaffView.INBOX -> if (view == StaffView.HOME && admin) {
-                        Button({ run { load(StaffView.AGENTS) } }, enabled = !busy) { Text("Agents du service client") }
-                        Button({ run { load(StaffView.INBOX) } }, enabled = !busy) { Text("Messagerie") }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            listOf(StaffView.AGENTS to "Agents",StaffView.INBOX to "Messagerie").forEach { (target,label) ->
+                                FilledTonalButton({run {load(target)}},Modifier.weight(1f).heightIn(min=104.dp),
+                                    shape=MaterialTheme.shapes.large,enabled=!busy) {
+                                    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                                        Icon(if(target==StaffView.AGENTS)Icons.Rounded.Groups else Icons.Rounded.Forum,null)
+                                        Text(label)
+                                    }
+                                }
+                            }
+                        }
                     } else {
                         if (!admin) {
                             Button({ run {
@@ -286,7 +300,11 @@ private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
                         Text(if (admin) "Messagerie" else "Mes dossiers", style = MaterialTheme.typography.titleLarge)
                         if (rows.isEmpty() && !busy) Text("Aucun dossier.")
                         rows.forEach { item ->
-                            OutlinedButton({ run { load(StaffView.THREAD,item) } }, enabled = !busy) { Text(item.summary()) }
+                            HorizontalDivider()
+                            TextButton({ run { load(StaffView.THREAD,item) } },Modifier.fillMaxWidth(),enabled=!busy) {
+                                Text(item.summary(),Modifier.weight(1f),color=NaxaInk)
+                                Icon(Icons.Rounded.ChevronRight,"Ouvrir")
+                            }
                         }
                         if (!admin && "queue_view" in grants) {
                             Text("File centrale", style = MaterialTheme.typography.titleLarge)
@@ -347,8 +365,14 @@ private fun StaffThread(ticket: JSONObject, messages: List<JSONObject>, admin: B
     messages.forEach { message ->
         HorizontalDivider()
         val author = if (message.optBoolean("interne")) "Note interne" else message.optString("authorLabel","Message")
-        Text("$author · " + message.optString("created_at"), style = MaterialTheme.typography.labelMedium)
-        Text(message.optString("contenu"))
+        Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium,
+            color=if(message.optBoolean("interne")) NaxaAmber else NaxaCard,
+            contentColor=if(message.optBoolean("interne")) NaxaOnAmber else NaxaInk) {
+            Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Text("$author · " + message.optString("created_at"), style = MaterialTheme.typography.labelMedium)
+                Text(message.optString("contenu"))
+            }
+        }
         val url = message.optString("attachmentUrl")
         if ((admin || "attachments_read" in grants) && url.startsWith(BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/sign/")) {
             TextButton({ attachmentError = runCatching { uri.openUri(url) }.isFailure }) {
