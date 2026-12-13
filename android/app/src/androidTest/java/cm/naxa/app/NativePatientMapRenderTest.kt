@@ -1,6 +1,12 @@
 package cm.naxa.app
 
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import java.util.concurrent.atomic.AtomicInteger
 import androidx.activity.compose.setContent
 import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ActivityScenario
@@ -20,8 +26,14 @@ class NativePatientMapRenderTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(instrumentation)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val markerColor = AtomicInteger()
+            val ringOffset = AtomicInteger()
             scenario.onActivity { activity ->
-                activity.setContent { NativePatientDeliveryMap(4.05, 9.7, "lab-map") }
+                activity.setContent {
+                    markerColor.set(MaterialTheme.colorScheme.primary.toArgb())
+                    ringOffset.set(with(LocalDensity.current) { 7.dp.roundToPx() })
+                    NativePatientDeliveryMap(4.05, 9.7, "lab-map")
+                }
             }
             assertTrue(device.wait(Until.hasObject(By.text("Afficher la carte dans NAXA")), 20000))
             assertFalse(device.hasObject(By.descStartsWith("Carte chargée")))
@@ -38,9 +50,21 @@ class NativePatientMapRenderTest {
                     assertTrue(device.takeScreenshot(screenshot))
                     val image = BitmapFactory.decodeFile(screenshot.path)
                     assertNotNull(image)
-                    val pixel = image.getPixel(bounds.centerX(), bounds.centerY())
-                    assertTrue("Courier marker red pixel missing", android.graphics.Color.red(pixel) > android.graphics.Color.green(pixel) + 40 &&
-                        android.graphics.Color.red(pixel) > android.graphics.Color.blue(pixel) + 40)
+                    val x = bounds.centerX()
+                    val y = bounds.centerY()
+                    fun checkColor(dx: Int, expected: Int) {
+                        val pixel = image.getPixel(x + dx, y)
+                        for (shift in listOf(0, 8, 16)) {
+                            val delta = ((pixel ushr shift) and 255) - ((expected ushr shift) and 255)
+                            assertTrue("Marker color mismatch at offset $dx, zoom $zoom", kotlin.math.abs(delta) <= 8)
+                        }
+                    }
+                    // White centre (3 dp), primary ring (3–10 dp), white rim (10–13 dp).
+                    checkColor(0, Color.WHITE)
+                    val radius = ringOffset.get()
+                    assertTrue(radius > 0)
+                    checkColor(radius, markerColor.get())
+                    checkColor(-radius, markerColor.get())
                     image.recycle()
                 } finally { screenshot.delete() }
             }

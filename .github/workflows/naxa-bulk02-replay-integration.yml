@@ -1,8 +1,13 @@
 name: NAXA BULK 02 - Replay integration gates
 on:
-  push:
-    branches: [work/naxa-bulk02-patient-20261211]
-    paths: ['.github/workflows/naxa-bulk02-replay-integration.yml']
+  workflow_call:
+    secrets:
+      NAXA_STORAGE_E2E_URL:
+        required: true
+      NAXA_STORAGE_E2E_ANON_KEY:
+        required: true
+      NAXA_STORAGE_E2E_ADMIN_KEY:
+        required: true
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   replay-authenticated:
-    if: github.ref == 'refs/heads/work/naxa-bulk02-patient-20261211' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
@@ -23,6 +28,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
       - name: Install dependencies without credentials
         run: npm ci --no-audit --no-fund
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961

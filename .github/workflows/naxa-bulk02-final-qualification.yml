@@ -1,8 +1,7 @@
 name: NAXA BULK 02 - qualification finale laboratoire
 on:
-  push:
-    branches: [work/naxa-bulk02-patient-20261211]
-    paths: ['.github/workflows/naxa-bulk02-final-qualification.yml']
+  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

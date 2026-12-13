@@ -7,6 +7,8 @@ on:
     paths:
       - "android/**"
       - ".github/workflows/android-native-build.yml"
+      - ".github/workflows/naxa-bulk02-final-qualification.yml"
+      - ".github/workflows/naxa-bulk02-replay-integration.yml"
   workflow_dispatch:
 
 permissions:
@@ -14,9 +16,18 @@ permissions:
 
 concurrency:
   group: naxa-android-${{ github.ref }}
-  cancel-in-progress: true
+  # Let Replay revoke its temporary account before the next run.
+  cancel-in-progress: false
 
 jobs:
+  patient-loopback:
+    uses: ./.github/workflows/naxa-bulk02-final-qualification.yml
+  patient-replay:
+    uses: ./.github/workflows/naxa-bulk02-replay-integration.yml
+    secrets:
+      NAXA_STORAGE_E2E_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      NAXA_STORAGE_E2E_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      NAXA_STORAGE_E2E_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
   main-app:
     permissions:
       contents: write
@@ -148,7 +159,8 @@ jobs:
             set -eu
             test -n "$SUPABASE_URL"
             test -n "$SUPABASE_ANON_KEY"
-            cd android && gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest
+            # Both excluded classes run in the dedicated mandatory jobs above with their own fixtures.
+            cd android && gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=cm.naxa.app.NativePatientBulk02TransportTest,cm.naxa.app.NativePatientReplayAuthTest
 
       - name: Publish emulator instrumentation reports
         if: ${{ always() && github.event.repository.private == true && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
