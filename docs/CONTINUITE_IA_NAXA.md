@@ -2,7 +2,7 @@
 
 > **Priorité opérationnelle — 13/11/2026 :** `AGENTS.md` est la source de consignes. La branche de travail et de référence est `main`. Les anciens journaux de branches, PR et interdictions de fusion ci-dessous sont conservés comme archives et ne remplacent ni `AGENTS.md`, ni les ordres explicites plus récents de l'utilisateur.
 
-Dernière mise à jour : 2026-12-13
+Dernière mise à jour : 2026-12-14
 
 ## MANDAT PERMANENT NAXA+ — INTERDICTION DE LIVRAISON PARTIELLE ET PASSE À RENDEMENT MAXIMAL
 
@@ -47,6 +47,19 @@ Une limite avérée (outil, contrôle de sécurité, accès, secret, quota, envi
 Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / Point de reprise**. Les critères portent sur les exigences, non sur un pourcentage global inventé. Statuts : **VERT** = exigence applicable fermée et prouvée dans sa dimension ; **JAUNE** = correction ou qualification encore incomplète ; **ROUGE** = défaut avéré non corrigé ; **NON APPLICABLE** = exclusion motivée et justifiée par le mandat. Le BULK entier ne peut être déclaré livré que si toutes les exigences de son périmètre sont vertes ou non applicables dûment justifiées. Le passage à une nouvelle phase ne doit pas masquer un reste ouvert ; une phase indépendante peut progresser simultanément dans le même BULK.
 
 **Règle de reprise obligatoire :** pour chaque nouvelle demande de poursuite, commencer par ce mandat, le dernier registre de clôture et les preuves réelles, puis effectuer les actions utiles plutôt que répéter la stratégie. La finalité est de terminer NAXA+ sans dérive fonctionnelle, sans pertes de travail et sans faux verts.
+
+## 14 décembre 2026 · Android 0.5.0-alpha · Recettes de parité
+
+- Depuis b01d361, 045b754 intègre les correctifs métier, les tests et le point d’entrée comptable. 680d064 corrige les contrats de test et ajoute la vérification PDF sur Android 15. 9195ea2 sépare les recettes par environnement. Les archives internes restent réservées à un dépôt privé.
+- Comptabilité et caisse. Ouverture, contrôle, clôture et refus de mutation, vérification de l’officine, de l’acteur, des dates et justificatifs. Paiement en attente relu par propriétaire avec expiration. Les montants encaissés et la créance assureur restent distincts. Invitations livreur et personnel d’examen en HTTPS, rejet des doublons et des liens HTTP. Demande de soins, publication, carnet d’adresses et liens clients couverts par les tests ciblés ou le rapprochement du contrat RPC.
+- Contrôles locaux. 169 routes sans cible absente, 166 principales et 3 de démonstration, 44 fichiers Kotlin retrouvés dans les DEX. 120 tests JVM réussis dans les configurations HTTPS et HTTP de test. 10 scénarios Compose et un contrôle du rendu des tickets sur API 35, incluant annulation, trois feuilles et deuxième feuille seule. Aucun échec ni test ignoré dans ces suites. Les tests HTTP locaux ont confirmé cinq accès et deux refus de rôle avec des données isolées.
+- APK debug et APK instrumenté compilés. Signature v2 de l’application vérifiée. Empreinte SHA-256 de l’Alpha parallèle 5ac3e93a7d661d9d9cf6cd5ab4639f1c90cc962e2418ed0b22c90225614f2d02. 715 tests Node réussis. TypeScript réussi. ESLint sans erreur, 237 avertissements.
+- Preuve Android 15 sur [680d064](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49177446981). TicketPdfDeviceTest écrit et rouvre les PDF A4 de trois pages et de la page sélectionnée. Parcours visiteur et récupération de compte réussis. Aucun envoi à une imprimante physique.
+- 6e11133 a stabilisé le serveur de test. 27a5171 vérifie la disponibilité de la pharmacie avant la création du patient et retire le rattachement du caissier synthétique avant sa suppression. [Recette Replay](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49179348508/job/151289090930) réussie avec session réelle de test, commande à 2 500 FCFA, consentement SMS, refus, rapprochement, doublon, révocation et nettoyage. Les messages sont synthétiques. Aucun transfert d’argent. Les quatre tests de transport vérifient 22 conditions HTTP.
+- Premier nettoyage de 9195ea2. Le rattachement professionnel a empêché la suppression d’un ancien utilisateur synthétique Replay. Suppression SQL directe refusée. Contrôle en lecture seule après 27a5171, un lecteur résiduel sans affectation, appareil ni session. Le dernier essai a retiré ses propres données.
+- [Qualité](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49179348539) et [contrôle des secrets](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49179348529) réussis. Aucun déploiement de production. Le registre de correspondance ne certifie pas les 169 parcours authentifiés à données et droits identiques.
+- [Android native build](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49179348508) réussi, six tâches validées après reprise de l’installation de l’image de l’émulateur. Le test de carte contrôle le centre blanc et l’anneau de couleur aux deux zooms.
+- Réserve distincte. [Support natif](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49178913888) sur 6e11133. La dernière tentative ne trouve pas la carte Assistance NAXA après restauration de session. La recette audio et partage d’écran reste ouverte. Reprendre sur l’état affiché au démarrage du client de test. Les modifications de 27a5171 concernent les tests de paiement et leur déclenchement.
 
 ## 13 décembre 2026 · 0.5.0-alpha · Parité et contrôles métier après 0fc6e0d · NO-GO
 
