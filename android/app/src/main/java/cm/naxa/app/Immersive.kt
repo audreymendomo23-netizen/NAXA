@@ -120,3 +120,42 @@ internal object NaxaPalette {
         }
     }
 }
+
+// Only presentation participates in the transition. The editor and the request
+// stay mounted exactly once, including when the keyboard is dismissed.
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable internal fun SearchHeader(compact:Boolean, results:Boolean) {
+    SharedTransitionLayout(Modifier.fillMaxWidth()) {
+        AnimatedContent(targetState=compact, label="Espace de recherche",
+            transitionSpec={ fadeIn(tween(200)) togetherWith fadeOut(tween(145)) }) { small ->
+            val photo=Modifier.sharedElement(
+                rememberSharedContentState(key="pharmacy-search"),
+                animatedVisibilityScope=this,
+                boundsTransform={ _,_ -> tween(320,easing=FastOutSlowInEasing) },
+                renderInOverlayDuringTransition=false)
+            if(small) {
+                val reveal = remember { Animatable(if (transition.currentState == EnterExitState.Visible) 1f else 0f) }
+                LaunchedEffect(Unit) { reveal.animateTo(1f, tween(115, delayMillis=245)) }
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                    Image(painterResource(R.drawable.naxa_market),null,Modifier.size(62.dp).then(photo)
+                        .clip(RoundedCornerShape(19.dp)),contentScale=ContentScale.Crop)
+                    Text(if(results) "Résultats" else "Recherche",style=MaterialTheme.typography.headlineMedium,
+                        modifier=Modifier.graphicsLayer { alpha = reveal.value }.background(NaxaBackground).semantics { heading() })
+                }
+            } else {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
+                    Image(painterResource(R.drawable.naxa_market),null,Modifier.matchParentSize().then(photo),
+                        contentScale=ContentScale.Crop)
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
+                        Color.Transparent,Color(0xE0032016)))))
+                    Column(Modifier.fillMaxWidth().heightIn(min=(LocalConfiguration.current.screenHeightDp*.32f)
+                        .coerceIn(176f,310f).dp).padding(20.dp),verticalArrangement=Arrangement.Bottom) {
+                        Text("Trouver un médicament",style=MaterialTheme.typography.headlineLarge,
+                            color=Color.White,modifier=Modifier.semantics { heading() })
+                    }
+                }
+            }
+        }
+    }
+}

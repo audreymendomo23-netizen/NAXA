@@ -83,3 +83,27 @@ dependencies {
     androidTestImplementation("androidx.test:core:1.7.0")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
+
+// Opt-in only. Keep the visual runner independent of the ordinary JVM tests.
+if (providers.gradleProperty("NAXA_VISUAL_TESTS").orNull == "true") {
+    val output = layout.buildDirectory.dir("reports/naxa").get().asFile
+    val jars = providers.gradleProperty("NAXA_ROBOLECTRIC_JARS").orNull
+    android {
+        sourceSets.getByName("test").java.srcDir("src/visualTest/java")
+        testOptions {
+            unitTests.isIncludeAndroidResources = true
+            unitTests.all {
+                it.systemProperty("proofDir", output.absolutePath)
+                it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+                if (jars != null) it.systemProperty("robolectric.dependency.dir", jars)
+                it.maxHeapSize = "1800m"
+                it.outputs.dir(output)
+            }
+        }
+    }
+    dependencies {
+        testImplementation("org.robolectric:robolectric:4.15.1")
+        testImplementation("androidx.compose.ui:ui-test-junit4")
+        debugImplementation("androidx.compose.ui:ui-test-manifest")
+    }
+}

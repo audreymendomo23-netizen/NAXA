@@ -1,0 +1,24 @@
+# NAXA+ Android • atelier de qualification
+
+À la racine du dépôt, exécuter `python docs/android-design/catalogue.py /tmp/naxa-atlas`. Ouvrir index.html pour parcourir les intentions et leurs variantes. Le CSV distingue les références de parité et les états à qualifier. Les vues d’étude utilisent des compositions partagées. L’absence de données ne doit pas devenir une valeur zéro.
+
+## Reproduire les rendus
+
+Depuis android, avec Gradle 8.11.1 et le SDK du projet, dans un environnement isolé sans identifiants ni configuration de production, exécuter
+
+```sh
+gradle -PNAXA_PARALLEL_ALPHA=true -PNAXA_VISUAL_TESTS=true :app:testDebugUnitTest --tests '*RendersTest*'
+cd app/build/reports/naxa
+ffmpeg -framerate 125/6 -i seq%03d.png -vf 'scale=540:-2,format=yuv420p' -c:v libx264 -crf 16 -movflags +faststart parcours.mp4
+```
+
+Pour une exécution hors ligne avec dépendances en cache, ajouter `-PNAXA_ROBOLECTRIC_JARS=/chemin/absolu` vers le répertoire des JAR instrumentés. La suite de rendu reste séparée de la compilation destinée à la diffusion.
+
+Le test monte MainActivity avec Robolectric API 35 et capture decorView. Les images espacées de 48 ms sur l’horloge Compose montrent la majorité, la connexion, le passage en visiteur, l’ouverture du catalogue et le focus. Les temps de réflexion entre actions sont exclus. Le clavier système et la barre d’état ne sont pas rendus par cette méthode. Elle ne mesure ni FPS, ni latence réelle. Les fenêtres distinctes nécessitent leur propre capture.
+
+## Critères de revue
+
+- Majorité et connexion. Conserver la lisibilité sur la limite image / surface et l’accès à toutes les actions en défilement. Tester ultérieurement l’ouverture du clavier et le retour prédictif sur système Android.
+- Recherche. Le titre court doit apparaître après la contraction de la photographie. Saisie conservée après Achats. Au retour système depuis Recherche, afficher Accueil. Les requêtes réseau ne sont pas exécutées dans cette suite.
+- Visiteur. Achats et Profil présentent l’accès à la connexion sans données personnelles. Vérifier le tiroir, la variante sombre, les formats 320, 412 et 840 dp et le rail.
+- Pour chaque profil authentifié, conserver une preuve datée du compte de qualification anonymisé, de l’organisation, du statut serveur, des contrôles d’accès et des transitions. Ne jamais versionner de jeton, de document de santé ou de localisation personnelle.

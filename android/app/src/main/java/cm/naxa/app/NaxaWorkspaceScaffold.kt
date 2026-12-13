@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.*
@@ -75,9 +76,14 @@ internal fun NaxaWorkspaceScaffold(
         // Leave the system edge free for predictive back.
         gesturesEnabled = false,
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(drawerContainerColor = NaxaBackground) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 12.dp))
+                    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (title == "NAXA+") NaxaBrandWordmark() else Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.weight(0.1f))
+                        AppearanceButton()
+                    }
+                    HorizontalDivider(Modifier.padding(bottom = 12.dp))
                     secondary.forEachIndexed { offset, destination ->
                         val index = offset + primary.size
                         NavigationDrawerItem(
@@ -87,7 +93,8 @@ internal fun NaxaWorkspaceScaffold(
                             onClick = { select(index); scope.launch { drawer.close() } }
                         )
                     }
-                    NavigationDrawerItem(label = { Text("Centre d’aide") }, selected = false,
+                    NavigationDrawerItem(label = { Text("Centre d’aide") },
+                        icon = { Icon(Icons.Rounded.HelpOutline, null) }, selected = false,
                         onClick = { scope.launch { drawer.close(); help = true } })
                     (LocalModules.current + drawerActions).forEach { action ->
                         NavigationDrawerItem(
@@ -102,6 +109,8 @@ internal fun NaxaWorkspaceScaffold(
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 720.dp
+            val tight = maxWidth < 360.dp
+            val iconsOnly = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
             Scaffold(
                 containerColor = NaxaBackground,
                 topBar = {
@@ -148,7 +157,7 @@ internal fun NaxaWorkspaceScaffold(
                                 exit = slideOutVertically(navigationSpring()) { it }
                             ) {
                                 Surface(
-                                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    Modifier.padding(horizontal = if (tight) 4.dp else 12.dp, vertical = 6.dp),
                                     shape = RoundedCornerShape(100.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     shadowElevation = 6.dp
@@ -161,8 +170,10 @@ internal fun NaxaWorkspaceScaffold(
                                             NavigationBarItem(
                                                 selected = selected == index,
                                                 onClick = { select(index) },
-                                                icon = { Icon(destination.icon(selected == index), null) },
-                                                label = { Text(destination.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                                icon = { Icon(destination.icon(selected == index), if (iconsOnly) destination.label else null) },
+                                                label = if (iconsOnly) null else ({ Text(destination.label,
+                                                    style = if (tight) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                                                    maxLines = 1, overflow = TextOverflow.Ellipsis) }),
                                                 colors = NavigationBarItemDefaults.colors(
                                                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                                                     selectedIconColor = NaxaGreen

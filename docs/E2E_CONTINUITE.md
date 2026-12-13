@@ -2613,3 +2613,5 @@ Reprise de 0e9a349b. Les neuf lignes sans correspondance ont été traitées dan
 ## 13 décembre 2026 · Refonte Android 0.5.0-alpha
 
 106 tests JVM passent. Rendu local Robolectric distinct des preuves E2E. Voir CONTINUITE_IA_NAXA.md. Maintien du NO-GO, aucune livraison ni modification Web.
+
+Après 83637ee, 6 scénarios Compose réussis en simulation API 35 et 106 tests unitaires réussis sur le build ordinaire. Recette authentifiée et performances non attestées. Voir docs/android-design/README.md.

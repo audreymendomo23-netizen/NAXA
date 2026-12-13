@@ -30,6 +30,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -761,8 +764,16 @@ private fun NativeHome(
                         }
                     }
                     if (profile == null) {
-                        FeatureCard("Achats et commandes", "Connectez-vous pour consulter vos achats et vos commandes.")
-                        TextButton(onClick = onSignIn) { Text("Se connecter") }
+                        CareHero(R.drawable.naxa_orders, "Achats et commandes", "Mon espace")
+                        Text("Connectez-vous pour retrouver vos commandes et suivre leur livraison.",
+                            style = MaterialTheme.typography.bodyLarge)
+                        Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+                            Icon(Icons.Rounded.Lock, null)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Se connecter")
+                        }
+                        OutlinedButton(onClick = { selected = 1; showBar = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("Explorer le catalogue") }
                     } else {
                         NativeClientHistoryScreen(clientHistory, profile.userId, onOpenOrder)
                         if (patientCart != null) NativePatientCreditHistory(creditRepository, profile.userId)
@@ -770,8 +781,9 @@ private fun NativeHome(
                 }
                 else -> {
                     if (profile == null) {
-                        FeatureCard("Profil", "Vous naviguez sans compte connecté.")
-                        TextButton(onClick = onSignIn) { Text("Se connecter") }
+                        CareHero(R.drawable.naxa_profile, "Mon profil", "Visiteur")
+                        AppearanceButton(expanded = true)
+                        Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Se connecter") }
                     } else {
                         Text("Votre compte", style = MaterialTheme.typography.titleLarge)
                         PatientShortcuts(onOpenFile)
@@ -1170,26 +1182,44 @@ private fun CatalogueScreen(
         }
     }
 
+    var editing by remember { mutableStateOf(false) }
+    val ready = !loading && query.trim().length >= 2
+    fun search() {
+        if (!ready || loading) return
+        loading = true
+        focus.clearFocus()
+        selectedId = null
+        medicines = emptyList()
+        submittedQuery = query.trim()
+        attempt++
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (submittedQuery==null) CareHero(R.drawable.naxa_market,"Trouver un médicament","Catalogue")
-        else Text("Résultats",style=MaterialTheme.typography.headlineMedium)
+        SearchHeader(editing || submittedQuery != null, submittedQuery != null)
         OutlinedTextField(
             value = query,
             onValueChange = { query = it; error = null },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Nom du médicament ou substance") },
+            modifier = Modifier.fillMaxWidth().onFocusChanged { editing = it.isFocused },
+            label = { Text("Nom ou substance") },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = {
+                    query = ""
+                    selectedId = null
+                    submittedQuery = null
+                    medicines = emptyList()
+                    error = null
+                    notice = null
+                }) { Icon(Icons.Rounded.Close, "Effacer la recherche") }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { search() }),
             singleLine = true
         )
-        Button(
-            onClick = {
-                focus.clearFocus()
-                selectedId = null
-                submittedQuery = query.trim()
-                attempt++
-            },
-            enabled = !loading && query.trim().length >= 2,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        ) { Text("Rechercher") }
+        Button(onClick = ::search, enabled = ready,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Rechercher") }
+        if (submittedQuery != null && query.trim() != submittedQuery) {
+            Text("Dernière recherche · $submittedQuery", style = MaterialTheme.typography.labelLarge)
+        }
         if (loading) NaxaLoadingRows(Modifier.fillMaxWidth(), label = "Recherche en cours")
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (submittedQuery != null && !loading && error == null && medicines.isEmpty()) {

@@ -48,6 +48,14 @@ Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / P
 
 **Règle de reprise obligatoire :** pour chaque nouvelle demande de poursuite, commencer par ce mandat, le dernier registre de clôture et les preuves réelles, puis effectuer les actions utiles plutôt que répéter la stratégie. La finalité est de terminer NAXA+ sans dérive fonctionnelle, sans pertes de travail et sans faux verts.
 
+## 13 décembre 2026 · 0.5.0-alpha · Qualification après 83637ee · NO-GO
+
+- Recherche. Transition partagée de la photo au focus, action de recherche clavier et effacement. Le titre recouvrait la photo en cours de réduction. Apparition décalée et revue des images 58 à 65. Le champ conserve sa saisie après Achats et Retour depuis Recherche revient à Accueil.
+- Accès. Achats et Profil visiteur avec connexion, accès au catalogue, apparence dans le tiroir, amélioration de la barre à 320 dp. Les changements visuels ne modifient aucun droit serveur.
+- Reproduction dans docs/android-design/README.md. Six scénarios Robolectric API 35 réussis, 16 rendus, 66 images chronométrées. FR-CM, tailles 320, 412 et 840 dp. Jour et nuit à 412 dp. Aucune mesure matérielle. Études de principe et registre actualisés, 191 × 7 contrôles de largeur à la dimension du prototype sans débordement horizontal détecté.
+- Build local standard après la suite visuelle. 106/106 tests unitaires, APK debug et APK de tests assemblés. Scripts support natif, notifications, Bearer et finances réussis. APK interne cm.naxa.app.alpha4 code 7, SHA-256 f1834d302747601c4e2e666bf6e55fdc56d3cbcdfaf8fdd8769569dc4a5ce740. Aucun déploiement.
+- Reprendre sur les fiches et la galerie de produits à partir de photos réelles, la validation officine, la progression du règlement et les missions livreur. Conserver les réserves des 169 correspondances jusqu’aux preuves individuelles. Aucun appareil ADB ni KVM local, aucune session de recette authentifiée utilisée. Tester les opérations en environnement isolé, compléter les maquettes spécifiques, comparer geste par geste et effectuer le contre-audit indépendant. Le dossier de contrôles couvre l’accès public et les états visiteurs.
+
 ## 13 décembre 2026 · Android 0.5.0-alpha · Refonte immersive en qualification · NO-GO
 
 - Reprise depuis 641283b. Android uniquement. Continuer sur ce socle sans réinitialiser le catalogue, réécrire les moteurs ni distribuer une version partielle.
