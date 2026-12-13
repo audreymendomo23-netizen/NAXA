@@ -16,6 +16,8 @@ checks = set()
 lock = threading.Lock()
 
 class Handler(BaseHTTPRequestHandler):
+    # Explicit framing prevents reuse of a socket closed by the synthetic peer.
+    protocol_version = "HTTP/1.1"
     def log_message(self, *args):
         pass
     def send(self, status, payload):
@@ -23,6 +25,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.close_connection = True
         self.end_headers()
         self.wfile.write(body)
     def verify(self, condition, label):

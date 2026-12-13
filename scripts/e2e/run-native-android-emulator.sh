@@ -15,6 +15,8 @@ cleanup_agent() {
 trap cleanup_agent EXIT
 
 adb shell settings put system system_locales en-US || true
+# Build before opening the agent's bounded call acceptance window.
+(cd android && gradle --no-daemon --stacktrace --init-script ../scripts/e2e/gradle-central-mirror.init.gradle :app:assembleDebug :app:assembleDebugAndroidTest)
 : > "$AGENT_LOG"
 
 node scripts/e2e/naxa-support-native-android-e2e.cjs --agent > "$AGENT_LOG" 2>&1 &
@@ -41,7 +43,7 @@ if [[ "$agent_ready" -ne 1 ]]; then
 fi
 
 set +e
-(cd android && gradle --no-daemon --stacktrace --init-script ../scripts/e2e/gradle-central-mirror.init.gradle :app:connectedDebugAndroidTest)
+(cd android && gradle --no-daemon --stacktrace --init-script ../scripts/e2e/gradle-central-mirror.init.gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativeSupportAndroidE2EInstrumentationTest)
 TEST_STATUS=$?
 set -e
 
