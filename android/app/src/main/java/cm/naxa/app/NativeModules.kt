@@ -15,7 +15,14 @@ internal fun availableModules(p: NaxaProfile) = buildMap<String, String> {
         put("payment", "Moyen de paiement")
         put("language", "Langue")
     }
-    if (admin) put("staff", "Équipe et messagerie")
+    if (admin) {
+        put("staff", "Équipe et messagerie")
+        put("settlements", "Règlements promoteurs")
+        put("channels", "Comptes de règlement")
+    }
+    if (partnerMerchantAllowed(p)) put("merchant","Encaissements partenaire")
+    if (p.activeWorkspace=="pharmacy" && p.role=="promoteur" && p.effectiveRole=="promoteur")
+        put("receipts","Reçus d’abonnement")
     if (pharmacyToolsAllowed(p)) put("tools", "Services de l’officine")
     if (pilotageAllowed(p)) put("reports", "Pilotage et rapports")
     if (p.activeWorkspace == "pharmacy" && p.effectiveRole in setOf("promoteur","responsable","pharmacie","comptable"))
@@ -52,6 +59,9 @@ internal fun ModulePage(id: String, source: NativeOperations, back: () -> Unit) 
     Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         when (id) {
             "payment", "language" -> ClientPreferences(p.userId, id, back)
+            "settlements","channels" -> SettlementsPage(ops, id=="channels", back)
+            "merchant" -> PartnerMerchantPage(ops, back)
+            "receipts" -> PromoterReceiptPage(ops, back)
             "staff" -> StaffSupportPage(ops, back)
             "govern" -> GovernancePage(ops, back)
             "assistant", "exams", "reminders" -> ClinicalOperationsPage(id, ops, back)

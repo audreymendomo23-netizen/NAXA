@@ -1,3 +1,4 @@
+import { androidPartner } from "@/lib/supabase/android-partner";
 import { NextResponse } from "next/server";
 import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
 
@@ -148,10 +149,25 @@ export async function GET(request: Request) {
         activeCenterId = assignment.center_id;
         activeWorkspace = "medical_exams";
       }
-    } else if (memberships && memberships.length > 0 && activeRole === "client") {
-      // Membership alone does not prove an active Partner role. Production
-      // currently lacks the partner-scope resolver, so do not route as Client.
+    } else if (activeRole === "client" && memberships?.length) {
+      // Membership without selection never activates a professional workspace.
       activeRole = "partner_context_unresolved";
+    }
+  }
+
+  if (activeWorkspace === "unresolved" && !["admin", "client", "livreur", "active_role_conflict",
+      "active_role_unresolved", "exam_scope_ambiguous", "partner_context_unresolved"].includes(activeRole)) {
+    try {
+      const partner = await androidPartner(auth.supabase, auth.user.id, activeRole);
+      if (partner?.denied) activeRole = "partner_context_unresolved";
+      else if (partner) {
+        activePartnerId = partner.id;
+        activePartnerType = partner.type;
+        activeRole = partner.role;
+        activeWorkspace = "partner";
+      }
+    } catch {
+      return NextResponse.json({ok:false,code:"PROFILE_CONTEXT_UNAVAILABLE"}, {status:503,headers:NO_STORE_HEADERS});
     }
   }
 

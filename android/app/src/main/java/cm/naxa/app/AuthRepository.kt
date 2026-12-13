@@ -52,6 +52,74 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
+    internal suspend fun startGoogle(verifier:String) = withContext(Dispatchers.IO) {
+        requireConfigured()
+        sessionMutex.withLock {
+            tokenStore.sealPreference("google.pkce",System.currentTimeMillis().toString()+"|"+verifier)
+        }
+    }
+
+    internal suspend fun exchangeGoogle(code:String):GoogleGrant = withContext(Dispatchers.IO) {
+        sessionMutex.withLock {
+            val state = requireNotNull(tokenStore.preference("google.pkce")).split('|')
+            tokenStore.sealPreference("google.pkce","")
+            require(state.size==2 && System.currentTimeMillis()-state.first().toLong() in 0L..600000L)
+            val base=BuildConfig.SUPABASE_URL.trimEnd('/')
+            val data=JSONObject().put("auth_code",code).put("code_verifier",state.last())
+            val session=execute(Request.Builder().url("$base/auth/v1/token?grant_type=pkce")
+                .header("apikey",BuildConfig.SUPABASE_ANON_KEY).post(data.toString().toRequestBody(jsonType)).build())
+            val user=session.getJSONObject("user")
+            val id=user.getString("id")
+            require(isNaxaUuid(id) && user.getJSONObject("app_metadata").getString("provider")=="google")
+            val access=session.getString("access_token")
+            val refresh=session.getString("refresh_token")
+            require(access.isNotBlank() && refresh.isNotBlank())
+            val fields="role,username,first_name,last_name,phone,date_of_birth,age_verified,consent_accepted_at"
+            val request=Request.Builder().url("$base/rest/v1/profiles?id=eq.$id&select=$fields")
+                .header("apikey",BuildConfig.SUPABASE_ANON_KEY).header("Authorization","Bearer $access").build()
+            val rows=http.newCall(request).execute().use {
+                check(it.isSuccessful)
+                org.json.JSONArray(it.body!!.string())
+            }
+            check(rows.length()<=1)
+            val info=rows.optJSONObject(0) ?: JSONObject()
+            val pending=rows.length()==0 || (info.getString("role")=="client" &&
+                (!info.optBoolean("age_verified") || fields.split(',').any { info.isNull(it) }))
+            info.put("incomplete",pending)
+            val meta=user.optJSONObject("user_metadata")
+            if(info.isNull("first_name")) info.put("first_name",meta?.optString("given_name"))
+            if(info.isNull("last_name")) info.put("last_name",meta?.optString("family_name"))
+            GoogleGrant(access,refresh,info)
+        }
+    }
+
+    internal suspend fun abandonGoogle(grant:GoogleGrant?) = withContext(Dispatchers.IO) {
+        sessionMutex.withLock {
+            runCatching {
+                tokenStore.sealPreference("google.pkce","")
+                if(grant!=null) execute(Request.Builder().url(BuildConfig.SUPABASE_URL.trimEnd('/')+"/auth/v1/logout?scope=local")
+                    .header("apikey",BuildConfig.SUPABASE_ANON_KEY).header("Authorization","Bearer "+grant.access)
+                    .post("{}".toRequestBody(jsonType)).build())
+            }
+            Unit
+        }
+    }
+
+    internal suspend fun finishGoogle(grant:GoogleGrant,body:JSONObject?):NaxaProfile = withContext(Dispatchers.IO) {
+        sessionMutex.withLock {
+            require(grant.info.getBoolean("incomplete")== (body!=null))
+            if(body!=null) {
+                val request=Request.Builder().url(BuildConfig.SUPABASE_URL.trimEnd('/')+"/rest/v1/rpc/naxa_complete_google_profile")
+                    .header("apikey",BuildConfig.SUPABASE_ANON_KEY).header("Authorization","Bearer "+grant.access)
+                    .post(body.toString().toRequestBody(jsonType)).build()
+                http.newCall(request).execute().use { check(it.isSuccessful && it.body?.string()?.trim()=="true") }
+            }
+            val profile=loadProfile(grant.access)
+            tokenStore.save(grant.access,grant.refresh)
+            profile
+        }
+    }
+
     private fun passwordSession(email: String, password: String): JSONObject {
         val body = JSONObject().put("email", email.trim()).put("password", password)
         val response = execute(

@@ -65,12 +65,14 @@ import java.util.Locale
 import org.json.JSONArray
 
 class MainActivity : ComponentActivity() {
+    private var oauthReturn by mutableStateOf<android.net.Uri?>(null)
     private var pendingOpenPath by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) oauthReturn = intent?.data
         pendingOpenPath = if (savedInstanceState != null) savedInstanceState.getString("pendingOpenPath")
         else intent?.getStringExtra("openPath")
         val tokenStore = SecureTokenStore(this)
@@ -88,6 +90,7 @@ class MainActivity : ComponentActivity() {
                 NaxaRoot(
                     repository, clientHistory, adminDashboard, courierRepository, notifications, catalogue,
                     pharmacies, ageGate, fcmRegistration,
+                    oauthReturn = oauthReturn, consumeOAuth = { oauthReturn = null },
                     openPath = pendingOpenPath,
                     onOpenPathHandled = { pendingOpenPath = null },
                     onExit = { finish() }
@@ -104,6 +107,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        oauthReturn = intent.data
         pendingOpenPath = intent.getStringExtra("openPath")
     }
 }
@@ -131,6 +135,7 @@ private fun NaxaRoot(
     pharmacies: PharmacyRepository,
     ageGate: AgeGateStore,
     fcmRegistration: FcmRegistrationRepository,
+    oauthReturn: android.net.Uri?, consumeOAuth: () -> Unit,
     openPath: String?,
     onOpenPathHandled: () -> Unit,
     onExit: () -> Unit
@@ -265,6 +270,8 @@ private fun NaxaRoot(
             }
             profile == null && !guestMode -> LoginScreen(
                 auth = repository,
+                callback = oauthReturn, consume = consumeOAuth,
+                authenticated = { profile = it; error = null },
                 busy = signingIn,
                 error = error,
                 onLogin = { email, password ->
@@ -518,12 +525,32 @@ private fun AgeDeclarationScreen(onConfirm: () -> Unit, onDecline: () -> Unit) {
 
 @Composable
 private fun LoginScreen(
+    callback: android.net.Uri?, consume: () -> Unit, authenticated: (NaxaProfile) -> Unit,
     auth: AuthRepository,
     busy: Boolean,
     error: String?,
     onLogin: (String, String) -> Unit,
     onGuest: () -> Unit
 ) {
+    var lab by rememberSaveable { mutableStateOf(false) }
+    var suspended by rememberSaveable { mutableStateOf(false) }
+    var google by rememberSaveable { mutableStateOf(false) }
+    if (BuildConfig.DEBUG && lab) {
+        androidx.activity.compose.BackHandler { lab = false }
+        AlphaLab { lab = false }
+        return
+    }
+    if (suspended) {
+        SuspendedPharmacy { suspended = false }
+        return
+    }
+    if (google || (callback != null && !busy)) {
+        GoogleProfilePage(auth,callback,{ google = true; consume() },authenticated) {
+            consume()
+            google = false
+        }
+        return
+    }
     var accountMode by remember { mutableStateOf<Boolean?>(null) }
     var staff by rememberSaveable { mutableStateOf(false) }
     if (staff) {
@@ -577,6 +604,9 @@ private fun LoginScreen(
             else Text("Se connecter")
         }
         Spacer(Modifier.height(20.dp))
+        OutlinedButton({ google = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text("Continuer avec Google")
+        }
         OutlinedButton({ accountMode = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Créer mon compte") }
         TextButton({ accountMode = false }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Mot de passe oublié") }
         TextButton(onClick = onGuest, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
@@ -584,6 +614,12 @@ private fun LoginScreen(
         }
         TextButton({ staff = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Text("Équipe d’assistance")
+        }
+        TextButton({ suspended = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text("Accès à mon officine suspendu")
+        }
+        if (BuildConfig.DEBUG) TextButton({ lab = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text("Démonstrations")
         }
     }
 }

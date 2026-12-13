@@ -1,0 +1,31 @@
+Politique de sécurité et de protection des données
+
+NAXA applique des contrôles d'accès destinés à protéger les comptes, les données et les opérations sensibles. Les secrets serveur, notamment la clé service, ne sont jamais destinés au navigateur.
+
+Authentification
+
+Les fonctionnalités protégées nécessitent une authentification. Le parcours Google utilise OAuth et doit établir une session avant de rediriger l'utilisateur dans l'application. La récupération du mot de passe utilise un OTP à durée limitée avant l'accès à la modification du mot de passe.
+
+Contrôle d'accès
+
+Les actions opérationnelles sont contrôlées côté interface et côté serveur. Les données sensibles et les opérations administratives reposent sur des contrôles d'identité, de rôle et de politiques d'accès en base. Une vérification côté navigateur ne remplace pas les contrôles serveur.
+
+Protection des données
+
+Les politiques d'accès de la base sont utilisées pour limiter les lectures et écritures selon l'utilisateur et son rôle. Les fonctions serveur sensibles ne doivent pas être rendues accessibles au public lorsqu'elles ne sont pas nécessaires.
+
+Ordonnances
+
+Le scanner prévu par NAXA conserve l'image de l'ordonnance dans le navigateur pour son traitement local et ne l'envoie pas au serveur NAXA dans ce parcours.
+
+Validation de l'âge
+
+La date de naissance est utilisée pour appliquer la règle d'accès aux personnes âgées de 18 ans ou plus. Les actions protégées ne doivent pas considérer une simple présence de l'interface comme une preuve suffisante : le serveur vérifie l'état du compte.
+
+Bonnes pratiques utilisateur
+
+L'utilisateur doit conserver son mot de passe et ses moyens d'accès confidentiels, éviter de les partager et signaler rapidement toute activité inhabituelle. NAXA ne demandera jamais la clé service ou un secret technique à un utilisateur.
+
+Évolution des contrôles
+
+Les contrôles de sécurité peuvent être renforcés au fil de l'évolution du service. Toute évolution doit respecter le prompt maître, le cahier des charges et les principes de moindre privilège, sans exposer de secret serveur au client.
