@@ -36,7 +36,19 @@ private suspend fun NativeOperations.promoterPost(path:String,data:JSONObject,de
 
 @Composable
 internal fun OfficePayment(ops:NativeOperations) {
+    if (!OfficeSection.PAYMENT.allows(ops.profile) || !isNaxaUuid(ops.profile.userId)) return
+    key(ops.profile.userId) { OfficePaymentForm(ops) }
+}
+
+@Composable
+private fun OfficePaymentForm(ops:NativeOperations) {
     val context=LocalContext.current.applicationContext
+    val recovery=remember { OfficeRecoveryStore(SecureTokenStore(context),ops.profile.userId) }
+    var restoring by remember { mutableStateOf(true) }
+    var restoreFailure by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    var uncertain by remember { mutableStateOf(false) }
+    var resumed by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
@@ -46,6 +58,29 @@ internal fun OfficePayment(ops:NativeOperations) {
     var reference by remember { mutableStateOf("") }
     var date by remember { mutableStateOf("") }
     var sent by remember { mutableStateOf(false) }
+    LaunchedEffect(retry) {
+        restoring=true
+        restoreFailure=false
+        try {
+            recovery.read()?.let {
+                intent=it.row
+                device=it.device
+                uncertain=it.submitted
+                resumed=true
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { restoreFailure=true }
+        finally { restoring=false }
+    }
+    if (restoring) {
+        NaxaLoadingRows(label="Recherche du règlement en cours")
+        return
+    }
+    if (restoreFailure) {
+        Text("Règlement précédent inaccessible. Vérifiez son état avant de payer.")
+        TextButton(onClick={retry++}) { Text("Réessayer") }
+        return
+    }
     fun submit(action:suspend ()->Unit) {
         if(busy) return
         busy=true; notice=""
@@ -57,7 +92,7 @@ internal fun OfficePayment(ops:NativeOperations) {
         }
     }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        if (!sent) Text("La préparation enregistre ce téléphone et réserve le canal pendant 30 minutes. Aucun débit automatique. Restez sur cet écran jusqu’à la déclaration.")
+        if (intent==null && !sent) Text("La préparation enregistre ce téléphone et réserve le canal pendant 30 minutes. Aucun débit automatique.")
         if(busy) LinearProgressIndicator()
         if(sent) FinanceStatus("Déclaration transmise · En attente de vérification")
         if(notice.isNotBlank()) Text(notice)
@@ -71,7 +106,7 @@ internal fun OfficePayment(ops:NativeOperations) {
                             check(prefs.edit().putString("id",it).commit())
                         }
                     }
-                    // Only the non-secret installation ID persists. The device credential stays in memory.
+                    // The enrolment token is sealed with the active intent, never stored in plain text.
                     val enrolled=device ?: ops.promoterPost("device/register",JSONObject().put("installationId",installation)
                         .put("deviceName","NAXA Android")).also {
                             check(isNaxaUuid(it.getString("deviceId")) && it.valueOfField("deviceToken").length>=32)
@@ -79,6 +114,7 @@ internal fun OfficePayment(ops:NativeOperations) {
                         }
                     val prepared=ops.promoterPost("intent",JSONObject().put("canal",channel),enrolled).getJSONObject("intent")
                     check(validOfficeIntent(prepared,channel,Instant.now()))
+                    recovery.save(prepared,enrolled,false)
                     intent=prepared
                 } }) { FinanceProvider(channel,"Préparer · $label") }
             }
@@ -92,23 +128,36 @@ internal fun OfficePayment(ops:NativeOperations) {
             }
             if(expired) {
                 Text("Délai expiré. Vérifiez votre règlement avant de recommencer.")
-                TextButton(enabled=!busy,onClick={intent=null; phone=""; reference=""; date=""}) { Text("Retour aux canaux") }
+                TextButton(enabled=!busy,onClick={ submit { recovery.clear(); intent=null; device=null; phone=""; reference=""; date=""; uncertain=false; resumed=false } }) { Text("Retour aux canaux") }
+            } else if (uncertain) {
+                FinanceStatus("Déclaration à vérifier · Ne payez pas à nouveau")
+                Text("Vérifiez vos règlements avant toute autre action. Aucun nouvel envoi automatique.")
             } else {
+                if (resumed) FinanceStatus("Préparation retrouvée sur ce téléphone. Si vous avez déjà payé, déclarez seulement la transaction.")
+                val expiry=Instant.parse(row.getString("expires_at")).atZone(java.time.ZoneId.of("Africa/Douala"))
+                Text("Échéance · "+expiry.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))+" · Douala")
                 FinanceTotals("Montant à régler", "${row.getLong("expected_amount")} FCFA", if(channel=="orange_money") "Orange Money" else "MTN MoMo")
                 Text(destination.getString("beneficiaire")+" · "+destination.getString("reference_destination"))
-                Text(destination.valueOfField("instructions"))
+                destination.valueOfField("instructions").takeIf { it.isNotBlank() }?.let { Text(it) }
+                Text("Utilisez ce téléphone et le canal indiqué. Ne communiquez jamais votre code secret ni un code de vérification.")
                 OutlinedTextField(phone,{phone=it.filter(Char::isDigit).take(15)},enabled=!busy,label={Text("Numéro payeur")})
                 OutlinedTextField(reference,{reference=it.take(160)},enabled=!busy,label={Text("Référence de transaction")})
                 OutlinedTextField(date,{date=it.take(16)},enabled=!busy,label={Text("JJ/MM/AAAA HH:MM · Douala")})
                 val paid=appointmentInstant(date)
-                Button(enabled=!busy && paid!=null && reference.trim().length>=5 && phone.length in 8..15,onClick={ submit {
+                if (date.length==16 && !validOfficePaidAt(paid,Instant.now()))
+                    Text("Indiquez l’heure réelle du paiement effectué dans les dernières 24 heures.",color=MaterialTheme.colorScheme.error)
+                Button(enabled=!busy && validOfficePaidAt(paid,Instant.now()) && reference.trim().length>=5 && phone.length in 8..15,onClick={ submit {
                     check(validOfficeIntent(row,channel,Instant.now()))
                     val credentials=requireNotNull(device)
                     val args=JSONObject().put("deviceId",credentials.getString("deviceId")).put("deviceToken",credentials.getString("deviceToken"))
                         .put("payerNumber",phone).put("reference",reference.trim()).put("paidAt",requireNotNull(paid).toString())
                         .put("canal",channel).put("amount",row.getLong("expected_amount"))
+                    check(validOfficePaidAt(paid,Instant.now()))
+                    recovery.save(row,credentials,true)
+                    uncertain=true
                     val result=ops.promoterPost("share",args)
                     check(result.opt("received")==true && isNaxaUuid(result.valueOfField("reglementId")))
+                    recovery.clear()
                     sent=true; intent=null; device=null; phone=""; reference=""; date=""
                     notice="Référence · "+result.getString("reglementId")+
                         "\nLe reçu sera disponible après confirmation."

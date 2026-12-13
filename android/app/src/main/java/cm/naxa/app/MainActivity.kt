@@ -104,31 +104,31 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString("pendingOpenPath", pendingOpenPath)
+        outState.putString("pendingOpenPath", pendingOpenPath?.takeUnless { it.startsWith("/invitation/") })
         super.onSaveInstanceState(outState)
     }
 
     private fun marketPath(intent: Intent): String? {
         val uri = intent.data ?: return intent.getStringExtra("openPath")
         val origin = android.net.Uri.parse(BuildConfig.NAXA_BASE_URL)
-        return uri.encodedPath?.takeIf {
-            intent.action == Intent.ACTION_VIEW && uri.scheme == "https" &&
-                uri.encodedAuthority == origin.encodedAuthority &&
-                (it.startsWith("/produit/") || it.startsWith("/offre/"))
-        }
+        if(intent.action!=Intent.ACTION_VIEW || uri.scheme!="https" || uri.encodedAuthority!=origin.encodedAuthority ||
+            uri.fragment!=null) return null
+        val path=uri.encodedPath ?: return null
+        return path+(uri.encodedQuery?.let { "?"+it } ?: "")
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         oauthReturn = intent.data?.takeIf { it.scheme == packageName }
-        pendingOpenPath = marketPath(intent)
+        if(oauthReturn==null) pendingOpenPath = marketPath(intent)
     }
 }
 
 @Serializable internal data class ModuleRoute(val id: String) : NavKey
 @Serializable internal data object WorkspaceRoute : NavKey
-@Serializable internal data class MarketRoute(val market: Market) : NavKey
+@Serializable internal data class MarketRoute(val market: Market,val receipt:String="") : NavKey
+@Serializable internal data class CareRequestRoute(val id:String) : NavKey
 @Serializable internal data object PatientCartRoute : NavKey
 @Serializable internal data class ProductRoute(val id: String, val pharmacy: String?) : NavKey
 @Serializable internal data class PatientOrderRoute(val orderId: String) : NavKey
@@ -183,6 +183,7 @@ private fun NaxaRoot(
     // entries only after the authenticated owner has been checked.
     val backStack = rememberNavBackStack(WorkspaceRoute)
     var navigationOwner by rememberSaveable { mutableStateOf<String?>(null) }
+    var invitation by remember(currentProfile) { mutableStateOf("") }
     val authenticatedOwner = currentProfile?.let { "${it.userId}:${it.activeWorkspace}:${it.effectiveRole}:${it.activePharmacyId}:${it.activeCenterId}:${it.activePartnerId}" }
     fun open(destination: NavKey) {
         if (backStack.lastOrNull() != destination) backStack.add(destination)
@@ -247,6 +248,17 @@ private fun NaxaRoot(
                 } else {
                     deepLinkNotice = "Le poste Admin n’est pas actif sur ce compte."
                 }
+            }
+            is NaxaNativeDeepLink.Invitation, is NaxaNativeDeepLink.ClientPage -> {
+                if(currentProfile!=null && currentProfile.ageVerified &&
+                    NaxaNativeRole.supportsClientWorkspace(currentProfile.effectiveRole,currentProfile.activeWorkspace)) {
+                    goHome()
+                    deepLinkNotice=null
+                    if(destination is NaxaNativeDeepLink.Invitation) {
+                        invitation=destination.raw
+                        open(InviteRoute)
+                    } else open((destination as NaxaNativeDeepLink.ClientPage).route)
+                } else deepLinkNotice="Un compte client vérifié est nécessaire."
             }
             is NaxaNativeDeepLink.Product -> {
                 if (currentProfile != null && currentProfile.ageVerified &&
@@ -377,7 +389,7 @@ private fun NaxaRoot(
                             )
                         else -> NativeHome(
                             ops = if (currentProfile != null && patientCart != null) remember(currentProfile,repository) { NativeOperations(repository,currentProfile) } else null,
-                            onInvite = { if (patientCart != null) open(InviteRoute) },
+                            onInvite = { invitation=""; if (patientCart != null) open(InviteRoute) },
                             onMarket = { if (patientCart != null) open(MarketRoute(it)) },
                             profile = profile,
                             onOpenFile = { open(PatientFileRoute(it)) },
@@ -472,10 +484,16 @@ private fun NaxaRoot(
                                         NativeClientOrderDetailScreen(clientHistory, currentProfile.userId, destination.orderId, repository, ::goBack)
                                     } else LaunchedEffect(Unit) { goBack() }
                                 }
+                                entry<CareRequestRoute> { route ->
+                                    if(patientCart!=null && isNaxaUuid(route.id)) {
+                                        val ops=remember(repository,currentProfile) { NativeOperations(repository,currentProfile) }
+                                        CareReceipt(ops,route.id,::goBack)
+                                    } else LaunchedEffect(Unit) { goBack() }
+                                }
                                 entry<MarketRoute> { route ->
                                     if (patientCart != null) {
                                         val ops = remember(repository, currentProfile) { NativeOperations(repository, currentProfile) }
-                                        MarketPage(ops, route.market, ::goBack) { open(PatientOrderRoute(it)) }
+                                        MarketPage(ops, route.market, ::goBack,route.receipt) { open(PatientOrderRoute(it)) }
                                     } else LaunchedEffect(Unit) { goBack() }
                                 }
                                 entry<PatientFileRoute> { route ->
@@ -487,7 +505,8 @@ private fun NaxaRoot(
                                 entry<InviteRoute> {
                                     if (patientCart != null) {
                                         val ops = remember(repository,currentProfile) { NativeOperations(repository,currentProfile) }
-                                        InvitationScreen(ops,::goBack) { updated ->
+                                        InvitationScreen(ops,{ invitation="";goBack() },invitation) { updated ->
+                                            invitation=""
                                             goHome()
                                             profile=updated
                                             deepLinkNotice="Invitation acceptée."

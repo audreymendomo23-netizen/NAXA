@@ -58,6 +58,27 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="${marketHost}" android:pathPrefix="/produit/" />
                 <data android:pathPrefix="/offre/" />
+                <data android:pathPrefix="/reservation/" />
+                <data android:pathPrefix="/univers-reservation/" />
+                <data android:pathPrefix="/prestations/demande/" />
+                <data android:path="/panier" />
+                <data android:path="/client/examens" />
+                <data android:path="/client/ordonnances" />
+                <data android:path="/client/posologie" />
+                <data android:path="/client/profil/adresse" />
+                <data android:path="/client/profil/favoris" />
+                <data android:path="/client/profil/paiement" />
+                <data android:path="/client/profil/langue" />
+                <data android:path="/bebe-maman" />
+                <data android:path="/parapharmacie" />
+                <data android:path="/gardes" />
+                <data android:path="/examens" />
+                <data android:path="/prestations" />
+                <data android:path="/suivi" />
+                <data android:path="/invitation/livreur" />
+                <data android:path="/invitation/personnel-examen" />
+                <data android:path="/recherche" />
+                <data android:path="/resultats" />
             </intent-filter>
         </activity>
     </application>

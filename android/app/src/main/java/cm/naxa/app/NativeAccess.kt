@@ -30,8 +30,8 @@ internal fun invitationLink(text: String, base: String): StaffInvitation? = runC
 }.getOrNull()
 
 @Composable
-internal fun InvitationScreen(ops: NativeOperations, back: ()->Unit, accepted:(NaxaProfile)->Unit) {
-    var url by remember { mutableStateOf("") }
+internal fun InvitationScreen(ops: NativeOperations, back: ()->Unit, initial:String="", accepted:(NaxaProfile)->Unit) {
+    var url by remember(initial) { mutableStateOf(initial) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }

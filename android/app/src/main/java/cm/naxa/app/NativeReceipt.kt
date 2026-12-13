@@ -48,7 +48,7 @@ internal fun JSONObject.matchesReceipt(id: String) = runCatching {
 @Composable
 internal fun ClientReceipt(api: NativePatientOrderActionsRepository, order: ClientReservationHistory) {
     var show by remember(order.id) { mutableStateOf(false) }
-    var data by remember(order.id) { mutableStateOf<JSONObject?>(null) }
+    var data by remember(order.id) { mutableStateOf<ClientTicket?>(null) }
     var qr by remember(order.id) { mutableStateOf<Bitmap?>(null) }
     var failed by remember(order.id) { mutableStateOf(false) }
     OutlinedButton(onClick={ show=!show }) { Text(if (show) "Fermer le reçu" else "Consulter le reçu de caisse") }
@@ -59,14 +59,14 @@ internal fun ClientReceipt(api: NativePatientOrderActionsRepository, order: Clie
         qr=null
         try {
             val receipt=api.receipt(order.id)
-            check(receipt.matchesReceipt(order.id))
+            val checked=receipt.clientTicket(order.id,order.pharmacy)
             qr=withContext(Dispatchers.Default) {
                 val url=BuildConfig.NAXA_BASE_URL.trimEnd('/')+"/reservation/"+order.id+"/recu"
                 val matrix=QRCodeWriter().encode(url,BarcodeFormat.QR_CODE,512,512)
                 Bitmap.createBitmap(IntArray(512*512) { if (matrix[it%512,it/512]) 0xff000000.toInt() else 0xffffffff.toInt() },
                     512,512,Bitmap.Config.ARGB_8888)
             }
-            data=receipt
+            data=checked
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { failed=true }
     }
@@ -79,25 +79,13 @@ internal fun ClientReceipt(api: NativePatientOrderActionsRepository, order: Clie
             if (failed) Text("Aucun reçu vérifiable pour cette réservation.",color=MaterialTheme.colorScheme.error)
             else if (data==null) NaxaLoadingRows(Modifier.fillMaxWidth())
             data?.let { ticket ->
-                val sale=ticket.getJSONObject("sale")
-                Surface(Modifier.fillMaxWidth().animateContentSize(),color=MaterialTheme.colorScheme.surface) {
-                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text(order.pharmacy,style=MaterialTheme.typography.titleLarge)
-                        Text(sale.optString("total_net")+" FCFA",style=MaterialTheme.typography.headlineLarge,color=NaxaGreen)
-                        Text("Total net réglé",style=MaterialTheme.typography.labelLarge)
-                        HorizontalDivider()
-                        Text("Ticket "+sale.valueOfField("numero_vente")+" · "+sale.valueOfField("paid_at"))
-                        ticket.getJSONArray("items").marketRecords().forEach {
-                            Text(it.valueOfField("produit_nom")+" "+it.valueOfField("produit_dosage")+" × "+it.optString("quantite")+" · "+it.optString("total_ligne")+" FCFA")
-                        }
-                        HorizontalDivider()
-                        Text("Règlements",style=MaterialTheme.typography.titleMedium)
-                        ticket.getJSONArray("payments").marketRecords().forEach { Text(it.optString("mode")+" · "+it.optString("montant")+" FCFA") }
-                        ticket.optJSONObject("assurance")?.let { Text(it.valueOfField("assureur_nom")+" · "+it.optString("montant_assureur_fcfa")+" FCFA") }
-                        qr?.let { Image(it.asImageBitmap(),"Code du reçu",Modifier.align(Alignment.CenterHorizontally).size(212.dp)) }
-                        Text("Code · "+(order.id.takeLast(8).toLong(16)%1000000).toString().padStart(6,'0'))
-                    }
+                FinanceTotals("Total net de la vente",ticket.total,order.pharmacy)
+                qr?.let { image ->
+                    ClientTicketActions(ticket,image) { api.receipt(order.id).clientTicket(order.id,order.pharmacy) }
                 }
+                ticket.rows.forEach { (label,value) -> FinanceRow(label,value) }
+                qr?.let { Image(it.asImageBitmap(),"Code du reçu",Modifier.align(Alignment.CenterHorizontally).size(212.dp)) }
+                Text("Code de réservation · "+ticket.manual,style=MaterialTheme.typography.titleMedium)
             }
         }
     }

@@ -402,8 +402,8 @@ internal fun NativeProfessionalWorkspaceScreen(
                     SubscriptionPage(scoped)
                     return@SaveableStateProvider
                 }
-                if (plan && page.title == "Plan comptable") {
-                    key(scoped) { AccountingPlan(scoped) }
+                if (plan && (page.title == "Plan comptable" || (profile.effectiveRole=="comptable" && page.title in setOf("Clôtures","Contrôles de clôture")))) {
+                    key(scoped) { AccountingPlan(scoped,if(page.title=="Plan comptable") "comptes" else "periodes") }
                     return@SaveableStateProvider
                 }
                 val source = when {

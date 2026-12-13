@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets
 internal sealed interface NaxaNativeDeepLink {
     data object Notifications : NaxaNativeDeepLink
     data object AdminDashboard : NaxaNativeDeepLink
+    data class ClientPage(val route: androidx.navigation3.runtime.NavKey) : NaxaNativeDeepLink
+    class Invitation(val raw:String) : NaxaNativeDeepLink
     data class Product(val id: String, val pharmacy: String?) : NaxaNativeDeepLink
     data class ClientTab(val index: Int, val query: String? = null) : NaxaNativeDeepLink
     data class Unsupported(val reason: String) : NaxaNativeDeepLink
@@ -60,6 +62,35 @@ internal object NaxaNativeDeepLinks {
         }
 
         if (activeWorkspace == "client" && uri.rawPath == path) {
+            val page = when(path) {
+                "/panier" -> PatientCartRoute
+                "/client/examens" -> PatientFileRoute(PatientSection.RESULTS)
+                "/client/ordonnances" -> PatientFileRoute(PatientSection.PRESCRIPTIONS)
+                "/client/posologie" -> PatientFileRoute(PatientSection.DOSAGE)
+                "/client/profil/adresse" -> PatientFileRoute(PatientSection.ADDRESS)
+                "/client/profil/favoris" -> PatientFileRoute(PatientSection.FAVORITES)
+                "/client/profil/paiement" -> ModuleRoute("payment")
+                "/client/profil/langue" -> ModuleRoute("language")
+                "/bebe-maman" -> MarketRoute(Market.BABY)
+                "/parapharmacie" -> MarketRoute(Market.PARA)
+                "/gardes" -> MarketRoute(Market.DUTY)
+                "/examens" -> MarketRoute(Market.EXAMS)
+                "/prestations" -> MarketRoute(Market.HOME)
+                "/suivi" -> ConnectedHealthRoute
+                else -> null
+            }
+            if(page!=null) return NaxaNativeDeepLink.ClientPage(page)
+            if(path.startsWith("/invitation/")) {
+                val url=BuildConfig.NAXA_BASE_URL.trimEnd('/')+rawPath
+                if(invitationLink(url,BuildConfig.NAXA_BASE_URL)!=null) return NaxaNativeDeepLink.Invitation(url)
+            }
+            if(segments.size==4 && segments[1]=="prestations" && segments[2]=="demande" && isNaxaUuid(segments[3]))
+                return NaxaNativeDeepLink.ClientPage(CareRequestRoute(segments[3]))
+            if(segments.size==3 && segments[1]=="univers-reservation" && isNaxaUuid(segments[2]))
+                return NaxaNativeDeepLink.ClientPage(MarketRoute(Market.HISTORY,segments[2]))
+            if((segments.size==3 || (segments.size==4 && segments[3]=="recu")) &&
+                segments[1]=="reservation" && isNaxaUuid(segments[2]))
+                return NaxaNativeDeepLink.ClientPage(PatientOrderRoute(segments[2]))
             if (segments.size == 3 && segments[1] == "produit" && isNaxaUuid(segments[2]))
                 return NaxaNativeDeepLink.Product(segments[2], null)
             if (segments.size == 4 && segments[1] == "offre" && isNaxaUuid(segments[2]) && isNaxaUuid(segments[3]))

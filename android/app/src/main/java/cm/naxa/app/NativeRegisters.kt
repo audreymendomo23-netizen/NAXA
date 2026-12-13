@@ -144,7 +144,8 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                         if (detail) IconButton(onClick=::close,enabled=!busy) { Icon(Icons.Rounded.Close,"Fermer") }
                         Column(Modifier.weight(1f)) {
-                            WorkHeadline(if(creating)"Nouvelle consultation" else title,when {
+                            WorkHeadline(if(creating && source==Register.HOME_OFFERS) "Nouvelle prestation" else if(creating)"Nouvelle consultation" else title,when {
+                                creating && source==Register.HOME_OFFERS -> "Brouillon"
                                 creating -> "Patient"
                                 detail -> "Détail"
                                 else -> "Page "+(offset/30+1)
@@ -159,7 +160,7 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                 error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
                 message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
                 if (creating) {
-                    item { ConsultationForm(ops, busy, ::save) }
+                    item { if(source==Register.HOME_OFFERS) ServiceOfferEditor(ops,busy,::save) else ConsultationForm(ops, busy, ::save) }
                 } else if (row != null && source == Register.TILLS && ops.profile.effectiveRole == "caisse") {
                     item { CashDesk(ops, row) }
                 } else if (row != null) {
@@ -172,6 +173,12 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                     item { RecordActions(ops, source, row, busy, ::save) }
                 } else {
                     item { tools() }
+                    if (source==Register.HOME_OFFERS && ops.profile.activeWorkspace=="partner" &&
+                        ops.profile.activePartnerType=="professionnel_domicile" && !loading && error==null) item {
+                        Button({creating=true; message=null},Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=!busy) {
+                            Text("Nouvelle prestation")
+                        }
+                    }
                     if (source == Register.DOSAGE) item { ScheduleForm(ops,null,busy,::save) }
                     if (source == Register.EQUIPMENT) item { EquipmentForm(ops,null,busy,::save) }
                     if (!loading && error == null && offset == 0 && source in setOf(Register.ACCOUNT_SHIFT, Register.PHARMACIST_SHIFT)) item {
@@ -258,6 +265,7 @@ private fun RecordActions(ops: NativeOperations, source: Register, row: JSONObje
             source == Register.EQUIPMENT -> EquipmentForm(ops,row.getString("id"),busy,save)
             source == Register.DOSAGE -> ScheduleForm(ops,row,busy,save)
             source == Register.THREAD -> ExamThread(ops,row.getString("id"),busy,save)
+            source == Register.HOME_OFFERS -> ServiceOfferActions(ops,row,busy,save)
             source == Register.HOME_REQUESTS -> CareActions(ops,row,busy,save)
             source == Register.APPOINTMENTS && ops.profile.effectiveRole in setOf("accueil", "directeur") ->
                 AppointmentActions(ops, row, busy, save)

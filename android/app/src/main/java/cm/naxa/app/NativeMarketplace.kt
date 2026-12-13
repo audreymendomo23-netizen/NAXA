@@ -110,10 +110,10 @@ private fun JSONObject.subtitle() = listOf("partner_name","category","brand","ci
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit, order: (String) -> Unit) {
+internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit, initialReceipt:String="", order: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var reload by remember { mutableIntStateOf(0) }
-    var receipt by rememberSaveable { mutableStateOf("") }
+    var receipt by rememberSaveable(initialReceipt) { mutableStateOf(initialReceipt) }
     var rows by remember(ops,market,reload,receipt) { mutableStateOf<List<JSONObject>?>(null) }
     var closed by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf(false) }

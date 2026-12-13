@@ -48,7 +48,7 @@ internal fun PilotagePage(ops: NativeOperations, back: () -> Unit) = key(ops.pro
 }
 
 @Composable
-private fun Choices(values: List<String>, current: String, choose: (String) -> Unit) {
+internal fun Choices(values: List<String>, current: String, choose: (String) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         values.forEach { value ->
             FilterChip(current == value, { choose(value) }, { Text(value) })
@@ -90,12 +90,27 @@ private fun Indicators(ops: NativeOperations, reload: Int, report: Boolean, admi
             val accounts = if (admin) try { JSONObject(ops.send("admin_comptes_indicateurs", args)) }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { null } else null
-            data to accounts
-        }) { (data, accounts) ->
-            val metrics = remember(data) { data.pilotMetrics(accounts) }
+            val sessions = if (ops.profile.effectiveRole=="caisse") try { ops.tillSessions(period) }
+                catch(e:CancellationException) {throw e}
+                catch(_:Exception) {null} else null
+            Triple(data, accounts,sessions)
+        }) { (data, accounts,sessions) ->
+            val metrics = remember(data) { data.pilotMetrics(accounts) + (sessions?.let(::tillMetrics) ?: emptyList()) }
             val series = data.optJSONArray("serie")?.marketRecords().orEmpty()
             var details by remember { mutableStateOf(false) }
+            if (admin && accounts!=null) {
+                var network by remember { mutableStateOf(false) }
+                BackHandler(enabled=network) { network=false }
+                TextButton(onClick={network=!network}) {
+                    Text(if(network) "Revenir aux indicateurs" else "Détail des comptes du réseau")
+                }
+                if(network) {
+                    NetworkDetail(accounts)
+                    return@LoadPanel
+                }
+            }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                if(sessions==null && ops.profile.effectiveRole=="caisse") item { Text("Détails des sessions indisponibles.") }
                 if (admin && accounts == null) item { Text("Indicateurs de comptes indisponibles.") }
                 if (report) item {
                     PilotageExports(ops.profile.effectiveRole, period, metrics)
@@ -114,6 +129,7 @@ private fun Indicators(ops: NativeOperations, reload: Int, report: Boolean, admi
                 if(details) items(series) { point ->
                     FinanceRow(point.pilotValue("jour"),point.pilotValue("reservations"))
                 }
+                if(sessions!=null) tillDetails(sessions)
             }
         }
     }
