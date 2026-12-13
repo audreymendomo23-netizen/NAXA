@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - "android/**"
+      - "scripts/e2e/bulk02-native-loopback.py"
+      - "scripts/e2e/bulk02-merchant-sms-replay.cjs"
+      - "scripts/e2e/bulk02-replay-session.cjs"
       - ".github/workflows/android-native-build.yml"
       - ".github/workflows/naxa-bulk02-final-qualification.yml"
       - ".github/workflows/naxa-bulk02-replay-integration.yml"

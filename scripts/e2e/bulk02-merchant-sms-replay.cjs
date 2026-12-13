@@ -92,7 +92,9 @@ async function cleanup(){
   if(!fs.existsSync(stateFile))return;
   const s=JSON.parse(fs.readFileSync(stateFile,"utf8"));
   assert.match(s.email,/^naxa-bulk02-reader-[0-9a-f-]{36}@example\.invalid$/);
-  assert.equal((await authAdmin("/"+s.id)).email,s.email);
+  const reader=await authAdmin("/"+s.id);
+  assert.equal(reader.email,s.email);
+  assert.equal(reader.user_metadata?.naxa_storage_e2e,true);
   const order=(await db("reservations?select=id,client_id,pharmacie_id,paiement_statut&id=eq."+s.orderId))[0];
   if(order){
     assert.equal(order.client_id,s.patientId);assert.equal(order.pharmacie_id,pharmacy);assert.equal(order.paiement_statut,"a_verifier");
@@ -115,6 +117,11 @@ async function cleanup(){
   if(s.assignment) await db("naxa_professional_assignments?id=eq."+s.assignment+"&profile_id=eq."+s.id+"&pharmacie_id=eq."+pharmacy,"DELETE");
   await db("naxa_profile_active_roles?profile_id=eq."+s.id,"DELETE");
 
+  // The assignment trigger also creates a domain row with ON DELETE RESTRICT.
+  const scope="profile_id=eq."+s.id;
+  assert.deepEqual(await db("naxa_professional_assignments?select=id&"+scope),[]);
+  await db("naxa_professional_account_domains?"+scope+"&domain_code=eq.PHARMACIE","DELETE");
+  assert.deepEqual(await db("naxa_professional_account_domains?select=profile_id&"+scope),[]);
   await authAdmin("/"+s.id,"DELETE");
   fs.unlinkSync(stateFile);
   console.log("BULK02_MERCHANT_FIXTURE_CLEANUP_PASS");

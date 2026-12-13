@@ -20,6 +20,20 @@ async function req(path, method, key, body, token) {
   const t=await r.text(); return t?JSON.parse(t):{};
 }
 async function setup(){
+  // Other Replay suites briefly expose the same synthetic pharmacy. Never change
+  // its visibility or seed an order until the isolated state is restored.
+  for(let attempt=0;;attempt++){
+    const p=await req("/rest/v1/pharmacies?select=nom,visible_recherche,actif,archivee_le&id=eq."+pharmacy,"GET",admin);
+    assert.equal(p.length,1);
+    assert.equal(p[0].nom,"NAXA E2E — Pharmacie de recette (non commerciale)");
+
+    assert.equal(p[0].actif,true);
+    assert.equal(p[0].archivee_le,null);
+    if(p[0].visible_recherche===false) break;
+    assert.equal(p[0].visible_recherche,true);
+    assert.ok(attempt<24,"Replay pharmacy still in use");
+    await new Promise(resolve=>setTimeout(resolve,5000));
+  }
   const email="naxa-bulk02-"+randomUUID()+"@example.invalid", password=randomUUID()+"Aa!9";
   const user=await req("/auth/v1/admin/users","POST",admin,{email,password,email_confirm:true,user_metadata:{username:'lab'+randomUUID().replaceAll('-','').slice(0,20),first_name:'Recette',last_name:'BULK02',phone:'+237000000000',phone_country:'CM',date_of_birth:'1990-01-01',consent_accepted:true,naxa_storage_e2e:true}});
   assert.match(user.id,/^[0-9a-f-]{36}$/i);
@@ -30,12 +44,6 @@ async function setup(){
   assert.equal(rows[0].role,"client");
   assert.equal(rows[0].actif,true);
   assert.equal(rows[0].age_verified,true);
-  const p=await req("/rest/v1/pharmacies?select=nom,visible_recherche,actif,archivee_le&id=eq."+pharmacy,"GET",admin);
-  assert.equal(p.length,1);
-  assert.equal(p[0].nom,"NAXA E2E — Pharmacie de recette (non commerciale)");
-  assert.equal(p[0].visible_recherche,false);
-  assert.equal(p[0].actif,true);
-  assert.equal(p[0].archivee_le,null);
   const existing=await req("/rest/v1/naxa_merchant_payment_destinations?select=id&pharmacie_id=eq."+pharmacy,"GET",admin);
   assert.equal(existing.length,0,"Refusing to change existing merchant destinations");
   const orderId=randomUUID(), destinationId=randomUUID(), reference="BULK02-"+randomUUID();
