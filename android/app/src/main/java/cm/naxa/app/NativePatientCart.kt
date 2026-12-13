@@ -476,19 +476,41 @@ internal fun NativeProductOfferActions(
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(offer.pharmacyName, style = MaterialTheme.typography.titleSmall)
                     Text(offer.unitPrice?.let(::nativeCartMoney) ?: "Prix à confirmer",style=MaterialTheme.typography.titleLarge,color=NaxaGreen)
-                    if (ops != null) OfferDetails(ops,medicine,offer)
+                    var blocked by remember(medicine,offer) { mutableStateOf(false) }
+                    if (ops != null) OfferDetails(ops,medicine,offer) { blocked=it }
                     if (cart != null) {
-                        val exists = cart.lines.any { it.productId == medicine.localProductId && it.pharmacyId == offer.pharmacyId }
-                        OutlinedButton(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            onClick = {
-                                message = if (cart.add(medicine, offer)) {
-                                    "Article ajouté au panier."
-                                } else {
-                                    "Vérifiez la quantité ou libérez une place dans le panier."
+                        val line = cart.lines.firstOrNull { it.productId == medicine.localProductId && it.pharmacyId == offer.pharmacyId }
+                        val pending = cart.hasPending(offer.pharmacyId)
+                        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                        val aligned = line != null && line.unitPrice == offer.unitPrice && line.maxQuantity == offer.maxQuantity
+                        AnimatedContent(aligned, label="Quantité par officine") { adjusting ->
+                            if (adjusting && line != null) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceEvenly,
+                                    verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                                    fun change(delta:Int) {
+                                        if (blocked || pending || line !in cart.lines) return
+                                        cart.changeQuantity(line,line.quantity+delta)
+                                        message=null
+                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    }
+                                    IconButton(onClick={ change(-1) },enabled=!blocked && !pending && line.quantity>1) {
+                                        Icon(Icons.Rounded.Remove,"Réduire la quantité")
+                                    }
+                                    AnimatedContent(line.quantity,label="Articles") { Text(it.toString(),style=MaterialTheme.typography.titleLarge) }
+                                    IconButton(onClick={ change(1) },enabled=!blocked && !pending && line.quantity<line.maxQuantity) {
+                                        Icon(Icons.Rounded.Add,"Augmenter la quantité")
+                                    }
                                 }
+                            } else {
+                                Button(modifier=Modifier.fillMaxWidth().heightIn(min=50.dp),
+                                    enabled=!blocked && !pending && !aligned,
+                                    onClick={
+                                        message=if (!blocked && cart.add(medicine,offer)) {
+                                            if (line==null) "Article ajouté au panier." else "Offre actualisée."
+                                        } else "Vérifiez la quantité ou libérez une place dans le panier."
+                                    }) { Text(if (line==null) "Ajouter au panier" else "Actualiser dans le panier") }
                             }
-                        ) { Text(if (exists) "Actualiser dans le panier" else "Ajouter au panier") }
+                        }
                     }
                 }
             }

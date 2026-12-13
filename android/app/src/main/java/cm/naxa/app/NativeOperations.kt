@@ -117,7 +117,7 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
     suspend fun product(id: String): JSONObject {
         checkPatient()
         require(isNaxaUuid(id))
-        return lookup("produits","id,nom,dci,dosage,forme,description,indications,precautions,source_fiche,fiche_maj,fabricant,sur_ordonnance",
+        return lookup("produits","id,nom,dci,dosage,forme,description,indications,precautions,source_fiche,fiche_maj,fabricant,sur_ordonnance,photo_path,photo_licence,photo_verifiee_le",
             "id" to "eq.$id").single()
     }
 

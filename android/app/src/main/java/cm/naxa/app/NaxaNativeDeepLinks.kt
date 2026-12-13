@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets
 internal sealed interface NaxaNativeDeepLink {
     data object Notifications : NaxaNativeDeepLink
     data object AdminDashboard : NaxaNativeDeepLink
+    data class Product(val id: String, val pharmacy: String?) : NaxaNativeDeepLink
     data class ClientTab(val index: Int, val query: String? = null) : NaxaNativeDeepLink
     data class Unsupported(val reason: String) : NaxaNativeDeepLink
 }
@@ -58,6 +59,12 @@ internal object NaxaNativeDeepLinks {
             return NaxaNativeDeepLink.Unsupported("Ce module Admin n’est pas encore disponible dans l’application Android.")
         }
 
+        if (activeWorkspace == "client" && uri.rawPath == path) {
+            if (segments.size == 3 && segments[1] == "produit" && isNaxaUuid(segments[2]))
+                return NaxaNativeDeepLink.Product(segments[2], null)
+            if (segments.size == 4 && segments[1] == "offre" && isNaxaUuid(segments[2]) && isNaxaUuid(segments[3]))
+                return NaxaNativeDeepLink.Product(segments[3], segments[2])
+        }
         val clientTab = when (path) {
             "/", "/client", "/client/accueil" -> 0
             "/recherche", "/resultats" -> 1

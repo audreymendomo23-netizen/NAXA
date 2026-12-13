@@ -76,9 +76,9 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) oauthReturn = intent?.data
+        if (savedInstanceState == null) oauthReturn = intent?.data?.takeIf { it.scheme == packageName }
         pendingOpenPath = if (savedInstanceState != null) savedInstanceState.getString("pendingOpenPath")
-        else intent?.getStringExtra("openPath")
+        else intent?.let(::marketPath)
         val tokenStore = SecureTokenStore(this)
         val repository = AuthRepository(tokenStore)
         val clientHistory = ClientHistoryRepository(tokenStore)
@@ -108,11 +108,21 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    private fun marketPath(intent: Intent): String? {
+        val uri = intent.data ?: return intent.getStringExtra("openPath")
+        val origin = android.net.Uri.parse(BuildConfig.NAXA_BASE_URL)
+        return uri.encodedPath?.takeIf {
+            intent.action == Intent.ACTION_VIEW && uri.scheme == "https" &&
+                uri.encodedAuthority == origin.encodedAuthority &&
+                (it.startsWith("/produit/") || it.startsWith("/offre/"))
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        oauthReturn = intent.data
-        pendingOpenPath = intent.getStringExtra("openPath")
+        oauthReturn = intent.data?.takeIf { it.scheme == packageName }
+        pendingOpenPath = marketPath(intent)
     }
 }
 
@@ -120,6 +130,7 @@ class MainActivity : ComponentActivity() {
 @Serializable internal data object WorkspaceRoute : NavKey
 @Serializable internal data class MarketRoute(val market: Market) : NavKey
 @Serializable internal data object PatientCartRoute : NavKey
+@Serializable internal data class ProductRoute(val id: String, val pharmacy: String?) : NavKey
 @Serializable internal data class PatientOrderRoute(val orderId: String) : NavKey
 @Serializable internal data object NotificationsRoute : NavKey
 @Serializable internal data object InviteRoute : NavKey
@@ -236,6 +247,14 @@ private fun NaxaRoot(
                 } else {
                     deepLinkNotice = "Le poste Admin n’est pas actif sur ce compte."
                 }
+            }
+            is NaxaNativeDeepLink.Product -> {
+                if (currentProfile != null && currentProfile.ageVerified &&
+                    NaxaNativeRole.supportsClientWorkspace(currentProfile.effectiveRole, currentProfile.activeWorkspace)) {
+                    goHome()
+                    deepLinkNotice = null
+                    open(ProductRoute(destination.id, destination.pharmacy))
+                } else deepLinkNotice = "La fiche nécessite un compte client vérifié."
             }
             is NaxaNativeDeepLink.ClientTab -> {
                 if (currentProfile != null &&
@@ -424,6 +443,17 @@ private fun NaxaRoot(
                                 entry<ModuleRoute> { route ->
                                     val ops = remember(repository, currentProfile) { NativeOperations(repository, currentProfile) }
                                     ModulePage(route.id, ops, ::goBack)
+                                }
+                                entry<ProductRoute> { route ->
+                                    if (patientCart != null) {
+                                        val ops = remember(repository, currentProfile) { NativeOperations(repository, currentProfile) }
+                                        ProductPage(route, ops, patientCart, ::goBack, { open(PatientCartRoute) }) { name ->
+                                            selectedClientTab = 1
+                                            searchPrefill = name
+                                            deepLinkNavigationId++
+                                            goHome()
+                                        }
+                                    } else TextButton(onClick = ::goBack) { Text("Accès restreint · Retour") }
                                 }
                                 entry<PatientCartRoute> {
                                     if (patientCart != null) {

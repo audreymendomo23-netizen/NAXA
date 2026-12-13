@@ -48,6 +48,15 @@ Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / P
 
 **Règle de reprise obligatoire :** pour chaque nouvelle demande de poursuite, commencer par ce mandat, le dernier registre de clôture et les preuves réelles, puis effectuer les actions utiles plutôt que répéter la stratégie. La finalité est de terminer NAXA+ sans dérive fonctionnelle, sans pertes de travail et sans faux verts.
 
+## 13 décembre 2026 · 0.5.0-alpha · Parité et contrôles métier après 0fc6e0d · NO-GO
+
+- Contrôle reproductible dans docs/android-design/verify_routes.py et README.md. 169 chemins Web distincts sans cible manquante. 166 vers main et 3 démonstrations vers debug. Les 44 sources Kotlin sont bien représentées par des classes DEX dans l’APK de test. Cela clôt la traçabilité des fichiers. La parité de comportement reste ouverte.
+- Fiches /produit/[id] et /offre/[pharmacieId]/[produitId]. Résolution interne, filtres HTTPS sur le domaine configuré, accès client vérifié, relecture du produit et du stock, image limitée au stockage officiel avec chemin, licence et date de vérification. Zoom, nouvelle tentative et retour catalogue. Ouverture système des liens HTTPS et association du domaine non attestées.
+- Le sélecteur de quantité respecte le plafond de l’offre et le verrou des réservations en cours. Une vérification défavorable bloque l’ajout. Paiement en attente distinct de la confirmation de l’officine. Actualisations de suivi sérialisées, commentaire et dialogue de réception liés à la mission.
+- Build debug standard et APK de tests assemblés. 111 tests JVM réussis. Signature v2 vérifiée. SHA-256 APK interne b4f445ec3a7bc57895e74032c5801f41a6dc636735d9d7ad51c9f1af8f3036c0. Contrôles Node support, capture des notifications, Bearer et finance réussis.
+- Reprise sur les parcours authentifiés comparés avec les mêmes dossiers de qualification et les mêmes droits, notamment validation officine, réception fournisseur, caisse, paiement, GPS et remise. Contrôler les variantes par rôle et les erreurs hors ligne. Réserves du registre toujours actives, notamment actions des registres, calendrier, téléphonie agent, exports et traduction. Aucun déploiement ni changement Web ou Supabase.
+- 10/10 contrôles Compose Robolectric API 35 réussis, dont 6 accès et 4 composants métier avec données isolées. Les 29 images de test métier couvrent notamment les transitions du panier et de la course. Pas de transaction réseau authentifiée.
+
 ## 13 décembre 2026 · 0.5.0-alpha · Qualification après 83637ee · NO-GO
 
 - Recherche. Transition partagée de la photo au focus, action de recherche clavier et effacement. Le titre recouvrait la photo en cours de réduction. Apparition décalée et revue des images 58 à 65. Le champ conserve sa saisie après Achats et Retour depuis Recherche revient à Accueil.

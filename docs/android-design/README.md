@@ -22,3 +22,25 @@ Le test monte MainActivity avec Robolectric API 35 et capture decorView. Les ima
 - Recherche. Le titre court doit apparaître après la contraction de la photographie. Saisie conservée après Achats. Au retour système depuis Recherche, afficher Accueil. Les requêtes réseau ne sont pas exécutées dans cette suite.
 - Visiteur. Achats et Profil présentent l’accès à la connexion sans données personnelles. Vérifier le tiroir, la variante sombre, les formats 320, 412 et 840 dp et le rail.
 - Pour chaque profil authentifié, conserver une preuve datée du compte de qualification anonymisé, de l’organisation, du statut serveur, des contrôles d’accès et des transitions. Ne jamais versionner de jeton, de document de santé ou de localisation personnelle.
+
+## Contrôle des 169 correspondances
+
+Après la compilation debug ordinaire, depuis la racine du dépôt, lancer
+
+```sh
+python docs/android-design/verify_routes.py /tmp/naxa-routes.csv android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Le script compare les fichiers page.tsx avec les chemins du registre, exclut les doublons, vérifie la variante et lit les index des fichiers sources des classes DEX. Les démonstrations restent dans debug. La présence d’une classe ne donne aucune garantie d’accès à sa fonction, de droit métier ou d’équivalence des résultats.
+
+La suite visuelle inclut BusinessRendersTest. Les images fixture-* représentent exclusivement des composants exécutés avec des données de test en mémoire. Pour le panier, le contrôle porte sur les bornes de quantité, le changement de quantité et l’ouverture unique après un clic. Pour le stock, il vérifie la sélection puis la désélection d’une catégorie. Pour la livraison, il vérifie que l’annulation retire la progression. Pour le paiement, il distingue deux présentations. Il ne valide aucun encaissement et ne contacte aucun opérateur.
+
+## À vérifier en environnement de qualification
+
+| Parcours | Preuve attendue sur les deux plateformes | Refus et reprise |
+|---|---|---|
+| Produit et offre | Même produit et même officine, téléchargement de la seule photo autorisée, retour à la recherche et relecture du stock | Prix ou quantité modifiés, photo non autorisée, URL invalide, compte non habilité, perte réseau |
+| Comptoir | Rapprocher réservation, décision concernant le stock, journal de caisse et reçu | Rôle non autorisé, refus du stock, double appui et reconnexion |
+| Paiement | Vérifier accord officine, déclaration, rapprochement marchand puis confirmation serveur | Sortie USSD, contrôle en attente, réponse tardive, changement de canal |
+| Livraison | Vérifier consentement, position datée, arrivée, confirmations du client et du livreur | Mission réaffectée, GPS refusé, réception anticipée, perte réseau |
+| Isolation | Contrôler la même opération avec chaque poste prévu, puis avec une autre organisation de test | Aucun détail ou action de la session précédente après changement de compte |

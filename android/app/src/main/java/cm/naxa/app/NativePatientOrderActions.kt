@@ -1,6 +1,7 @@
 package cm.naxa.app
 
 import android.content.Context
+import kotlinx.coroutines.sync.withLock
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
@@ -150,14 +151,13 @@ internal fun NativePatientOrderActions(
     val owner = remember(context) { lifecycleOwner(context) }
     var tracking by remember(order.id) { mutableStateOf<JSONObject?>(null) }
     var details by remember(order.id, order.paymentMode, order.paymentStatus) { mutableStateOf<JSONObject?>(null) }
-    var confirmation by remember(order.id) { mutableStateOf<JSONObject?>(null) }
+    var confirmation by remember(order.id,order.paymentMode,order.paymentStatus,order.stockConfirmedAt) { mutableStateOf<JSONObject?>(null) }
     var busy by remember(order.id) { mutableStateOf(false) }
     var uncertain by remember(order.id) { mutableStateOf(false) }
     var error by remember(order.id) { mutableStateOf<String?>(null) }
     var trackingError by remember(order.id) { mutableStateOf(false) }
     var reference by remember(order.id) { mutableStateOf("") }
     var payerSms by remember(order.id) { mutableStateOf("") }
-    var note by remember(order.id) { mutableStateOf("") }
     var amount by remember(order.id, order.total, order.deliveryFee) { mutableStateOf((order.total + order.deliveryFee).toString()) }
     val dateFormat = remember { DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(java.time.format.ResolverStyle.STRICT) }
     var paidAt by remember(order.id) { mutableStateOf(LocalDateTime.now(ZoneId.of("Africa/Douala")).format(dateFormat)) }
@@ -174,10 +174,10 @@ internal fun NativePatientOrderActions(
     val eligible = PatientOrderPolicy.isPaymentEligible(order.orderStatus, order.status, order.paymentStatus, order.stockConfirmedAt)
     val canPay = PatientOrderPolicy.canStartPayment(eligible, confirmation?.present("status"))
     val payable = order.total + order.deliveryFee
-    var askingReceipt by remember(order.id) { mutableStateOf(false) }
+    val trackingLock = remember(order.id) { kotlinx.coroutines.sync.Mutex() }
     var trackingLoaded by remember(order.id) { mutableStateOf(false) }
     var financeLoaded by remember(order.id) { mutableStateOf(false) }
-    suspend fun refreshTracking() {
+    suspend fun refreshTracking() = trackingLock.withLock {
         try {
             tracking = repository.tracking(order.id)
             trackingError = false
@@ -195,7 +195,7 @@ internal fun NativePatientOrderActions(
     }
     // Initial a_verifier does not mean a payment declaration already exists.
     // The financial endpoint must establish not_submitted before a new payment.
-    LaunchedEffect(order.id, order.paymentStatus, eligible, owner) {
+    LaunchedEffect(order.id, order.paymentMode, order.paymentStatus, order.stockConfirmedAt, eligible, owner) {
         confirmation = null
         if (eligible || order.paymentStatus == "effectue") {
             suspend fun refreshFinancialState() {
@@ -240,15 +240,15 @@ internal fun NativePatientOrderActions(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Paiement", style = MaterialTheme.typography.titleLarge)
         when {
-            order.paymentStatus == "effectue" -> Text("Paiement confirmé par la pharmacie.")
+            order.paymentStatus == "effectue" -> FinanceStatus("Paiement confirmé par la pharmacie.",verified=true)
             eligible && confirmation != null && confirmation?.present("status") != "not_submitted" -> {
                 val receipt = confirmation?.optJSONObject("confirmation")
                 if (confirmation?.optString("status") == "financially_confirmed_waiting_pos" && receipt != null) {
-                    Text("Rapprochement confirmé. Ticket Caisse encore attendu.")
+                    FinanceStatus("Rapprochement confirmé. Ticket de caisse attendu.")
                     receipt.present("receiptNumber")?.let { Text("Reçu : $it") }
                     receipt.present("transactionReference")?.let { Text("Référence : $it") }
                     if (!receipt.isNull("amount")) Text("Montant confirmé : ${receipt.optLong("amount")} FCFA")
-                } else Text(when (confirmation?.present("status")) {
+                } else FinanceStatus(when (confirmation?.present("status")) {
                     "manual_review" -> "Déclaration en revue manuelle. Ne payez pas de nouveau."
                     "awaiting_merchant_sms" -> "Déclaration enregistrée. SMS de crédit marchand attendu."
                     "awaiting_pair" -> "Déclaration transmise. Le rapprochement reste à vérifier."
@@ -257,7 +257,7 @@ internal fun NativePatientOrderActions(
             }
             eligible && !financeLoaded -> LinearProgressIndicator(Modifier.fillMaxWidth())
             eligible && confirmation == null -> Text("État financier indisponible. Aucun nouveau paiement proposé.")
-            !canPay -> Text("Le paiement sera proposé après accord de l’officine, lorsque la commande sera éligible.")
+            !canPay -> FinanceStatus("Le paiement nécessite l’accord de l’officine et une commande éligible.")
             else -> {
                 Text("Articles et livraison",style=MaterialTheme.typography.labelLarge,color=NaxaMuted)
                 Text(java.text.NumberFormat.getIntegerInstance(java.util.Locale.FRANCE).format(payable)+" FCFA",style=MaterialTheme.typography.headlineMedium)
@@ -356,6 +356,8 @@ internal fun NativePatientOrderActions(
                 Text("Votre confirmation : ${if (received == null) "en attente" else "enregistrée"}")
                 Text("Confirmation du livreur : ${if (t.present("livreur_confirme_at") == null) "en attente" else "enregistrée"}")
                 if (mission != null && isNaxaUuid(mission) && PatientOrderPolicy.canConfirmReceipt(status, received)) {
+                    var note by remember(mission) { mutableStateOf("") }
+                    var askingReceipt by remember(mission) { mutableStateOf(false) }
                     OutlinedTextField(value = note, onValueChange = { note = it.take(300) }, label = { Text("Commentaire facultatif") })
                     Button(enabled = !busy && !uncertain, onClick = { askingReceipt=true },
                         modifier=Modifier.fillMaxWidth()) { Text("Confirmer la réception") }
@@ -365,7 +367,12 @@ internal fun NativePatientOrderActions(
                         dismissButton={TextButton({askingReceipt=false}) {Text("Pas encore")}},
                         confirmButton={Button(enabled=!busy && !uncertain,onClick={
                             askingReceipt=false
-                            action { repository.confirmReceipt(mission, note); note = ""; refreshTracking() }
+                            val comment = note
+                            action {
+                                repository.confirmReceipt(mission, comment)
+                                note = ""
+                                refreshTracking()
+                            }
                         }) {Text("J’ai reçu la commande")}})
 
                 }

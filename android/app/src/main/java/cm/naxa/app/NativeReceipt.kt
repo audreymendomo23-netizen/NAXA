@@ -107,13 +107,23 @@ internal fun ClientReceipt(api: NativePatientOrderActionsRepository, order: Clie
 internal fun ProductInformation(ops: NativeOperations, id: String) {
     var row by remember(id) { mutableStateOf<JSONObject?>(null) }
     var failed by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id) {
+    var attempt by remember(id) { mutableIntStateOf(0) }
+    LaunchedEffect(id,attempt) {
+        failed=false
         try { row=ops.product(id) }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { failed=true }
     }
-    if (failed) Text("Fiche détaillée indisponible.")
+    if (failed) TextButton(onClick={ attempt++ }) { Text("Fiche indisponible · Réessayer") }
+    else if (row == null) NaxaLoadingRows(Modifier.fillMaxWidth())
     row?.let { product ->
+        VerifiedPhoto(product)
+        ProductFacts(product)
+    }
+}
+
+@Composable
+internal fun ProductFacts(product: JSONObject) {
         if (product.optBoolean("sur_ordonnance")) Text("Ordonnance requise",color=NaxaGreen)
         mapOf("dosage" to "Dosage","fabricant" to "Fabricant","indications" to "Indications",
             "precautions" to "Précautions","source_fiche" to "Source","fiche_maj" to "Mise à jour").forEach { (key,label) ->
@@ -123,21 +133,26 @@ internal fun ProductInformation(ops: NativeOperations, id: String) {
                 Text(value)
             }
         }
-    }
 }
 
 @Composable
-internal fun OfferDetails(ops: NativeOperations, medicine: NativeMedicine, offer: NativePartnerOffer) {
+internal fun OfferDetails(ops: NativeOperations, medicine: NativeMedicine, offer: NativePartnerOffer, block: (Boolean) -> Unit) {
     val product=medicine.localProductId ?: return
     var show by remember(product,offer.pharmacyId) { mutableStateOf(false) }
     var stock by remember(product,offer.pharmacyId) { mutableStateOf<JSONObject?>(null) }
     var failed by remember(product,offer.pharmacyId) { mutableStateOf(false) }
-    TextButton(onClick={ show=!show }) { Text(if (show) "Fermer l’offre" else "Vérifier cette offre") }
+    TextButton(onClick={ if (!show) block(true); show=!show }) { Text(if (show) "Fermer l’offre" else "Vérifier cette offre") }
     if (show) {
         LaunchedEffect(product,offer.pharmacyId) {
             failed=false
             stock=null
-            try { stock=ops.offer(product,offer.pharmacyId) }
+            block(true)
+            try {
+                val latest=ops.offer(product,offer.pharmacyId)
+                stock=latest
+                val now=currentOffer(latest,offer.pharmacyId)
+                block(now==null || now.unitPrice!=offer.unitPrice || now.maxQuantity<offer.maxQuantity)
+            }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { failed=true }
         }
@@ -147,8 +162,8 @@ internal fun OfferDetails(ops: NativeOperations, medicine: NativeMedicine, offer
             val office=article.getJSONObject("office")
             Text(office.valueOfField("quartier")+" · "+office.valueOfField("adresse"))
             Text("Quantité disponible · "+article.optInt("quantite"))
-            if (!article.isNull("prix")) Text("Prix en cours · "+article.getLong("prix")+" FCFA")
-            if (article.optLong("prix",-1)!=offer.unitPrice || article.optInt("quantite")<offer.maxQuantity)
+            article.valueOfField("prix").toLongOrNull()?.takeIf { it > 0 }?.let { Text("Prix en cours · $it FCFA") }
+            if (currentOffer(article,offer.pharmacyId)?.let { it.unitPrice==offer.unitPrice && it.maxQuantity>=offer.maxQuantity } != true)
                 Text("Offre modifiée. Relancez la recherche avant de commander.",color=MaterialTheme.colorScheme.error)
         }
     }
