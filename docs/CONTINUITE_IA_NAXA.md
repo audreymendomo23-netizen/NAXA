@@ -48,6 +48,13 @@ Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / P
 
 **Règle de reprise obligatoire :** pour chaque nouvelle demande de poursuite, commencer par ce mandat, le dernier registre de clôture et les preuves réelles, puis effectuer les actions utiles plutôt que répéter la stratégie. La finalité est de terminer NAXA+ sans dérive fonctionnelle, sans pertes de travail et sans faux verts.
 
+## 14 décembre 2026 · BULK IA Gemini/Groq — reprise
+
+- HEAD initial 01604f08. Sonde Cloudflare synthétique pg_net 91523 : HTTP 200, source local, aucun fournisseur démontré. Les clés sont déclarées configurées par l'utilisateur. Documents officiels : https://aistudio.google.com/docs/deprecations (Gemini 2.5 Flash remplacé depuis le 01/12/2026), https://console.groq.com/docs/deprecations (Llama 3.3 70B retiré le 16/08/2026).
+- Transport serveur commun intégré : Gemini 3.5 Flash-Lite, Groq openai/gpt-oss-120b, paramètres de modèle surchargeables, clés en en-têtes, délai et plafonds, JSON vérifié, repli local. Orientation, mapping, rapprochement catalogue et moteur historique de brouillon fiches raccordés. Diagnostic individuel /api/cron/ai/probe protégé Vault; ne transmettre le jeton qu'après marqueur public naxa-ai-probe-v1. Requête synthétique sans données utilisateur. Aucune nouvelle souscription.
+- Confidentialité : mapping par identifiants de colonnes et types de cellules (aucune valeur brute); orientation et rapprochement masquent les identifiants évidents. Aucun traitement médical automatique; contrôle humain et serveur du stock conservé. Fiches publiques non exposées conformément au catalogue déclaratif en lecture seule. Recettes de transport, repli, consentement et contrôle stock ajoutées/adaptées.
+- Statut provisoire : CI et déploiement/sonde fournisseurs à vérifier; parité Android stock et annuaire, assistant administratif des centres et contrôle exhaustif de confidentialité à traiter. Aucune donnée métier Production modifiée.
+
 ## 14 décembre 2026 · BULK notifications — reprise et qualification supplémentaire
 
 - HEAD de départ 5e641157a4ef11a50fa3f27ad1cabd1b5df92c40. CI qualité 49208953196 (job 151383955773) : **722/722**, typecheck, lint, Next.js et Serwist PASS. CI Android 49208731700 sur 580c709 : six jobs PASS, dont Compose/debug APK, émulateur, transport, Replay authentifié et contrats Web. Le scan Gitleaks 49208731758 est PASS. Le run Replay Promoteur 49208953270 est encore en cours au relevé.

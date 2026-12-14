@@ -1,3 +1,5 @@
+import { AI_ORDER, requestAiJson } from "@/lib/ai/providers";
+import { redactExternalText } from "@/lib/ai/privacy";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -25,14 +27,6 @@ type CatalogueProduct = {
   code_barre: string | null;
   conditionnement: string | null;
 };
-
-function parseJson(value: string): unknown {
-  const cleaned = value.replace(/^﻿/, "").replace(/^\s*```(?:json)?/i, "").replace(/```\s*$/, "").trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("Réponse IA non JSON");
-  return JSON.parse(cleaned.slice(start, end + 1));
-}
 
 function sanitizeSuggestions(value: unknown, allowedByRow: Map<number, Set<string>>) {
   const source = value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -138,7 +132,7 @@ export async function POST(request: NextRequest) {
     allowedByRow.set(row.sourceRow, allowedIds);
     return {
       sourceRow: row.sourceRow,
-      source: { name: row.name, dci: row.dci, dosage: row.dosage, form: row.form, barcode: row.barcode },
+      source: { name: redactExternalText(row.name), dci: redactExternalText(row.dci), dosage: redactExternalText(row.dosage), form: redactExternalText(row.form), barcode: /^\d{8,14}$/.test(row.barcode) ? row.barcode : "" },
       candidates: products
     };
   }).filter(row => row.candidates.length > 0);
@@ -158,56 +152,11 @@ export async function POST(request: NextRequest) {
     "Lignes et candidats autorisés : " + JSON.stringify(promptRows)
   ].join("\n");
 
-  const geminiKey = process.env.GEMINI_API_KEY ?? process.env.GOOGLE_GEMINI_API_KEY ?? process.env.Gemini_API_Key;
-  const groqKey = process.env.GROQ_API_KEY;
-
-  if (geminiKey) {
-    try {
-      const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(geminiKey), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: "application/json" } }),
-        signal: AbortSignal.timeout(9000),
-        cache: "no-store"
-      });
-      if (response.ok) {
-        const json = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-        const text = json.candidates?.[0]?.content?.parts?.map(part => part.text ?? "").join("\n") ?? "";
-        const parsed = parseJson(text);
-        return NextResponse.json({
-          suggestions: sanitizeSuggestions(parsed, allowedByRow),
-          provider: "gemini",
-          fallback: false
-        }, { headers: { "Cache-Control": "no-store" } });
-      }
-    } catch {
-      // Repli sur Groq ou sur le rapprochement algorithmique local.
-    }
+  for(const provider of AI_ORDER){
+    const result=await requestAiJson(provider,prompt,4096);
+    if(!result.ok||!Array.isArray(result.value.suggestions))continue;
+    return NextResponse.json({suggestions:sanitizeSuggestions(result.value,allowedByRow),provider,fallback:false},{headers:{"Cache-Control":"no-store"}});
   }
-
-  if (groqKey) {
-    try {
-      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "content-type": "application/json", Authorization: "Bearer " + groqKey },
-        body: JSON.stringify({ model: "llama-3.3-70b-versatile", temperature: 0, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }),
-        signal: AbortSignal.timeout(9000),
-        cache: "no-store"
-      });
-      if (response.ok) {
-        const json = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
-        const parsed = parseJson(json.choices?.[0]?.message?.content ?? "");
-        return NextResponse.json({
-          suggestions: sanitizeSuggestions(parsed, allowedByRow),
-          provider: "groq",
-          fallback: false
-        }, { headers: { "Cache-Control": "no-store" } });
-      }
-    } catch {
-      // Le fallback local ne propose aucun produit non vérifié.
-    }
-  }
-
   return NextResponse.json({
     suggestions: [],
     provider: "local",

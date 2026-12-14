@@ -10,6 +10,7 @@ const workspace = fs.readFileSync(path.join(root, "src/components/pharmacie/Gest
 const mappingApi = fs.readFileSync(path.join(root, "src/app/api/pharmacie/gestionnaire-stock/import/mapping/route.ts"), "utf8");
 const applyApi = fs.readFileSync(path.join(root, "src/app/api/pharmacie/gestionnaire-stock/import/apply/route.ts"), "utf8");
 const matchApi = fs.readFileSync(path.join(root, "src/app/api/pharmacie/gestionnaire-stock/import/match/route.ts"), "utf8");
+const transport = fs.readFileSync(path.join(root,"src/lib/ai/providers.ts"),"utf8");
 const ts = require("typescript");
 const compiledEngine = ts.transpileModule(engine, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } });
 const engineModule = { exports: {} };
@@ -38,12 +39,13 @@ test("import adaptatif : détection d'en-têtes décalés et parsing multi-feuil
 });
 
 test("mapping IA : Gemini/Groq côté serveur, colonnes autorisées et sortie contrôlée", () => {
-  assert.match(mappingApi, /GEMINI_API_KEY/);
-  assert.match(mappingApi, /GOOGLE_GEMINI_API_KEY/);
-  assert.match(mappingApi, /Gemini_API_Key/);
-  assert.match(mappingApi, /GROQ_API_KEY/);
-  assert.match(mappingApi, /generativelanguage\.googleapis\.com/);
-  assert.match(mappingApi, /api\.groq\.com/);
+  assert.match(transport, /GEMINI_API_KEY/);
+  assert.match(transport, /GOOGLE_GEMINI_API_KEY/);
+  assert.match(transport, /Gemini_API_Key/);
+  assert.match(transport, /GROQ_API_KEY/);
+  assert.match(transport, /generativelanguage\.googleapis\.com/);
+  assert.match(transport, /api\.groq\.com/);
+  assert.match(mappingApi, /requestAiJson/);
   assert.match(mappingApi, /sanitizeMapping/);
   assert.match(mappingApi, /authorized\(pharmacieId\)/);
   assert.match(mappingApi, /IMPORT_STOCK/);
@@ -127,11 +129,12 @@ test("suggestions IA : API authentifiée, candidats limités au catalogue et sor
   assert.ok(matchApi.includes("auth.getUser()"));
   assert.ok(matchApi.includes("naxa_has_privilege"));
   assert.ok(matchApi.includes('.from("produits")'));
+  assert.ok(matchApi.includes("requestAiJson"));
   assert.ok(matchApi.includes("allowedByRow"));
   assert.ok(matchApi.includes("allowed?.has(productId)"));
-  assert.match(matchApi, /GEMINI_API_KEY/);
-  assert.match(matchApi, /Gemini_API_Key/);
-  assert.match(matchApi, /GROQ_API_KEY/);
+  assert.match(transport, /GEMINI_API_KEY/);
+  assert.match(transport, /Gemini_API_Key/);
+  assert.match(transport, /GROQ_API_KEY/);
   assert.doesNotMatch(matchApi, /naxa_import_stock_batch/);
   assert.match(wizard, /Utiliser cette proposition/);
   assert.match(wizard, /aucune n’est sélectionnée automatiquement/);
