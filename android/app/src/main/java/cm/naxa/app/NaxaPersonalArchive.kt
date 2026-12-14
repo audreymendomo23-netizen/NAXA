@@ -2,7 +2,7 @@ package cm.naxa.app
 
 // Cryptographic envelope reused from LOYABLE OwnerBackupPanel.kt, 683f928a.
 // NAXA-specific allowlist; no credentials, roles, permissions or third-party patient data.
-import android.util.Base64
+import java.util.Base64
 import org.json.JSONObject
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -14,8 +14,8 @@ internal object NaxaPersonalArchive {
  private const val magic="NAXA-PERSONAL-1"
  private const val iterations=600000
  private fun key(password:String,salt:ByteArray):SecretKeySpec {require(password.length in 12..256);val spec=PBEKeySpec(password.toCharArray(),salt,iterations,256);return try{SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded,"AES")}finally{spec.clearPassword()}}
- private fun b64(x:ByteArray)=Base64.encodeToString(x,Base64.NO_WRAP)
- private fun unb64(x:String)=Base64.decode(x,Base64.DEFAULT)
+ private fun b64(x:ByteArray)=Base64.getEncoder().encodeToString(x)
+ private fun unb64(x:String)=Base64.getDecoder().decode(x)
  private val allowed=setOf("id","first_name","last_name","phone","created_at")
  private fun valid(x:JSONObject):JSONObject {
    require(x.keys().asSequence().toSet()==setOf("format","application","coverage","owner","created_at","records"))
