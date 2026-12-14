@@ -17,7 +17,7 @@ test("les parcours et le résolveur partagé résolvent le nom d'utilisateur par
     "src/app/api/auth/username-recognition/route.ts",
     "src/app/api/auth/username-availability/route.ts",
     "src/lib/auth/recovery-identity.ts",
-    "src/app/api/auth/forgot-password/verify/route.ts",
+
   ];
   for (const route of routes) {
     const content = source(route);
@@ -88,4 +88,20 @@ test("le changement du mot de passe révoque globalement les sessions côté ser
   assert.match(update, /sessionsRevoked:\s*false/);
   assert.doesNotMatch(ui, /supabaseBrowser\(\)\.auth\.signOut/);
   assert.match(ui, /result\?\.sessionsRevoked === false/);
+});
+
+test("les deux voies de récupération partagent le résolveur privé et limitent les essais", () => {
+  for (const route of ["src/app/api/auth/forgot-password/route.ts","src/app/api/auth/forgot-password/verify/route.ts"]) {
+    const content=source(route);
+    assert.match(content,/recoveryIdentity\(body\)/);
+    assert.match(content,/await resolveRecoveryEmail\(identity\)/);
+    assert.ok(content.indexOf('rateLimit("ip_password_reset"')>=0);
+    assert.ok(content.indexOf('rateLimit("password_user"')<content.indexOf("await resolveRecoveryEmail(identity)"));
+  }
+  const verify=source("src/app/api/auth/forgot-password/verify/route.ts");
+  assert.match(verify,/\\d\{6\}/);
+  assert.match(verify,/data\.user\.email\?\.trim\(\)\.toLowerCase\(\)/);
+  assert.match(verify,/data\.user\?\.email_confirmed_at/);
+  assert.match(verify,/"Cache-Control":"no-store"/);
+  assert.doesNotMatch(verify,/console\.(log|error)/);
 });
