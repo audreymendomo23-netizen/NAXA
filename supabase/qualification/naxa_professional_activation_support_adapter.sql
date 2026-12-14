@@ -44,8 +44,14 @@ begin
     new_id:=case when tg_table_name='profiles' then (to_jsonb(new)->>'id')::uuid
       else (to_jsonb(new)->>'user_id')::uuid end;
   end if;
+  -- Legacy provisional client aliases derived from email can contain '+' or
+  -- exceed the professional alias grammar. They cannot be used to log in by
+  -- identifier; do not block client signup solely because of that placeholder.
+  if new_alias is not null and new_alias !~ '^[a-z0-9][a-z0-9._-]{2,29}$' then
+    if tg_table_name='profiles' then new_alias:=null;
+    else raise exception 'Invalid alias'; end if;
+  end if;
   if new_alias is not null then
-    if new_alias !~ '^[a-z0-9][a-z0-9._-]{2,29}$' then raise exception 'Invalid alias'; end if;
     insert into naxa_iam_internal.aliases(alias,account_id,state)
       values(new_alias,new_id,'active') on conflict(alias) do nothing;
     select account_id,state into owner_id,alias_state from naxa_iam_internal.aliases
