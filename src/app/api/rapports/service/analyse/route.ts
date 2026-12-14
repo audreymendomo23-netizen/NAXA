@@ -1,7 +1,8 @@
 import { NextRequest,NextResponse } from "next/server";
 import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
 import { supabaseServer } from "@/lib/supabase/server";
-import { analyseServiceReport } from "@/lib/ai/service-analysis";
+import { deterministicServiceAdvice,serviceAnalysisInput } from "@/lib/ai/service-analysis";
+import { processServiceAnalysis } from "@/lib/ai/service-analysis-worker";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function POST(request:NextRequest){
@@ -13,6 +14,15 @@ export async function POST(request:NextRequest){
  const sb=native?.ok?native.supabase:supabaseServer();
  const {data,error}=await sb.rpc("naxa_service_report_read",{p_report:id});
  if(error||!data)return NextResponse.json({error:"Rapport inaccessible."},{status:403});
- const result=await analyseServiceReport(data);
+ const headers={"Cache-Control":"no-store"};
+ if(data.analysis)return NextResponse.json(data.analysis,{headers});
+ try{
+  const result=await processServiceAnalysis(id);
+  if(result)return NextResponse.json(result,{headers});
+  const {data:latest}=await sb.rpc("naxa_service_report_read",{p_report:id});
+  if(!latest)return NextResponse.json({error:"Rapport inaccessible."},{status:403,headers});
+  if(latest.analysis)return NextResponse.json(latest.analysis,{headers});
+ }catch{/* le rapport reste accessible même si la file est indisponible */}
+ const result={status:"local",actions:deterministicServiceAdvice(serviceAnalysisInput(data)),points:[]};
  return NextResponse.json(result,{headers:{"Cache-Control":"no-store"}});
 }
