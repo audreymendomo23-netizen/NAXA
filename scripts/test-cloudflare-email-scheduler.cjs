@@ -32,6 +32,28 @@ test("scheduled email never reports partial results as successful", async () => 
   const handler = { fetch: async () => Response.json({ contract: "naxa-email-worker-v2", claimed: 1, sent: 0, retried: 0, dead: 0, syncErrors: [], deliveryErrors: ["finish"] }, { status: 207 }) };
   await assert.rejects(runEmailSchedule(handler, event, enabled, {}, quiet), /incomplete dispatch/);
 });
+test("opt-in readiness uses existing runtime secret and never dispatches even with both flags enabled", async () => {
+  const { runEmailSchedule } = await scheduler();
+  const logs = [];
+  const env = { ...enabled, NAXA_EMAIL_CRON_ENABLED: "false", NAXA_EMAIL_PROBE_ENABLED: "true" };
+  const logger = { log: (...args) => logs.push(args.join(" ")) };
+  let calls = 0;
+  const handler = { async fetch(request) {
+    calls++;
+    assert.equal(new URL(request.url).searchParams.get("probe"), "1");
+    assert.equal(request.headers.get("Authorization"), "Bearer test-only");
+    return Response.json({ contract: "naxa-email-worker-v2", mode: "probe", ok: true, gatewayReady: true, databaseReady: true, privateValue: "never-log-this" });
+  }};
+  const expected = { mode: "probe", httpStatus: 200, contractReady: true, gatewayReady: true, databaseReady: true };
+  assert.deepEqual(await runEmailSchedule(handler, event, env, {}, logger), expected);
+  assert.deepEqual(await runEmailSchedule(handler, event, { ...env, NAXA_EMAIL_CRON_ENABLED: "true" }, {}, logger), expected);
+  assert.equal(calls, 2);
+  assert.ok(logs.every(s => !s.includes("test-only") && !s.includes("never-log-this")));
+  await assert.rejects(runEmailSchedule({ fetch: async () => Response.json({ contract: "naxa-email-worker-v2", mode: "probe", ok: false, gatewayReady: false, databaseReady: true }, { status: 503 }) }, event, env, {}, quiet), /readiness failed/);
+  await assert.rejects(runEmailSchedule({ fetch: async () => Response.json({ contract: "naxa-email-worker-v2", mode: "probe", ok: false, gatewayReady: true, databaseReady: true }) }, event, env, {}, quiet), /readiness failed/);
+  await assert.rejects(runEmailSchedule(handler, event, { NAXA_EMAIL_PROBE_ENABLED: "true" }, {}, quiet), /missing runtime secret/);
+  assert.equal(calls, 2);
+});
 function loadRoute(db) {
   const name = path.join(base, "src/app/api/cron/validite/route.ts");
   const code = transformSync(fs.readFileSync(name, "utf8"), { loader: "ts", format: "cjs", target: "node20" }).code;
