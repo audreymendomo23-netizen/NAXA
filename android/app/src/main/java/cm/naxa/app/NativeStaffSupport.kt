@@ -108,6 +108,8 @@ private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     var temporary by remember { mutableStateOf("") }
+    var activationV2 by remember { mutableStateOf(false) }
+    LaunchedEffect(admin) { if(admin)activationV2=ProfessionalActivationTransport().available() }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
@@ -221,7 +223,7 @@ private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
                 Modifier.verticalScroll(rememberScrollState()))
             return@Column
         }
-        if (temporary.isNotEmpty()) AlertDialog(onDismissRequest = {}, title = { Text("Mot de passe provisoire") },
+        if (temporary.isNotEmpty()) AlertDialog(onDismissRequest = {}, title = { Text("Accès provisoires") },
             text = { Text("À transmettre de façon sécurisée. Affichage unique.\n$temporary") },
             confirmButton = { TextButton({ temporary = "" }) { Text("Masquer définitivement") } })
         key(view) {
@@ -270,10 +272,12 @@ private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
                             Text(if (activate) "Activer mon compte" else "Se connecter")
                         }
                     }
-                    StaffView.AGENTS -> StaffAgents(rows, busy) { body, patch, done ->
+                    StaffView.AGENTS -> StaffAgents(rows, busy, activationV2) { body, patch, done ->
                         run {
                             val result = session.request(AGENTS, body, patch)
-                            if (!patch) temporary = result.getString("temporary_password")
+                            if (!patch) temporary = if(result.optString("activation_protocol")=="v2")
+                                "Identifiant : "+result.getJSONObject("agent").getString("username").uppercase()+"\nCode temporaire : "+result.getString("activation_code")
+                                else result.getString("temporary_password")
                             done()
                             notice = if (patch) "Compte mis à jour." else "Agent créé."
                             load(view)
@@ -402,7 +406,7 @@ private val staffRights = linkedMapOf(VIEW to "Lire les dossiers attribués", "q
     "ticket_reply" to "Répondre", NOTE to "Notes internes", "attachments_read" to "Pièces jointes", "audio_call" to "Appels audio")
 
 @Composable
-private fun StaffAgents(agents: List<JSONObject>, busy: Boolean, submit: StaffSubmit) {
+private fun StaffAgents(agents: List<JSONObject>, busy: Boolean, activationV2:Boolean, submit: StaffSubmit) {
     var selected by remember { mutableStateOf<String?>(null) }
     Text("Agents du service client", style = MaterialTheme.typography.titleLarge)
     if (selected == null) {
@@ -424,7 +428,7 @@ private fun StaffAgents(agents: List<JSONObject>, busy: Boolean, submit: StaffSu
         if (agent == null) {
             mapOf("username" to "Identifiant","email" to "Adresse e-mail","first_name" to "Prénom","last_name" to "Nom",
                 "date_of_birth" to "Naissance (AAAA-MM-JJ)").forEach { (key,label) ->
-                OutlinedTextField(fields[key].orEmpty(), { fields[key] = it }, enabled = !busy, label = { Text(label) })
+                if(!activationV2 || key!="username") OutlinedTextField(fields[key].orEmpty(), { fields[key] = it }, enabled = !busy, label = { Text(label) })
             }
         } else {
             Text(agent.getString("username"))
@@ -454,10 +458,13 @@ private fun StaffAgents(agents: List<JSONObject>, busy: Boolean, submit: StaffSu
         }
         Button({
             val body = JSONObject().put("permissions",JSONArray(rights))
-            if (agent == null) fields.forEach { (name,value) -> body.put(name,value.trim()) }
+            if (agent == null) {
+                fields.forEach { (name,value) -> body.put(name,value.trim()) }
+                if(activationV2)body.put("activation_protocol","v2")
+            }
             else body.put("user_id",selected)
             submit(body,agent != null) { selected = null }
-        }, enabled = !busy && (if (agent == null) fields.values.count { it.isNotBlank() } == 5 else agent.getString("status") == "active")) {
+        }, enabled = !busy && (if (agent == null) (if(activationV2) listOf("email","first_name","last_name","date_of_birth") else listOf("username","email","first_name","last_name","date_of_birth")).all { !fields[it].isNullOrBlank() } else agent.getString("status") == "active")) {
             Text(if (agent == null) "Créer le compte" else "Enregistrer les droits")
         }
     }
