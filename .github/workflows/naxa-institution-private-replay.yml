@@ -1,0 +1,34 @@
+name: NAXA institutional private vault - Replay
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/lib/backup/institutional-private.ts"
+      - "src/lib/backup/institutional-drive.ts"
+      - "scripts/e2e/institutional-private-replay.cjs"
+      - ".github/workflows/naxa-institution-private-replay.yml"
+permissions:
+  contents: read
+concurrency:
+  group: naxa-institution-private-replay
+  cancel-in-progress: false
+jobs:
+  private-storage:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - name: Verify real private Replay storage, ciphertext and exact retry
+        env:
+          NAXA_REPLAY_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+          NAXA_REPLAY_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+          NAXA_REPLAY_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+        run: node scripts/e2e/institutional-private-replay.cjs

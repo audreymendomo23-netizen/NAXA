@@ -9,21 +9,22 @@ async function vault():Promise<Vault>{
     const {data,error}=await storage.getBucket(institutionPrivateBucket);
     // Fail closed if provisioning is incomplete or the bucket is made public.
     if(error||!data||data.id!==institutionPrivateBucket||data.public!==false||
-       Number(data.file_size_limit)<=0||Number(data.file_size_limit)>MAX||
+       !Number.isFinite(Number(data.file_size_limit))||Number(data.file_size_limit)<=0||Number(data.file_size_limit)>MAX||
        !Array.isArray(data.allowed_mime_types)||data.allowed_mime_types.length!==1||
        data.allowed_mime_types[0]!=="application/json")
         throw Error("INSTITUTION_PRIVATE_BUCKET_UNAVAILABLE");
     return storage;
 }
-function missing(error:unknown){
-    const e=error as {statusCode?:string|number;status?:string|number;message?:string};
-    return Number(e?.statusCode??e?.status)===404;
-}
 export async function privateInstitutionRead(g:InstitutionGrant,operation:string,fileId:string){
     const path=privateInstitutionPath(g.kind,g.organization,operation,fileId);
     const storage=await vault();
-    const {data,error}=await storage.from(institutionPrivateBucket).download(path);
-    if(error){if(missing(error))return null;throw Error("INSTITUTION_PRIVATE_READ_DENIED")}
+    const split=path.lastIndexOf("/"),prefix=path.slice(0,split),name=path.slice(split+1);
+    const bucket=storage.from(institutionPrivateBucket);
+    const listed=await bucket.list(prefix,{search:name,limit:100});
+    if(listed.error||!Array.isArray(listed.data))throw Error("INSTITUTION_PRIVATE_READ_DENIED");
+    if(!listed.data.some(item=>item.name===name))return null;
+    const {data,error}=await bucket.download(path);
+    if(error)throw Error("INSTITUTION_PRIVATE_READ_DENIED");
     if(!data||data.size<1||data.size>MAX)throw Error("INSTITUTION_PRIVATE_READ_DENIED");
     return Buffer.from(await data.arrayBuffer());
 }
