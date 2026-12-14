@@ -71,6 +71,7 @@ import org.json.JSONArray
 class MainActivity : ComponentActivity() {
     private var oauthReturn by mutableStateOf<android.net.Uri?>(null)
     private var pendingOpenPath by mutableStateOf<String?>(null)
+    private var updateRequest by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) oauthReturn = intent?.data?.takeIf { it.scheme == packageName }
         pendingOpenPath = if (savedInstanceState != null) savedInstanceState.getString("pendingOpenPath")
         else intent?.let(::marketPath)
+        if(intent?.getBooleanExtra("openOfficialUpdate",false)==true){updateRequest++}
         val tokenStore = SecureTokenStore(this)
         val repository = AuthRepository(tokenStore)
         val clientHistory = ClientHistoryRepository(tokenStore)
@@ -97,6 +99,7 @@ class MainActivity : ComponentActivity() {
                     openPath = pendingOpenPath,
                     onOpenPathHandled = { pendingOpenPath = null }
                 )
+                NativeUpdateNotice(updateRequest)
             }
         }
     }
@@ -119,6 +122,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         oauthReturn = intent.data?.takeIf { it.scheme == packageName }
+        if(intent.getBooleanExtra("openOfficialUpdate",false)){updateRequest++;return}
         if(oauthReturn==null) pendingOpenPath = marketPath(intent)
     }
 }
