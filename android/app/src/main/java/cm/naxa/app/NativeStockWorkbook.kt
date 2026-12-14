@@ -35,8 +35,9 @@ internal object NativeStockWorkbook {
         return listOf(StockSheet("Import",csv(text)))
     }
     internal fun csv(text:String):List<List<Any?>> {
-        val sample=text.lineSequence().firstOrNull{it.isNotBlank()}.orEmpty()
-        val separator=listOf(';','\t',',').maxByOrNull{c->sample.count{it==c}}?:';'
+        val samples=text.lineSequence().filter{it.isNotBlank()}.take(10).toList()
+        fun count(line:String,separator:Char):Int { var quoted=false;var result=0;for(c in line){if(c=='"')quoted=!quoted else if(!quoted&&c==separator)result++};return result }
+        val separator=listOf(';','\t',',').maxByOrNull{c->samples.sumOf{count(it,c)}}?:';'
         val result=mutableListOf<List<Any?>>();val row=mutableListOf<Any?>();val field=StringBuilder()
         var quoted=false;var i=0
         fun cell(){require(field.length<=512&&row.size<80){"Cellule ou colonne trop grande."};row.add(field.toString());field.setLength(0)}
@@ -55,8 +56,12 @@ internal object NativeStockWorkbook {
         require(result.size>=2){"Aucune donnée importable."};return result
     }
     private fun xml(bytes:ByteArray,handler:DefaultHandler) {
-        require(!bytes.toString(Charsets.UTF_8).contains("<!DOCTYPE",ignoreCase=true)){"XML non autorisé."}
+        val source=bytes.toString(Charsets.UTF_8)
+        require(bytes.none{it==0.toByte()}&&!source.contains('\uFFFD')&&!source.contains("<!DOCTYPE",ignoreCase=true)){"XML non autorisé."}
         val reader=SAXParserFactory.newInstance().apply{isNamespaceAware=true}.newSAXParser().xmlReader
+        runCatching{reader.setFeature("http://apache.org/xml/features/disallow-doctype-decl",true)}
+        runCatching{reader.setFeature("http://xml.org/sax/features/external-general-entities",false)}
+        runCatching{reader.setFeature("http://xml.org/sax/features/external-parameter-entities",false)}
         reader.entityResolver=org.xml.sax.EntityResolver{_,_->throw SAXException("Ressource externe interdite")}
         reader.contentHandler=handler;reader.parse(InputSource(ByteArrayInputStream(bytes)))
     }
@@ -113,7 +118,7 @@ internal object NativeStockWorkbook {
                     when(tag(local,q)){
                         "row"->row.clear()
                         "c"->{val ref=attr(a,"r").orEmpty();val letters=ref.takeWhile{it in 'A'..'Z'}
-                            col=if(letters.isBlank())row.size else letters.fold(0){n,c->n*26+c-'A'+1}-1
+                            col=if(letters.isBlank())row.size else letters.fold(0){n,c->n*26+(c-'A')+1}-1
                             require(col in 0..79){"Plus de 80 colonnes."};type=attr(a,"t").orEmpty();formula=false;value.setLength(0)}
                         "f"->formula=true
                         "v","t"->capture=true

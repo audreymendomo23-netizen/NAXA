@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit
 
 private val fields=listOf("name" to "Nom / désignation","quantity" to "Quantité","dci" to "DCI","dosage" to "Dosage","form" to "Forme","barcode" to "Code-barres","price" to "Prix de vente","purchaseCost" to "Coût d’achat","batch" to "Lot","expiry" to "Péremption","location" to "Emplacement")
 private fun JSONArray.objects()=(0 until length()).mapNotNull{optJSONObject(it)}
+private fun JSONObject.stockText(key:String)=if(isNull(key))"" else optString(key,"")
 private fun JSONArray.strings()=(0 until length()).map{optString(it)}
 private fun JSONObject.stringMap()=keys().asSequence().mapNotNull{k->optString(k).takeIf{it.isNotBlank()&&it!="null"}?.let{k to it}}.toMap()
 internal class NativeStockImportRepository(private val auth:AuthRepository){
@@ -60,6 +61,7 @@ internal fun NativeStockImport(auth:AuthRepository,pharmacy:String,onBack:()->Un
     var skipped by remember{mutableIntStateOf(0)}
     var rowCount by remember{mutableIntStateOf(0)}
     var provider by remember{mutableStateOf("")}
+    androidx.activity.compose.BackHandler { if(!busy)onBack() }
     fun base()=JSONObject().put("pharmacieId",pharmacy)
     fun matrix()=sheets[current].matrix()
     fun invalidate(){rows=emptyList();choices=emptyMap();suggestions=emptyMap();confirmed=false;completed=false;skipped=0}
@@ -125,7 +127,7 @@ internal fun NativeStockImport(auth:AuthRepository,pharmacy:String,onBack:()->Un
                 Button({run{
                     val candidates=rows.filter{choices[it.optInt("sourceRow")].isNullOrBlank()}.mapNotNull{row->
                         val ids=row.optJSONArray("candidates")?.objects().orEmpty().filter{it.optDouble("score",0.0)>=0.45}.take(8).map{it.getString("id")}
-                        if(ids.isEmpty())null else JSONObject().put("sourceRow",row.optInt("sourceRow")).put("name",row.optString("name")).put("dci",row.optString("dci","")).put("dosage",row.optString("dosage","")).put("form",row.optString("form","")).put("barcode",row.optString("barcode","")).put("candidates",JSONArray(ids))
+                        if(ids.isEmpty())null else JSONObject().put("sourceRow",row.optInt("sourceRow")).put("name",row.optString("name")).put("dci",row.stockText("dci")).put("dosage",row.stockText("dosage")).put("form",row.stockText("form")).put("barcode",row.stockText("barcode")).put("candidates",JSONArray(ids))
                     }.take(40)
                     if(candidates.isEmpty()){notice="Aucun rapprochement IA supplémentaire disponible.";return@run}
                     val data=repo.post("match",base().put("rows",JSONArray(candidates)))
@@ -144,7 +146,6 @@ internal fun NativeStockImport(auth:AuthRepository,pharmacy:String,onBack:()->Un
                         val errors=row.optJSONArray("errors")?.strings().orEmpty()
                         if(errors.isNotEmpty())Text(errors.joinToString(" · "),color=MaterialTheme.colorScheme.error)
                         if(candidates.isNotEmpty()){
-                            val selectedLabel=candidates.firstOrNull{it.optString("id")==selected}?.optString("name")?:"Non associé"
                             val labels=candidates.map{it.optString("name")+" ["+it.optString("id").takeLast(6)+"]"}
                             val index=candidates.indexOfFirst{it.optString("id")==selected}
                             StockImportChoice("Référence catalogue",listOf("Non associé")+labels,if(index>=0)labels[index] else "Non associé",!busy&&!completed){label->
@@ -170,7 +171,8 @@ internal fun NativeStockImport(auth:AuthRepository,pharmacy:String,onBack:()->Un
                 Button({run{
                     val lines=valid.map{row->
                         fun value(name:String)=row.opt(name)?.takeUnless{it==JSONObject.NULL}?:JSONObject.NULL
-                        JSONObject().put("produit_id",choices[row.optInt("sourceRow")]).put("nom",row.optString("name")).put("dci",value("dci")).put("dosage",value("dosage")).put("form",value("form")).put("barcode",value("barcode")).put("quantite",value("quantity")).put("prix",value("price")).put("cout_achat",value("purchaseCost")).put("lot",value("batch")).put("peremption",value("expiry")).put("emplacement",value("location"))
+                        fun money(name:String):Any { val v=value(name);return if(v is Number)Math.round(v.toDouble()) else v }
+                        JSONObject().put("produit_id",choices[row.optInt("sourceRow")]).put("nom",row.optString("name")).put("dci",value("dci")).put("dosage",value("dosage")).put("form",value("form")).put("barcode",value("barcode")).put("quantite",value("quantity")).put("prix",money("price")).put("cout_achat",money("purchaseCost")).put("lot",value("batch")).put("peremption",value("expiry")).put("emplacement",value("location"))
                     }
                     val response=repo.post("apply",base().put("lignes",JSONArray(lines)))
                     check(response.optBoolean("ok")){"Import non confirmé."}

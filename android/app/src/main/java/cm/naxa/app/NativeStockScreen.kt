@@ -94,7 +94,6 @@ internal fun NativeStockScreen(repository: NativeStockRepository, pharmacyId: St
     var retry by remember { mutableIntStateOf(0) }
     var importOpen by remember(pharmacyId) { mutableStateOf(false) }
     if(importOpen){
-        androidx.activity.compose.BackHandler { importOpen=false }
         NativeStockImport(repository.auth,pharmacyId,onBack={importOpen=false;retry++},onImported={retry++})
         return
     }
