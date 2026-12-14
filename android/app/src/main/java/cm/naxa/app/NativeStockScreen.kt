@@ -149,16 +149,17 @@ internal fun NativeStockScreen(repository: NativeStockRepository, pharmacyId: St
     var query by rememberSaveable(pharmacyId) { mutableStateOf("") }
     var globalSearch by rememberSaveable(pharmacyId) { mutableStateOf(false) }
     var voiceNotice by remember(pharmacyId) { mutableStateOf<String?>(null) }
+    var selectedId by rememberSaveable(pharmacyId) { mutableStateOf<String?>(null) }
+    var status by rememberSaveable(page,pharmacyId) { mutableStateOf<String?>(null) }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val phrase = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                 ?.firstOrNull()?.trim()?.take(160).orEmpty()
             if (stockSearchTerms(phrase).isNotEmpty()) {
-                globalSearch=true; query=phrase; page=0; voiceNotice=null
+                globalSearch=true; query=phrase; page=0; selectedId=null; status=null; voiceNotice=null
             } else voiceNotice="Aucun médicament reconnu. Réessayez ou utilisez le clavier."
         }
     }
-    var selectedId by rememberSaveable(pharmacyId) { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     var importOpen by remember(pharmacyId) { mutableStateOf(false) }
     if(importOpen){
@@ -177,6 +178,7 @@ internal fun NativeStockScreen(repository: NativeStockRepository, pharmacyId: St
         try {
             if (globalSearch && serverQuery.isNotBlank()) delay(300)
             rows = repository.page(pharmacyId, page * NativeStockRepository.PAGE_SIZE, serverQuery)
+            if (globalSearch && serverQuery.isNotBlank() && page == 0 && rows.size == 1) selectedId=rows.single().id
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -187,7 +189,6 @@ internal fun NativeStockScreen(repository: NativeStockRepository, pharmacyId: St
     }
 
     val today = LocalDate.now(ZoneId.of("Africa/Douala"))
-    var status by rememberSaveable(page,pharmacyId) { mutableStateOf<String?>(null) }
     val labels=rows.map { it.stockLabel(today) }
     val active=status?.takeIf { it in labels }
     val filtered = rows.filter { (active==null || it.stockLabel(today)==active) && (globalSearch || it.name.contains(query.trim(), ignoreCase = true)) }
@@ -223,9 +224,9 @@ internal fun NativeStockScreen(repository: NativeStockRepository, pharmacyId: St
                         leadingIcon = { Icon(Icons.Rounded.Search,null) },
                         trailingIcon = {
                             Row(verticalAlignment=Alignment.CenterVertically) {
-                                if(query.isNotEmpty()) IconButton({query="";page=0;selectedId=null;status=null}) { Icon(Icons.Rounded.Close,"Effacer") }
+                                if(query.isNotEmpty()) IconButton({query="";if(globalSearch){page=0;selectedId=null;status=null}}) { Icon(Icons.Rounded.Close,"Effacer") }
                                 IconButton(onClick={
-                                    voiceNotice=null; selectedId=null; status=null
+                                    voiceNotice=null
                                     try {
                                         voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                                             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)

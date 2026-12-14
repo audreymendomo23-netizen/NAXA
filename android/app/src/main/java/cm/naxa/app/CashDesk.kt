@@ -187,12 +187,12 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
                         label={ Text("Ticket express") })
                 }
                 if (express) {
-                    Text("Chaque lecture confirmée ajoute une unité au panier. Aucun règlement automatique.")
+                    Text("Chaque lecture confirmée ajoute une unité. Attendez la confirmation avant le scan suivant.")
                     if (!busy) CounterBarcodeCapture(label="Ticket express · Scanner une boîte", onCode={ scanExpress(it) })
-                    OutlinedTextField(scannerInput, { scannerInput=it.take(512) }, enabled=!busy,
+                    OutlinedTextField(scannerInput, { if(!busy) scannerInput=it.take(512) }, readOnly=busy,
                         label={ Text("Lecteur de codes-barres · Entrée") }, singleLine=true,
                         modifier=Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
-                            if (event.key == Key.Enter && event.type == KeyEventType.KeyUp) {
+                            if ((event.key == Key.Enter || event.key == Key.NumPadEnter) && event.type == KeyEventType.KeyUp) {
                                 val code=scannerInput; scannerInput=""; scanExpress(code); true
                             } else false
                         },
