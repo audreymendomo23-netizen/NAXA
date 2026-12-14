@@ -19,8 +19,21 @@ class NativeAlphaNavigationTest {
         SecureTokenStore(instrumentation.targetContext).clear()
         instrumentation.targetContext.getSharedPreferences("naxa_age_declaration", 0).edit().clear().commit()
         instrumentation.targetContext.getSharedPreferences("naxa_terms_continuation", 0).edit().clear().commit()
-        fun visible(label: String) = requireNotNull(device.wait(Until.findObject(By.textContains(label)), 15000)) {
-            "Écran attendu introuvable pour $label"
+        fun visible(label: String): androidx.test.uiautomator.UiObject2 {
+            device.wait(Until.findObject(By.textContains(label)), 5000)?.let { return it }
+            // Account and legal sheets may exceed compact viewport height.
+            // Search without changing the expectation or creating any real account.
+            repeat(4) {
+                device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5,
+                    device.displayWidth / 2, device.displayHeight / 3, 25)
+                device.wait(Until.findObject(By.textContains(label)), 1500)?.let { return it }
+            }
+            repeat(4) {
+                device.swipe(device.displayWidth / 2, device.displayHeight / 3,
+                    device.displayWidth / 2, device.displayHeight * 4 / 5, 25)
+                device.wait(Until.findObject(By.textContains(label)), 1500)?.let { return it }
+            }
+            throw AssertionError("Écran attendu introuvable pour $label")
         }
         ActivityScenario.launch(MainActivity::class.java).use {
             val notice = visible("En continuant, j'accepte les")
@@ -41,8 +54,10 @@ class NativeAlphaNavigationTest {
             close.click()
             visible("Créer mon compte").click()
             visible("Prénom")
+            require(!device.hasObject(By.textContains("Nom d’utilisateur"))) { "Client signup must not require an identifier" }
             visible("Retour à la connexion").click()
             visible("Mot de passe oublié").click()
+            visible("Adresse e-mail")
             visible("Recevoir mon code")
             visible("Retour à la connexion").click()
             visible("Continuer en visiteur").click()
