@@ -40,7 +40,7 @@ class NativeAlphaNavigationTest {
             require(!instrumentation.targetContext.getSharedPreferences("naxa_terms_continuation", 0).contains("version"))
             close.click()
             visible("Créer mon compte").click()
-            visible("Nom d’utilisateur")
+            visible("Prénom")
             visible("Retour à la connexion").click()
             visible("Mot de passe oublié").click()
             visible("Recevoir mon code")
