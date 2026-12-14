@@ -85,3 +85,5 @@ jobs:
           jq -e '.syncErrors==0 and .deliveryErrors==0 and .retried==0 and .dead==0 and .claimed==.sent' "$tmp/cycle" >/dev/null
           echo "PRODUCTION_EMAIL_CYCLE_VERIFIED=true"
           rollback=false
+
+# Requalify native authenticated welcome handoff after mock dependency correction d2e7748.
