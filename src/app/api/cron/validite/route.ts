@@ -207,6 +207,32 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "L'URL doit être une URL HTTPS Google Apps Script officielle." }, { status: 503 });
   }
 
+  // One controlled, idempotent acceptance test; never drains either business queue.
+  if (new URL(req.url).searchParams.get("canary") === "1") {
+    if (process.env.NAXA_EMAIL_CANARY_ENABLED !== "true" ||
+        process.env.NAXA_EMAIL_PROBE_ENABLED !== "true" ||
+        process.env.NAXA_EMAIL_CRON_ENABLED !== "false" ||
+        Date.now() >= Date.parse("2026-12-16T00:00:00Z")) {
+      return NextResponse.json({ contract: CONTRACT, mode: "canary", ok: false }, { status: 403, headers: NO_STORE });
+    }
+    try {
+      const { response, payload } = await callGoogle(googleUrl, {
+        secret: googleSecret,
+        idempotencyKey: "naxa-canary-20261214-cloudflare-v1",
+        to: "naxa.home@gmail.com",
+        subject: "NAXA+ — recette Cloudflare 2026-12-14",
+        text: "Message unique de recette technique NAXA+. Aucun dossier client ni paiement concerne. Reference NAXA-CF-20261214-V1.",
+        html: "<p>Message unique de recette technique NAXA+.</p><p>Reference NAXA-CF-20261214-V1.</p>",
+      });
+      const accepted = response.ok && payload?.sent === true && typeof payload?.alreadySent === "boolean";
+      return NextResponse.json({ contract: CONTRACT, mode: "canary", ok: accepted, accepted,
+        alreadySent: accepted && payload.alreadySent === true }, { status: accepted ? 200 : 503, headers: NO_STORE });
+    } catch {
+      return NextResponse.json({ contract: CONTRACT, mode: "canary", ok: false, accepted: false, alreadySent: false },
+        { status: 503, headers: NO_STORE });
+    }
+  }
+
   const gatewayReady = await probeGateway(googleUrl, googleSecret);
   if (new URL(req.url).searchParams.get("probe") === "1") {
     let databaseReady = false;
