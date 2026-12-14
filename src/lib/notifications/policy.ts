@@ -10,7 +10,10 @@ export function notificationPolicy(type: string) {
   let body = "Une opération nécessite votre attention. Ouvrez NAXA pour consulter les détails.";
   let category = "general";
   let priority: "HIGH" | "NORMAL" = "NORMAL";
-  if (/call|appel/.test(kind)) {
+  if (kind === "naxa_service_opening" || kind === "naxa_service_closing") {
+    title = "Rapport de service NAXA"; category = "general";
+    body = "Un rapport de service est disponible. Ouvrez NAXA.";
+  } else if (/call|appel/.test(kind)) {
     title = "Appel NAXA"; category = "call"; priority = "HIGH";
     body = "Un appel vous attend. Ouvrez NAXA.";
   } else if (/message|reponse|nouvelle_demande/.test(kind)) {
