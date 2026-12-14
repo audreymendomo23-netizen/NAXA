@@ -24,6 +24,7 @@ insert into public.profiles(id,role,username) values
 ('00000000-0000-4000-8000-000000000001','client','legacy_client'),
 ('00000000-0000-4000-8000-000000000002','admin','admin_lab'),
 ('00000000-0000-4000-8000-000000000003','client','taken_alias');
+insert into public.profiles(id,role,username,actif) values ('00000000-0000-4000-8000-000000000005','client','suspended_client',false);
 \ir ../../supabase/migration_078_oauth_profile_legacy_completion.sql
 do $$
 begin
@@ -70,6 +71,14 @@ begin
  begin perform public.naxa_complete_google_profile('admin_lab','Jean','Test','+237600000002','CM','1990-01-01',true);
  exception when others then blocked:=true; end;
  if not blocked then raise exception 'Professional identity changed'; end if;
+end $$;
+select set_config('naxa_lab.user_id','00000000-0000-4000-8000-000000000005',false);
+do $$
+declare blocked boolean:=false;
+begin
+ begin perform public.naxa_complete_google_profile('suspended_client','Jean','Test','+237600000005','CM','1990-01-01',true);
+ exception when others then blocked:=true; end;
+ if not blocked then raise exception 'Suspended client accepted'; end if;
 end $$;
 select set_config('naxa_lab.user_id','00000000-0000-4000-8000-000000000004',false);
 select set_config('naxa_lab.provider','email',false);
