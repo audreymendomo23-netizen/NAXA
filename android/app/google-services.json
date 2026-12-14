@@ -22,6 +22,25 @@
           "other_platform_oauth_client": []
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:497666067668:android:ef5a353481969e88577f41",
+        "android_client_info": {
+          "package_name": "cm.naxa.app.alpha4"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyA8gvRqlgsN57wIJ6uF0tREFeKt3pC93tk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      },
+      "oauth_client": []
     }
   ],
   "configuration_version": "1"
