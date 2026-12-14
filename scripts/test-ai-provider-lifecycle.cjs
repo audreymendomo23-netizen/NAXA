@@ -39,3 +39,18 @@ test("medical consent and obvious identifiers stay local; Groq fallback after Ge
  assert.equal(privacy.stockCellShape("Secret personnel"),"texte");
  assert.equal(privacy.stockCellShape("2026-12-14"),"date");
 });
+
+test("exam suggestion requires consent and coarse aggregates, only a predefined result",async()=>{
+ const calls=[];
+ const api={AI_ORDER:["gemini","groq"],requestAiJson:async(provider,prompt)=>{calls.push(prompt);return {ok:true,value:{priority:"confirmations"}}}};
+ const exam=load("src/lib/ai/exam-summary.ts",{},()=>{},{ "./providers":api });
+ const counts={total:24,booked:11,confirmed:8,completed:5,cancelled:0};
+ assert.equal(await exam.examOperationsSuggestion(counts,false),null);
+ assert.equal(await exam.examOperationsSuggestion({...counts,total:4},true),null);
+ assert.equal(calls.length,0);
+ assert.match((await exam.examOperationsSuggestion(counts,true)).text,/Vérifier/);
+ assert.match(calls[0],/5-19/);
+ assert.doesNotMatch(calls[0],/24|11/);
+ api.requestAiJson=async()=>({ok:true,value:{priority:"arbitrary clinical advice"}});
+ assert.equal(await exam.examOperationsSuggestion(counts,true),null);
+});

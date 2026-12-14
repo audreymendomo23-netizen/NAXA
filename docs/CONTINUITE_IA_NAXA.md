@@ -48,6 +48,12 @@ Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / P
 
 **Règle de reprise obligatoire :** pour chaque nouvelle demande de poursuite, commencer par ce mandat, le dernier registre de clôture et les preuves réelles, puis effectuer les actions utiles plutôt que répéter la stratégie. La finalité est de terminer NAXA+ sans dérive fonctionnelle, sans pertes de travail et sans faux verts.
 
+## 14 décembre 2026 · BULK IA — raccordements complémentaires
+
+- Après 6d61a34fa33e82fd029123b40d7afb7d1655fe7b : centre examens, suggestion administrative sur consentement à partir de tranches de comptes uniquement (minimum 10 rendez-vous), quatre réponses prédéfinies, aucune décision externe ni donnée médicale; synthèse et confirmation des rappels restent déterministes. Parcours web relié et journal existant conservé.
+- Android : rubrique patient Recherche professionnel, écran Compose natif avec annuaire autorisé, consentement désactivé par défaut, recherche déclenchée explicitement, résultat IA/local visible. API annuaire et trois routes stock acceptent le Bearer Supabase vérifié en plus de l'ancien cookie, mêmes contrôles de périmètre et privilèges. Aucun contournement RLS. Le parcours stock Android import de fichier complet reste à construire, les API seules ne constituent pas la parité.
+- Confidentialité : information explicite sur l'absence d'identifiants et limites de redaction, pas de publication de fiches générées dans le catalogue déclaratif. Tests ajoutés. CI et sonde live non encore observées à ce SHA. Aucun déploiement explicite ni mutation métier Production.
+
 ## 14 décembre 2026 · BULK IA Gemini/Groq — reprise
 
 - HEAD initial 01604f08. Sonde Cloudflare synthétique pg_net 91523 : HTTP 200, source local, aucun fournisseur démontré. Les clés sont déclarées configurées par l'utilisateur. Documents officiels : https://aistudio.google.com/docs/deprecations (Gemini 2.5 Flash remplacé depuis le 01/12/2026), https://console.groq.com/docs/deprecations (Llama 3.3 70B retiré le 16/08/2026).

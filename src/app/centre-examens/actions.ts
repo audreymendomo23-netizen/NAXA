@@ -1,6 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { examOperationsSuggestion } from "@/lib/ai/exam-summary";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { supabaseServer, supabaseAdmin } from "@/lib/supabase/server";
@@ -405,16 +406,12 @@ export async function prepareExamDailySummary(form:FormData){
   const path=BASE+"/ia";
   const {sb,user,assignment}=await requireActor(centerId,["ai_use","appointments_read"],path);
   const {data:appointments,error}=await sb.from("exam_appointments")
-    .select("id,status,exam_slots(starts_at)").eq("center_id",centerId).limit(1000);
+    .select("status").eq("center_id",centerId).limit(1000);
   if(error) fail(path,centerId);
   const rows=appointments??[];
-  const summary=[
-    rows.length+" rendez-vous dans le périmètre chargé",
-    rows.filter((x:any)=>x.status==="booked").length+" à confirmer",
-    rows.filter((x:any)=>x.status==="confirmed").length+" confirmés",
-    rows.filter((x:any)=>x.status==="completed").length+" réalisés",
-    rows.filter((x:any)=>x.status==="cancelled").length+" annulés"
-  ].join(" · ");
+  const counts={total:rows.length,booked:rows.filter((x:any)=>x.status==="booked").length,confirmed:rows.filter((x:any)=>x.status==="confirmed").length,completed:rows.filter((x:any)=>x.status==="completed").length,cancelled:rows.filter((x:any)=>x.status==="cancelled").length};
+  const suggestion=await examOperationsSuggestion(counts,form.get("allow_external_ai")==="on");
+  const summary=[counts.total+" rendez-vous dans le périmètre chargé",counts.booked+" à confirmer",counts.confirmed+" confirmés",counts.completed+" réalisés",counts.cancelled+" annulés",suggestion?"Suggestion administrative ("+suggestion.provider+") : "+suggestion.text:"Synthèse locale"].join(" · ");
   const {data:log,error:logError}=await sb.from("exam_ai_action_audit").insert({
     center_id:centerId,actor_id:user.id,actor_role:assignment.role_key,
     action_key:"daily_operations_summary",scope_summary:"Agrégats de rendez-vous du centre; aucune donnée clinique consultée.",

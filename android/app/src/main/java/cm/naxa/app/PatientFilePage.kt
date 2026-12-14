@@ -28,14 +28,15 @@ internal enum class PatientSection(val title: String, val source: Register) {
     ADDRESS("Adresse de livraison", Register.PROFILE),
     DOSAGE("Mes posologies", Register.DOSAGE),
     CARE("Mes soins à domicile", Register.HOME_REQUESTS),
-    RESULTS("Mes résultats", Register.RESULTS)
+    RESULTS("Mes résultats", Register.RESULTS),
+    DIRECTORY("Rechercher un professionnel", Register.PROS)
 }
 
 @Composable
 internal fun PatientShortcuts(open: (PatientSection) -> Unit) {
     val groups = remember { listOf(
         "Ma santé" to listOf(PatientSection.PRESCRIPTIONS,PatientSection.DOSAGE,PatientSection.REMINDERS,PatientSection.RESULTS),
-        "Mes soins" to listOf(PatientSection.APPOINTMENTS,PatientSection.CARE),
+        "Mes soins" to listOf(PatientSection.DIRECTORY,PatientSection.APPOINTMENTS,PatientSection.CARE),
         "Mon compte" to listOf(PatientSection.PROFILE,PatientSection.ADDRESS,PatientSection.FAVORITES)
     ) }
     var index by rememberSaveable { mutableIntStateOf(0) }
@@ -61,6 +62,7 @@ internal fun PatientShortcuts(open: (PatientSection) -> Unit) {
                     PatientSection.DOSAGE -> Icons.Rounded.Medication
                     PatientSection.CARE -> Icons.Rounded.Home
                     PatientSection.RESULTS -> Icons.Rounded.Science
+                    PatientSection.DIRECTORY -> Icons.Rounded.Search
                 }
                 Surface(onClick={ open(section) },modifier=Modifier.fillMaxWidth(),color=NaxaBackground) {
                     Row(Modifier.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,
@@ -87,6 +89,7 @@ internal fun PatientFilePage(ops: NativeOperations, section: PatientSection, bac
         }
         if (section == PatientSection.PROFILE) EditPatientName(ops)
         else if (section == PatientSection.ADDRESS) DeliveryAddress(ops)
+        else if (section == PatientSection.DIRECTORY) NativeMedicalDirectory(ops.auth)
         else RegisterPage(ops, section.source, section.title)
     }
 }

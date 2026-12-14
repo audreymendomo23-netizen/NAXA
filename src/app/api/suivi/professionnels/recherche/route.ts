@@ -1,3 +1,4 @@
+import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
 import { NextRequest,NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -23,8 +24,10 @@ function distanceKm(a:number,b:number,c:number,d:number){
 }
 
 export async function POST(request:NextRequest){
-  const sb=supabaseServer();
-  const {data:auth,error:authError}=await sb.auth.getUser();
+  const native=request.headers.has("authorization")?await authenticateSupabaseBearer(request):null;
+  if(native&&!native.ok)return NextResponse.json({error:"Connexion requise."},{status:native.status});
+  const sb=native?.ok?native.supabase:supabaseServer();
+  const {data:auth,error:authError}=native?.ok?{data:{user:native.user},error:null}:await sb.auth.getUser();
   if(authError||!auth.user)return NextResponse.json({error:"Connexion requise."},{status:401});
 
   const [{data:enabled,error:enabledError},{data:profile,error:profileError}]=await Promise.all([

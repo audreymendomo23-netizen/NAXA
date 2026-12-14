@@ -1,3 +1,4 @@
+import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
 import { AI_ORDER, requestAiJson } from "@/lib/ai/providers";
 import { redactExternalText, stockCellShape } from "@/lib/ai/privacy";
 import { NextRequest, NextResponse } from "next/server";
@@ -50,9 +51,11 @@ function sanitizeMapping(value:unknown, headers:string[]):Mapping {
   }
   return out;
 }
-async function authorized(pharmacieId:string){
-  const sb=supabaseServer();
-  const {data:{user},error}=await sb.auth.getUser();
+async function authorized(pharmacieId:string,request:NextRequest){
+  const native=request.headers.has("authorization")?await authenticateSupabaseBearer(request):null;
+  if(native&&!native.ok)return {error:NextResponse.json({error:"Connexion requise."},{status:native.status})};
+  const sb=native?.ok?native.supabase:supabaseServer();
+  const {data:{user},error}=native?.ok?{data:{user:native.user},error:null}:await sb.auth.getUser();
   if(error||!user)return {error:NextResponse.json({error:"Connexion requise."},{status:401})};
   const {data:profile,error:profileError}=await sb.from("profiles").select("actif").eq("id",user.id).maybeSingle();
   if(profileError||profile?.actif!==true)return {error:NextResponse.json({error:"Compte inactif."},{status:403})};
@@ -73,7 +76,7 @@ export async function POST(request:NextRequest){
   const samples=Array.isArray(payload.samples)?payload.samples.slice(0,6):[];
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pharmacieId)
     ||headers.length<2||headers.some(h=>h.length>120))return NextResponse.json({error:"Pharmacie ou en-têtes invalides."},{status:400});
-  const auth=await authorized(pharmacieId);
+  const auth=await authorized(pharmacieId,request);
   if("error" in auth)return auth.error;
   const ids=headers.map((header,index)=>({id:"col_"+index,header,label:redactExternalText(header)}));
   const safeSamples=samples.filter((row):row is Record<string,unknown>=>Boolean(row)&&typeof row==="object"&&!Array.isArray(row))

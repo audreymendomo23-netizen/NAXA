@@ -1,3 +1,4 @@
+import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 import { verifierCorrespondanceIA, type StockImportProduct } from "@/lib/importStock";
@@ -55,8 +56,10 @@ export async function POST(request:NextRequest){
   });
   if(errors.length)return NextResponse.json({error:"L’import contient des lignes à corriger.",details:errors.slice(0,40),totalErrors:errors.length},{status:422});
 
-  const sb=supabaseServer();
-  const {data:{user},error:authError}=await sb.auth.getUser();
+  const native=request.headers.has("authorization")?await authenticateSupabaseBearer(request):null;
+  if(native&&!native.ok)return NextResponse.json({error:"Connexion requise."},{status:native.status});
+  const sb=native?.ok?native.supabase:supabaseServer();
+  const {data:{user},error:authError}=native?.ok?{data:{user:native.user},error:null}:await sb.auth.getUser();
   if(authError||!user)return NextResponse.json({error:"Connexion requise."},{status:401});
   const {data:profile,error:profileError}=await sb.from("profiles").select("actif").eq("id",user.id).maybeSingle();
   if(profileError||profile?.actif!==true)return NextResponse.json({error:"Compte inactif."},{status:403});
