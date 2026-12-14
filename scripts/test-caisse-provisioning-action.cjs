@@ -18,8 +18,13 @@ test("la création du poste Caisse appelle le provisionnement complet", () => {
 });
 
 test("le provisionnement est déclenché seulement après validation du compte Auth et du périmètre", () => {
-  const finalized = action.indexOf("isFinalizedNaxaProfile");
+  const resolver=fs.readFileSync(path.join(root,"src/lib/auth/professional-target.ts"),"utf8");
+  const finalized = action.indexOf("await resolveProfessionalTarget");
+  assert.match(resolver,/isFinalizedNaxaProfile\(profile,auth\.user\)/);
+  assert.match(resolver,/profile\.actif!==true/);
+  assert.match(resolver,/profile\.age_verified!==true/);
+  assert.ok(action.indexOf("if(!target)")>finalized);
   const scope = action.indexOf("CREATE_CAISSE");
   const provision = action.indexOf('sb.rpc("naxa_provision_caisse"');
-  assert.ok(finalized >= 0 && scope >= 0 && provision > finalized && provision > scope);
+  assert.ok(finalized >= 0 && scope >= 0 && provision > finalized && provision > scope && finalized > scope);
 });
