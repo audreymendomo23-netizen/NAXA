@@ -1,0 +1,55 @@
+name: NAXA email runtime evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/naxa-email-runtime-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Read runtime flag states and historical scheduled logs
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          base="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers"
+          curl -fsS --max-time 25 -H "Authorization: Bearer $CF_TOKEN" "$base/scripts/naxa-plus/settings" > "$dir/settings"
+          jq -r '(.result.bindings // []) as $b | ["NAXA_EMAIL_CRON_ENABLED","NAXA_EMAIL_PROBE_ENABLED","NAXA_EMAIL_CANARY_ENABLED"][] as $n | "\($n)_TRUE=\(any($b[]; .name == $n and .text == "true"))"' "$dir/settings"
+          jq -r '"OBSERVABILITY_ENABLED=\(.result.observability.enabled == true)"' "$dir/settings"
+          now="$(date +%s%3N)"
+          jq -n --argjson now "$now" '{queryId:"naxa-email-adhoc",dry:true,view:"events",limit:200,timeframe:{from:($now-3600000),to:$now},parameters:{datasets:["cloudflare-workers"],filterCombination:"and",filters:[{id:"naxa",key:"$metadata.service",operation:"eq",type:"string",value:"naxa-plus"}]}}' > "$dir/query"
+          status="$(curl -sS --max-time 30 -o "$dir/events" -w '%{http_code}' -X POST -H "Authorization: Bearer $CF_TOKEN" -H 'Content-Type: application/json' --data-binary @"$dir/query" "$base/observability/telemetry/query")"
+          echo "OBSERVABILITY_HTTP=$status"
+          if [[ "$status" != 200 ]]; then jq -r '.errors[]?.code | numbers' "$dir/events"; exit 1; fi
+          # Emit only counts, known error categories and allowlisted canary/probe fields. Never raw log contents.
+          python3 - "$dir/events" <<'PY'
+          import json,sys
+          d=json.load(open(sys.argv[1]))
+          counts={}
+          def walk(x):
+              if isinstance(x,dict):
+                  w=x.get("$workers")
+                  if isinstance(w,dict) and w.get("eventType") in ("cron","scheduled"):
+                      o=w.get("outcome")
+                      if o not in ("ok","exception","exceededCpu","exceededMemory","canceled"): o="unspecified"
+                      counts[o]=counts.get(o,0)+1
+                  for k,v in x.items():
+                      if k in ("source","message","log"):
+                          s=json.dumps(v,ensure_ascii=False)
+                          for marker in ("NAXA email probe","NAXA email canary","NAXA email probe: readiness failed","NAXA email canary: acceptance failed","NAXA email cron: missing runtime secret","NAXA service AI cron incomplete"):
+                              if marker in s: counts[marker]=counts.get(marker,0)+1
+                      if isinstance(v,(dict,list)):walk(v)
+              elif isinstance(x,list):
+                  for v in x:walk(v)
+          walk(d)
+          print(json.dumps({"scheduled_log_indicators":counts},ensure_ascii=False))
+          PY
