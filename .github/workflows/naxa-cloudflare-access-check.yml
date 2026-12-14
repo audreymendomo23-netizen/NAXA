@@ -25,6 +25,7 @@ jobs:
           body="$(mktemp)"
           trap 'rm -f "$body"' EXIT
           base="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/naxa-plus"
+          ready=true
           for resource in settings schedules; do
             status="$(curl -sS --connect-timeout 10 --max-time 25 -o "$body" -w '%{http_code}' -H "Authorization: Bearer $CF_TOKEN" "$base/$resource")"
             echo "$resource HTTP=$status"
@@ -35,8 +36,12 @@ jobs:
             if [[ "$resource" == settings ]]; then
               jq -r '(.result.bindings // []) as $b | ["GOOGLE_APPS_SCRIPT_URL","GOOGLE_APPS_SCRIPT_SECRET","CRON_SECRET","SUPABASE_SECRET_KEY","NAXA_EMAIL_CRON_ENABLED","NAXA_EMAIL_PROBE_ENABLED"][] as $n | "\($n)_PRESENT=\(any($b[]; .name == $n))"' "$body"
               jq -r '(.result.bindings // []) as $b | "DISPATCH_EXPLICITLY_DISABLED=\(any($b[]; .name == "NAXA_EMAIL_CRON_ENABLED" and .text == "false"))"' "$body"
+              jq -r '(.result.bindings // []) as $b | "PROBE_ENABLED=\(any($b[]; .name == "NAXA_EMAIL_PROBE_ENABLED" and .text == "true"))"' "$body"
+              if ! jq -e '(.result.bindings // []) as $b | all(["GOOGLE_APPS_SCRIPT_URL","GOOGLE_APPS_SCRIPT_SECRET","CRON_SECRET","SUPABASE_SECRET_KEY"][]; . as $n | any($b[]; .name == $n)) and any($b[]; .name == "NAXA_EMAIL_CRON_ENABLED" and .text == "false")' "$body" >/dev/null; then ready=false; fi
             else
               jq -r '"EMAIL_CRON_PRESENT=\(any(.result.schedules[]?; .cron == "*/5 * * * *"))"' "$body"
             fi
           done
           echo "READ_ACCESS_CONFIRMED=true; no writes performed"
+          echo "REQUIRED_BINDINGS_READY=$ready"
+          test "$ready" = true
