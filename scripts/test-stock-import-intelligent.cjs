@@ -47,7 +47,7 @@ test("mapping IA : Gemini/Groq côté serveur, colonnes autorisées et sortie co
   assert.match(transport, /api\.groq\.com/);
   assert.match(mappingApi, /requestAiJson/);
   assert.match(mappingApi, /sanitizeMapping/);
-  assert.match(mappingApi, /authorized\(pharmacieId\)/);
+  assert.match(mappingApi, /authorized\(pharmacieId,request\)/);
   assert.match(mappingApi, /IMPORT_STOCK/);
   assert.match(mappingApi, /donnée privée masquée/);
   assert.match(mappingApi, /purchaseCost/);
