@@ -4,7 +4,7 @@ NAXA utilise Gmail via Google Apps Script (service MailApp, limité à l’envoi
 
 ## Configuration unique
 
-1. Ouvrir Google Apps Script avec le compte Gmail qui enverra les courriers et créer un projet dédié.
+1. Ouvrir le projet Google Apps Script existant avec le compte Gmail expéditeur ; conserver son URL /exec et les propriétés sent_*. Ne créer un projet que pour une nouvelle installation indépendante.
 2. Copier `scripts/google-welcome-email.gs` dans le fichier `Code.gs`.
 3. Dans **Paramètres du projet → Propriétés du script**, ajouter `NAXA_WELCOME_SECRET` avec un secret aléatoire long (32 caractères minimum). Optionnel : `NAXA_WELCOME_FROM_NAME=NAXA`.
 4. Déployer comme **application Web**, exécuter en tant que propriétaire et autoriser l’envoi de courriels.
@@ -12,7 +12,8 @@ NAXA utilise Gmail via Google Apps Script (service MailApp, limité à l’envoi
 6. Ajouter aux variables serveur de l'application :
    - `GOOGLE_APPS_SCRIPT_URL` : URL /exec.
    - `GOOGLE_APPS_SCRIPT_SECRET` : même secret que la propriété Apps Script.
-   - `NAXA_VERCEL_BYPASS_SECRET` : secret de contournement de la protection de déploiement Vercel, utilisé uniquement par le déclencheur Google pour appeler le worker protégé. Il doit correspondre au secret configuré dans Vercel; ne jamais le journaliser ni le transmettre dans une URL.
+   - `SUPABASE_SECRET_KEY` et `CRON_SECRET` : secrets runtime du Worker Cloudflare.
+   - `NAXA_EMAIL_CRON_ENABLED=false` : ne pas activer avant qualification du circuit.
    - `NEXT_PUBLIC_SITE_URL` : URL HTTPS du site dans cet environnement, sans barre finale.
    - `NAXA_PRIVACY_CONTACT_EMAIL` : adresse Gmail consultée par l'équipe pour les questions relatives aux données.
 7. Tester avec un compte confirmé et vérifier la réception réelle avant de considérer l'envoi opérationnel.
@@ -34,7 +35,7 @@ Le courrier indique la version initiale proposée du 12 octobre 2026. Cette date
 Le même projet Google Apps Script et le même endpoint peuvent aussi délivrer les notifications de la file Promoteur. Le fichier source canonique est `scripts/google-welcome-email.gs`; il conserve le contrat de bienvenue existant et accepte en plus un champ texte facultatif `text` pour les notifications.
 
 - Le worker `/api/cron/validite` transmet `to`, `subject`, `html`, `text`, `secret` et une clé `naxa-notification-<UUID>`.
-- La passerelle conserve le même secret `NAXA_WELCOME_SECRET` dans Script Properties, correspondant à `GOOGLE_APPS_SCRIPT_SECRET` côté Vercel.
+- La passerelle conserve le même secret `NAXA_WELCOME_SECRET` dans Script Properties, correspondant à `GOOGLE_APPS_SCRIPT_SECRET` côté Cloudflare.
 - Les clés de bienvenue historiques restent conservées; seules les clés de notifications sont nettoyées après 30 jours.
 - La réponse existante `{sent, alreadySent}` est conservée pour ne pas casser le parcours de bienvenue.
 - Les variables `GOOGLE_APPS_SCRIPT_URL` et `GOOGLE_APPS_SCRIPT_SECRET` ont été observées dans la configuration Vercel Production. Leur valeur reste masquée; aucune valeur n'a été déchiffrée ni modifiée.
@@ -45,18 +46,11 @@ Le même projet Google Apps Script et le même endpoint peuvent aussi délivrer 
 
 Les deux canaux sont volontairement séparés afin qu'une panne du fournisseur e-mail ne bloque pas les rappels Push.
 
-#### E-mail (Apps Script)
+#### E-mail (Cloudflare)
 
-Le script canonique contient `processNaxaNotificationQueue` et `installNaxaNotificationTrigger`. Le déclencheur Google appelle uniquement le worker e-mail `/api/cron/validite`, qui synchronise les validités puis vide l'outbox idempotente.
+Le Worker naxa-plus est l'ordonnanceur unique. La passerelle Google accepte les POST authentifiés, sans déclencheur périodique. Les anciennes fonctions processNaxaNotificationQueue et installNaxaNotificationTrigger retirent uniquement leur propre déclencheur. Ne pas recréer NAXA_WORKER_URL, NAXA_CRON_SECRET ni NAXA_VERCEL_BYPASS_SECRET côté Google.
 
-1. Dans les Script Properties du projet, définir `NAXA_WORKER_URL=https://nnaxa.vercel.app/api/cron/validite`.
-2. Définir `NAXA_CRON_SECRET` avec la valeur Vercel Production de `CRON_SECRET`. Ne jamais confondre ce secret avec `NAXA_WELCOME_SECRET`.
-3. Définir `NAXA_VERCEL_BYPASS_SECRET` avec le secret Protection Bypass for Automation si l'alias appelé le requiert. Le code envoie cet en-tête séparément de `Authorization: Bearer CRON_SECRET`.
-4. Vérifier le manifeste `scripts/google-welcome-email.appsscript.json`, enregistrer le projet et autoriser les scopes.
-5. Exécuter `installNaxaNotificationTrigger` une seule fois. Il remplace les anciens déclencheurs du handler et planifie un cycle toutes les cinq minutes.
-6. Contrôler les exécutions Apps Script, les réponses JSON du worker et l'outbox `private.notification_email_outbox`.
-
-Le handler impose le domaine stable Production `nnaxa.vercel.app`, désactive les redirections et échoue si la réponse HTTP ou le contrat JSON n'est pas conforme. Une page SSO HTML ne compte jamais comme un succès. Pour arrêter l'ordonnancement, exécuter `removeNaxaNotificationTrigger`.
+Le propriétaire a confirmé la publication du projet existant et une liste de déclencheurs vide le 14/12/2026. La qualification hébergée reste régie par [le guide de bascule](runbooks/NAXA_EMAIL_CLOUDFLARE_CUTOVER.md). Le nouveau mode de diagnostic optionnel NAXA_EMAIL_PROBE_ENABLED ne distribue aucun e-mail ; laisser NAXA_EMAIL_CRON_ENABLED=false jusqu'au GO documenté.
 
 #### Web Push (Supabase pg_cron)
 
