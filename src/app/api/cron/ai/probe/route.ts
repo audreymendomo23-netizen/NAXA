@@ -8,7 +8,7 @@ export async function GET(request:Request){
   const auth=request.headers.get("authorization")??"";
   const candidate=auth.startsWith("Bearer ")?auth.slice(7).trim():"";
   const headers={"Cache-Control":"no-store"};
-  if(!candidate)return NextResponse.json({contract:"naxa-ai-probe-v1"},{status:401,headers});
+  if(!candidate)return NextResponse.json({contract:"naxa-ai-probe-v2"},{status:401,headers});
   try{
     if(isNotificationProduction()){
       const {data,error}=await supabaseAdmin().rpc("naxa_verify_posology_cron_secret",{p_candidate:candidate});
@@ -16,6 +16,6 @@ export async function GET(request:Request){
     }else if(!process.env.CRON_SECRET||candidate!==process.env.CRON_SECRET)return NextResponse.json({error:"Non autorisé"},{status:401,headers});
     const providers=await probeAiProviders();
     const ok=providers.every(p=>p.ready);
-    return NextResponse.json({contract:"naxa-ai-probe-v1",ok,providers},{status:ok?200:503,headers});
+    return NextResponse.json({contract:"naxa-ai-probe-v2",ok,providers},{status:ok?200:503,headers});
   }catch{return NextResponse.json({error:"Diagnostic indisponible"},{status:503,headers});}
 }

@@ -16,17 +16,22 @@ export async function requestAiJson(provider:AiProvider,prompt:string,maxTokens=
   try{
     const gemini=provider==="gemini";
     const response=await fetch(gemini?"https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent":"https://api.groq.com/openai/v1/chat/completions",{
-      method:"POST",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(10000),
+      method:"POST",redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(10000),
       headers:gemini?{"Content-Type":"application/json","x-goog-api-key":key.trim()}:{"Content-Type":"application/json",Authorization:"Bearer "+key.trim()},
       body:JSON.stringify(gemini?{contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:limit}}:{model,messages:[{role:"user",content:prompt}],response_format:{type:"json_object"},max_completion_tokens:limit,...(model.startsWith("openai/gpt-oss-")?{reasoning_effort:"low"}:{})})
     });
+    // Workers before 2026-12-22 do not support redirect:error. Never follow a redirect carrying credentials.
+    if(response.status>=300&&response.status<400)return fail("redirect_refused");
     if(!response.ok)return fail("http_"+response.status);
     const data=await response.json() as {candidates?:Array<{content?:{parts?:Array<{text?:string;thought?:boolean}>}}>;choices?:Array<{message?:{content?:string}}>};
     const raw=gemini?data.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text??"").join("\n"):data.choices?.[0]?.message?.content;
     let value:unknown;
     try{value=JSON.parse((raw??"").trim().replace(/^\x60\x60\x60(?:json)?/i,"").replace(/\x60\x60\x60$/,"").trim());}catch{return fail("invalid_json");}
     return value&&typeof value==="object"&&!Array.isArray(value)?{ok:true,provider,model,value:value as Record<string,unknown>}:fail("invalid_json");
-  }catch{return fail("transport_error");}
+  }catch(error){
+    const name=error instanceof Error?error.name:"";
+    return fail(name==="TimeoutError"||name==="AbortError"?"transport_timeout":name==="TypeError"?"transport_type_error":"transport_error");
+  }
 }
 export async function probeAiProviders(){
   return Promise.all(AI_ORDER.map(async provider=>{

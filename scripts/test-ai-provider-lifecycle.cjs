@@ -54,3 +54,12 @@ test("exam suggestion requires consent and coarse aggregates, only a predefined 
  api.requestAiJson=async()=>({ok:true,value:{priority:"arbitrary clinical advice"}});
  assert.equal(await exam.examOperationsSuggestion(counts,true),null);
 });
+
+test("Cloudflare compatible redirect refusal never forwards provider credentials",async()=>{
+ const calls=[];
+ const api=load("src/lib/ai/providers.ts",{GEMINI_API_KEY:"fixture",GROQ_API_KEY:"fixture"},async(url,opt)=>{calls.push({url,opt});assert.equal(opt.redirect,"manual");return new Response("",{status:302,headers:{Location:"https://example.invalid/"}});});
+ for(const provider of ["gemini","groq"])assert.equal((await api.requestAiJson(provider,"{}")).reason,"redirect_refused");
+ assert.equal(calls.length,2);
+ const failed=load("src/lib/ai/providers.ts",{GROQ_API_KEY:"fixture"},async()=>{throw new TypeError("private detail");});
+ const failure=await failed.requestAiJson("groq","{}");assert.equal(failure.reason,"transport_type_error");assert.doesNotMatch(JSON.stringify(failure),/private detail|fixture/);
+});
