@@ -1,6 +1,8 @@
 # NAXA — système universel de notifications e-mail
 
-## Architecture livrée
+## Architecture — état de qualification
+
+> Actualisation 14/12/2026 : la configuration ci-dessous est celle de Cloudflare. Les preuves historiques Replay ne valent pas qualification Production. En production, 10/10 RPC moteur sont installées, quatre producteurs métier restent désactivés et les fonctions de paiement partenaires ne sont pas activées. Voir [le registre de bascule](runbooks/NAXA_EMAIL_CLOUDFLARE_CUTOVER.md).
 
 Le système repose sur une outbox privée Supabase, un worker Next.js protégé par secret, et une passerelle Google Apps Script / Gmail. Les événements métier sont enregistrés dans Supabase avant tout envoi. Le worker réclame les messages avec verrouillage atomique, envoie, puis confirme ou programme une reprise. L'OTP Supabase et le Web Push restent séparés.
 
@@ -11,7 +13,7 @@ Le système repose sur une outbox privée Supabase, un worker Next.js protégé 
 - `supabase/migrations/20261117075138_naxa_email_partner_lifecycle.sql` — décisions de dossiers partenaires, activation de convention Prestations à domicile et rappel J-5.
 - `supabase/migrations/20261117075612_naxa_email_subscription_universe_fix.sql` et `20261117075626_naxa_email_prevent_duplicate_subscription_mail.sql` — correctifs de routage et suppression du double envoi potentiel.
 - `src/app/api/cron/validite/route.ts` — distribution de l'outbox historique et de l'outbox universelle, synchronisations indépendantes et compteurs.
-- `scripts/google-welcome-email.gs` — passerelle Gmail, contrôle du secret, clé d'idempotence, déclencheur périodique et arrêt d'urgence.
+- `scripts/google-welcome-email.gs` — passerelle Gmail, contrôle du secret, clé d'idempotence, retrait de l'ancien déclencheur et arrêt d'urgence.
 - `supabase/tests/263_naxa_universal_email_outbox_contract.sql` — contrat structurel et ACL.
 - `supabase/tests/264_naxa_email_business_events_contract.sql` — raccordements métier et ACL.
 - `supabase/tests/265_naxa_email_outbox_state_machine.sql` — idempotence, claim, reprise et confirmation d'envoi.
@@ -44,23 +46,15 @@ Les abonnements Parapharmacie, Examens et Prestations conservent leur indépenda
 - Le lien d'invitation n'est pas réémis sur un chemin générique : le token et la route du flux existant sont utilisés.
 - Aucun secret n'est versionné. Le worker refuse une URL qui n'est pas une URL HTTPS Apps Script officielle.
 - Le script Gmail utilise un verrou global et une clé anti-doublon ; les réponses sont dirigées vers `naxa.home@gmail.com`. Cette garantie est best-effort : une interruption exactement entre l'acceptation de l'envoi par Gmail et l'écriture de la propriété Apps Script ne peut pas être rendue strictement exactly-once par MailApp.
-- Le worker transforme les URL HTTPS des contenus en liens HTML cliquables après échappement du texte. Les échecs d'accusé de réception Supabase sont comptés comme erreurs et propagés au déclencheur Apps Script.
+- Le worker transforme les URL HTTPS des contenus en liens HTML cliquables après échappement du texte. Les échecs d'accusé de réception Supabase sont comptés comme erreurs et propagés à l'ordonnanceur Cloudflare.
 
 ## Configuration d'exploitation
 
-Variables Vercel requises pour le worker :
-- `CRON_SECRET`
-- `GOOGLE_APPS_SCRIPT_URL` (URL Web App `/exec`)
-- `GOOGLE_APPS_SCRIPT_SECRET`
+Secrets runtime Cloudflare : CRON_SECRET, GOOGLE_APPS_SCRIPT_URL (URL /exec), GOOGLE_APPS_SCRIPT_SECRET, SUPABASE_SECRET_KEY. Variable Text : NAXA_EMAIL_CRON_ENABLED=false pendant la qualification. Mode diagnostic facultatif NAXA_EMAIL_PROBE_ENABLED=true uniquement après déploiement du code correspondant ; priorité absolue à la sonde sans envoi, même si le gate d'envoi est activé par erreur.
 
-Script Properties Apps Script :
-- `NAXA_WELCOME_SECRET` — même valeur que `GOOGLE_APPS_SCRIPT_SECRET`.
-- `NAXA_WELCOME_FROM_NAME` — facultatif, recommandé : `NAXA`.
-- `NAXA_WORKER_URL` — `https://nnaxa.vercel.app/api/cron/validite`.
-- `NAXA_CRON_SECRET` — même valeur que `CRON_SECRET`.
-- `NAXA_VERCEL_BYPASS_SECRET` — secret Vercel Protection Bypass distinct.
+Script Properties Google : conserver NAXA_WELCOME_SECRET, NAXA_WELCOME_FROM_NAME et les clés sent_*. Le script existant doit être publié sans ordonnanceur Google. Ne pas exécuter l'ancienne installation de déclencheur. Les trois anciennes propriétés Vercel sont retirées uniquement après bascule validée.
 
-Après configuration, publier une nouvelle version Web App Apps Script, puis exécuter une fois `installNaxaNotificationTrigger`. Le déclencheur appelle le worker toutes les cinq minutes. `removeNaxaNotificationTrigger` permet l'arrêt d'urgence.
+Consulter [le guide de bascule](runbooks/NAXA_EMAIL_CLOUDFLARE_CUTOVER.md) pour les sondes et la décision GO/NO-GO.
 
 ## Vérifications exécutées sur Replay
 
