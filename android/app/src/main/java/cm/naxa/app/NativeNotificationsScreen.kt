@@ -167,7 +167,8 @@ private fun NativeServiceReportDialog(repository:NativeNotificationsRepository,i
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
-    LaunchedEffect(id) { try { data=repository.serviceReport(id) } catch(e:CancellationException){throw e} catch(_:Exception){error="Rapport inaccessible."} }
+    var acknowledged by remember { mutableStateOf(false) }
+    LaunchedEffect(id) { try { val report=repository.serviceReport(id);data=report;result=report.optJSONObject("analysis");acknowledged=!report.isNull("acknowledged_at") } catch(e:CancellationException){throw e} catch(_:Exception){error="Rapport inaccessible."} }
     val labels=mapOf("duree_minutes" to "Durée (minutes)","fond_initial_fcfa" to "Fond initial (FCFA)","total_theorique_fcfa" to "Total théorique (FCFA)","total_compte_fcfa" to "Total compté (FCFA)","ecart_fcfa" to "Écart (FCFA)","references_comptees" to "Références comptées","references_en_ecart" to "Références en écart","references_non_comptees" to "Références non comptées","inventaire_ouverture" to "Inventaire d’ouverture","poste" to "Poste")
     AlertDialog(onDismissRequest=onDismiss,title={Text("Rapport de service")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -182,6 +183,8 @@ private fun NativeServiceReportDialog(repository:NativeNotificationsRepository,i
                 if(report.optString("source_kind")=="caisse")Text("Session de tiroir, pas pointage individuel.")
                 val metrics=report.optJSONObject("metrics")
                 labels.forEach { (k,label) -> if(metrics!=null&&metrics.has(k)&&!metrics.isNull(k))Text("$label : ${if(metrics.optString(k)=="a_realiser")"À réaliser" else metrics.optString(k)}") }
+                if(acknowledged)Text("Lecture confirmée.")
+                else TextButton(enabled=!busy,onClick={busy=true;error=null;scope.launch {try { check(repository.acknowledgeServiceReport(id));acknowledged=true } catch(e:CancellationException){throw e} catch(_:Exception){error="Confirmation non enregistrée."} finally{busy=false} }}) {Text("Confirmer la lecture")}
                 Button(enabled=!busy,onClick={busy=true;error=null;scope.launch {try { result=repository.serviceAnalysis(id) }
                     catch(e:CancellationException){throw e} catch(_:Exception){error="Analyse indisponible. Le rapport reste accessible."}
                     finally {busy=false} }}) {Text(if(busy)"Analyse…" else "Analyser avec J’IA")}
