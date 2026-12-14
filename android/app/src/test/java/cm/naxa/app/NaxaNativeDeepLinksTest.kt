@@ -123,8 +123,20 @@ class NaxaNativeDeepLinksTest {
         for (kind in listOf("livreur", "personnel-examen")) {
             val path = "/invitation/$kind?token=$token"
             val result = NaxaNativeDeepLinks.resolve(path, "client")
-            assertTrue(result is NaxaNativeDeepLink.Invitation)
-            assertEquals(BuildConfig.NAXA_BASE_URL.trimEnd('/') + path, (result as NaxaNativeDeepLink.Invitation).raw)
+            // Loopback builds must reject HTTP invitations, even on their own origin.
+            val origin = BuildConfig.NAXA_BASE_URL.trimEnd('/')
+            if (java.net.URI(origin).scheme == "https") {
+                assertTrue(result is NaxaNativeDeepLink.Invitation)
+                assertEquals(origin + path, (result as NaxaNativeDeepLink.Invitation).raw)
+            } else {
+                assertTrue(result is NaxaNativeDeepLink.Unsupported)
+            }
+            val cloudflare = "https://naxa-plus.naxa-home.workers.dev"
+            val validated = requireNotNull(invitationLink(cloudflare + path, cloudflare))
+            assertEquals(token, validated.token)
+            assertEquals(kind == "personnel-examen", validated.center)
+            assertEquals(null, invitationLink("http://naxa-plus.naxa-home.workers.dev" + path, cloudflare))
+            assertEquals(null, invitationLink("https://other.invalid" + path, cloudflare))
             for (workspace in listOf("guest", "admin", "pharmacy", "medical_exams", "partner")) {
                 assertTrue(NaxaNativeDeepLinks.resolve(path, workspace) is NaxaNativeDeepLink.Unsupported)
             }
