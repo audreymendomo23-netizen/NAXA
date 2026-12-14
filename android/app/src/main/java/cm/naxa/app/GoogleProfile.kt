@@ -51,6 +51,14 @@ internal fun googleFormIssue(username:String,first:String,last:String,phone:Stri
     else -> null
 }
 
+internal fun autonomousGoogleAlias(userId:String, email:String, existing:String):String {
+    require(isNaxaUuid(userId))
+    val alias=existing.trim().lowercase()
+    val provisional=email.substringBefore('@').lowercase()+"_"+userId.take(4).lowercase()
+    return alias.takeIf { Regex("[a-z0-9][a-z0-9._-]{2,29}").matches(it) && it!=provisional }
+        ?: ("c"+userId.replace("-","").lowercase().take(29))
+}
+
 internal class GoogleGrant(val access:String,val refresh:String,val info:JSONObject,val userId:String)
 
 @Composable
@@ -152,8 +160,7 @@ internal fun GoogleProfilePage(auth:AuthRepository,callback:Uri?,consume:()->Uni
                 Row { Checkbox(consent,{consent=it},enabled=!busy); Text("J’accepte les deux politiques ci-dessus.") }
                 NativeTermsNotice(onOpen = { showTerms = true })
                 Button({
-                    val username = session.info.valueOfField("username").takeIf { Regex("[a-z0-9][a-z0-9._-]{2,29}").matches(it) }
-                        ?: ("c" + session.userId.replace("-", "").take(29))
+                    val username = autonomousGoogleAlias(session.userId,session.info.optString("auth_email"),session.info.valueOfField("username"))
                     val issue=googleFormIssue(username,first,last,phone,birth,consent)
                     if(issue!=null) error=issue else {
                         recordNativeTermsContinuation(context)
