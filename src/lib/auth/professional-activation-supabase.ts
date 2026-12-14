@@ -29,7 +29,9 @@ async function call(db: Admin, name: string, args: Record<string, unknown>) {
 export async function professionalActivationAvailable(): Promise<boolean> {
   if (!professionalActivationEnabled()) return false;
   try {
-    await call(supabaseAdmin(), "naxa_iam_support_find", { p_alias: null, p_challenge: null });
+    const db=supabaseAdmin();
+    await call(db, "naxa_iam_support_find", { p_alias: null, p_challenge: null });
+    await call(db, "naxa_iam_alias_available", {p_alias:null});
     return true;
   } catch { return false; }
 }
