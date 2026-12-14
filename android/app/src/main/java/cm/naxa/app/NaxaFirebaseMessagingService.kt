@@ -32,6 +32,14 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         val data = message.data
+        // Public release hints contain no recipient data and never supply an APK URL.
+        // Keep the private notification authorization path unchanged.
+        if(data["type"]=="android_release"){
+            serviceScope.launch {
+                try{showReleaseNotice()}catch(_:Exception){ /* startup check remains available */ }
+            }
+            return
+        }
         val repository = FcmRegistrationRepository(this, SecureTokenStore(this))
         if (!acceptPush(repository.owner(), repository.currentOwner(), data["recipient"], repository.permitted())) return
         val title = data["title"]?.take(80)?.ifBlank { null } ?: "Notification NAXA"
@@ -64,6 +72,27 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(pending).setAutoCancel(true).build()
         try { manager.notify(tag.hashCode(), notification) } catch (_: SecurityException) { /* revoked while rendering */ }
+    }
+
+    private suspend fun showReleaseNotice(){
+        val manager=getSystemService(NotificationManager::class.java)
+        if(!manager.areNotificationsEnabled())return
+        val release=NaxaAppUpdate.latest(this)?:return
+        val channel="naxa_android_updates"
+        manager.createNotificationChannel(NotificationChannel(channel,"Mises à jour NAXA+",NotificationManager.IMPORTANCE_DEFAULT))
+        if(manager.getNotificationChannel(channel)?.importance==NotificationManager.IMPORTANCE_NONE)return
+        val open=Intent(this,MainActivity::class.java).apply{
+            flags=Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("openOfficialUpdate",true)
+        }
+        val pending=PendingIntent.getActivity(this,release.code.hashCode(),open,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val summary=release.notes.joinToString("\n"){"• "+it}.take(1500)
+        val notification=Notification.Builder(this,channel).setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("NAXA+ "+release.version+" disponible").setContentText(release.notes.first())
+            .setStyle(Notification.BigTextStyle().bigText(summary)).setContentIntent(pending)
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this,android.R.drawable.stat_sys_download),"Télécharger",pending).build())
+            .setAutoCancel(true).build()
+        try{manager.notify("naxa-release",release.code.hashCode(),notification)}catch(_:SecurityException){}
     }
 
     companion object {
