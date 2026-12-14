@@ -1,7 +1,7 @@
 import { createSign } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-type FcmPayload = { title: string; body: string; url: string; tag: string; };
+type FcmPayload = { title: string; body: string; url: string; tag: string; priority?: "HIGH" | "NORMAL"; ttlSeconds?: number; };
 type ServiceAccount = { project_id?: string; client_email?: string; private_key?: string; token_uri?: string; };
 let cachedAccessToken: { value: string; expiresAt: number } | null = null;
 
@@ -15,6 +15,7 @@ function serviceAccount(): ServiceAccount | null {
   try {
     const parsed = JSON.parse(raw) as ServiceAccount;
     if (!parsed.project_id || !parsed.client_email || !parsed.private_key) return null;
+    if (parsed.token_uri && parsed.token_uri !== "https://oauth2.googleapis.com/token") return null;
     return parsed;
   } catch { return null; }
 }
@@ -51,6 +52,16 @@ async function accessToken(account: ServiceAccount): Promise<string | null> {
   return data.access_token;
 }
 
+/** Checks OAuth only. Does not send FCM or access any registered device. */
+export async function probeFcmConfiguration() {
+  const account = serviceAccount();
+  if (!account || (process.env.FIREBASE_PROJECT_ID && account.project_id !== process.env.FIREBASE_PROJECT_ID)) {
+    return { configured: false, oauthReady: false };
+  }
+  try { return { configured: true, oauthReady: Boolean(await accessToken(account)) }; }
+  catch { return { configured: true, oauthReady: false }; }
+}
+
 export async function sendFcmToUser(db: SupabaseClient, userId: string, payload: FcmPayload) {
   const account = serviceAccount();
   if (!account) return { sent: 0, configured: false, failed: 0 };
@@ -84,7 +95,7 @@ export async function sendFcmToUser(db: SupabaseClient, userId: string, payload:
         body: JSON.stringify({ message: {
           token: row.token,
           data: { recipient: userId, title: payload.title, body: payload.body, url: payload.url, tag: payload.tag },
-          android: { priority: "HIGH", ttl: "300s" },
+          android: { priority: payload.priority ?? "HIGH", ttl: String(Math.max(0, Math.min(3600, Math.trunc(payload.ttlSeconds ?? 300)))) + "s" },
         } }),
         cache: "no-store",
       });

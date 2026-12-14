@@ -1,3 +1,4 @@
+import { isNotificationProduction } from "@/lib/notifications/policy";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -27,7 +28,7 @@ export async function GET(request:Request) {
   if(!bearer) return NextResponse.json({error:"Non autorisé"},{status:401});
   let db:ReturnType<typeof supabaseAdmin>;
   try { db=supabaseAdmin(); } catch { return NextResponse.json({error:"Supabase indisponible"},{status:503}); }
-  if(process.env.VERCEL_ENV==="production") {
+  if(isNotificationProduction()) {
     const {data,error}=await db.rpc("naxa_verify_posology_cron_secret",{p_candidate:bearer});
     if(error||data!==true) return NextResponse.json({error:"Non autorisé"},{status:401});
   } else if(!process.env.CRON_SECRET||bearer!==process.env.CRON_SECRET) {

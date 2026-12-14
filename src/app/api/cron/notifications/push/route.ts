@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { sendFcmToUser } from "@/lib/firebase/fcm";
+import { sendFcmToUser, probeFcmConfiguration } from "@/lib/firebase/fcm";
+import { isNotificationProduction, notificationPolicy } from "@/lib/notifications/policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,34 +18,6 @@ type OutboxItem = {
   attempt_count: number;
 };
 
-function pushTitle(item: OutboxItem): string {
-  if (item.notification_type === "message") return "NAXA · Nouveau message";
-  if (item.notification_type.startsWith("delivery_")) return "NAXA · Livraison";
-  return "NAXA · " + item.title;
-}
-
-function pushBody(item: OutboxItem): string {
-  switch (item.notification_type) {
-    case "product_availability":
-      return item.body.slice(0, 180);
-    case "message":
-      return "Vous avez reçu un nouveau message. Ouvrez NAXA pour le consulter.";
-    case "delivery_mission":
-      return "Une commande préparée attend un livreur. Ouvrez NAXA pour voir la mission.";
-    case "delivery_status":
-    case "delivery_update":
-    case "delivery_arrived":
-    case "delivery_issue":
-      return "Le suivi d'une livraison a été mis à jour. Ouvrez NAXA pour consulter les détails.";
-    case "reservation":
-    case "reservation_status":
-    case "reservation_expiry_30m":
-      return "Le statut de votre réservation a changé. Ouvrez NAXA pour consulter les détails.";
-    default:
-      return "Une opération NAXA nécessite votre attention. Ouvrez l'application pour consulter les détails.";
-  }
-}
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function GET(request: Request) {
@@ -56,7 +29,7 @@ export async function GET(request: Request) {
   try { db = supabaseAdmin(); }
   catch { return NextResponse.json({ error: "Supabase indisponible" }, { status: 503 }); }
 
-  if (process.env.VERCEL_ENV === "production") {
+  if (isNotificationProduction()) {
     const { data, error } = await db.rpc("naxa_verify_posology_cron_secret", { p_candidate: candidate });
     if (error || data !== true) return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   } else if (!process.env.CRON_SECRET || candidate !== process.env.CRON_SECRET) {
@@ -64,6 +37,18 @@ export async function GET(request: Request) {
   }
 
   const url = new URL(request.url);
+  // Authenticated diagnostic: never claim a queue item or send a message.
+  if (url.searchParams.get("probe") === "1") {
+    const [fcm, tokens] = await Promise.all([
+      probeFcmConfiguration(),
+      db.from("naxa_fcm_tokens").select("token", { count: "exact", head: true }),
+    ]);
+    const webPushConfigured = Boolean(process.env.NAXA_VAPID_PUBLIC_KEY && process.env.NAXA_VAPID_PRIVATE_KEY);
+    const ready = fcm.oauthReady && !tokens.error;
+    return NextResponse.json({ ok: ready, mode: "probe", production: isNotificationProduction(),
+      fcmConfigured: fcm.configured, fcmOAuthReady: fcm.oauthReady,
+      databaseReady: !tokens.error, webPushConfigured }, { status: ready ? 200 : 503, headers: { "Cache-Control": "no-store" } });
+  }
   const notificationId = url.searchParams.get("notification_id");
   if (notificationId && !UUID_RE.test(notificationId)) {
     return NextResponse.json({ error: "Identifiant de notification invalide" }, { status: 400 });
@@ -71,13 +56,14 @@ export async function GET(request: Request) {
 
   const publicKey = process.env.NAXA_VAPID_PUBLIC_KEY;
   const privateKey = process.env.NAXA_VAPID_PRIVATE_KEY;
-  const webPushReady = Boolean(publicKey && privateKey);
+  let webPushReady = Boolean(publicKey && privateKey);
   if (webPushReady) {
-    webpush.setVapidDetails(
-      process.env.NAXA_VAPID_SUBJECT || "mailto:naxa.home@gmail.com",
-      publicKey!,
-      privateKey!,
-    );
+    try {
+      webpush.setVapidDetails(process.env.NAXA_VAPID_SUBJECT || "mailto:naxa.home@gmail.com", publicKey!, privateKey!);
+    } catch {
+      // A broken Web Push configuration must not block native Firebase.
+      webPushReady = false;
+    }
   }
 
   const { data, error } = notificationId
@@ -91,6 +77,7 @@ export async function GET(request: Request) {
   const webPushFailureDetails: Array<{ statusCode: number | string; providerHost: string }> = [];
 
   for (const item of items) {
+    const policy = notificationPolicy(item.notification_type);
     let hasDevice = false;
     let delivered = false;
     let retry = false;
@@ -113,10 +100,11 @@ export async function GET(request: Request) {
       let fcmDelivered = false;
       if ((tokens?.length ?? 0) > 0) {
         const result = await sendFcmToUser(db, item.user_id, {
-          title: pushTitle(item),
-          body: pushBody(item),
+          title: policy.title,
+          body: policy.body,
           url: "/notifications",
           tag: "naxa-notification-" + item.notification_id,
+          priority: policy.priority, ttlSeconds: policy.ttlSeconds,
         });
         fcmSent += result.sent;
         if (result.sent > 0) {
@@ -134,13 +122,13 @@ export async function GET(request: Request) {
             await webpush.sendNotification(
               sub.subscription,
               JSON.stringify({
-                title: pushTitle(item),
-                body: pushBody(item),
+                title: policy.title,
+                body: policy.body,
                 url: "/notifications",
                 tag: "naxa-notification-" + item.notification_id,
                 type: item.notification_type,
               }),
-              { TTL: 300, urgency: "high" },
+              { TTL: policy.ttlSeconds, urgency: policy.priority === "HIGH" ? "high" : "normal" },
             );
             delivered = true;
             webPushSent++;
@@ -152,7 +140,7 @@ export async function GET(request: Request) {
             webPushErrorCodes.add(typeof status === "number" && Number.isInteger(status) ? String(status) : "network_error");
             // Diagnostic non sensible, exposé uniquement hors Production :
             // ne jamais retourner l'endpoint ni les clés d'abonnement.
-            if (process.env.VERCEL_ENV !== "production") {
+            if (!isNotificationProduction()) {
               webPushFailureDetails.push({
                 statusCode: typeof status === "number" && Number.isInteger(status) ? status : "network_error",
                 providerHost,
@@ -176,7 +164,7 @@ export async function GET(request: Request) {
     const { data: finished, error: finishError } = await db.rpc("finish_notification_push_outbox", {
       p_outbox_id: item.outbox_id,
       p_result: outcome,
-      p_error: outcome === "retry" ? "Aucun canal push n'a confirmé la réception." : null,
+      p_error: outcome === "retry" ? "Aucun canal push n'a accepté l’envoi." : null,
     });
     if (finishError || finished !== true) { failed++; continue; }
     if (outcome === "sent") sent++;
@@ -187,7 +175,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     ok: true, claimed: items.length, sent, noDevice, retried, failed, webPushSent, fcmSent,
     webPushFailures, webPushErrorCodes: [...webPushErrorCodes],
-    ...(process.env.VERCEL_ENV === "production" ? {} : { webPushFailureDetails }),
+    ...(isNotificationProduction() ? {} : { webPushFailureDetails }),
     notificationId: notificationId ?? null,
     at: new Date().toISOString(),
   });

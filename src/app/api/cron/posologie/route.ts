@@ -1,3 +1,4 @@
+import { isNotificationProduction } from "@/lib/notifications/policy";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import webpush from "web-push";
@@ -54,7 +55,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Accès Supabase serveur indisponible" }, { status: 503 });
   }
 
-  if (process.env.VERCEL_ENV === "production") {
+  if (isNotificationProduction()) {
     // En Production, le jeton de ce dispatcher est celui conservé dans Supabase Vault.
     // Le compareur ne renvoie jamais le secret et n'est exécutable que par service_role.
     const { data: authorized, error: authorizationError } = await db.rpc(
