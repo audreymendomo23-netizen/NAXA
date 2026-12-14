@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
+import { queueConfirmedWelcome } from "@/lib/email/queue-welcome";
 
 async function findAuthUserId(email: string): Promise<string | null> {
   const admin = supabaseAdmin();
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
       if (error) console.error("signup OTP verification failed", { code: error.code, status: error.status, message: error.message });
       return NextResponse.json({ ok: false, error: "Code incorrect ou expiré. Vérifiez le dernier code reçu ou demandez-en un nouveau." }, { status: 400 });
     }
+    if (data.session.user.id === userId) await queueConfirmedWelcome(data.session.user);
     return response;
   } catch (error) {
     console.error("signup OTP verification endpoint failed", error instanceof Error ? error.message : "unknown");
