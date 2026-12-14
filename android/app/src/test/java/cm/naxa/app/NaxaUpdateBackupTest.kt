@@ -65,6 +65,20 @@ class NaxaUpdateBackupTest {
         assertTrue(runCatching{NaxaPersonalArchive.seal(expanded,phrase)}.isFailure)
         assertTrue(runCatching{NaxaPersonalArchive.snapshot(profile,owner,JSONObject().put("adresse_defaut","x".repeat(201)))}.isFailure)
     }
+    @Test fun prescriptionV5PreservesOriginalAndRefusesCrossOwnerPath(){
+        val pdf="%PDF-1.4\nfixture\n%%EOF".toByteArray()
+        val doc=NaxaBackupPrescription.pack(owner,"application/pdf",pdf)
+        val archive=NaxaPersonalArchive.snapshot(JSONObject().put("id",owner),owner,prescription=doc)
+        assertEquals(5,archive.getInt("format"))
+        val phrase="synthetic passphrase 123"
+        val decoded=NaxaPersonalArchive.open(NaxaPersonalArchive.seal(archive,phrase),phrase)
+        assertArrayEquals(pdf,NaxaBackupPrescription.bytes(decoded.getJSONObject("personal_prescription")))
+        assertEquals(3,NaxaBackupPrescription.safePath("$owner/$owner/fixture.pdf",owner,owner).size)
+        assertTrue(runCatching{NaxaBackupPrescription.safePath("$owner/$owner/../fixture.pdf",owner,owner)}.isFailure)
+        assertTrue(runCatching{NaxaBackupPrescription.safePath("other/$owner/fixture.pdf",owner,owner)}.isFailure)
+        doc.put("sha256","0".repeat(64))
+        assertTrue(runCatching{NaxaPersonalArchive.seal(archive,phrase)}.isFailure)
+    }
     @Test fun receiptArchiveV4PreservesBytesAndRejectsTampering(){
         val pdf="%PDF-1.4\nfixture\n%%EOF".toByteArray()
         val receipt=NaxaBackupReceipt.pack(owner,pdf)

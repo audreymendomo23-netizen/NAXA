@@ -192,6 +192,37 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
             "user_id" to "eq."+scopeId()).singleOrNull() ?: JSONObject()
     }
 
+    suspend fun backupOriginalPrescription(id:String):JSONObject {
+        checkPatient()
+        require(profile.activeWorkspace=="client" && profile.effectiveRole=="client" && isNaxaUuid(id))
+        val row=lookup("prescriptions","id,client_id,pharmacie_id,source,document_ref",
+            "id" to "eq."+id,"client_id" to "eq."+profile.userId,"source" to "eq.client","limit" to "2").single()
+        require(row.getString("id")==id&&row.getString("client_id")==profile.userId&&row.getString("source")=="client")
+        val parts=NaxaBackupPrescription.safePath(row.getString("document_ref"),profile.userId,row.getString("pharmacie_id"))
+        val url=BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder()
+            .addPathSegments("storage/v1/object/authenticated/naxa-client-prescriptions")
+            .apply{parts.forEach{addPathSegment(it)}}.build()
+        val token=auth.currentAccessToken()
+        return withContext(Dispatchers.IO){
+            val client=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).callTimeout(30,TimeUnit.SECONDS).build()
+            val request=Request.Builder().url(url).header("apikey",BuildConfig.SUPABASE_ANON_KEY)
+                .header("Authorization","Bearer "+token).header("Cache-Control","no-store").build()
+            client.newCall(request).execute().use{response->
+                require(response.isSuccessful)
+                val body=requireNotNull(response.body)
+                val mime=body.contentType()?.let{it.type+"/"+it.subtype}?:error("Type inconnu")
+                require(mime in setOf("application/pdf","image/jpeg","image/png"))
+                require(body.contentLength()<=NaxaBackupPrescription.MAX)
+                val bytes=body.byteStream().use{input->
+                    val output=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
+                    while(true){val n=input.read(buffer);if(n<0)break;require(output.size()+n<=NaxaBackupPrescription.MAX);output.write(buffer,0,n)}
+                    output.toByteArray()
+                }
+                try{NaxaBackupPrescription.pack(id,mime,bytes)}finally{bytes.fill(0)}
+            }
+        }
+    }
+
     suspend fun backupPaidReceipt(id:String):JSONObject {
         checkPatient()
         require(profile.activeWorkspace=="client" && profile.effectiveRole=="client" && isNaxaUuid(id))
