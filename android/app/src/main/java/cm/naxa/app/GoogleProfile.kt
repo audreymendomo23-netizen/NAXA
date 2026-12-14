@@ -51,7 +51,7 @@ internal fun googleFormIssue(username:String,first:String,last:String,phone:Stri
     else -> null
 }
 
-internal class GoogleGrant(val access:String,val refresh:String,val info:JSONObject)
+internal class GoogleGrant(val access:String,val refresh:String,val info:JSONObject,val userId:String)
 
 @Composable
 internal fun GoogleProfilePage(auth:AuthRepository,callback:Uri?,consume:()->Unit,
@@ -61,7 +61,6 @@ internal fun GoogleProfilePage(auth:AuthRepository,callback:Uri?,consume:()->Uni
     var grant by remember { mutableStateOf<GoogleGrant?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
     var first by remember { mutableStateOf("") }
     var last by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("+237") }
@@ -92,7 +91,6 @@ internal fun GoogleProfilePage(auth:AuthRepository,callback:Uri?,consume:()->Uni
                 else {
                     first=data.valueOfField("first_name")
                     last=data.valueOfField("last_name")
-                    username=data.valueOfField("username")
                     phone=data.valueOfField("phone").ifBlank { "+237" }
                     birth=data.valueOfField("date_of_birth")
                 }
@@ -143,7 +141,6 @@ internal fun GoogleProfilePage(auth:AuthRepository,callback:Uri?,consume:()->Uni
                     OutlinedTextField(value,change,Modifier.fillMaxWidth(),label={Text(label)},enabled=!busy,singleLine=true,
                         keyboardOptions=KeyboardOptions(keyboardType=type))
                 }
-                field("Identifiant",username) { username=it.take(30) }
                 field("Prénom",first) { first=it.take(80) }
                 field("Nom",last) { last=it.take(80) }
                 field("Téléphone avec indicatif",phone,KeyboardType.Phone) { phone=it.filterNot(Char::isWhitespace) }
@@ -155,6 +152,8 @@ internal fun GoogleProfilePage(auth:AuthRepository,callback:Uri?,consume:()->Uni
                 Row { Checkbox(consent,{consent=it},enabled=!busy); Text("J’accepte les deux politiques ci-dessus.") }
                 NativeTermsNotice(onOpen = { showTerms = true })
                 Button({
+                    val username = session.info.valueOfField("username").takeIf { Regex("[a-z0-9][a-z0-9._-]{2,29}").matches(it) }
+                        ?: ("c" + session.userId.replace("-", "").take(29))
                     val issue=googleFormIssue(username,first,last,phone,birth,consent)
                     if(issue!=null) error=issue else {
                         recordNativeTermsContinuation(context)
