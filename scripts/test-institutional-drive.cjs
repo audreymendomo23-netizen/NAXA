@@ -29,3 +29,11 @@ test("route is disabled by default and never accepts a destination or restore mu
  assert.match(route,/eq\(spec.scope,organization\)/);
  assert.doesNotMatch(route,/supabaseAdmin|\.upsert\(|\.insert\(|\.update\(/);
 });
+
+test("institution restore preview compares identities and refuses implicit transaction writes",()=>{
+ const a={id,name:"fixture",stock_quantity:2,price_fcfa:5,status:"active"};
+ const b={...a,id:actor};
+ const raw=api.sealInstitution(g,id,[a,b]);
+ assert.deepEqual(api.previewInstitution(g,id,raw,[{...a,stock_quantity:3}]).diff,{unchanged:0,changed:1,missing:1,added:0,automaticWrites:0});
+ assert.deepEqual(api.institutionRestoreDiff("partner",[a],[a,b]),{unchanged:1,changed:0,missing:0,added:1,automaticWrites:0});
+});

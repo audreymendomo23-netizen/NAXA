@@ -60,7 +60,7 @@ export function sealInstitution(g:InstitutionGrant,operation:string,rows:unknown
     plain.fill(0);
     return Buffer.from(JSON.stringify({format:"NAXA-INSTITUTION-1",iv:iv.toString("base64"),tag:cipher.getAuthTag().toString("base64"),ciphertext:ciphertext.toString("base64")}));
 }
-export function previewInstitution(g:InstitutionGrant,operation:string,raw:Buffer){
+export function previewInstitution(g:InstitutionGrant,operation:string,raw:Buffer,current?:unknown[]){
     if(!validOrganizationId(operation)||raw.length>3*1024*1024)throw Error("INSTITUTION_ARCHIVE_INVALID");
     const a=JSON.parse(raw.toString("utf8"));
     if(a.format!=="NAXA-INSTITUTION-1"||Object.keys(a).sort().join(",")!=="ciphertext,format,iv,tag")throw Error("INSTITUTION_ARCHIVE_INVALID");
@@ -73,8 +73,23 @@ export function previewInstitution(g:InstitutionGrant,operation:string,raw:Buffe
         const v=JSON.parse(plain.toString("utf8"));
         if(v.format!=="NAXA-INSTITUTION-1"||v.kind!==g.kind||v.organization!==g.organization||v.operation!==operation)throw Error("INSTITUTION_ARCHIVE_INVALID");
         const rows=projectInstitutionRows(g.kind,v.rows);
-        return {kind:g.kind,organization:g.organization,operation,rows:rows.length,sha256:createHash("sha256").update(raw).digest("hex"),restoreMode:"preview_only" as const};
+        const diff=current===undefined?null:institutionRestoreDiff(g.kind,rows,current);
+        return {kind:g.kind,organization:g.organization,operation,rows:rows.length,sha256:createHash("sha256").update(raw).digest("hex"),restoreMode:"preview_only" as const,diff};
     }finally{plain.fill(0)}
+}
+/** Compare the authenticated current catalog. Never synthesize inventory movements. */
+export function institutionRestoreDiff(kind:OrganizationKind,archived:unknown[],current:unknown[]){
+    const old=projectInstitutionRows(kind,archived),now=projectInstitutionRows(kind,current);
+    const live=new Map(now.map(row=>[row.id,row]));
+    const archiveIds=new Set(old.map(row=>row.id));
+    let unchanged=0,changed=0,missing=0;
+    for(const row of old){
+        const match=live.get(row.id);
+        if(!match)missing++;
+        else if(JSON.stringify(row)===JSON.stringify(match))unchanged++;
+        else changed++;
+    }
+    return {unchanged,changed,missing,added:now.filter(row=>!archiveIds.has(row.id)).length,automaticWrites:0};
 }
 export function verifySharedFolder(folder:unknown,g:InstitutionGrant){
     const f=folder as {id?:string;driveId?:string;mimeType?:string;trashed?:boolean;capabilities?:{canAddChildren?:boolean}};

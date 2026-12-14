@@ -51,14 +51,15 @@ export async function POST(request:Request){
             if(!Array.isArray(ids)||ids.length!==1||!validDriveFileId(ids[0]))throw Error("INSTITUTION_PROVIDER_UNAVAILABLE");
             return respond({fileId:ids[0],operation});
         }
-        if(action==="preview"){
-            const bytes=await institutionRead(token,grant,fileId,operation);
-            if(!bytes)return respond({code:"ARCHIVE_NOT_FOUND"},404);
-            return respond({verified:previewInstitution(grant,operation,bytes)});
-        }
         const spec=catalogSpecs[kind];
         const {data:rows,error}=await sb.from(spec.table).select(spec.fields.join(",")).eq(spec.scope,organization).order("id").limit(1001);
         if(error||!Array.isArray(rows)||rows.length>1000)throw Error("INSTITUTION_SCOPE_LIMIT");
+        if(action==="preview"){
+            const bytes=await institutionRead(token,grant,fileId,operation);
+            if(!bytes)return respond({code:"ARCHIVE_NOT_FOUND"},404);
+            if(!(await verifyRole()))return respond({code:"ACCESS_DENIED"},403);
+            return respond({verified:previewInstitution(grant,operation,bytes,rows)});
+        }
         const archive=sealInstitution(grant,operation,rows);
         if(!(await verifyRole()))return respond({code:"ACCESS_DENIED"},403);
         const result=await institutionUpload(token,grant,fileId,operation,archive);

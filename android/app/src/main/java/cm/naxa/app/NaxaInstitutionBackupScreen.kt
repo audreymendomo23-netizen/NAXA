@@ -120,7 +120,8 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
                 OutlinedButton(enabled=!busy,onClick={run{
                     val result=request("preview",org,current.getString("operation"),current.getString("fileId")).getJSONObject("verified")
                     require(result.getString("organization")==org)
-                    notice="Archive authentifiée : "+result.getInt("rows")+" ligne(s). Aucune restauration de registre."
+                    val diff=result.getJSONObject("diff")
+                    notice="Archive authentifiée : "+result.getInt("rows")+" ligne(s). Identiques : "+diff.getInt("unchanged")+", modifiées : "+diff.getInt("changed")+", absentes : "+diff.getInt("missing")+", nouvelles : "+diff.getInt("added")+". Aucun écrasement automatique."
                 }}){Text("Vérifier l’archive institutionnelle")}
                 TextButton(enabled=!busy,onClick={run{
                     // Verify first: an uncertain upload must not silently become a new operation.
