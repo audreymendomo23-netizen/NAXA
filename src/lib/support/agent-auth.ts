@@ -34,6 +34,12 @@ export async function authorizeSupportAgent(permission?: SupportAgentPermission,
   if (!agent || agent.status !== "active") {
     return { ok: false as const, status: 403, error: "Compte Agent suspendu ou non autorisé." };
   }
+  // V2 pending accounts must consume the separate one-time activation grant.
+  // An email-authenticated legacy rotation must never skip that protocol.
+  if ((agent.must_change_password || !agent.consent_accepted_at) &&
+      typeof auth.user.app_metadata?.naxa_professional_activation_v2 === "string") {
+    return {ok:false as const,status:403,error:"Personnalisez vos accès professionnels."};
+  }
   if ((agent.must_change_password || !agent.consent_accepted_at) && !allowPasswordRotation) {
     return { ok: false as const, status: 403, error: "Activation du compte Agent obligatoire." };
   }
