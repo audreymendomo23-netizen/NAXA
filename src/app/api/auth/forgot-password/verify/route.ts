@@ -1,24 +1,30 @@
 import { NextResponse } from "next/server";
-import { supabaseServer } from "@/lib/supabase/server";
-import { recoveryIdentity, resolveRecoveryEmail } from "@/lib/auth/recovery-identity";
-import { rateLimit, tooManyAttempts, trustedRequestIp } from "@/lib/pharmacie-rate-limit";
+import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
+import { isFinalizedNaxaProfile } from "@/lib/auth/finalized-profile";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const identity = recoveryIdentity(body);
-    const code = String(body?.token ?? "").trim();
+    const { username, token } = await request.json();
+    const normalized = String(username ?? "").trim().toLowerCase();
+    const code = String(token ?? "").trim();
 
-    if (!identity || !/^\d{6}$/.test(code)) {
+    if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(normalized) || !/^\d{6}$/.test(code)) {
       return NextResponse.json({ error: "Code incorrect ou expiré." }, { status: 400 });
     }
 
-    const ipGate = await rateLimit("ip_password_reset_verify", trustedRequestIp(request), "attempt", 15, 600, 30, 900);
-    if (!ipGate.allowed) return tooManyAttempts(ipGate.retryAfter);
-    const accountGate = await rateLimit("password_reset_verify_identity", identity, "attempt", 5, 600, 60, 900);
-    if (!accountGate.allowed) return tooManyAttempts(accountGate.retryAfter);
-    const email = await resolveRecoveryEmail(identity);
-    if (!email) return NextResponse.json({ error: "Code incorrect ou expiré." }, { status: 400 });
+    const { data: profile } = await supabaseAdmin()
+      .from("profiles")
+      .select("id, username")
+      .eq("username", normalized)
+      .maybeSingle();
+
+    if (!profile) return NextResponse.json({ error: "Code incorrect ou expiré." }, { status: 400 });
+
+    const { data: userData } = await supabaseAdmin().auth.admin.getUserById(profile.id);
+    const email = userData.user?.email;
+    if (!email || !isFinalizedNaxaProfile(profile, userData.user)) {
+      return NextResponse.json({ error: "Code incorrect ou expiré." }, { status: 400 });
+    }
 
     const response = NextResponse.json({ ok: true });
     const supabase = supabaseServer(response);
