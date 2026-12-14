@@ -89,7 +89,7 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
             val meta=user.optJSONObject("user_metadata")
             if(info.isNull("first_name")) info.put("first_name",meta?.optString("given_name"))
             if(info.isNull("last_name")) info.put("last_name",meta?.optString("family_name"))
-            GoogleGrant(access,refresh,info)
+            GoogleGrant(access,refresh,info,id)
         }
     }
 
