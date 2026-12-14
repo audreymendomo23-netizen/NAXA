@@ -19,9 +19,10 @@ export async function POST(request:Request){
         if(!validKind(kind)||!validOrganizationId(organization)||!validOrganizationId(operation)||!["prepare","backup","preview"].includes(action)||Object.keys(input).some(k=>!["kind","organization","operation","action","fileId"].includes(k)))return respond({code:"REQUEST_INVALID"},400);
         if(action!=="prepare"&&!validDriveFileId(fileId))return respond({code:"REQUEST_INVALID"},400);
         const sb=auth.supabase;
-        const {data:profile,error:pe}=await sb.from("profiles").select("id,actif,age_verified").eq("id",auth.user.id).maybeSingle();
+        const actor=auth.user.id;
+        const {data:profile,error:pe}=await sb.from("profiles").select("id,actif,age_verified").eq("id",actor).maybeSingle();
         if(pe||!profile||profile.actif!==true||profile.age_verified!==true||!auth.user.email_confirmed_at)return respond({code:"ACCESS_DENIED"},403);
-        const grant=institutionGrant(process.env.NAXA_INSTITUTIONAL_DRIVE_GRANTS_JSON,kind,organization,auth.user.id);
+        const grant=institutionGrant(process.env.NAXA_INSTITUTIONAL_DRIVE_GRANTS_JSON,kind,organization,actor);
         if(!grant)return respond({code:"INSTITUTION_GRANT_REQUIRED"},403);
         async function verifyRole(){
             const {data:role,error}=await sb.rpc("naxa_business_function");
@@ -32,10 +33,10 @@ export async function POST(request:Request){
                 return !e&&Array.isArray(ids)&&ids.includes(organization);
             }
             if(kind==="partner"){
-                const p=await androidPartner(sb,auth.user.id,role);
+                const p=await androidPartner(sb,actor,role);
                 return p?.denied===false&&p.id===organization&&p.role==="owner";
             }
-            const {data:assignment,error:e}=await sb.from("exam_staff_assignments").select("id").eq("user_id",auth.user.id)
+            const {data:assignment,error:e}=await sb.from("exam_staff_assignments").select("id").eq("user_id",actor)
                 .eq("center_id",organization).eq("role_key","directeur").eq("is_active",true).eq("active_role",true).is("revoked_at",null).maybeSingle();
             if(e||!assignment||role!=="client")return false;
             const {data:center,error:ce}=await sb.from("exam_centers").select("id,status").eq("id",organization).eq("status","active").maybeSingle();

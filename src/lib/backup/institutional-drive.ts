@@ -47,16 +47,17 @@ export function projectInstitutionRows(kind:OrganizationKind,rows:unknown[]):Rec
         return result;
     });
 }
-const aad=(g:InstitutionGrant,operation:string)=>Buffer.from(JSON.stringify(["NAXA-INSTITUTION-1",g.kind,g.organization,operation]));
+const bin=(value:Buffer)=>Uint8Array.from(value);
+const aad=(g:InstitutionGrant,operation:string)=>bin(Buffer.from(JSON.stringify(["NAXA-INSTITUTION-1",g.kind,g.organization,operation])));
 export function sealInstitution(g:InstitutionGrant,operation:string,rows:unknown[]):Buffer{
     if(!validOrganizationId(operation))throw Error("INSTITUTION_OPERATION_INVALID");
     const projected=projectInstitutionRows(g.kind,rows);
     const plain=Buffer.from(JSON.stringify({format:"NAXA-INSTITUTION-1",kind:g.kind,organization:g.organization,operation,createdAt:new Date().toISOString(),rows:projected}));
     if(plain.length>2*1024*1024)throw Error("INSTITUTION_SCOPE_LIMIT");
     const iv=randomBytes(12);
-    const cipher=createCipheriv("aes-256-gcm",Buffer.from(g.keyB64,"base64"),iv);
+    const cipher=createCipheriv("aes-256-gcm",bin(Buffer.from(g.keyB64,"base64")),bin(iv));
     cipher.setAAD(aad(g,operation));
-    const ciphertext=Buffer.concat([cipher.update(plain),cipher.final()]);
+    const ciphertext=Buffer.concat([bin(cipher.update(bin(plain))),bin(cipher.final())]);
     plain.fill(0);
     return Buffer.from(JSON.stringify({format:"NAXA-INSTITUTION-1",iv:iv.toString("base64"),tag:cipher.getAuthTag().toString("base64"),ciphertext:ciphertext.toString("base64")}));
 }
@@ -66,15 +67,15 @@ export function previewInstitution(g:InstitutionGrant,operation:string,raw:Buffe
     if(a.format!=="NAXA-INSTITUTION-1"||Object.keys(a).sort().join(",")!=="ciphertext,format,iv,tag")throw Error("INSTITUTION_ARCHIVE_INVALID");
     const iv=Buffer.from(a.iv,"base64"),tag=Buffer.from(a.tag,"base64");
     if(iv.length!==12||tag.length!==16)throw Error("INSTITUTION_ARCHIVE_INVALID");
-    const cipher=createDecipheriv("aes-256-gcm",Buffer.from(g.keyB64,"base64"),iv);
-    cipher.setAAD(aad(g,operation));cipher.setAuthTag(tag);
-    const plain=Buffer.concat([cipher.update(Buffer.from(a.ciphertext,"base64")),cipher.final()]);
+    const cipher=createDecipheriv("aes-256-gcm",bin(Buffer.from(g.keyB64,"base64")),bin(iv));
+    cipher.setAAD(aad(g,operation));cipher.setAuthTag(bin(tag));
+    const plain=Buffer.concat([bin(cipher.update(bin(Buffer.from(a.ciphertext,"base64")))),bin(cipher.final())]);
     try{
         const v=JSON.parse(plain.toString("utf8"));
         if(v.format!=="NAXA-INSTITUTION-1"||v.kind!==g.kind||v.organization!==g.organization||v.operation!==operation)throw Error("INSTITUTION_ARCHIVE_INVALID");
         const rows=projectInstitutionRows(g.kind,v.rows);
         const diff=current===undefined?null:institutionRestoreDiff(g.kind,rows,current);
-        return {kind:g.kind,organization:g.organization,operation,rows:rows.length,sha256:createHash("sha256").update(raw).digest("hex"),restoreMode:"preview_only" as const,diff};
+        return {kind:g.kind,organization:g.organization,operation,rows:rows.length,sha256:createHash("sha256").update(bin(raw)).digest("hex"),restoreMode:"preview_only" as const,diff};
     }finally{plain.fill(0)}
 }
 /** Compare the authenticated current catalog. Never synthesize inventory movements. */
@@ -144,11 +145,11 @@ export async function institutionUpload(token:string,g:InstitutionGrant,fileId:s
     const boundary="naxa_"+randomBytes(16).toString("hex");
     const metadata={id:fileId,name:"NAXA-"+g.kind+"-"+operation+".encrypted.json",parents:[g.folderId],mimeType:"application/json",
         appProperties:{naxaInstitution:g.organization,naxaOperation:operation}};
-    const bytes=Buffer.concat([Buffer.from("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify(metadata)+"\r\n--"+boundary+"\r\nContent-Type: application/json\r\n\r\n"),raw,Buffer.from("\r\n--"+boundary+"--\r\n")]);
+    const bytes=Buffer.concat([bin(Buffer.from("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify(metadata)+"\r\n--"+boundary+"\r\nContent-Type: application/json\r\n\r\n")),bin(raw),bin(Buffer.from("\r\n--"+boundary+"--\r\n"))]);
     const r=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id",{method:"POST",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(25000),headers:{Authorization:"Bearer "+token,"Content-Type":"multipart/related; boundary="+boundary},body:new Uint8Array(bytes)});
     if(!r.ok&&r.status!==409)throw Error("INSTITUTION_UPLOAD_UNCONFIRMED");
     if(r.ok&&(await r.json()).id!==fileId)throw Error("INSTITUTION_UPLOAD_UNCONFIRMED");
     const saved=await institutionRead(token,g,fileId,operation);
-    if(!saved||(r.ok&&!saved.equals(raw)))throw Error("INSTITUTION_UPLOAD_UNCONFIRMED");
+    if(!saved||(r.ok&&!saved.equals(bin(raw))))throw Error("INSTITUTION_UPLOAD_UNCONFIRMED");
     return previewInstitution(g,operation,saved);
 }
