@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { nativeInvitationLink } from "@/lib/email/native-invitation-link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -110,6 +111,7 @@ export default function AcceptExamStaffInvitationClient({ token }: { token: stri
           Il expire après 7 jours et devient inutilisable dès que l’affectation est validée.
         </p>
 
+        {tokenValid && !accepted && <a href={nativeInvitationLink("personnel-examen", token) ?? undefined} className="mt-4 flex min-h-11 items-center justify-center rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800">Ouvrir dans NAXA+ sur Android</a>}
         {!tokenValid ? (
           <div role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-900">
             Le lien d’invitation est incomplet ou invalide. Demandez au responsable du centre de créer un nouveau lien.
