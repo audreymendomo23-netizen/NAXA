@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { buildAiMetrics, explainWithAi } from "@/lib/ai/bi-analysis";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -111,50 +112,6 @@ function toPdf(report: {
   pages.forEach((list,i)=>{const pid=5+i*2,sid=pid+1;pageIds.push(pid);const stream=list.join("\n");objects[pid-1]="<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents "+sid+" 0 R >>";objects[sid-1]="<< /Length "+Buffer.byteLength(stream,"ascii")+" >>\nstream\n"+stream+"\nendstream";});
   objects[1]="<< /Type /Pages /Kids ["+pageIds.map(id=>id+" 0 R").join(" ")+"] /Count "+pageIds.length+" >>";
   let output="%PDF-1.4\n";const offsets=[0];objects.forEach((obj,i)=>{offsets.push(Buffer.byteLength(output,"ascii"));output+=(i+1)+" 0 obj\n"+obj+"\nendobj\n";});const xref=Buffer.byteLength(output,"ascii");output+="xref\n0 "+(objects.length+1)+"\n0000000000 65535 f \n";offsets.slice(1).forEach(n=>output+=String(n).padStart(10,"0")+" 00000 n \n");output+="trailer\n<< /Size "+(objects.length+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF";return Buffer.from(output,"ascii");
-}
-
-async function explainWithAi(metrics: Record<string, unknown>, role: string, period: string) {
-  const payload = {
-    model: "",
-    temperature: 0.1,
-    messages: [
-      { role: "system", content: "Tu es l'analyste BI de NAXA. Analyse uniquement les chiffres fournis. Ne fabrique aucun historique, aucune comparaison ni causalité. Distingue faits, signaux et hypothèses. Si les données ne permettent pas d'expliquer une variation, dis-le. Réponds en français, en 5 points maximum." },
-      { role: "user", content: JSON.stringify({ role, period, metrics, comparison: "Aucune comparaison N-1 n'est fournie." }) },
-    ],
-  };
-  const providers = [
-    process.env.GROQ_API_KEY
-      ? { name: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", key: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile" }
-      : null,
-    process.env.AI_GATEWAY_API_KEY
-      ? { name: "Vercel AI Gateway", url: "https://ai-gateway.vercel.sh/v1/chat/completions", key: process.env.AI_GATEWAY_API_KEY, model: process.env.AI_GATEWAY_MODEL || "openai/gpt-4.1-mini" }
-      : null,
-  ].filter((provider): provider is { name: string; url: string; key: string; model: string } => Boolean(provider));
-
-  if (!providers.length) {
-    return { status: "indisponible", texte: "Analyse IA non configurée. Les indicateurs chiffrés restent disponibles." };
-  }
-
-  for (const provider of providers) {
-    try {
-      const response = await fetch(provider.url, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${provider.key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, model: provider.model }),
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!response.ok) continue;
-      const json = await response.json();
-      const texte = json?.choices?.[0]?.message?.content;
-      if (typeof texte === "string" && texte.trim()) {
-        return { status: "disponible", texte: texte.trim() };
-      }
-    } catch {
-      // Le fournisseur suivant est essayé sans interrompre le rapport chiffré.
-    }
-  }
-
-  return { status: "erreur", texte: "Analyse IA temporairement indisponible chez les fournisseurs configurés. Les indicateurs chiffrés restent disponibles." };
 }
 
 async function fetchAllRows<T>(buildQuery: (from: number, to: number) => any): Promise<{ data: T[]; error: any }> {
@@ -313,37 +270,6 @@ function rowsFromStats(stats: Record<string, any>): ReportRow[] {
  * numériques agrégées. Les libellés détaillés (personnes, affectations,
  * sessions, horodatages) restent hors du prompt.
  */
-function buildAiMetrics(stats: Record<string, any>, rows: ReportRow[]) {
-  const indicateurs: Record<string, number> = {};
-  for (const row of rows) {
-    if (
-      typeof row.valeur === "number" &&
-      Number.isFinite(row.valeur) &&
-      !row.indicateur.startsWith("Affectation ") &&
-      !row.indicateur.startsWith("Service ") &&
-      !row.indicateur.startsWith("Détail ")
-    ) {
-      indicateurs[row.indicateur] = row.valeur;
-    }
-  }
-
-  const serie = Array.isArray(stats.serie)
-    ? stats.serie.map((point: Record<string, unknown>) => ({
-        jour: String(point.jour ?? point.date ?? point.label ?? ""),
-        recherches: Number(point.recherches ?? 0),
-        reservations: Number(point.reservations ?? 0),
-        ventes: Number(point.ventes ?? 0),
-      })).filter((point: { jour: string; recherches: number; reservations: number; ventes: number }) =>
-        point.jour &&
-        Number.isFinite(point.recherches) &&
-        Number.isFinite(point.reservations) &&
-        Number.isFinite(point.ventes)
-      )
-    : [];
-
-  return { indicateurs, serie };
-}
-
 export async function GET() {
   const sb = supabaseServer();
   const { data: auth } = await sb.auth.getUser();
@@ -639,8 +565,8 @@ export async function POST(request: Request) {
   const startDate = start.toISOString().slice(0, 10);
   const endDate = now.toISOString().slice(0, 10);
   const rows = rowsFromStats(stats);
-  const aiMetrics = buildAiMetrics(stats, rows);
-  const ai = await explainWithAi(aiMetrics, profile.role, config.label);
+  const aiMetrics = buildAiMetrics(stats, rows, Object.values(ADMIN_ACCOUNT_METRICS_LABELS));
+  const ai = await explainWithAi(aiMetrics, String(stats.role ?? fonction ?? profile.role), config.label);
   const adminMissingSources = profile.role === "admin" && stats.sources
     ? Object.entries(stats.sources as Record<string, boolean>).filter(([, available]) => !available).map(([key]) => ADMIN_SOURCE_LABELS[key] ?? key)
     : [];
