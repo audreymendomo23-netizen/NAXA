@@ -17,12 +17,19 @@ on:
       - 'android/app/src/test/java/cm/naxa/app/GoogleProfileTest.kt'
       - 'src/app/api/v1/auth/session/route.ts'
       - 'src/lib/auth/professional-activation-coordinator.ts'
+      - 'src/lib/auth/professional-activation-supabase.ts'
+      - 'src/app/api/v1/auth/professional-activation/route.ts'
+      - 'android/app/src/main/java/cm/naxa/app/NativeProfessionalActivation.kt'
+      - 'android/app/src/main/java/cm/naxa/app/NativeStaffSupport.kt'
       - 'src/lib/auth/professional-activation.ts'
       - 'src/app/api/v1/auth/native-login/route.ts'
       - 'android/app/src/main/assets/conditions-utilisation.txt'
       - 'android/app/src/androidTest/java/cm/naxa/app/NativeAlphaNavigationTest.kt'
 permissions:
   contents: read
+concurrency:
+  group: naxa-native-alpha-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   compile:
     runs-on: ubuntu-latest
@@ -42,7 +49,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
         with:
           gradle-version: "8.11.1"
-          cache-disabled: true
+          cache-disabled: false
+          cache-read-only: false
       - name: Install compile SDK
         shell: bash
         run: |
