@@ -20,6 +20,13 @@ class GoogleProfileTest {
         assertNull(read(uri.replace("alpha4","alpha3")))
         assertNull(read("$uri#token"))
     }
+    @Test fun autonomousAliasPreservesEstablishedAliasButReplacesProvisional() {
+        val id="f21d9ad2-9c94-48ed-96bf-27cdb7891788"
+        val expected="c"+id.replace("-","").take(29)
+        assertEquals(expected,autonomousGoogleAlias(id,"jean@example.invalid","jean_f21d"))
+        assertEquals(expected,autonomousGoogleAlias(id,"jean@example.invalid",""))
+        assertEquals("jean237",autonomousGoogleAlias(id,"jean@example.invalid","Jean237"))
+    }
     @Test fun adultAndConsent() {
         fun checkForm(date:String,consent:Boolean=true)=googleFormIssue("abc","Anne","Paul","+237690000000",date,consent,LocalDate.parse("2026-12-13"))
         assertNull(checkForm("2008-12-13"))
