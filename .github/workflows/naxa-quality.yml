@@ -179,3 +179,31 @@ jobs:
           test "$ready" = true
           docker exec "$lab" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'select version();'
           docker exec "$lab" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f /repo/scripts/e2e/professional-activation-support-lab.sql
+
+  android-release-postgres-lab:
+    name: Android release ledger — disposable PostgreSQL 17
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Execute Android release ledger in isolated lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          lab="naxa-android-release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker rm -f "$lab" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$lab" --network none \
+            -e POSTGRES_PASSWORD=local-disposable-only \
+            -v "$GITHUB_WORKSPACE:/repo:ro" postgres:17
+          ready=false
+          for attempt in $(seq 1 60); do
+            echo "Android release PostgreSQL readiness $attempt/60"
+            if docker exec "$lab" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then ready=true; break; fi
+            sleep 1
+          done
+          test "$ready" = true
+          docker exec "$lab" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'select version();'
+          docker exec "$lab" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f /repo/scripts/e2e/android-release-ledger-lab.sql
