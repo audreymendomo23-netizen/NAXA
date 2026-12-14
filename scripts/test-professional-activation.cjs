@@ -50,3 +50,34 @@ test("setup only accepts the three personal fields, never old code or arbitrary 
   assert.equal(p.PROFESSIONAL_ACTIVATION.setupTtlSeconds, 300);
   assert.equal(p.PROFESSIONAL_ACTIVATION.maxAttempts, 5);
 });
+
+test("expired, exhausted and consumed activation records cannot produce another setup grant", () => {
+  const key = "synthetic-unit-test-key-not-for-production-123456";
+  const now = 1000000;
+  const record = { accountId: "synthetic-account", challengeId: "synthetic-challenge", revision: 1,
+    state: "issued", attempts: 0, codeExpiresAt: now + 600000, invitationExpiresAt: now + 259200000,
+    grantDigest: null, grantExpiresAt: null,
+    codeDigest: p.activationCodeDigest(key, "synthetic-account", "synthetic-challenge", "000123") };
+  assert.equal(p.decideCodeExchange(record, "000123", key, record.codeExpiresAt).ok, false);
+  let current = record;
+  for (let i=0;i<5;i++) {
+    const failure = p.decideCodeExchange(current, "000124", key, now);
+    assert.equal(failure.ok, false);
+    current = failure.next;
+  }
+  assert.equal(current.state, "locked");
+  assert.equal(current.codeDigest, null);
+  assert.equal(p.decideCodeExchange(current, "000123", key, now).ok, false);
+  const exchanged = p.decideCodeExchange(record, "000123", key, now);
+  assert.equal(exchanged.ok, true);
+  assert.equal(exchanged.next.codeDigest, null);
+  assert.equal(exchanged.next.state, "setup");
+  assert.equal(p.decideCodeExchange(exchanged.next, "000123", key, now).ok, false);
+  const fields = { identifier: "Jean237", password: "syntheticPassphrase", confirmation: "syntheticPassphrase" };
+  assert.equal(p.decideSetup(exchanged.next, exchanged.grant, fields, key, now+300000).ok, false);
+  const setup = p.decideSetup(exchanged.next, exchanged.grant, fields, key, now);
+  assert.equal(setup.ok, true);
+  assert.equal(setup.next.state, "applying");
+  assert.equal(setup.next.grantDigest, null);
+  assert.equal(p.decideSetup(setup.next, exchanged.grant, fields, key, now).ok, false);
+});
