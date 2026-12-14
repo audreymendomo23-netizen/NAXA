@@ -118,4 +118,17 @@ class NaxaNativeDeepLinksTest {
                 assertTrue(result is NaxaNativeDeepLink.Unsupported)
             }
     }
+    @Test fun invitationLinksRouteOnlyToTheVerifiedClientWorkspace() {
+        val token = "f21d9ad2-9c94-48ed-96bf-27cdb7891788"
+        for (kind in listOf("livreur", "personnel-examen")) {
+            val path = "/invitation/$kind?token=$token"
+            val result = NaxaNativeDeepLinks.resolve(path, "client")
+            assertTrue(result is NaxaNativeDeepLink.Invitation)
+            assertEquals(BuildConfig.NAXA_BASE_URL.trimEnd('/') + path, (result as NaxaNativeDeepLink.Invitation).raw)
+            for (workspace in listOf("guest", "admin", "pharmacy", "medical_exams", "partner")) {
+                assertTrue(NaxaNativeDeepLinks.resolve(path, workspace) is NaxaNativeDeepLink.Unsupported)
+            }
+            assertTrue(NaxaNativeDeepLinks.resolve("/invitation/$kind?token=invalid", "client") is NaxaNativeDeepLink.Unsupported)
+        }
+    }
 }
