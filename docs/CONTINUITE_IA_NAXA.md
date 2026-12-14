@@ -52,7 +52,7 @@ Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / P
 
 - CI précédente 49225270549 annulée ; aucun vert Web extrapolé.
 - Pointage personnel complémentaire pour Responsable, Pharmacien assistant, Caissier et Livreur : session individuelle distincte de la caisse, RPC serveur, affectation et périmètre actifs, propriétaire seul pour clôture, unicité et rapport automatique. Interface Web et Android via Notifications ; pas de pointage imposé aux patients. Autres univers et planning/pauses restent ouverts.
-- Rapports natifs Android via RPC de lecture autorisée, avec accès aux chiffres et analyse J'IA via endpoint Web/bearer commun. Analyse à la demande, pas d'enrichissement automatique persistant : liste fermée de chiffres, aucun nom/identifiant/note envoyé au fournisseur, repli local. Tests ajoutés. CI/Replay et livraison FCM non encore qualifiés. Aucune production modifiée. M6 point d'avancement non livré.
+- Rapports natifs Android via RPC de lecture autorisée, avec accès aux chiffres et analyse J'IA via endpoint Web/bearer commun. Analyse à la demande, pas d'enrichissement automatique persistant : liste fermée de chiffres, aucun nom/identifiant/note envoyé au fournisseur, repli local. Tests ajoutés. Replay : migration appliquée et test transactionnel de pointage complémentaire PASS (responsable, livreur, caisses selon fixtures actives ; exclusion client, refus intercompte et doublons, deux rapports par service). Pharmacien assistant sans fixture dédiée. CI et livraison FCM non encore qualifiées. Aucune production modifiée. M6 point d'avancement non livré.
 
 ## 14 décembre 2026 · J'IA 360° — seconde exécution, rapports événementiels de service
 
