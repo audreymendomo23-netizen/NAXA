@@ -134,6 +134,10 @@ class NativeNotificationsRepository(private val tokenStore: SecureTokenStore) {
         if(id==null)serviceRpc("naxa_personal_attendance_start")
         else { require(isNaxaUuid(id));check(serviceRpc("naxa_personal_attendance_end",JSONObject().put("p_session",id)).trim()=="true") }
     }
+    suspend fun acknowledgeServiceReport(id:String):Boolean {
+        require(isNaxaUuid(id))
+        return serviceRpc("naxa_service_report_ack",JSONObject().put("p_report",id)).trim()=="true"
+    }
     suspend fun serviceReport(id:String):JSONObject {
         require(isNaxaUuid(id))
         return JSONObject(serviceRpc("naxa_service_report_read",JSONObject().put("p_report",id)))
