@@ -1,0 +1,91 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { transformSync } = require("esbuild");
+const Module = require("node:module");
+const base = path.resolve(__dirname, "..");
+const scheduler = () => import("../cloudflare/email-scheduler.mjs");
+const enabled = { NAXA_EMAIL_CRON_ENABLED: "true", CRON_SECRET: "test-only" };
+const event = { cron: "*/5 * * * *" };
+const quiet = { log() {} };
+test("scheduled email defaults to disabled and skips other cron", async () => {
+  const { runEmailSchedule } = await scheduler();
+  const handler = { fetch() { throw Error("unexpected dispatch"); } };
+  assert.deepEqual(await runEmailSchedule(handler, event, {}, {}, quiet), { skipped: true });
+  assert.deepEqual(await runEmailSchedule(handler, { cron: "0 * * * *" }, enabled, {}, quiet), { skipped: true });
+  await assert.rejects(runEmailSchedule(handler, event, { NAXA_EMAIL_CRON_ENABLED: "true" }, {}, quiet), /missing runtime secret/);
+});
+test("scheduled email uses existing route and authenticates without Vercel", async () => {
+  const { runEmailSchedule } = await scheduler();
+  const handler = { async fetch(request) {
+    assert.equal(request.url, "https://naxa-plus.naxa-home.workers.dev/api/cron/validite");
+    assert.equal(request.headers.get("Authorization"), "Bearer test-only");
+    assert.equal(request.headers.has("x-vercel-protection-bypass"), false);
+    return Response.json({ contract: "naxa-email-worker-v2", claimed: 2, sent: 1, retried: 1, dead: 0, syncErrors: [], deliveryErrors: [] });
+  }};
+  assert.equal((await runEmailSchedule(handler, event, enabled, {}, quiet)).sent, 1);
+  await assert.rejects(runEmailSchedule({ fetch: async () => Response.json({ error: "Unauthorized" }, { status: 401 }) }, event, enabled, {}, quiet), /invalid worker contract/);
+});
+test("scheduled email never reports partial results as successful", async () => {
+  const { runEmailSchedule } = await scheduler();
+  const handler = { fetch: async () => Response.json({ contract: "naxa-email-worker-v2", claimed: 1, sent: 0, retried: 0, dead: 0, syncErrors: [], deliveryErrors: ["finish"] }, { status: 207 }) };
+  await assert.rejects(runEmailSchedule(handler, event, enabled, {}, quiet), /incomplete dispatch/);
+});
+function loadRoute(db) {
+  const name = path.join(base, "src/app/api/cron/validite/route.ts");
+  const code = transformSync(fs.readFileSync(name, "utf8"), { loader: "ts", format: "cjs", target: "node20" }).code;
+  const m = new Module(name, module);
+  m.filename = name;
+  m.require = id => {
+    if (id === "next/server") return { NextResponse: { json: (body, opts) => Response.json(body, opts) } };
+    if (id === "@/lib/supabase/server") return { supabaseAdmin: () => db };
+    throw Error("unexpected module: " + id);
+  };
+  m._compile(code, name);
+  return m.exports;
+}
+test("email probe is authenticated, non-mutating, and strips secrets on Google redirect", async t => {
+  const old = { ...process.env };
+  const originalFetch = global.fetch;
+  t.after(() => {
+    for (const k of ["CRON_SECRET", "GOOGLE_APPS_SCRIPT_URL", "GOOGLE_APPS_SCRIPT_SECRET"]) {
+      if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k];
+    }
+    global.fetch = originalFetch;
+  });
+  process.env.CRON_SECRET = "test-cron";
+  process.env.GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/test/exec";
+  process.env.GOOGLE_APPS_SCRIPT_SECRET = "test-google";
+  const rpcCalls = [];
+  const { GET } = loadRoute({ rpc: async (name) => { rpcCalls.push(name); return { data: false, error: null }; } });
+  const url = "https://naxa-plus.naxa-home.workers.dev/api/cron/validite?probe=1";
+  const auth = { headers: { Authorization: "Bearer test-cron" } };
+  let calls = 0;
+  global.fetch = async (url, init) => {
+    calls++;
+    if (calls === 1) {
+      assert.equal(init.method, "POST");
+      assert.equal(init.redirect, "manual");
+      assert.deepEqual(JSON.parse(init.body), { secret: "test-google" });
+      return new Response(null, { status: 302, headers: { location: "https://script.googleusercontent.com/macros/echo?test=1" } });
+    }
+    assert.equal(init.method, "GET");
+    assert.equal(init.body, undefined);
+    assert.equal(init.headers, undefined);
+    return Response.json({ sent: false, error: "invalid_request" });
+  };
+  assert.equal((await GET(new Request(url))).status, 401);
+  assert.equal(calls, 0);
+  const probe = await GET(new Request(url, auth));
+  assert.equal(probe.status, 200);
+  assert.deepEqual(await probe.json(), { contract: "naxa-email-worker-v2", mode: "probe", ok: true, gatewayReady: true, databaseReady: true });
+  assert.deepEqual(rpcCalls, ["naxa_verify_posology_cron_secret"]);
+  global.fetch = async () => new Response(null, { status: 307, headers: { location: "https://example.com/" } });
+  const refused = await GET(new Request(url.replace("?probe=1", ""), auth));
+  assert.equal(refused.status, 503);
+  assert.equal(rpcCalls.length, 1);
+  global.fetch = async () => Response.json({ sent: false, error: "unauthorized" });
+  assert.equal((await GET(new Request(url.replace("?probe=1", ""), auth))).status, 503);
+  assert.equal(rpcCalls.length, 1);
+});
