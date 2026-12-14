@@ -1,3 +1,4 @@
+import { queueConfirmedWelcome } from "@/lib/email/queue-welcome";
 import { androidPartner } from "@/lib/supabase/android-partner";
 import { NextResponse } from "next/server";
 import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
@@ -198,6 +199,9 @@ export async function GET(request: Request) {
     }
     activePharmacyId = pharmacyId;
   }
+
+  // Verified bearer user, recent confirmation only; durable server-side idempotency.
+  if (profile.age_verified === true) await queueConfirmedWelcome(auth.user);
 
   return NextResponse.json(
     {
