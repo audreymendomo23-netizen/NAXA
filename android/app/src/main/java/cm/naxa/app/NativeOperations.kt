@@ -192,6 +192,41 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
             "user_id" to "eq."+scopeId()).singleOrNull() ?: JSONObject()
     }
 
+    suspend fun backupAddressForRestore(): JSONObject {
+        checkPatient()
+        require(profile.activeWorkspace=="client" && profile.effectiveRole=="client")
+        return lookup("client_preferences","user_id,adresse_defaut,ville_defaut,quartier,repere_defaut,latitude_defaut,longitude_defaut,updated_at",
+            "user_id" to "eq."+profile.userId).single().also {
+            require(it.getString("user_id")==profile.userId)
+            require(it.getString("updated_at").isNotBlank())
+        }
+    }
+
+    // Compare-and-set in one server UPDATE, under the existing caller JWT and RLS.
+    // Never create a missing record or silently overwrite geocoded addresses.
+    suspend fun restoreBackupAddress(expected:JSONObject, archived:JSONObject) {
+        checkPatient()
+        require(profile.activeWorkspace=="client" && profile.effectiveRole=="client")
+        require(expected.getString("user_id")==profile.userId)
+        require(expected.isNull("latitude_defaut") && expected.isNull("longitude_defaut"))
+        val fields=backupAddressFields(archived)
+        val url=BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/client_preferences")
+            .addQueryParameter("user_id","eq."+profile.userId)
+            .addQueryParameter("updated_at","eq."+expected.getString("updated_at"))
+            .addQueryParameter("latitude_defaut","is.null").addQueryParameter("longitude_defaut","is.null")
+            .addQueryParameter("select","user_id,adresse_defaut,ville_defaut,quartier,repere_defaut")
+        // Also compare every address field, so even a writer that forgot updated_at cannot be overwritten.
+        fields.keys().asSequence().forEach { field ->
+            url.addQueryParameter(field,if(expected.isNull(field))"is.null" else "eq."+expected.getString(field))
+        }
+        val body=JSONObject(fields.toString()).put("updated_at",java.time.Instant.now().toString())
+        val saved=JSONArray(execute(Request.Builder().url(url.build()).header("Prefer","return=representation")
+            .patch(body.toString().toRequestBody("application/json".toMediaType())))).marketRecords().singleOrNull()
+            ?: throw IOException("L’adresse a changé ou n’existe plus. Actualisez l’aperçu.")
+        require(saved.getString("user_id")==profile.userId)
+        fields.keys().asSequence().forEach { require(saved.getString(it)==fields.getString(it)) }
+    }
+
     suspend fun saveAddress(address: String, city: String, area: String, landmark: String) {
         checkPatient()
         require(address.trim().length in 5..200 && city.trim().length in 2..100 && area.length <= 100 && landmark.length <= 180)

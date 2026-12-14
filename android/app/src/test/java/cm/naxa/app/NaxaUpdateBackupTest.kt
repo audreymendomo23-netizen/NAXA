@@ -65,6 +65,16 @@ class NaxaUpdateBackupTest {
         assertTrue(runCatching{NaxaPersonalArchive.seal(expanded,phrase)}.isFailure)
         assertTrue(runCatching{NaxaPersonalArchive.snapshot(profile,owner,JSONObject().put("adresse_defaut","x".repeat(201)))}.isFailure)
     }
+    @Test fun restoreAddressRejectsUnexpectedFieldsAndBlankAddresses(){
+        val row=JSONObject().put("adresse_defaut"," Rue test ").put("ville_defaut","Douala").put("quartier","").put("repere_defaut","")
+        assertEquals("Rue test",backupAddressFields(row).getString("adresse_defaut"))
+        assertTrue(runCatching{backupAddressFields(JSONObject(row.toString()).put("latitude_defaut",4))}.isFailure)
+        assertTrue(runCatching{backupAddressFields(JSONObject(row.toString()).put("adresse_defaut",""))}.isFailure)
+        assertTrue(driveRetryableRead("GET",429))
+        assertTrue(driveRetryableRead("GET",503))
+        assertFalse(driveRetryableRead("POST",503))
+        assertFalse(driveRetryableRead("GET",401))
+    }
     @Test fun reusedDriveLimitsAreKept(){
         assertEquals("https://www.googleapis.com/auth/drive.file",naxaBackupDriveScope)
         val drive=NaxaBackupDriveClient(owner)

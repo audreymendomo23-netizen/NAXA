@@ -37,6 +37,8 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
         validateSession()
         ops.ownProfile()
     },addressSnapshot=if(client){{ validateSession();ops.address().also{validateSession()} }}else null,
+    addressCurrent=if(client){{ validateSession();ops.backupAddressForRestore().also{validateSession()} }}else null,
+    restoreAddress=if(client){{expected,archived->validateSession();ops.restoreBackupAddress(expected,archived)}}else null,
     restoreNames=if(client){
         {first:String,last:String->ops.rename(first,last)}
     }else null)
@@ -44,7 +46,8 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
 
 @Composable
 internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspend ()->JSONObject,
-    restoreNames:(suspend (String,String)->Unit)?=null,addressSnapshot:(suspend ()->JSONObject)?=null){
+    restoreNames:(suspend (String,String)->Unit)?=null,addressSnapshot:(suspend ()->JSONObject)?=null,
+    addressCurrent:(suspend ()->JSONObject)?=null,restoreAddress:(suspend (JSONObject,JSONObject)->Unit)?=null){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val drive=remember(owner){NaxaBackupDriveClient(owner)}
@@ -60,6 +63,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
     var selected by remember(owner){mutableStateOf<String?>(null)}
     var last by remember(owner){mutableStateOf("")}
     var includeAddress by remember(owner,addressSnapshot!=null){mutableStateOf(false)}
+    var addressBefore by remember(owner,selected){mutableStateOf<JSONObject?>(null)}
     fun run(block:suspend ()->Unit){
         if(busy||pending)return
         busy=true;notice=""
@@ -70,7 +74,9 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                 token?.let{authorization.clearToken(ClearTokenRequest.builder().setToken(it).build())}
                 token=null;files=emptyList();preview=null;selected=null
                 notice="Reconnectez Google Drive."
-            }catch(_:Exception){notice="Opération non confirmée. Vérifiez votre connexion ou votre phrase secrète."}
+            }catch(_:NaxaBackupDriveQuota){notice="Quota Google Drive atteint. Libérez de l’espace ou réessayez plus tard."}
+            catch(_:NaxaBackupDriveTemporary){notice="Google Drive temporairement indisponible. Actualisez les archives avant un nouvel envoi."}
+            catch(_:Exception){notice="Opération non confirmée. Vérifiez votre connexion, votre phrase secrète ou actualisez l’aperçu."}
             finally{password="";confirm="";busy=false}
         }
     }
@@ -159,7 +165,24 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     listOf("adresse_defaut","ville_defaut","quartier","repere_defaut").forEach{field->
                         address.getString(field).takeIf{it.isNotBlank()}?.let{Text(it)}
                     }
-                    Text("Aperçu uniquement : la restauration automatique de l’adresse n’est pas encore disponible.")
+                    if(addressCurrent!=null && restoreAddress!=null){
+                        OutlinedButton(enabled=!busy,onClick={run{
+                            addressBefore=null;live()
+                            backupAddressFields(address)
+                            val current=addressCurrent()
+                            require(current.isNull("latitude_defaut")&&current.isNull("longitude_defaut"))
+                            addressBefore=current
+                        }}){Text("Comparer avec mon adresse actuelle")}
+                        addressBefore?.let{before->
+                            AlertDialog(onDismissRequest={addressBefore=null},title={Text("Confirmer la restauration de l’adresse ?")},
+                                text={Column{
+                                    Text("Adresse actuelle : "+before.optString("adresse_defaut")+" · "+before.optString("ville_defaut")+" · "+before.optString("quartier")+" · "+before.optString("repere_defaut"))
+                                    Text("Adresse sauvegardée : "+address.optString("adresse_defaut")+" · "+address.optString("ville_defaut")+" · "+address.optString("quartier")+" · "+address.optString("repere_defaut"))
+                                    Text("Aucune commande passée ni donnée médicale ne sera modifiée. Une adresse géocodée ou modifiée depuis l’aperçu ne peut pas être écrasée.")
+                                }},confirmButton={TextButton(onClick={addressBefore=null;run{live();restoreAddress(before,address);preview=null;selected=null;notice="Adresse restaurée après contrôle de conflit."}}){Text("Confirmer")}},
+                                dismissButton={TextButton(onClick={addressBefore=null}){Text("Annuler")}})
+                        }
+                    }
                 }
                 if(restoreNames!=null){
                     val records=archive.getJSONObject("records")

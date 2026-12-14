@@ -33,7 +33,10 @@ internal fun naxaBackupDriveToken(result:AuthorizationResult):String {
 }
 internal data class NaxaBackupDriveFile(val id:String,val name:String,val size:Long,val created:String)
 internal class NaxaBackupDriveExpired:IllegalStateException("Google authorization expired")
-internal open class NaxaBackupDriveClient(owner:String,private val connection:(URL)->HttpURLConnection={it.openConnection() as HttpURLConnection}) {
+internal class NaxaBackupDriveQuota:IllegalStateException("Google Drive quota")
+internal class NaxaBackupDriveTemporary:java.io.IOException("Google Drive temporarily unavailable")
+internal fun driveRetryableRead(method:String,status:Int)=method=="GET" && (status==408||status==429||status in 500..599)
+internal open class NaxaBackupDriveClient(owner:String,private val connection:(URL)->HttpURLConnection={it.openConnection() as HttpURLConnection},private val pause:(Long)->Unit={Thread.sleep(it)}) {
     init { require(isNaxaUuid(owner)) }
     private val namespace=java.security.MessageDigest.getInstance("SHA-256").digest(owner.lowercase().toByteArray()).joinToString(""){"%02x".format(it)}
     private val folderMarker="backup-folder-v1-"+namespace
@@ -52,6 +55,8 @@ internal open class NaxaBackupDriveClient(owner:String,private val connection:(U
     }
     private fun request(token:String,url:String,method:String="GET",type:String?=null,body:ByteArray?=null,max:Int=2*1024*1024):ByteArray {
         require(token.isNotBlank()&&token.length<=8192&&!token.any{it.isWhitespace()})
+        var attempt=0
+        while(true){
         val c=connection(URL(url))
         try {
             c.instanceFollowRedirects=false;c.connectTimeout=15000;c.readTimeout=30000;c.requestMethod=method
@@ -59,9 +64,20 @@ internal open class NaxaBackupDriveClient(owner:String,private val connection:(U
             if(body!=null){c.doOutput=true;c.setRequestProperty("Content-Type",requireNotNull(type));c.setFixedLengthStreamingMode(body.size);c.outputStream.use{it.write(body)}}
             val status=c.responseCode
             if(status==401)throw NaxaBackupDriveExpired()
+            if(status==403){
+                val detail=c.errorStream?.let{runCatching{bounded(it,65536).toString(Charsets.UTF_8)}.getOrNull()}.orEmpty()
+                if(listOf("storageQuotaExceeded","dailyLimitExceeded","quotaExceeded").any{detail.contains(it)})throw NaxaBackupDriveQuota()
+                if(detail.contains("rateLimitExceeded")||detail.contains("userRateLimitExceeded"))throw NaxaBackupDriveTemporary()
+            }
+            if(driveRetryableRead(method,status)||status==429||status in 500..599)throw NaxaBackupDriveTemporary()
             require(status in 200..299)
             return bounded(c.inputStream,max)
+        }catch(e:java.io.IOException){
+            if(method!="GET"||attempt>=2)throw e
+            attempt++
         }finally{c.disconnect()}
+        pause(attempt*1000L)
+        }
     }
     private fun json(token:String,url:String,method:String="GET",type:String?=null,body:ByteArray?=null)=JSONObject(request(token,url,method,type,body).toString(Charsets.UTF_8))
     private fun query(token:String,q:String):List<JSONObject>{
