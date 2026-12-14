@@ -24,6 +24,14 @@ Ajout du mode optionnel au scheduler : commit 260d8f83bfad77d7a0eba2bf9d90d74caf
 
 Run initial 49266325757 : sonde publique réussie, dry-run annulé par concurrence lors de la nouvelle révision. Nouveau run 49266812343 (Cloudflare) et 49266812189 (qualité) déclenchés sur 43fe9d3d10e22619c3a1698d64a98cde946aae02, en file au relevé. Pas de déploiement de ce nouveau diagnostic attesté, ni de résultat authentifié.
 
+## 14 décembre 2026 · Qualification OpenNext/Wrangler VERT — diagnostic e-mail
+
+- Run Cloudflare 49266812343 sur SHA 43fe9d3d10e22619c3a1698d64a98cde946aae02 : 2/2 jobs réussis. Job 151574589120 : logs contrôlés, 746 tests passés, 0 échec/annulation/skip, dont test 208 du diagnostic sans dispatch avec les deux flags ; OpenNext build complete et Wrangler 4.164.0 dry-run réussi, aucun upload réel. Job 151574588530 : GET public anonyme, 401 et contrat v2 confirmés. Preuve https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49266812343.
+- Bundle 20579.29 KiB non compressés (~20,1 MiB), gzip 3843.47 KiB ; limite Cloudflare 64 MiB non compressés tous plans depuis 04/09/2026 (https://developers.cloudflare.com/changelog/post/2026-09-04-increased-worker-size-limit/). Taille compatible Free ; CPU réel, quotas, startup et exécution planifiée non qualifiés.
+- CI générale 49266812189 : job principal annulé par concurrence, pas un échec démontré ; run 49267089950 en cours au relevé, 2 jobs secondaires réussis. La preuve de build/tests du run Cloudflare est indépendante.
+- Vérification accès : statuts GitHub des SHA 43fe9d3 et 1972123 vides ; API deployments indisponible via connecteur ; navigateur connecté inaccessible depuis cette session (contexte navigateur d'origine requis). Aucun accès admin gratuit Cloudflare disponible ; aucune preuve que le nouveau scheduler soit déployé. Le 401 prouve la route v2, pas la révision du scheduler. Ne pas confondre dry-run et publication.
+- **Reprise exacte :** publier le Worker existant naxa-plus depuis main (révision contenant 43fe9d3), vérifier le cron */5 et configurer temporairement NAXA_EMAIL_PROBE_ENABLED=true (Text), maintenir NAXA_EMAIL_CRON_ENABLED=false. Relever les seuls indicateurs NAXA email probe dans Observability/Logs : HTTP 200, contractReady, gatewayReady, databaseReady tous true ; aucun secret ni destinataire. Une fois le diagnostic attesté, désactiver le probe, examiner les producteurs et la réception contrôlée avant GO. Ne pas activer l'envoi ni modifier Supabase avant qualification. Aucun e-mail ni service payant introduit.
+
 ## Repli sans Vercel
 Désactiver NAXA_EMAIL_CRON_ENABLED. Conserver la file et les clés d'idempotence, corriger la cause et requalifier le Worker avant reprise. Ne pas réactiver automatiquement l'ancien déclencheur ni effacer les files. Un HTTP 207 n'est jamais une clôture réussie.
 
