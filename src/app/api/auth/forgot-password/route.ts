@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { isFinalizedNaxaProfile } from "@/lib/auth/finalized-profile";
+import { recoveryIdentity, resolveRecoveryEmail } from "@/lib/auth/recovery-identity";
 import { rateLimit, tooManyAttempts, trustedRequestIp } from "@/lib/pharmacie-rate-limit";
 
-const GENERIC = "Si ce nom d'utilisateur existe, un code OTP a été envoyé à l'adresse e-mail associée.";
-const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+const GENERIC = "Si un compte correspond à ces informations, un code OTP a été envoyé à l'adresse e-mail associée.";
 
 function genericResponse() {
   return NextResponse.json(
@@ -21,38 +20,22 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const username = String(body?.username ?? "").trim().toLowerCase();
-    if (!USERNAME_PATTERN.test(username)) return genericResponse();
+    const identity = recoveryIdentity(body);
+    if (!identity) return genericResponse();
 
     // Limit by source IP before account lookup to reduce account enumeration.
     const ip = trustedRequestIp(request);
     const ipGate = await rateLimit("ip_password_reset", ip, "attempt", 5, 600, 60, 900);
     if (!ipGate.allowed) return tooManyAttempts(ipGate.retryAfter);
 
+    const accountGate = await rateLimit("password_reset_identity", identity, "attempt", 5, 600, 60, 900);
+    if (!accountGate.allowed) return tooManyAttempts(accountGate.retryAfter);
+    const email = await resolveRecoveryEmail(identity);
+    if (!email) return genericResponse();
     const admin = supabaseAdmin();
-    const { data: profile, error: profileError } = await admin
-      .from("profiles")
-      .select("id, username")
-      .eq("username", username)
-      .maybeSingle();
-
-    if (profileError) {
-      console.error("NAXA_PASSWORD_RESET_PROFILE_LOOKUP_FAILED");
-      return NextResponse.json(
-        { ok: false, error: "Service momentanément indisponible. Réessayez." },
-        { status: 503, headers: { "Cache-Control": "no-store" } },
-      );
-    }
-
-    if (!profile) return genericResponse();
-
-    const { data: userData, error: userError } = await admin.auth.admin.getUserById(profile.id);
-    if (userError || !userData.user?.email || !isFinalizedNaxaProfile(profile, userData.user)) {
-      return genericResponse();
-    }
 
     const { error } = await admin.auth.signInWithOtp({
-      email: userData.user.email,
+      email,
       options: { shouldCreateUser: false },
     });
     if (error) {
