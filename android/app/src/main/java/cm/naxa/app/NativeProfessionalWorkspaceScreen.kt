@@ -352,10 +352,12 @@ internal fun NativeProfessionalWorkspaceScreen(
     }
     val extra = additionalRegisters(workspace,profile.effectiveRole)
     val plan = workspace == "pharmacy" && profile.effectiveRole in setOf("promoteur","comptable")
+    val fiscal = workspace == "pharmacy" && profile.effectiveRole in setOf("promoteur","comptable")
     val subscriptions = workspace == "partner" && profile.effectiveRole in setOf("owner","partenaire","partner","promoteur")
     val definition = base.copy(pages = base.pages + extra.keys.map { NativeWorkspacePage(it, emptyList()) } +
         (if (plan) listOf(NativeWorkspacePage("Plan comptable",emptyList())) else emptyList()) +
-        (if (subscriptions) listOf(NativeWorkspacePage("Mon abonnement",emptyList())) else emptyList()))
+        (if (subscriptions) listOf(NativeWorkspacePage("Mon abonnement",emptyList())) else emptyList()) +
+        (if (fiscal) listOf(NativeWorkspacePage("Fiscalité",emptyList())) else emptyList()))
     var selectedPage by rememberSaveable { mutableIntStateOf(0) }
     val pageIndex = selectedPage.coerceIn(0, definition.pages.lastIndex)
     val page = definition.pages[pageIndex]
@@ -397,6 +399,10 @@ internal fun NativeProfessionalWorkspaceScreen(
                 }
                 val scoped = remember(operations, office) {
                     if (office == null) operations else NativeOperations(authRepository, profile.copy(activePharmacyId = office.getString("id")))
+                }
+                if (fiscal && page.title=="Fiscalité") {
+                    key(scoped) { NaxaFiscalDashboard(scoped) }
+                    return@SaveableStateProvider
                 }
                 if (subscriptions && page.title == "Mon abonnement") {
                     SubscriptionPage(scoped)

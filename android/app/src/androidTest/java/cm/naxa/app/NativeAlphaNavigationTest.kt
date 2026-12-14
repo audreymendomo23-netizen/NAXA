@@ -143,10 +143,16 @@ class NativeAlphaNavigationTest {
             }
             reach("Continuer en visiteur").click()
             requireNotNull(device.wait(Until.findObject(By.textContains("Rechercher un médicament")), 15000))
-            reach("Parapharmacie").click()
+            fun openUniverse(label:String){
+                val menu=requireNotNull(device.wait(Until.findObject(By.desc("Ouvrir le menu")),10000))
+                menu.click()
+                reach(label).click()
+            }
+            openUniverse("Parapharmacie")
             requireNotNull(device.wait(Until.findObject(By.text("Se connecter pour poursuivre")), 15000))
             device.pressBack()
-            reach("Bébé & Maman").click()
+            requireNotNull(device.wait(Until.findObject(By.desc("Ouvrir le menu")),15000))
+            openUniverse("Bébé & Maman")
             requireNotNull(device.wait(Until.findObject(By.text("Se connecter pour poursuivre")), 15000))
             device.pressBack()
         }

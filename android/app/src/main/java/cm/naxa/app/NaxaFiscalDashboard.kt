@@ -1,0 +1,59 @@
+package cm.naxa.app
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+@Composable
+internal fun NaxaFiscalDashboard(ops:NativeOperations){
+    val pharmacy=ops.profile.activePharmacyId
+    var result by remember(pharmacy){mutableStateOf<JSONObject?>(null)}
+    var failed by remember(pharmacy){mutableStateOf(false)}
+    var retry by remember(pharmacy){mutableIntStateOf(0)}
+    LaunchedEffect(pharmacy,retry){
+        result=null;failed=false
+        try{
+            require(pharmacy!=null&&isNaxaUuid(pharmacy))
+            val live=requireNotNull(ops.auth.restoreSession())
+            require(live.userId==ops.profile.userId&&live.effectiveRole==ops.profile.effectiveRole&&live.effectiveRole in setOf("promoteur","comptable"))
+            val token=ops.auth.currentAccessToken()
+            val url=BuildConfig.NAXA_BASE_URL.trimEnd('/').toHttpUrl().newBuilder().addPathSegments("api/v1/fiscal/dossier").addQueryParameter("pharmacy",pharmacy).build()
+            val value=withContext(Dispatchers.IO){
+                val http=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(20,TimeUnit.SECONDS).build()
+                http.newCall(Request.Builder().url(url).header("Authorization","Bearer "+token).build()).execute().use{r->
+                    require(r.isSuccessful);JSONObject(requireNotNull(r.body).string())
+                }
+            }
+            require(value.getString("pharmacy")==pharmacy)
+            result=value
+        }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Text("Fiscalité & Conformité 360°",style=MaterialTheme.typography.headlineSmall)
+        Text("Pièces administratives déjà enregistrées. Leur statut ne constitue pas une homologation fiscale.")
+        if(failed){Text("Dossier indisponible ou accès non autorisé.");OutlinedButton(onClick={retry++}){Text("Réessayer")}}
+        else if(result==null)LinearProgressIndicator(Modifier.fillMaxWidth())
+        else{
+            val docs=requireNotNull(result).getJSONArray("documents").marketRecords()
+            listOf("niu" to "Immatriculation / NIU","registre_commerce" to "RCCM","attestation_non_redevance" to "Attestation fiscale (type à confirmer)","existence_legale" to "Existence légale","plan_localisation" to "Localisation").forEach{(kind,label)->
+                val row=docs.firstOrNull{it.optString("type_document")==kind}
+                OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+                    Text(label,style=MaterialTheme.typography.titleMedium)
+                    Text(when(row?.optString("statut_validation")){"valide"->"Pièce validée dans le dossier administratif";"rejete"->"Pièce rejetée";"en_attente"->"Validation en attente";else->"Aucune pièce enregistrée"})
+                }}
+            }
+            Text("Régime, centre fiscal, dates de validité, extraction OCR et émission fiscale : qualification complémentaire requise.")
+        }
+    }
+}
