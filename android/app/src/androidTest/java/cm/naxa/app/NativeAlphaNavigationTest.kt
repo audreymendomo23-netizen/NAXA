@@ -1,5 +1,7 @@
 package cm.naxa.app
 
+import android.content.Intent
+import android.net.Uri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,6 +29,34 @@ class NativeAlphaNavigationTest {
             visible("Retour à la connexion").click()
             visible("Continuer en visiteur").click()
             visible("Rechercher un médicament")
+        }
+    }
+    @Test fun invitationIntentFromCloudflareSurvivesGuestTransition() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val device = UiDevice.getInstance(instrumentation)
+        SecureTokenStore(context).clear()
+        AgeGateStore(context).declareAdult()
+        require(BuildConfig.NAXA_BASE_URL == "https://naxa-plus.naxa-home.workers.dev")
+        val token = "f21d9ad2-9c94-48ed-96bf-27cdb7891788"
+        for (kind in listOf("livreur", "personnel-examen")) {
+            val url = Uri.parse(BuildConfig.NAXA_BASE_URL + "/invitation/$kind?token=$token")
+            val intent = Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE)
+                .setPackage(context.packageName)
+            val resolved = requireNotNull(context.packageManager.resolveActivity(intent, 0))
+            require(resolved.activityInfo.name == MainActivity::class.java.name)
+            intent.setClassName(context.packageName, resolved.activityInfo.name)
+            ActivityScenario.launch<MainActivity>(intent).use {
+                fun visible(label: String) = requireNotNull(device.wait(Until.findObject(By.textContains(label)), 20000)) {
+                    "Écran attendu introuvable pour $label"
+                }
+                visible("Continuer en visiteur").click()
+                visible("Connectez-vous avec l’adresse destinataire pour ouvrir votre invitation.")
+                device.pressBack()
+                // The parser must not route a guest to a privileged acceptance screen.
+                require(!device.hasObject(By.textContains("Accepter · Livreur")))
+                require(!device.hasObject(By.textContains("Accepter · Personnel")))
+            }
         }
     }
 }
