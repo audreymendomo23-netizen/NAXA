@@ -19,8 +19,8 @@ begin
    select p.id,c.pharmacie_id,c.id into u,ph,till from public.caisses c join public.profiles p on p.pharmacie_id=c.pharmacie_id where c.actif and p.actif and p.fonction_interne='caisse' and not exists(select 1 from public.caisses_sessions s where s.caisse_id=c.id and s.cloture_at is null) limit 1;
    if u is null then raise exception 'Missing cashier fixture'; end if;
    perform set_config('request.jwt.claim.sub',u::text,true);
-   insert into public.caisses_sessions(id,caisse_id,ouvert_par,ouvert_at,fond_initial) values(sid,till,u,now()-interval '1 hour',1000);
-   update public.caisses_sessions set cloture_at=now(),cloture_par=u,total_theorique=1000,total_compte=1000,ecart=0 where id=sid;
+   sid:=public.caisse_ouvrir(till,1000);
+   perform public.caisse_cloturer(sid,1000,null::text);
   end if;
   select count(*) into n from private.naxa_service_reports where source_id=sid and source_kind=k;
   if n<>2 then raise exception 'Missing reports for %',k; end if;
