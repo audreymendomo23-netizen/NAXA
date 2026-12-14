@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
 @Serializable internal data class ModuleRoute(val id: String, val section: String = "") : NavKey
 @Serializable internal data object ClientCreditRoute : NavKey
 @Serializable internal data object DisplayRoute : NavKey
+@Serializable internal data object BackupRoute : NavKey
 @Serializable internal data object HelpRoute : NavKey
 @Serializable internal data object WorkspaceRoute : NavKey
 @Serializable internal data class MarketRoute(val market: Market,val receipt:String="") : NavKey
@@ -425,6 +426,7 @@ private fun NaxaRoot(
                             },
                             profile = profile,
                             onOpenFile = { open(PatientFileRoute(it)) },
+                            onOpenBackup = { if(currentProfile!=null) open(BackupRoute) },
                             clientHistory = clientHistory,
                             creditRepository = remember(repository) { NativePatientCreditRepository(repository) },
                             catalogue = catalogue,
@@ -489,7 +491,7 @@ private fun NaxaRoot(
                                 entry<WorkspaceRoute> {
                                     val links = availableModules(currentProfile).map { (id, label) ->
                                         WorkspaceAction(label) { open(ModuleRoute(id)) }
-                                    }
+                                    } + WorkspaceAction("Sauvegarde Google Drive") { open(BackupRoute) }
                                     androidx.compose.runtime.CompositionLocalProvider(LocalModules provides links) {
                                         workspace(patientCart)
                                     }
@@ -500,6 +502,10 @@ private fun NaxaRoot(
                                     else LaunchedEffect(route) { goBack() }
                                 }
                                 entry<HelpRoute> { NativeHelp(::goBack) }
+                                entry<BackupRoute> {
+                                    val ops=remember(repository,currentProfile){NativeOperations(repository,currentProfile)}
+                                    NaxaBackupPanel(ops,::goBack)
+                                }
                                 entry<DisplayRoute> {
                                     Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
                                         TextButton(::goBack) { Text("Retour") }
@@ -573,7 +579,10 @@ private fun NaxaRoot(
                                 }
                                 entry<StaffProfileRoute> {
                                     val ops = remember(repository,currentProfile) { NativeOperations(repository,currentProfile) }
-                                    ProfessionalProfile(ops,::goBack)
+                                    Column(Modifier.fillMaxSize()) {
+                                        TextButton({open(BackupRoute)},modifier=Modifier.fillMaxWidth()){Text("Sauvegarde Google Drive")}
+                                        Box(Modifier.weight(1f)){ProfessionalProfile(ops,::goBack)}
+                                    }
                                 }
                                 entry<SupportRoute> {
                                     Box(Modifier.navigationBarsPadding()) {
@@ -726,6 +735,7 @@ private fun NativeHome(
     ops: NativeOperations?,
     onMarket: (Market) -> Unit,
     onOpenFile: (PatientSection) -> Unit,
+    onOpenBackup: () -> Unit,
     profile: NaxaProfile?,
     clientHistory: ClientHistoryRepository,
     creditRepository: NativePatientCreditRepository,
@@ -891,6 +901,7 @@ private fun NativeHome(
                     } else {
                         Text("Votre compte", style = MaterialTheme.typography.titleLarge)
                         PatientShortcuts(onOpenFile)
+                        OutlinedButton(onClick=onOpenBackup,modifier=Modifier.fillMaxWidth()){Text("Sauvegarde Google Drive")}
                         AppearanceButton(expanded = true)
                         NativeNotificationSettings(fcmRegistration, profile.userId)
                         TextButton(onClick = onLogout) { Text("Se déconnecter") }
