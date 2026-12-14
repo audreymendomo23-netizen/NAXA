@@ -55,7 +55,10 @@ private class AccountSession : CookieJar {
         client.newCall(request.build()).execute().use { response ->
             val result = JSONObject(response.body?.string().orEmpty())
             if (!response.isSuccessful || !result.optBoolean("ok", true)) {
-                throw AccountFailure(result.optString("error", "Vérifiez vos informations."))
+                val code = result.optString("error_code", result.optString("code"))
+                val message = result.optString("error", "Vérifiez vos informations.")
+                throw AccountFailure(if (code == "AGE_VERIFICATION_REQUIRED" || message.contains("majorité", ignoreCase = true) || message.contains("18 ans"))
+                    "Les informations du compte ne permettent pas de poursuivre." else message)
             }
             result
         }
@@ -66,6 +69,7 @@ private enum class AccountStep { DETAILS, CODE, PASSWORD, FINALIZE, DONE }
 
 @Composable
 internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -> Unit) {
+    val termsContext = LocalContext.current
     val session = remember { AccountSession() }
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(AccountStep.DETAILS) }
@@ -84,6 +88,8 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
     var cooldown by remember { mutableIntStateOf(0) }
     var contact by remember { mutableStateOf(false) }
     var document by remember { mutableStateOf<String?>(null) }
+    var showTerms by remember { mutableStateOf(false) }
+    if (showTerms) NativeTermsSheet(onDismiss = { showTerms = false })
     val country = mapOf("+237" to "CM", "+236" to "CF", "+235" to "TD", "+242" to "CG",
         "+243" to "CD", "+240" to "GQ", "+241" to "GA", "+239" to "ST", "+244" to "AO",
         "+257" to "BI", "+250" to "RW").entries.firstOrNull { phone.startsWith(it.key) }?.value
@@ -106,7 +112,7 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
     fun requestCode() = runStep {
         if (signup) {
             val date = runCatching { LocalDate.parse(birth) }.getOrNull()
-            if (date == null || date.plusYears(18) > LocalDate.now()) throw AccountFailure("Vérifiez votre date de naissance. L’âge minimum est de 18 ans.")
+            if (date == null || date.plusYears(18) > LocalDate.now()) throw AccountFailure("Les informations du compte ne permettent pas de poursuivre. Consultez les conditions d’utilisation.")
             val digits = when (country) {
                 "CF", "TD", "GA", "BI" -> 8
                 "ST" -> 7
@@ -174,7 +180,7 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
                             Button({
                                 if (runCatching { LocalDate.parse(birth).plusYears(18) <= LocalDate.now() }.getOrDefault(false)) {
                                     contact=true; error=null
-                                } else error="Vérifiez votre date de naissance. L’âge minimum est de 18 ans."
+                                } else error="Les informations du compte ne permettent pas de poursuivre. Consultez les conditions d’utilisation."
                             },Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=username.isNotBlank() && first.isNotBlank() && last.isNotBlank() && birth.isNotBlank()) {
                                 Text("Continuer")
                             }
@@ -182,14 +188,17 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
                         if (signup && contact) {
                             AccountField("Adresse e-mail", email, busy, KeyboardType.Email) { email = it }
                             AccountField("Téléphone avec indicatif", phone, busy, KeyboardType.Phone) { phone = it.filterNot(Char::isWhitespace) }
-                            TextButton({ document = "conditions-utilisation.txt" }) { Text("Conditions d’utilisation") }
                             TextButton({ document = "politique-confidentialite.txt" }) { Text("Politique de confidentialité") }
                             Row {
                                 Checkbox(consent, { consent = it }, enabled = !busy)
-                                Text("J’accepte les conditions d’utilisation et la politique de confidentialité.")
+                                Text("J’accepte la politique de confidentialité.")
                             }
                         }
-                        if (!signup || contact) Button(::requestCode, Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy && username.isNotBlank() && (!signup || consent)) { Text("Recevoir mon code") }
+                        if (signup && contact) NativeTermsNotice(onOpen = { showTerms = true })
+                        if (!signup || contact) Button({
+                            if (signup) recordNativeTermsContinuation(termsContext)
+                            requestCode()
+                        }, Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy && username.isNotBlank() && (!signup || consent)) { Text("Recevoir mon code") }
                     }
                     AccountStep.CODE -> {
                         Text("Saisissez les six chiffres reçus par e-mail.")
