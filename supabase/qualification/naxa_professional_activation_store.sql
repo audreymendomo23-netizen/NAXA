@@ -27,7 +27,8 @@ create table naxa_iam_internal.challenges (
   personal_alias text references naxa_iam_internal.aliases(alias),
   check (code_expires_at <= invitation_expires_at),
   check ((state = 'issued') = (code_digest is not null)),
-  check ((state = 'setup') = (grant_digest is not null and grant_expires_at is not null)),
+  check ((state = 'setup' and grant_digest is not null and grant_expires_at is not null)
+    or (state <> 'setup' and grant_digest is null and grant_expires_at is null)),
   check (grant_expires_at is null or grant_expires_at <= invitation_expires_at),
   check ((state in ('applying','completed')) = (personal_alias is not null))
 );
@@ -43,10 +44,12 @@ create function naxa_iam_internal.exchange_code(
 ) returns text language plpgsql security invoker set search_path = pg_catalog as $$
 declare
   c naxa_iam_internal.challenges%rowtype;
-  t timestamptz := clock_timestamp();
+  t timestamptz;
 begin
   select * into c from naxa_iam_internal.challenges where id=p_id for update;
-  if not found or c.revision<>p_revision or c.state<>'issued' or c.attempts>=5
+  if not found then return 'denied'; end if;
+  t := clock_timestamp();
+  if p_revision is null or c.revision<>p_revision or c.state<>'issued' or c.attempts>=5
     or t>=c.code_expires_at or t>=c.invitation_expires_at then return 'denied'; end if;
   if p_code_digest is null or p_code_digest<>c.code_digest then
     update naxa_iam_internal.challenges set revision=revision+1, attempts=attempts+1,
@@ -74,11 +77,13 @@ create function naxa_iam_internal.claim_setup(
 declare
   c naxa_iam_internal.challenges%rowtype;
   reserved_id uuid;
-  t timestamptz := clock_timestamp();
+  t timestamptz;
 begin
   if p_alias is null or p_alias !~ '^[a-z0-9][a-z0-9._-]{2,29}$' then return 'denied'; end if;
   select * into c from naxa_iam_internal.challenges where id=p_id for update;
-  if not found or c.revision<>p_revision or c.state<>'setup' or p_grant_digest is null
+  if not found then return 'denied'; end if;
+  t := clock_timestamp();
+  if p_revision is null or c.revision<>p_revision or c.state<>'setup' or p_grant_digest is null
     or c.grant_digest<>p_grant_digest or t>=c.grant_expires_at or t>=c.invitation_expires_at then
     return 'denied'; end if;
   if p_alias=c.initial_alias then
