@@ -145,3 +145,23 @@ export async function sendFcmToUser(db: SupabaseClient, userId: string, payload:
   }));
   return { sent, configured: true, failed };
 }
+
+
+/** Public release hint only; the device fetches canonical metadata and verifies APK. */
+export async function sendAndroidReleaseHint(versionCode:number,validateOnly=false):Promise<boolean>{
+  if(!Number.isSafeInteger(versionCode)||versionCode<1)return false;
+  const account=serviceAccount();
+  if(!account||fcmConfigurationReason()!=="ready")return false;
+  try{
+    const bearer=await accessToken(account);
+    if(!bearer)return false;
+    const response=await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id!)}/messages:send`,{
+      method:"POST",headers:{Authorization:`Bearer ${bearer}`,"Content-Type":"application/json"},
+      body:JSON.stringify({validate_only:validateOnly,message:{
+        topic:"naxa_android_release_v1",data:{type:"android_release",versionCode:String(versionCode)},
+        android:{priority:"NORMAL",ttl:"86400s",collapse_key:"naxa_android_release"}
+      }}),cache:"no-store"
+    });
+    return response.ok;
+  }catch{return false;}
+}
