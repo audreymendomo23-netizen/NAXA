@@ -120,7 +120,6 @@ jobs:
           second=$!
           wait "$first"
           wait "$second"
-          test "$(grep -hE '^(denied|setup)
- "$tmp/one" "$tmp/two" | sort | paste -sd, -)" = "denied,setup"
+          test "$(grep -hE '^(denied|setup)$' "$tmp/one" "$tmp/two" | sort | paste -sd, -)" = "denied,setup"
           rm -rf "$tmp"
           echo NAXA_PROFESSIONAL_ACTIVATION_CONCURRENT_EXCHANGE_PASS
