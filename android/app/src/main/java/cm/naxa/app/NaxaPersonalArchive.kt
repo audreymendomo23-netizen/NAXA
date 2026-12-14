@@ -39,16 +39,24 @@ internal object NaxaPersonalArchive {
            require(address.keys().asSequence().toSet()==addressLimits.keys)
            addressLimits.forEach{(field,limit)->require(address.get(field) is String && address.getString(field).length<=limit)}
        }
-       3 -> {
+       3,4 -> {
            val optional=if(x.has("delivery_address"))setOf("delivery_address") else emptySet()
-           require(x.keys().asSequence().toSet()==baseKeys+optional+"personal_index")
-           require(x.getString("coverage")==if(optional.isEmpty())"personal_profile_and_index" else "personal_profile_address_and_index")
+           val indexKeys=if(x.has("personal_index"))setOf("personal_index") else emptySet()
+           if(format==3){
+               require(indexKeys.isNotEmpty())
+               require(x.keys().asSequence().toSet()==baseKeys+optional+indexKeys)
+               require(x.getString("coverage")==if(optional.isEmpty())"personal_profile_and_index" else "personal_profile_address_and_index")
+           }else{
+               require(x.keys().asSequence().toSet()==baseKeys+optional+indexKeys+"personal_receipt")
+               require(x.getString("coverage")=="personal_profile_and_receipt")
+               NaxaBackupReceipt.validate(x.getJSONObject("personal_receipt"))
+           }
            if(x.has("delivery_address")){
                val address=x.getJSONObject("delivery_address")
                require(address.keys().asSequence().toSet()==addressLimits.keys)
                addressLimits.forEach{(field,limit)->require(address.get(field) is String && address.getString(field).length<=limit)}
            }
-           NaxaBackupIndex.validate(x.getJSONObject("personal_index"))
+           if(x.has("personal_index"))NaxaBackupIndex.validate(x.getJSONObject("personal_index"))
        }
        else -> error("Unsupported archive format")
    }
@@ -60,7 +68,7 @@ internal object NaxaPersonalArchive {
    java.time.Instant.parse(x.getString("created_at"))
    return x
  }
- fun snapshot(profile:JSONObject,owner:String,address:JSONObject?=null,index:JSONObject?=null):JSONObject {
+ fun snapshot(profile:JSONObject,owner:String,address:JSONObject?=null,index:JSONObject?=null,receipt:JSONObject?=null):JSONObject {
    require(profile.getString("id")==owner)
    val records=JSONObject()
    allowed.forEach{field->if(profile.has(field))records.put(field,profile.get(field))}
@@ -72,6 +80,7 @@ internal object NaxaPersonalArchive {
        document.put("format",3).put("coverage",if(address==null)"personal_profile_and_index" else "personal_profile_address_and_index")
            .put("personal_index",NaxaBackupIndex.validate(index))
    }
+   if(receipt!=null)document.put("format",4).put("coverage","personal_profile_and_receipt").put("personal_receipt",NaxaBackupReceipt.validate(receipt))
    return valid(document)
  }
  fun verifyOwner(x:JSONObject,owner:String):JSONObject=valid(x).also{require(it.getString("owner")==owner)}

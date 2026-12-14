@@ -65,6 +65,19 @@ class NaxaUpdateBackupTest {
         assertTrue(runCatching{NaxaPersonalArchive.seal(expanded,phrase)}.isFailure)
         assertTrue(runCatching{NaxaPersonalArchive.snapshot(profile,owner,JSONObject().put("adresse_defaut","x".repeat(201)))}.isFailure)
     }
+    @Test fun receiptArchiveV4PreservesBytesAndRejectsTampering(){
+        val pdf="%PDF-1.4\nfixture\n%%EOF".toByteArray()
+        val receipt=NaxaBackupReceipt.pack(owner,pdf)
+        val archive=NaxaPersonalArchive.snapshot(JSONObject().put("id",owner),owner,receipt=receipt)
+        assertEquals(4,archive.getInt("format"))
+        val phrase="synthetic passphrase 123"
+        val raw=NaxaPersonalArchive.seal(archive,phrase)
+        val decoded=NaxaPersonalArchive.verifyOwner(NaxaPersonalArchive.open(raw,phrase),owner)
+        assertArrayEquals(pdf,NaxaBackupReceipt.bytes(decoded.getJSONObject("personal_receipt")))
+        receipt.put("sha256","0".repeat(64))
+        assertTrue(runCatching{NaxaPersonalArchive.seal(archive,phrase)}.isFailure)
+        assertTrue(runCatching{NaxaBackupReceipt.pack(owner,"not a PDF".toByteArray())}.isFailure)
+    }
     @Test fun indexIsOptInBoundedAndRejectsInjectedContent(){
         val profile=JSONObject().put("id",owner)
         val row=JSONObject().put("id",owner).put("statut","active").put("secret","excluded")

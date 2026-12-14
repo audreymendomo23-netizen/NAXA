@@ -192,6 +192,28 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
             "user_id" to "eq."+scopeId()).singleOrNull() ?: JSONObject()
     }
 
+    suspend fun backupPaidReceipt(id:String):JSONObject {
+        checkPatient()
+        require(profile.activeWorkspace=="client" && profile.effectiveRole=="client" && isNaxaUuid(id))
+        val row=lookup("reservations","id,client_id,pharmacies(nom)",
+            "id" to "eq."+id,"client_id" to "eq."+profile.userId,"limit" to "2").single()
+        require(row.getString("id")==id && row.getString("client_id")==profile.userId)
+        val receipt=NativePatientOrderActionsRepository(auth).receipt(id)
+        val ticket=receipt.clientTicket(id,row.optJSONObject("pharmacies")?.optString("nom").orEmpty().ifBlank{"Pharmacie"})
+        // Reuse the same native verified receipt renderer as the existing print action.
+        return withContext(Dispatchers.Default){
+            val url=BuildConfig.NAXA_BASE_URL.trimEnd('/')+"/reservation/"+id+"/recu"
+            val matrix=com.google.zxing.qrcode.QRCodeWriter().encode(url,com.google.zxing.BarcodeFormat.QR_CODE,512,512)
+            val bitmap=android.graphics.Bitmap.createBitmap(IntArray(512*512){if(matrix[it%512,it/512])0xff000000.toInt() else 0xffffffff.toInt()},
+                512,512,android.graphics.Bitmap.Config.ARGB_8888)
+            try{
+                val buffer=java.io.ByteArrayOutputStream()
+                ClientTicketPrint(ticket,bitmap).writePdf(buffer,arrayOf(android.print.PageRange.ALL_PAGES),android.os.CancellationSignal())
+                NaxaBackupReceipt.pack(id,buffer.toByteArray())
+            }finally{bitmap.recycle()}
+        }
+    }
+
     suspend fun backupPersonalIndex(medical:Boolean,financial:Boolean):JSONObject {
         checkPatient()
         require(profile.activeWorkspace=="client" && profile.effectiveRole=="client")

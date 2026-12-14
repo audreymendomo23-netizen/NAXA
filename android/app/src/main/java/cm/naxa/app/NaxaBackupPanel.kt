@@ -40,6 +40,7 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
     addressCurrent=if(client){{ validateSession();ops.backupAddressForRestore().also{validateSession()} }}else null,
     restoreAddress=if(client){{expected,archived->validateSession();ops.restoreBackupAddress(expected,archived)}}else null,
     indexSnapshot=if(client){{medical,financial->validateSession();ops.backupPersonalIndex(medical,financial).also{validateSession()}}}else null,
+    receiptSnapshot=if(client){{id->validateSession();ops.backupPaidReceipt(id).also{validateSession()}}}else null,
     restoreNames=if(client){
         {first:String,last:String->ops.rename(first,last)}
     }else null)
@@ -49,7 +50,7 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
 internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspend ()->JSONObject,
     restoreNames:(suspend (String,String)->Unit)?=null,addressSnapshot:(suspend ()->JSONObject)?=null,
     addressCurrent:(suspend ()->JSONObject)?=null,restoreAddress:(suspend (JSONObject,JSONObject)->Unit)?=null,
-    indexSnapshot:(suspend (Boolean,Boolean)->JSONObject)?=null){
+    indexSnapshot:(suspend (Boolean,Boolean)->JSONObject)?=null,receiptSnapshot:(suspend (String)->JSONObject)?=null){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val drive=remember(owner){NaxaBackupDriveClient(owner)}
@@ -68,6 +69,8 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
     var includeMedicalIndex by remember(owner,indexSnapshot!=null){mutableStateOf(false)}
     var includeFinancialIndex by remember(owner,indexSnapshot!=null){mutableStateOf(false)}
     var addressBefore by remember(owner,selected){mutableStateOf<JSONObject?>(null)}
+    var includeReceipt by remember(owner){mutableStateOf(false)}
+    var receiptId by remember(owner){mutableStateOf("")}
     fun run(block:suspend ()->Unit){
         if(busy||pending)return
         busy=true;notice=""
@@ -96,6 +99,22 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             connected(naxaBackupDriveToken(authorization.getAuthorizationResultFromIntent(requireNotNull(result.data))))
         }else notice="Autorisation annulée."
     }
+    val saveReceipt=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")){uri->
+        pending=false
+        if(uri!=null)run{
+            val archive=requireNotNull(preview)
+            require(receiptSnapshot!=null && token!=null)
+            live()
+            NaxaPersonalArchive.verifyOwner(archive,owner)
+            val bytes=NaxaBackupReceipt.bytes(archive.getJSONObject("personal_receipt"))
+            try{
+                withContext(Dispatchers.IO){
+                    requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).use{it.write(bytes)}
+                }
+                notice="Copie PDF extraite. Aucune transaction modifiée."
+            }finally{bytes.fill(0)}
+        }
+    }
     fun leave(){if(!busy&&!pending){token=null;password="";confirm="";preview=null;back()}}
     BackHandler { leave() }
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -103,7 +122,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
         TextButton(::leave,enabled=!busy&&!pending){Text("Retour")}
         Text("Sauvegarde et synchronisation",style=MaterialTheme.typography.headlineSmall)
         Text("Google Drive · Profil personnel")
-        Text("Les archives sont chiffrées avec votre phrase secrète. Profil personnel et options client sur consentement distinct : adresse, index récent des dossiers et crédits. Aucun contenu médical, facture PDF, registre métier, GPS ou accès n’est inclus.")
+        Text("Les archives sont chiffrées avec votre phrase secrète. Profil personnel et options client sur consentement distinct : adresse, index récent des dossiers et crédits. Une copie de reçu de caisse vérifié peut être incluse séparément. Aucun autre document médical, facture fiscale, registre métier, GPS ou accès n’est inclus.")
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(token==null)Button(enabled=!busy&&!pending,onClick={run{
             live()
@@ -143,15 +162,24 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                 }
                 Text("Index de 30 entrées par rubrique maximum, identifiants et statuts seulement. Consultation, pas restauration de transactions.")
             }
+            if(receiptSnapshot!=null){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    Text("Inclure un reçu de caisse personnel (peut révéler les achats)",Modifier.weight(1f))
+                    Checkbox(checked=includeReceipt,onCheckedChange={includeReceipt=it},enabled=!busy)
+                }
+                if(includeReceipt)OutlinedTextField(receiptId,{receiptId=it.take(36)},Modifier.fillMaxWidth(),
+                    enabled=!busy,singleLine=true,label={Text("Identifiant de la réservation (UUID)")})
+            }
             OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Phrase secrète de sauvegarde")},visualTransformation=PasswordVisualTransformation())
             OutlinedTextField(confirm,{confirm=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Confirmer la phrase secrète")},visualTransformation=PasswordVisualTransformation())
-            Button(enabled=!busy&&password.length>=12&&password==confirm,onClick={
+            Button(enabled=!busy&&password.length>=12&&password==confirm&&(!includeReceipt||isNaxaUuid(receiptId)),onClick={
                 val p=password
                 run{
                     val profile=live()
                     val address=if(includeAddress)requireNotNull(addressSnapshot).invoke() else null
                     val index=if(includeMedicalIndex||includeFinancialIndex)requireNotNull(indexSnapshot).invoke(includeMedicalIndex,includeFinancialIndex) else null
-                    val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(profile,owner,address,index),p)}
+                    val receipt=if(includeReceipt)requireNotNull(receiptSnapshot).invoke(receiptId.trim()) else null
+                    val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(profile,owner,address,index,receipt),p)}
                     live()
                     last=withContext(Dispatchers.IO){drive.put(access,archive)}
                     files=withContext(Dispatchers.IO){drive.list(access)}
@@ -175,6 +203,14 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             preview?.let{archive->
                 Text("Archive vérifiée · "+archive.getString("created_at"))
                 Text("Le compte et le format de l’archive correspondent. Pour préserver les données synchronisées, aucune restauration automatique ne remplace les données serveur.")
+                if(archive.has("personal_receipt")&&receiptSnapshot!=null){
+                    Text("Reçu de caisse PDF · copie personnelle chiffrée")
+                    Text("L’extraction produit un PDF non chiffré à l’emplacement choisi. Elle ne restaure aucune vente et ne remplace pas le registre NAXA.")
+                    OutlinedButton(enabled=!busy&&!pending,onClick={
+                        pending=true
+                        try{saveReceipt.launch("NAXA-recu.pdf")}catch(_:Exception){pending=false;notice="Destination indisponible."}
+                    }){Text("Extraire mon reçu PDF")}
+                }
                 if(archive.has("personal_index")&&indexSnapshot!=null){
                     val index=archive.getJSONObject("personal_index")
                     val labels=mapOf("prescriptions" to "Ordonnances","exam_results" to "Résultats d’examens","credit_requests" to "Demandes de crédit")
