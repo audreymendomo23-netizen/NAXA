@@ -10,6 +10,7 @@ import { SecurityRecordingTimeline } from "@/components/pharmacie/SecurityRecord
 import { SecurityClockIntegrity } from "@/components/pharmacie/SecurityClockIntegrity";
 import { SecurityHighSurveillanceSchedule } from "@/components/pharmacie/SecurityHighSurveillanceSchedule";
 import { useSearchParams } from "next/navigation";
+import SecurityEventAnalysis from "@/components/pharmacie/SecurityEventAnalysis";
 
 type Pharmacy = { id: string; nom: string; ville: string | null; quartier: string | null };
 type Installation = { id: string; pharmacie_id: string; status: string; legal_review_status: string; privacy_notice_status: string; updated_at: string };
@@ -470,6 +471,7 @@ export function PromoteurSecuriteIntelligente({
                       <p className="mt-1 text-xs text-slate-500">
                         {new Date(event.detected_at).toLocaleString("fr-FR")} · {eventStatusLabel(event.status)}
                       </p>
+                      <SecurityEventAnalysis key={event.id} eventId={event.id} pharmacyId={event.pharmacie_id}/>
                       {["new","acknowledged","in_review"].includes(event.status) ? (
                         <div className="mt-3 flex flex-wrap gap-2">
                           {event.status === "new" && (
@@ -518,7 +520,7 @@ export function PromoteurSecuriteIntelligente({
         </div>
 
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
-          <strong>Limite actuelle :</strong> la grille, le filtre par pharmacie, la sélection d'une caméra et la navigation entre caméras sont construits. Les zones vidéo restent volontairement inactives : aucun flux réel, enregistrement, analyse IA, notification sonore en arrière-plan ou déclenchement physique de sirène n'est encore validé sur matériel.
+          <strong>Limite actuelle :</strong> la grille, le filtre par pharmacie, la sélection d'une caméra et la navigation entre caméras sont construits. Les zones vidéo restent volontairement inactives : aucun flux réel, enregistrement, modèle visuel local, notification sonore en arrière-plan ou déclenchement physique de sirène n'est encore validé sur matériel. L’analyse J’IA porte sur les signaux techniques, sans images.
         </div>
       </div>
     </section>
