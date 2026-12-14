@@ -78,14 +78,15 @@ export async function POST(request:NextRequest){
     ||headers.length<2||headers.some(h=>h.length>120))return NextResponse.json({error:"Pharmacie ou en-têtes invalides."},{status:400});
   const auth=await authorized(pharmacieId,request);
   if("error" in auth)return auth.error;
-  const ids=headers.map((header,index)=>({id:"col_"+index,header,label:/(client|patient|telephone|phone|email|adresse|prescrip|assure|customer|naissance|ordonnance|identite)/i.test(header.normalize("NFD").replace(/[\u0300-\u036f]/g,""))?"[donnée privée masquée]":redactExternalText(header)}));
+  const ids=headers.map((header,index)=>({id:"col_"+index,header,label:/(client|patient|telephone|phone|email|adresse|prescrip|assure|customer|naissance|ordonnance|identite|matricule|beneficiaire|personnel|employe|contact|passport|passeport|\bCNI\b)/i.test(header.normalize("NFD").replace(/[\u0300-\u036f]/g,""))?"[donnée privée masquée]":redactExternalText(header)}))
+    .filter(({label})=>label.trim()&&!label.includes("[masqué]")&&!label.includes("[donnée privée masquée]"));
+  const eligibleHeaders=ids.map(({header})=>header);
   const safeSamples=samples.filter((row):row is Record<string,unknown>=>Boolean(row)&&typeof row==="object"&&!Array.isArray(row))
     .map(row=>Object.fromEntries(ids.map(({id,header})=>{
-      const key=header.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-      const privateColumn=/(client|patient|telephone|phone|email|adresse|prescrip|assure|customer|naissance|ordonnance|identite)/i.test(key);
-      return [id,privateColumn?"[donnée privée masquée]":stockCellShape(row[header])];
+      return [id,stockCellShape(row[header])];
     })));
-  const deterministic=heuristic(headers);
+  const deterministic=heuristic(eligibleHeaders);
+  if(eligibleHeaders.length<2)return NextResponse.json({mapping:deterministic,confidence:{},notes:["Colonnes exploitables insuffisantes. Vérifiez le fichier."],provider:"local",fallback:true},{headers:{"Cache-Control":"no-store"}});
   const prompt=[
     "Tu es un expert en migration de données de pharmacies vers un ERP.",
     "Associe chaque champ canonique à l’identifiant col_N de la colonne source, ou null si absent.",
@@ -105,7 +106,7 @@ export async function POST(request:NextRequest){
     if(!mapped||typeof mapped!=="object"||Array.isArray(mapped))continue;
     const byId=new Map(ids.map(({id,header})=>[id,header]));
     const decoded=Object.fromEntries(Object.entries(mapped).map(([field,id])=>[field,typeof id==="string"?byId.get(id):null]));
-    const mapping=sanitizeMapping(decoded,headers);
+    const mapping=sanitizeMapping(decoded,eligibleHeaders);
     if(!Object.keys(mapping).length)continue;
     return NextResponse.json({mapping,confidence:{},notes:[],provider,fallback:false},{headers:{"Cache-Control":"no-store"}});
   }
