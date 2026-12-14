@@ -86,11 +86,13 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
             putExtra("openOfficialUpdate",true)
         }
         val pending=PendingIntent.getActivity(this,release.code.hashCode(),open,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val download=Intent(open).putExtra("officialUpdateNonce",NaxaAppUpdate.issueDownloadNonce(this))
+        val downloadAction=PendingIntent.getActivity(this,release.code.hashCode() xor 0x4e415841,download,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val summary=release.notes.joinToString("\n"){"• "+it}.take(1500)
         val notification=Notification.Builder(this,channel).setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("NAXA+ "+release.version+" disponible").setContentText(release.notes.first())
             .setStyle(Notification.BigTextStyle().bigText(summary)).setContentIntent(pending)
-            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this,android.R.drawable.stat_sys_download),"Télécharger",pending).build())
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this,android.R.drawable.stat_sys_download),"Télécharger",downloadAction).build())
             .setAutoCancel(true).build()
         try{manager.notify("naxa-release",release.code.hashCode(),notification)}catch(_:SecurityException){}
     }
