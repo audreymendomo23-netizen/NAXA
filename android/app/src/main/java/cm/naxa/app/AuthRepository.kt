@@ -292,7 +292,7 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
                 val message = when (code) {
                     "AUTH_REQUIRED", "AUTH_INVALID", "invalid_grant" -> "Identifiants invalides ou session expirée."
                     "PROFILE_INACTIVE" -> "Compte inactif ou suspendu."
-                    "AGE_VERIFICATION_REQUIRED" -> "Votre compte doit être vérifié avant l’accès."
+                    "AGE_VERIFICATION_REQUIRED", "PROFILE_INCOMPLETE" -> "Votre compte doit être vérifié avant l’accès."
                     "PROFILE_LOOKUP_UNAVAILABLE", "PROFILE_CONTEXT_UNAVAILABLE", "AUTH_UNAVAILABLE" ->
                         "Contexte de compte indisponible. Réessayez dans quelques instants."
                     else -> payload.optString("msg")
