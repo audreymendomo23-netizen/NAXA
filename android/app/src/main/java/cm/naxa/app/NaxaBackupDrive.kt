@@ -89,7 +89,7 @@ internal open class NaxaBackupDriveClient(owner:String,private val connection:(U
     }
     fun put(token:String,archive:ByteArray):String {
         require(archive.size in 1..limit)
-        val a=JSONObject(archive.toString(Charsets.UTF_8));require(a.getString("format")=="NAXA-PERSONAL-1"&&a.getString("ciphertext").isNotBlank()&&a.getString("kdf")=="PBKDF2-SHA256"&&a.getInt("iterations")==600000&&android.util.Base64.decode(a.getString("salt"),android.util.Base64.DEFAULT).size==16&&android.util.Base64.decode(a.getString("iv"),android.util.Base64.DEFAULT).size==12&&android.util.Base64.decode(a.getString("ciphertext"),android.util.Base64.DEFAULT).size>=16)
+        val a=JSONObject(archive.toString(Charsets.UTF_8));require(a.getString("format")=="NAXA-PERSONAL-1"&&a.getString("ciphertext").isNotBlank()&&a.getString("kdf")=="PBKDF2-SHA256"&&a.getInt("iterations")==600000&&java.util.Base64.getDecoder().decode(a.getString("salt")).size==16&&java.util.Base64.getDecoder().decode(a.getString("iv")).size==12&&java.util.Base64.getDecoder().decode(a.getString("ciphertext")).size>=16)
         val parent=requireNotNull(folder(token,true));val boundary="naxa_plus_"+UUID.randomUUID()
         val name="NAXA+-"+java.time.Instant.now().toString().replace(':','-').replace('.','-')+".naxabackup"
         val meta=JSONObject().put("name",name).put("parents",org.json.JSONArray().put(parent)).put("mimeType","application/json").put("appProperties",JSONObject().put("naxa_plus",archiveMarker))
