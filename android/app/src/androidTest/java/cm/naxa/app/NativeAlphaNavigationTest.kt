@@ -37,7 +37,7 @@ class NativeAlphaNavigationTest {
         val device = UiDevice.getInstance(instrumentation)
         SecureTokenStore(context).clear()
         AgeGateStore(context).declareAdult()
-        require(BuildConfig.NAXA_BASE_URL == "https://naxa-plus.naxa-home.workers.dev")
+        org.junit.Assume.assumeTrue("Dedicated Cloudflare origin qualification", BuildConfig.NAXA_BASE_URL == "https://naxa-plus.naxa-home.workers.dev")
         val token = "f21d9ad2-9c94-48ed-96bf-27cdb7891788"
         for (kind in listOf("livreur", "personnel-examen")) {
             val url = Uri.parse(BuildConfig.NAXA_BASE_URL + "/invitation/$kind?token=$token")
