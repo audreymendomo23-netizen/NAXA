@@ -1,0 +1,64 @@
+name: NAXA IAM B00 - isolated Replay provider verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/naxa-iam-b00-isolated.yml'
+  workflow_dispatch:
+    inputs:
+      repair_replay_auth:
+        description: Apply the approved Replay-only rotation settings
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: naxa-iam-b00-isolated
+  cancel-in-progress: false
+jobs:
+  b00:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event.head_commit.message == 'ci(iam): run isolated authorized B00 Replay repair [CF-Pages-Skip]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NAXA_STORAGE_E2E_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      NAXA_STORAGE_E2E_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      NAXA_STORAGE_E2E_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22"
+      - name: Confirm Replay boundary and validate the probe
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$NAXA_STORAGE_E2E_URL" = "https://pwfftcsjyeibxxqhwysw.supabase.co"
+          test -n "$NAXA_STORAGE_E2E_ANON_KEY"
+          test -n "$NAXA_STORAGE_E2E_ADMIN_KEY"
+          node --check scripts/e2e/verify-replay-iam-family-isolated.cjs
+          node --test scripts/test-auth-session-lifecycle.cjs
+      - name: Read and conditionally correct the approved Auth configuration
+        env:
+          NAXA_REPLAY_AUTH_MANAGEMENT_TOKEN: ${{ secrets.NAXA_REPLAY_AUTH_MANAGEMENT_TOKEN }}
+          APPLY_REPAIR: ${{ github.event_name == 'push' || inputs.repair_replay_auth == true }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$APPLY_REPAIR" = "true" ]; then
+            node scripts/e2e/replay-auth-config.cjs --apply
+          else
+            node scripts/e2e/replay-auth-config.cjs
+          fi
+      - name: Prove provider revocation with isolated identity
+        if: always() && steps.preflight.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/e2e/verify-replay-iam-family-isolated.cjs
