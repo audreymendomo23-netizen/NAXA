@@ -35,6 +35,7 @@ internal object NaxaDriveSchedule {
         val config=JSONObject().put("owner",owner).put("account",account).put("phrase",phrase)
             .put("days",days).put("generation",java.util.UUID.randomUUID().toString())
         // Existing non-exportable Android Keystore AES-GCM, per-owner AAD. No plaintext preferences.
+        NaxaPendingBackupStore(context,owner,"scheduled").clear()
         SecureTokenStore(context).sealPreference(key(owner),config.toString())
         try{
             val request=PeriodicWorkRequestBuilder<NaxaDrivePeriodicWorker>(days.toLong(),TimeUnit.DAYS)

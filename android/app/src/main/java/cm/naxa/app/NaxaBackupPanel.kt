@@ -19,6 +19,7 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 // LOYABLE OwnerBackupPanel pattern, with a separate NAXA profile scope.
@@ -27,13 +28,24 @@ import org.json.JSONObject
 @Composable
 internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
     val client=ops.profile.activeWorkspace=="client"&&ops.profile.effectiveRole=="client"
+    val institutionKind=when{
+        ops.profile.activeWorkspace=="pharmacy"&&ops.profile.effectiveRole=="promoteur"->"pharmacy"
+        ops.profile.activeWorkspace=="partner"&&ops.profile.effectiveRole=="owner"->"partner"
+        ops.profile.activeWorkspace=="medical_exams"&&ops.profile.effectiveRole=="directeur"->"medical_exams"
+        else->null
+    }
+    var showInstitution by remember(ops.profile.userId,ops.profile.activeWorkspace){mutableStateOf(false)}
     suspend fun validateSession(){
         val active=requireNotNull(ops.auth.restoreSession())
         require(active.userId==ops.profile.userId && active.activeWorkspace==ops.profile.activeWorkspace &&
             active.effectiveRole==ops.profile.effectiveRole && active.activePharmacyId==ops.profile.activePharmacyId &&
             active.activePartnerId==ops.profile.activePartnerId && active.activeCenterId==ops.profile.activeCenterId)
     }
-    NaxaPersonalBackupScreen(ops.profile.userId,back,snapshot={
+    if(showInstitution&&institutionKind!=null){
+        NaxaInstitutionBackupScreen(ops,institutionKind){showInstitution=false}
+        return
+    }
+    NaxaPersonalBackupScreen(ops.profile.userId,back,institution={if(institutionKind!=null)showInstitution=true},institutionAvailable=institutionKind!=null,snapshot={
         validateSession()
         ops.ownProfile()
     },addressSnapshot=if(client){{ validateSession();ops.address().also{validateSession()} }}else null,
@@ -52,7 +64,7 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
 internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspend ()->JSONObject,
     restoreNames:(suspend (String,String)->Unit)?=null,addressSnapshot:(suspend ()->JSONObject)?=null,
     addressCurrent:(suspend ()->JSONObject)?=null,restoreAddress:(suspend (JSONObject,JSONObject)->Unit)?=null,
-    indexSnapshot:(suspend (Boolean,Boolean)->JSONObject)?=null,receiptSnapshot:(suspend (String)->JSONObject)?=null,prescriptionSnapshot:(suspend (String)->JSONObject)?=null,allowSchedule:Boolean=false){
+    indexSnapshot:(suspend (Boolean,Boolean)->JSONObject)?=null,receiptSnapshot:(suspend (String)->JSONObject)?=null,prescriptionSnapshot:(suspend (String)->JSONObject)?=null,allowSchedule:Boolean=false,institution:()->Unit={},institutionAvailable:Boolean=false){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val drive=remember(owner){NaxaBackupDriveClient(owner)}
@@ -62,7 +74,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
     var scheduleDays by remember(owner){mutableIntStateOf(7)}
     var scheduleConsent by remember(owner){mutableStateOf(false)}
     LaunchedEffect(owner){scheduleOn=withContext(Dispatchers.IO){NaxaDriveSchedule.enabled(context,owner)}}
-    LaunchedEffect(owner){queuedUpload=withContext(Dispatchers.IO){pendingStore.load()!=null}}
+    LaunchedEffect(owner){queuedUpload=withContext(Dispatchers.IO){runCatching{pendingStore.load()!=null}.getOrDefault(true)}}
     val authorization=remember(context){Identity.getAuthorizationClient(context)}
     var token by remember(owner){mutableStateOf<String?>(null)}
     var files by remember(owner){mutableStateOf<List<NaxaBackupDriveFile>>(emptyList())}
@@ -143,6 +155,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
         TextButton(::leave,enabled=!busy&&!pending){Text("Retour")}
         Text("Sauvegarde et synchronisation",style=MaterialTheme.typography.headlineSmall)
         Text("Google Drive · Profil personnel")
+        if(institutionAvailable)OutlinedButton(onClick=institution,enabled=!busy&&!pending){Text("Sauvegarde institutionnelle") }
         Text("Les archives sont chiffrées avec votre phrase secrète. Profil personnel et options client sur consentement distinct : adresse, index récent des dossiers et crédits. Une copie de reçu de caisse vérifié peut être incluse séparément. Un original d’ordonnance personnelle peut aussi être inclus sur accord distinct. Aucun dossier tiers, facture fiscale, registre métier, GPS ou accès n’est inclus.")
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(token==null)Button(enabled=!busy&&!pending,onClick={run{
@@ -175,7 +188,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     live()
                     last=withContext(Dispatchers.IO){
                         val entry=requireNotNull(pendingStore.load())
-                        drive.finish(access,entry).also{pendingStore.clear()}
+                        NaxaDriveSchedule.transferMutex.withLock{drive.finish(access,entry).also{pendingStore.clear()}}
                     }
                     queuedUpload=false
                     files=withContext(Dispatchers.IO){drive.list(access)}
@@ -231,10 +244,10 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     val prescription=if(includePrescription)requireNotNull(prescriptionSnapshot).invoke(prescriptionId.trim()) else null
                     val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(profile,owner,address,index,receipt,prescription),p)}
                     live()
-                    val prepared=withContext(Dispatchers.IO){drive.prepare(access,archive).also{pendingStore.save(it)}}
+                    val prepared=withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{drive.prepare(access,archive).also{pendingStore.save(it)}}}
                     queuedUpload=true
                     live()
-                    last=withContext(Dispatchers.IO){drive.finish(access,prepared).also{pendingStore.clear()}}
+                    last=withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{drive.finish(access,prepared).also{pendingStore.clear()}}}
                     queuedUpload=false
                     files=withContext(Dispatchers.IO){drive.list(access)}
                     notice="Archive personnelle chiffrée enregistrée et relue avec succès."

@@ -1,0 +1,135 @@
+package cm.naxa.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+internal fun institutionLocalKey(owner:String,kind:String,organization:String):String{
+    require(isNaxaUuid(owner)&&isNaxaUuid(organization)&&kind in setOf("pharmacy","partner","medical_exams"))
+    return "naxa.institution.$owner.$kind.$organization"
+}
+@Composable
+internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:()->Unit){
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    val storage=remember{SecureTokenStore(context)}
+    val client=remember{OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        .retryOnConnectionFailure(false).callTimeout(60,TimeUnit.SECONDS).build()}
+    var organizations by remember(kind,ops.profile.userId){mutableStateOf<List<Pair<String,String>>>(emptyList())}
+    var selected by remember(kind,ops.profile.userId){mutableStateOf("")}
+    var busy by remember{mutableStateOf(false)}
+    var ready by remember{mutableStateOf(false)}
+    var consent by remember(selected){mutableStateOf(false)}
+    var notice by remember{mutableStateOf("")}
+    var operation by remember(selected){mutableStateOf<JSONObject?>(null)}
+    suspend fun ensureSession(){
+        val p=requireNotNull(ops.auth.restoreSession())
+        require(p.userId==ops.profile.userId&&p.activeWorkspace==ops.profile.activeWorkspace&&p.effectiveRole==ops.profile.effectiveRole)
+        require(p.activePartnerId==ops.profile.activePartnerId&&p.activeCenterId==ops.profile.activeCenterId)
+    }
+    fun run(block:suspend ()->Unit){
+        if(busy)return
+        busy=true;notice=""
+        scope.launch{try{block()}catch(e:CancellationException){throw e}
+            catch(_:Exception){notice="Opération non confirmée. Vérifiez l’autorisation institutionnelle ou réessayez."}
+            finally{busy=false}}
+    }
+    suspend fun request(action:String,organization:String,op:String,fileId:String?=null):JSONObject{
+        ensureSession()
+        val data=JSONObject().put("action",action).put("kind",kind).put("organization",organization).put("operation",op)
+        if(fileId!=null)data.put("fileId",fileId)
+        val token=ops.auth.currentAccessToken()
+        return withContext(Dispatchers.IO){
+            val req=Request.Builder().url(BuildConfig.NAXA_BASE_URL.trimEnd('/')+"/api/v1/backup/institutional")
+                .header("Authorization","Bearer "+token).header("Cache-Control","no-store")
+                .post(data.toString().toRequestBody("application/json".toMediaType())).build()
+            client.newCall(req).execute().use{r->
+                require(r.isSuccessful)
+                JSONObject(requireNotNull(r.body).string())
+            }
+        }
+    }
+    LaunchedEffect(kind,ops.profile.userId){
+        run{
+            ensureSession()
+            organizations=when(kind){
+                "pharmacy"->ops.offices().map{it.getString("id") to it.getString("nom")}
+                "partner"->listOf(requireNotNull(ops.profile.activePartnerId) to "Mon établissement partenaire")
+                "medical_exams"->listOf(requireNotNull(ops.profile.activeCenterId) to "Mon centre d’examens")
+                else->emptyList()
+            }.filter{isNaxaUuid(it.first)}
+            selected=organizations.singleOrNull()?.first.orEmpty()
+        }
+    }
+    LaunchedEffect(selected){
+        ready=false
+        if(isNaxaUuid(selected)){
+            val key=institutionLocalKey(ops.profile.userId,kind,selected)
+            operation=withContext(Dispatchers.IO){storage.preference(key)?.let(::JSONObject)}
+            ready=true
+        }
+    }
+    BackHandler{if(!busy)back()}
+    Column(Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement=Arrangement.spacedBy(12.dp)){
+        TextButton(onClick=back,enabled=!busy){Text("Retour")}
+        Text("Sauvegarde institutionnelle",style=MaterialTheme.typography.headlineSmall)
+        Text("Catalogues et stocks autorisés uniquement. Destination Google Shared Drive de l’établissement, configurée côté serveur. Aucun Drive personnel, patient, vente ou facture n’est exporté.")
+        organizations.forEach{(id,label)->Row(Modifier.fillMaxWidth()){
+            RadioButton(selected=selected==id,onClick={selected=id},enabled=!busy);Text(label)
+        }}
+        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        if(ready&&isNaxaUuid(selected)){
+            val org=selected
+            val key=institutionLocalKey(ops.profile.userId,kind,org)
+            Row(Modifier.fillMaxWidth()){
+                Checkbox(checked=consent,onCheckedChange={consent=it},enabled=!busy)
+                Text("Je confirme l’export du catalogue de cet établissement vers sa destination autorisée.")
+            }
+            Button(enabled=!busy&&consent,onClick={run{
+                val current=operation?:run{
+                    val id=UUID.randomUUID().toString()
+                    val prepared=request("prepare",org,id)
+                    require(prepared.getString("operation")==id)
+                    val value=JSONObject().put("operation",id).put("fileId",prepared.getString("fileId"))
+                    withContext(Dispatchers.IO){storage.sealPreference(key,value.toString())}
+                    operation=value;value
+                }
+                val result=request("backup",org,current.getString("operation"),current.getString("fileId")).getJSONObject("verified")
+                require(result.getString("organization")==org&&result.getString("operation")==current.getString("operation"))
+                notice="Archive confirmée : "+result.getInt("rows")+" ligne(s). Empreinte "+result.getString("sha256").take(16)+"…"
+            }}){Text(if(operation==null)"Sauvegarder le catalogue" else "Confirmer / reprendre la sauvegarde")}
+            operation?.let{current->
+                OutlinedButton(enabled=!busy,onClick={run{
+                    val result=request("preview",org,current.getString("operation"),current.getString("fileId")).getJSONObject("verified")
+                    require(result.getString("organization")==org)
+                    notice="Archive authentifiée : "+result.getInt("rows")+" ligne(s). Aucune restauration de registre."
+                }}){Text("Vérifier l’archive institutionnelle")}
+                TextButton(enabled=!busy,onClick={run{
+                    // Verify first: an uncertain upload must not silently become a new operation.
+                    request("preview",org,current.getString("operation"),current.getString("fileId"))
+                    withContext(Dispatchers.IO){storage.removePreference(key)}
+                    operation=null;consent=false;notice="Archive précédente conservée. Nouvelle opération disponible."
+                }}){Text("Préparer une nouvelle sauvegarde")}
+            }
+        }
+        if(notice.isNotBlank())Text(notice)
+    }
+}

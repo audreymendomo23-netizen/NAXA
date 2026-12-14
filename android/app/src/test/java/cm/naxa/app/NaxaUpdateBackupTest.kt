@@ -65,6 +65,13 @@ class NaxaUpdateBackupTest {
         assertTrue(runCatching{NaxaPersonalArchive.seal(expanded,phrase)}.isFailure)
         assertTrue(runCatching{NaxaPersonalArchive.snapshot(profile,owner,JSONObject().put("adresse_defaut","x".repeat(201)))}.isFailure)
     }
+    @Test fun scheduleAndInstitutionScopeAreStrict(){
+        assertEquals(7,driveScheduleDays(7))
+        assertTrue(runCatching{driveScheduleDays(0)}.isFailure)
+        assertTrue(runCatching{driveScheduleDays(2)}.isFailure)
+        assertTrue(institutionLocalKey(owner,"pharmacy",owner).contains(owner))
+        assertTrue(runCatching{institutionLocalKey(owner,"client",owner)}.isFailure)
+    }
     @Test fun prescriptionV5PreservesOriginalAndRefusesCrossOwnerPath(){
         val pdf="%PDF-1.4\nfixture\n%%EOF".toByteArray()
         val doc=NaxaBackupPrescription.pack(owner,"application/pdf",pdf)
