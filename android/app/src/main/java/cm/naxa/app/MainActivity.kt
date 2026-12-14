@@ -623,6 +623,7 @@ private fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
+    val termsContext = LocalContext.current
     var showTerms by rememberSaveable { mutableStateOf(false) }
     if (showTerms) NativeTermsSheet(onDismiss = { showTerms = false })
     EntryScene(age=false) {
@@ -648,7 +649,7 @@ private fun LoginScreen(
         }
         TextButton({ accountMode=false },enabled=!busy,modifier=Modifier.align(Alignment.End)) { Text("Mot de passe oublié") }
         NativeTermsNotice(onOpen = { showTerms = true })
-        Button(onClick={ onLogin(email.trim(),password) },
+        Button(onClick={ recordNativeTermsContinuation(termsContext); onLogin(email.trim(),password) },
             enabled=!busy && email.contains("@") && password.isNotBlank(),
             modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)) {
             androidx.compose.animation.AnimatedContent(busy,label="Connexion") { pending ->
@@ -657,12 +658,12 @@ private fun LoginScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
-        OutlinedButton({google=true},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)) {
+        OutlinedButton({recordNativeTermsContinuation(termsContext); google=true},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)) {
             Text("Continuer avec Google")
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             TextButton({accountMode=true},enabled=!busy,modifier=Modifier.weight(1f)) { Text("Créer mon compte") }
-            TextButton(onGuest,enabled=!busy,modifier=Modifier.weight(1f)) { Text("Continuer en visiteur") }
+            TextButton({ recordNativeTermsContinuation(termsContext); onGuest() },enabled=!busy,modifier=Modifier.weight(1f)) { Text("Continuer en visiteur") }
         }
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
         TextButton({more=!more},modifier=Modifier.fillMaxWidth(),enabled=!busy) {
