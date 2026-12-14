@@ -1,0 +1,46 @@
+package cm.naxa.app
+
+import org.junit.Test
+import org.junit.Assert.*
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+class NaxaBackupDriveTransportTest {
+    private val owner="f21d9ad2-9c94-48ed-96bf-27cdb7891788"
+    private class Reply(url:URL,val status:Int,val payload:String):HttpURLConnection(url){
+        override fun connect(){}
+        override fun disconnect(){}
+        override fun usingProxy()=false
+        override fun getResponseCode()=status
+        override fun getInputStream()=ByteArrayInputStream(payload.toByteArray())
+        override fun getErrorStream()=ByteArrayInputStream(payload.toByteArray())
+    }
+    @Test fun transientReadsRetryTwiceAndNeverFollowRedirects(){
+        var count=0
+        val pauses=mutableListOf<Long>()
+        val client=NaxaBackupDriveClient(owner,connection={url->
+            assertEquals("www.googleapis.com",url.host)
+            count++
+            Reply(url,if(count<3)503 else 200,"{\"files\":[]}")
+        },pause={pauses.add(it)})
+        assertTrue(client.list("synthetic-token").isEmpty())
+        assertEquals(3,count)
+        assertEquals(listOf(1000L,2000L),pauses)
+        var redirects=0
+        val denied=NaxaBackupDriveClient(owner,connection={url->redirects++;Reply(url,302,"")},pause={fail("Redirect must not retry")})
+        assertTrue(runCatching{denied.list("synthetic-token")}.isFailure)
+        assertEquals(1,redirects)
+    }
+    @Test fun expiredAndQuotaAreNotRetried(){
+        for(status in listOf(401,403)){
+            var count=0
+            val client=NaxaBackupDriveClient(owner,connection={url->
+                count++;Reply(url,status,"{\"error\":{\"reason\":\"storageQuotaExceeded\"}}")
+            },pause={fail("No retry for expired or quota")})
+            val error=runCatching{client.list("synthetic-token")}.exceptionOrNull()
+            assertTrue(if(status==401)error is NaxaBackupDriveExpired else error is NaxaBackupDriveQuota)
+            assertEquals(1,count)
+        }
+    }
+}

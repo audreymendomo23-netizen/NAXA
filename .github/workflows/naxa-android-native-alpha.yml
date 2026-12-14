@@ -129,7 +129,12 @@ jobs:
           "$SDK_ROOT/emulator/emulator" -version
           QEMU="$SDK_ROOT/emulator/qemu/linux-x86_64/qemu-system-x86_64"
           test -x "$QEMU"
-          ldd "$QEMU" | tee "$RUNNER_TEMP/naxa-qemu-libraries.log"
+          # The SDK launcher adds its bundled library directories. Mirror those
+          # directories for ldd only, not for unrelated runner commands.
+          test -d "$SDK_ROOT/emulator/lib64"
+          bundled="$(find "$SDK_ROOT/emulator/lib64" -type f -name '*.so*' -printf '%h\n' | sort -u | paste -sd: -)"
+          test -n "$bundled"
+          LD_LIBRARY_PATH="$bundled${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "$QEMU" | tee "$RUNNER_TEMP/naxa-qemu-libraries.log"
           if grep -q 'not found' "$RUNNER_TEMP/naxa-qemu-libraries.log"; then
             echo "Missing emulator runtime dependencies" >&2
             exit 1
