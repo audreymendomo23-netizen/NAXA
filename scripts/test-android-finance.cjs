@@ -16,7 +16,7 @@ const table="abonnement_promoteur_reglements";
 function fixture(role="admin") {
   const history=[];
   const data={
-    profiles:[{id,role:role==="prestations"?"client":role,actif:true,age_verified:true,first_name:"Sam"},
+    profiles:[{id,role:role==="prestations"?"client":role,actif:true,age_verified:true,username:"fixture_finance",first_name:"Sam",last_name:"Test",phone:"+237600000001",date_of_birth:"1990-01-01",consent_accepted_at:"2026-01-01T00:00:00Z"},
       {id:other,role:"promoteur",first_name:"Léo"}],
     promoteur_pharmacies:[{promoteur_id:other,pharmacie_id:partner},{promoteur_id:id,pharmacie_id:partner}],
     pharmacies:[{id:partner,nom:"A"}],
@@ -49,7 +49,7 @@ function fixture(role="admin") {
   };
   const modules={
     "@/lib/supabase/bearer-auth":{authenticateSupabaseBearer:async req=>
-      req.headers.has("authorization")?{ok:true,user:{id},supabase:db}:{ok:false,status:401}},
+      req.headers.has("authorization")?{ok:true,user:{id,email:"fixture@example.invalid",email_confirmed_at:"2026-01-01T00:00:00Z"},supabase:db}:{ok:false,status:401}},
     "@/lib/supabase/server":{supabaseAdmin(){history.push(["admin-client"]);return db}}
   };
   function load(key){
