@@ -34,7 +34,13 @@ class SecureTokenStore(context: Context) {
         } catch (_: Exception) { null }
     }
 
-    fun clear() { prefs.edit().remove("session").apply() }
+    fun clear() {
+        // Revoke automatic Drive permission with the local session, including expired/disabled accounts.
+        val editor=prefs.edit().remove("session")
+        prefs.all.keys.filter{it.startsWith("pref.naxa.drive.schedule.")}.forEach{editor.remove(it)}
+        editor.commit()
+    }
+    internal fun removePreference(name:String){check(prefs.edit().remove("pref.$name").commit())}
 
     internal fun sealPreference(name: String, value: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

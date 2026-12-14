@@ -42,6 +42,7 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
     indexSnapshot=if(client){{medical,financial->validateSession();ops.backupPersonalIndex(medical,financial).also{validateSession()}}}else null,
     receiptSnapshot=if(client){{id->validateSession();ops.backupPaidReceipt(id).also{validateSession()}}}else null,
     prescriptionSnapshot=if(client){{id->validateSession();ops.backupOriginalPrescription(id).also{validateSession()}}}else null,
+    allowSchedule=client,
     restoreNames=if(client){
         {first:String,last:String->ops.rename(first,last)}
     }else null)
@@ -51,12 +52,16 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
 internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspend ()->JSONObject,
     restoreNames:(suspend (String,String)->Unit)?=null,addressSnapshot:(suspend ()->JSONObject)?=null,
     addressCurrent:(suspend ()->JSONObject)?=null,restoreAddress:(suspend (JSONObject,JSONObject)->Unit)?=null,
-    indexSnapshot:(suspend (Boolean,Boolean)->JSONObject)?=null,receiptSnapshot:(suspend (String)->JSONObject)?=null,prescriptionSnapshot:(suspend (String)->JSONObject)?=null){
+    indexSnapshot:(suspend (Boolean,Boolean)->JSONObject)?=null,receiptSnapshot:(suspend (String)->JSONObject)?=null,prescriptionSnapshot:(suspend (String)->JSONObject)?=null,allowSchedule:Boolean=false){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val drive=remember(owner){NaxaBackupDriveClient(owner)}
     val pendingStore=remember(owner){NaxaPendingBackupStore(context,owner)}
     var queuedUpload by remember(owner){mutableStateOf(false)}
+    var scheduleOn by remember(owner){mutableStateOf(false)}
+    var scheduleDays by remember(owner){mutableIntStateOf(7)}
+    var scheduleConsent by remember(owner){mutableStateOf(false)}
+    LaunchedEffect(owner){scheduleOn=withContext(Dispatchers.IO){NaxaDriveSchedule.enabled(context,owner)}}
     LaunchedEffect(owner){queuedUpload=withContext(Dispatchers.IO){pendingStore.load()!=null}}
     val authorization=remember(context){Identity.getAuthorizationClient(context)}
     var token by remember(owner){mutableStateOf<String?>(null)}
@@ -154,7 +159,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             TextButton(enabled=!busy,onClick={run{
                 withContext(Dispatchers.IO){drive.revoke(access)}
                 authorization.clearToken(ClearTokenRequest.builder().setToken(access).build())
-                withContext(Dispatchers.IO){pendingStore.clear()};queuedUpload=false
+                withContext(Dispatchers.IO){pendingStore.clear();NaxaDriveSchedule.disable(context,owner);NaxaPendingBackupStore(context,owner,"scheduled").clear()};queuedUpload=false;scheduleOn=false
                 token=null;files=emptyList();preview=null;selected=null;last=""
                 notice="Accès Google révoqué."
             }}){Text("Déconnecter et révoquer")}
@@ -235,6 +240,37 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     notice="Archive personnelle chiffrée enregistrée et relue avec succès."
                 }
             }){Text("Sauvegarder maintenant")}
+            if(allowSchedule){
+                HorizontalDivider()
+                Text("Sauvegarde automatique du profil",style=MaterialTheme.typography.titleMedium)
+                Text("Profil seul, sans adresse, ordonnance, reçu ni données métier. La phrase secrète est protégée par le Keystore de cet appareil. Arrêt sur déconnexion NAXA, révocation ou changement de compte Google.")
+                val status=NaxaDriveSchedule.status(context,owner)
+                if(status.isNotBlank())Text(status)
+                if(scheduleOn)OutlinedButton(enabled=!busy,onClick={run{
+                    withContext(Dispatchers.IO){NaxaDriveSchedule.disable(context,owner);NaxaPendingBackupStore(context,owner,"scheduled").clear()}
+                    scheduleOn=false;scheduleConsent=false;notice="Planification désactivée."
+                }}){Text("Désactiver la sauvegarde automatique")}
+                else{
+                    listOf(1,7,30).forEach{days->Row(Modifier.fillMaxWidth()){
+                        RadioButton(selected=scheduleDays==days,onClick={scheduleDays=days},enabled=!busy)
+                        Text("Tous les "+days+" jour(s)")
+                    }}
+                    Row(Modifier.fillMaxWidth()){
+                        Checkbox(checked=scheduleConsent,onCheckedChange={scheduleConsent=it},enabled=!busy)
+                        Text("J’autorise les sauvegardes automatiques du profil sur ce Google Drive.")
+                    }
+                    Button(enabled=!busy&&scheduleConsent&&password.length>=12&&password==confirm,onClick={
+                        val phrase=password
+                        run{
+                            live()
+                            val account=withContext(Dispatchers.IO){drive.account(access)}
+                            live()
+                            withContext(Dispatchers.IO){NaxaDriveSchedule.enable(context,owner,account,phrase,scheduleDays)}
+                            scheduleOn=true;notice="Planification enregistrée. Le prochain transfert nécessite une session et une autorisation encore valides."
+                        }
+                    }){Text("Activer la sauvegarde automatique")}
+                }
+            }
             Text("Historique des sauvegardes",style=MaterialTheme.typography.titleMedium)
             if(files.isEmpty())Text("Aucune archive.")
             files.forEach{file->

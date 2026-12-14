@@ -7,10 +7,10 @@ import java.io.File
 import java.util.Base64
 
 /** Durable local queue. Stores only already encrypted archives, never a password or access token. */
-internal class NaxaPendingBackupStore(context:Context,private val owner:String){
-    init{require(isNaxaUuid(owner))}
+internal class NaxaPendingBackupStore(context:Context,private val owner:String,private val lane:String="manual"){
+    init{require(isNaxaUuid(owner)&&lane in setOf("manual","scheduled"))}
     private val directory=File(context.noBackupFilesDir,"naxa-drive-pending").apply{mkdirs()}
-    private val file=AtomicFile(File(directory,owner.lowercase()+".json"))
+    private val file=AtomicFile(File(directory,owner.lowercase()+"-"+lane+".json"))
     fun load():NaxaPendingUpload?{
         if(!file.baseFile.exists())return null
         require(file.baseFile.length() in 1..21000000)
