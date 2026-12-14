@@ -13,7 +13,7 @@ const mock=http.createServer((req,res)=>{
     canal:"mtn_momo",identifiant_paiement:"TEST",periode_du:"2026-12-01",periode_au:"2027-01-01",
     paye_le:"2026-12-01T08:00:00Z",confirme_le:"2026-12-01T09:00:00Z"};
   const sources={
-    profiles:[{id,actif:true,age_verified:true,first_name:"Test",role:privileged?"promoteur":roles[role]}],
+    profiles:[{id,actif:true,age_verified:true,username:"fixture_finance",first_name:"Test",last_name:"Finance",phone:"+237600000001",date_of_birth:"1990-01-01",consent_accepted_at:"2026-01-01T00:00:00Z",role:privileged?"promoteur":roles[role]}],
     partner_members:[{partner_id:partner,member_role:"owner",partners:site}],
     exam_staff_assignments:[],promoteur_pharmacies:[{promoteur_id:id,pharmacie_id:partner}],
     pharmacies:[{id:partner,nom:"Officine test"}],
@@ -22,7 +22,7 @@ const mock=http.createServer((req,res)=>{
       canal:"mtn_momo",merchant_name:"Test",merchant_phone:"+237690000000",is_active:true}]
   };
   let result;
-  if(name==="user" && roles[role]) result={id,role:"authenticated",aud:"authenticated",app_metadata:{},user_metadata:{}};
+  if(name==="user" && roles[role]) result={id,email:"fixture@example.invalid",email_confirmed_at:"2026-01-01T00:00:00Z",role:"authenticated",aud:"authenticated",app_metadata:{},user_metadata:{}};
   else if(name==="naxa_business_function") result=role;
   else if(name==="naxa_active_role_partner") result=role==="prestations"?partner:null;
   else if(sources[name]){
