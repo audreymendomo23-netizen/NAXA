@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { welcomeEmail } from "@/lib/email/welcome-content";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -88,6 +89,7 @@ async function deliverEmail(
     email: string | null;
     subject: string;
     text: string;
+    html?: string;
   }
 ): Promise<{ success: boolean; error: string }> {
   try {
@@ -103,7 +105,7 @@ async function deliverEmail(
       to: item.email,
       subject: safeSubject,
       text: safeText,
-      html: renderEmailHtml(safeText),
+      html: item.html ?? renderEmailHtml(safeText),
     });
     if (!response.ok || payload?.sent !== true || typeof payload?.alreadySent !== "boolean") {
       throw new Error(`Google Apps Script HTTP ${response.status}: réponse invalide ou envoi non confirmé.`);
@@ -115,6 +117,33 @@ async function deliverEmail(
       error: error instanceof Error ? error.message : "Erreur inconnue de délivrance Google.",
     };
   }
+}
+
+async function deliverUniversal(
+  sb: ReturnType<typeof supabaseAdmin>, googleUrl: string, googleSecret: string, item: UniversalOutboxItem
+): Promise<{ success: boolean; error: string }> {
+  if (item.event_type === "account.activated") {
+    // Same persistent Apps Script key and legal message as the interactive welcome route.
+    const match = /^account-activated:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(item.event_key);
+    if (!match) return { success: false, error: "Clé d’activation invalide." };
+    try {
+      const { data, error } = await sb.auth.admin.getUserById(match[1]);
+      const user = data?.user;
+      if (error || !user || !user.email_confirmed_at || !user.email ||
+          user.email.trim().toLowerCase() !== item.recipient_email.trim().toLowerCase()) {
+        return { success: false, error: "Destinataire d’activation non confirmé." };
+      }
+      if (user.app_metadata?.naxa_welcome_email_sent_at) return { success: true, error: "" };
+      return await deliverEmail(googleUrl, googleSecret, {
+        ...welcomeEmail(user.id, user.user_metadata?.first_name), outboxId: item.outbox_id, email: user.email,
+      });
+    } catch { return { success: false, error: "Vérification d’activation indisponible." }; }
+  }
+  return deliverEmail(googleUrl, googleSecret, {
+    outboxId: item.outbox_id, idempotencyKey: `naxa-email-event-${item.outbox_id}`,
+    email: item.recipient_email, subject: item.subject,
+    text: item.text_body.replace(/https:\/\/(?:nnaxa|naxa-naxa3|naxa-opal)\.vercel\.app(?=\/|\s|$)/g, "https://naxa-plus.naxa-home.workers.dev"),
+  });
 }
 
 async function finishLegacy(
@@ -196,6 +225,9 @@ export async function GET(req: Request) {
       { status: 503, headers: NO_STORE });
   }
 
+  if (process.env.NAXA_EMAIL_CRON_ENABLED !== "true") {
+    return NextResponse.json({ contract: CONTRACT, error: "Ordonnanceur e-mail désactivé." }, { status: 503, headers: NO_STORE });
+  }
   const sb = supabaseAdmin();
   const syncErrors: string[] = [];
   let partnerExpired = 0;
@@ -238,7 +270,7 @@ export async function GET(req: Request) {
 
   // Compatibilité : l'outbox historique Promoteur/Admin continue d'être vidée.
   const { data: legacyData, error: legacyClaimError } = await sb.rpc(
-    "claim_notification_email_outbox", { p_limit: 5 }
+    "claim_notification_email_outbox", { p_limit: 4 }
   );
   if (legacyClaimError) {
     deliveryErrors.push("legacy_outbox_claim");
@@ -263,7 +295,7 @@ export async function GET(req: Request) {
 
   // Nouvelle outbox : destinataires avec ou sans compte NAXA.
   const { data: universalData, error: universalClaimError } = await sb.rpc(
-    "claim_naxa_email_events", { p_limit: 5 }
+    "claim_naxa_email_events", { p_limit: 4 }
   );
   if (universalClaimError) {
     deliveryErrors.push("universal_outbox_claim");
@@ -271,13 +303,7 @@ export async function GET(req: Request) {
     const universalItems = (universalData ?? []) as UniversalOutboxItem[];
     claimed += universalItems.length;
     for (const item of universalItems) {
-      const result = await deliverEmail(googleUrl, googleSecret, {
-        outboxId: item.outbox_id,
-        idempotencyKey: `naxa-email-event-${item.outbox_id}`,
-        email: item.recipient_email,
-        subject: item.subject,
-        text: item.text_body,
-      });
+      const result = await deliverUniversal(sb, googleUrl, googleSecret, item);
       const final = await finishUniversal(sb, item, result.success, result.error);
       if (final === null) deliveryErrors.push(`universal_finish:${item.outbox_id}`);
       else if (final === "sent") sent++;
