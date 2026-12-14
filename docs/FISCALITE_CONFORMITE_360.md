@@ -14,3 +14,7 @@ CGI 2026 art. 128, 143, 150, L8 bis ; [DGI](https://www.impots.cm/fr/documents),
 
 ## Parallélisme et clôture
 Poursuivre DRIVE-01–12, notamment archive fiscale originale, restauration transactionnelle et qualification Android; ne pas redémarrer les chantiers verts. Pas de production ni d'export de pièces réelles avant qualification. Qualifier en laboratoire puis Replay avec fixtures synthétiques et droits réels. Maintenir IAM/UPDATE distincts; signature APK officielle et recette OAuth restent dépendances externes. Tests physiques seuls non bloquants.
+
+
+## État d'exécution — 15/12/2026
+Cahier validé, code 7bd7346a, registre de brouillons candidat 74dd0112 et correctif CI 82096407. Quatre tests moteur et contrôle de route réussis (49423649414), laboratoire PostgreSQL 17 réussi (49423848518). Écran Android et API de métadonnées construits, qualification Android finale restante. Les pièces existantes restent dans leur stockage administratif; le module ne retourne pas les originaux ni leur contenu. OCR réel, dépôt, validation, identité structurée, classification persistée, notifications, intégration caisse et facture officielle restent à réaliser. Se reporter au registre FISCAL-01–15 dans [CONTINUITE_IA_NAXA.md](CONTINUITE_IA_NAXA.md). Aucun déploiement ni preuve d'homologation.

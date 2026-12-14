@@ -1,5 +1,70 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Exécution simultanée FISCAL + DRIVE, registre de clôture actualisé
+
+**Mandat propriétaire validé :** Fiscalité & Conformité 360° dans NAXA+ Android, sans régression Ticket Express, zéro clic fiscal additionnel en situation normale. Conserver le chantier DRIVE et ses preuves ; pas de nouvelle variable Google, pas de déploiement Production. Cahier fiscal dédié, cahiers général/Caisse/Comptable actualisés par 4af95af6115ec80191cca05694b91ed2c7058e2c.
+
+### Construction effective
+- 7bd7346a4de9b2fad9620e549eb62451006ee449 : moteur fiscal préparatoire TypeScript (règles datées, explicitement revues, référence légale, refus chevauchement/absence/exonération supposée, montant brut TTC XAF entier, HT et TVA calculés par ligne avec arithmétique entière BigInt, total réconcilié; arrondi candidat non validé fiscalement), extraction de candidats à partir de texte OCR, échéances 30/15/7/3 jours/expiration. Aucun taux légal présumé ni authentification officielle de document. Tests synthétiques quatre contrôles réussis dans 49423649414 job 152130241669. API GET /api/v1/fiscal/dossier : JWT, profil actif vérifié, rôle promoteur my_pharmacies ou comptable pharmacie active + compta_scope_autorise, revalidation avant réponse; métadonnées exactes de pharmacie_documents via adaptateur serveur borné, aucune pièce CNI, NIU brut, chemin, PDF ni URL signée retournés. Dossier natif Fiscalité pour promoteur et comptable, pas de changement caisse. Lecture des cinq types administratifs existants, sans assimiler attestation_non_redevance à une ACF officielle. Pas encore de saisie, import, OCR image, validation fiscale durable ou notifications automatiques raccordées.
+- 74dd0112093c928dc17bee3251b82c3227b29575 : candidat SQL supabase/qualification/naxa_fiscal_draft_registry.sql, versions append-only, contrôle de révision, clé pharmacie/vente, empreinte et refus de divergence/idempotence, aucun numéro fiscal ni acquittement DGI fictif, rôles anon/authenticated interdits; laboratoire PostgreSQL 17 49423848518 job 152131094976 SUCCESS (NAXA_FISCAL_DRAFT_REGISTRY_LAB_PASS). Candidat non installé dans Replay/Production, non raccordé au moteur caisse; ne vaut pas registre d'émission officielle. Avertissement actionlint SC2034 identifié puis corrigé 8209640765eafddeb370c5fc3ebd579f507ac243 ; campagne 49424056423. Aucun secret ni pièce réelle manipulé.
+- DRIVE : 49420690661 qualité 7/7 SUCCESS; 49420544254 5/6, notamment Replay authentifié SUCCESS (restauration adresse CAS réelle et refus propriétaire/conflits) et transport SUCCESS. Instrumentation générale : un échec guestCanEnterPublicUniversesWithoutAccount (Parapharmacie non trouvée), deux tests ignorés sur environnement loopback selon leurs gardes (invitation Cloudflare et Support dédié). Alpha 49420544229 : timeout après list-avds. Correction 7bd7346a : réutiliser runner épinglé reactivecircus ayant démarré les autres émulateurs, conserver le contrôle strict des six XML et les contrôles hébergés ; recette visiteur utilise le vrai tiroir de navigation et conserve les assertions d'accès Parapharmacie/Bébé & Maman. Ne pas assimiler à réussite tant que les nouvelles campagnes n'ont pas terminé.
+- 22e6a76322cfa379eefecf73a9b6903e63a7530c : récupération institutionnelle après changement d'appareil, liste paginée de métadonnées privées par préfixe type/organisation, authentification et rôle vérifiés avant et après lecture, aucun chemin libre, aucun contenu ni phrase de récupération dans la liste, sélection et prévisualisation d'archive ancienne indépendante de l'opération locale. Recette Replay 49423984448 étendue : retrouver l'archive, autre organisation vide, chemin invalide refusé, nettoyage synthétique. Aucune mutation de registre ni export réel. Qualifier UI Android, stockage et sécurité du SHA courant.
+- Ne pas présenter les brouillons fiscaux comme factures, ne pas remplacer la source par reçu POS, ne pas confondre OCR et authentification officielle. Le moteur fiscal reste à raccorder aux données de vente, numérotation, PDF fiscal original, avoirs, comptabilité et archivage. Restauration transactionnelle institutionnelle reste ouverte. La sauvegarde privée dans NAXA ne remplace pas la sauvegarde indépendante. Pas de production.
+
+### Matrice FISCAL-01 à FISCAL-15
+| Référence | Statut | Preuve / reste |
+|---|---|---|
+| FISCAL-01 Identité et pièces | 🟡 | Lecture des métadonnées, écran Android, candidat versions ; champs et fichiers/validation à raccorder. |
+| FISCAL-02 Classification datée | 🟡 | Type de règle explicite et vérification date ; référentiel autorisé, validation comptable et persistance non raccordés. |
+| FISCAL-03 Calcul TVA/exonération | 🟡 | 4 tests fiscaux verts dont calcul mixte, refus absence ; données et politique d'arrondi réelles non qualifiées. |
+| FISCAL-04 Numérotation fiscale | 🔴 | Numéro définitif et séquence légale non construits, dispositif DGI à confirmer. |
+| FISCAL-05 Registre | 🟡 | Laboratoire du registre de brouillons 🟢 ; registre d'émission non construit. |
+| FISCAL-06 PDF original | 🟡 | Réutilisation PDF caisse prévue, pas de facture fiscale émise. |
+| FISCAL-07 Avoirs | 🟡 | Contrat à construire, pas de suppression silencieuse. |
+| FISCAL-08 Factures fournisseurs | 🟡 | Moteur rapprochement existant audité, adaptation restante. |
+| FISCAL-09 SYSCOHADA | 🟡 | Moteurs comptables existants, raccordement fiscal et équilibre à qualifier. |
+| FISCAL-10 Archive/restauration | 🟡 | Coffre privé qualifié en Replay précédemment, raccordement original fiscal impossible sans source. |
+| FISCAL-11 Rapports | 🟡 | À construire. |
+| FISCAL-12 Hors connexion | 🟡 | File/reprise génériques existantes, contrat fiscal hors connexion à qualifier. |
+| FISCAL-13 Connecteur DGI | 🔴 | Aucun contrat API/homologation officiel vérifié. |
+| FISCAL-14 Qualification | 🔴 | Recette interne et conformité/homologation officielles non acquises. |
+| FISCAL-15 Mutualisation | 🟡 | Noyau réutilisable candidat, NAXA+ exclusif dans cette exécution. |
+| OCR local et alertes 30/15/7/3j | 🟡 | Extraction de texte et calcul échéances testés, capture/notifications non raccordées. |
+| Ticket Express sans nouveau clic fiscal | 🟢 | Code caisse inchangé durant cette passe ; non-régression fiscale future à qualifier. |
+
+### Matrice DRIVE actualisée
+| Référence | Statut | Preuve / reste |
+|---|---|---|
+| DRIVE-01 | 🟢 | Mutualisation moteur LOYABLE attestée. |
+| DRIVE-02 | 🟡 | Multi-univers incomplets. |
+| DRIVE-03 | 🟡 | Isolation construite, OAuth Google réel non prouvé. |
+| DRIVE-04 | 🟢 | Crypto/intégrité déjà qualifiées dans périmètres antérieurs. |
+| DRIVE-05 | 🟡 | Autres originaux et factures fiscales non couverts. |
+| DRIVE-06 | 🟡 | Coffre privé Replay vert 49420691887 ; récupération nouvelle, couverture/audit/Production restants. |
+| DRIVE-07 | 🟡 | Adresse CAS Replay 🟢 49420544254 ; restauration transactionnelle institutionnelle non construite. |
+| DRIVE-08 | 🟡 | WorkManager et reprise construits, recette Google/notification/planification institutionnelle restantes. |
+| DRIVE-09 | 🟡 | Replay authentifié et transport 🟢 ; instrumentation finale nouvelle non attestée. |
+| DRIVE-10 | 🔴 | Certificat Android officiel et OAuth réel non attestés. |
+| DRIVE-11 | 🟡 | Sauvegarde centrale indépendante et restauration intégrale à prouver. |
+| DRIVE-12 | 🔴 | Qualification globale non acquise. |
+
+### Dépendances transversales
+🟢 Sécurité 49423649365 ; qualité 49420690661 7/7 ; stockage privé 49420691887 ; Replay authentifié et transport 49420544254. 🟡 IAM généralisation, mise à jour hébergée, réconciliation Replay/Production. 🔴 IAM B00 révocation famille, signature APK officielle, FCM validate_only réel, source facture fiscale définitive. Tests physiques seuls VERT DÉLÉGUÉ NON BLOQUANT. Les nouvelles campagnes en cours/annulées ne remplacent pas une preuve verte.
+
+### Relevé des campagnes GitHub
+- 49420690661 : Google profile completion — disposable PostgreSQL 17=completed/success; GitHub Actions syntax and expression checks=completed/success; B2 inventory cost — disposable PostgreSQL 17=completed/success; IAM Support adapter — disposable PostgreSQL 17=completed/success; Tests, TypeScript et lint=completed/success; IAM activation store — disposable PostgreSQL 17=completed/success; Android release ledger — disposable PostgreSQL 17=completed/success
+- 49420691887 : private-storage=completed/success
+- 49420544254 : NAXA main app · Compose · tests + debug APK=completed/success; Payment companion · standard + professional + admin=completed/success; NAXA main app · Android emulator integration=completed/failure; patient-replay / web-contracts=completed/success; patient-replay / replay-authenticated=completed/success; patient-loopback / android-transport=completed/success
+- 49423649365 : Full history, branches and archives=completed/success
+- 49423649414 : Payment companion · standard + professional + admin=completed/success; NAXA main app · Compose · tests + debug APK=completed/success; NAXA main app · Android emulator integration=in_progress/non terminé; patient-replay / web-contracts=completed/success; patient-loopback / android-transport=in_progress/non terminé; patient-replay / replay-authenticated=in_progress/non terminé
+- 49423848518 : GitHub Actions syntax and expression checks=completed/failure; Android release ledger — disposable PostgreSQL 17=completed/success; B2 inventory cost — disposable PostgreSQL 17=completed/success; Tests, TypeScript et lint=completed/cancelled; Google profile completion — disposable PostgreSQL 17=completed/success; IAM Support adapter — disposable PostgreSQL 17=completed/success; Fiscal registry — disposable PostgreSQL 17=completed/success; IAM activation store — disposable PostgreSQL 17=completed/success
+- 49423984448 : private-storage=completed/success
+- 49423984412 : compile=in_progress/non terminé
+- 49423984438 : jobs non visibles
+- 49424056423 : IAM activation store — disposable PostgreSQL 17=completed/success; Google profile completion — disposable PostgreSQL 17=completed/success; Android release ledger — disposable PostgreSQL 17=completed/success; Fiscal registry — disposable PostgreSQL 17=completed/success; GitHub Actions syntax and expression checks=completed/success; B2 inventory cost — disposable PostgreSQL 17=completed/success; IAM Support adapter — disposable PostgreSQL 17=completed/success; Tests, TypeScript et lint=in_progress/non terminé
+
+**Verdict FISCAL + DRIVE : 🟡 NON CLÔTURÉ / NON LIVRÉ.** Construction et qualification simultanées réelles, sans activation Production ni données réelles. Le blocage de la facturation officielle est distinct du développement autonome. Pas de nouveau secret Google demandé.
+
 ## 15/12/2026 — Mandat simultané FISCAL + DRIVE
 Le cahier [Fiscalité & Conformité 360°](FISCALITE_CONFORMITE_360.md) est validé comme direction de construction par le propriétaire. Reprendre pièces et RBAC existants, OCR, PDF, caisse, archives. Pas de clic fiscal normal supplémentaire. Qualité 49420690661 7/7, stockage privé 49420691887 SUCCESS, scan 49420544217 SUCCESS; build 49420544254 : 5/6 (Replay authentifié, transport, compilation, companion, web verts; instrumentation générale rouge, accès visiteur Parapharmacie). Alpha 49420544229 rouge (démarrage émulateur après list-avds). Nouveau chantier fiscal non livré; DRIVE reste à clôturer. Aucun déploiement.
 
