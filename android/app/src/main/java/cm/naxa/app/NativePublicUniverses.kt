@@ -38,8 +38,10 @@ internal fun Market.publicUniverseSlug(): String = when (this) {
 internal fun legacyPublicCatalog(rows: List<JSONObject>, market: Market): List<JSONObject> =
     rows.mapNotNull { source ->
         val pharmacy = source.optString("pharmacie_id").takeIf(::isNaxaUuid)
-        val partner = source.optString("partner_id").takeIf(::isNaxaUuid)
-        if ((pharmacy == null) == (partner == null)) return@mapNotNull null
+        // The legacy RPC joins partner_products to a partner for every row, including
+        // products additionally linked to a pharmacy. Preserve both returned IDs.
+        val partner = source.optString("partner_id").takeIf(::isNaxaUuid) ?: return@mapNotNull null
+        if (market == Market.BABY && pharmacy == null) return@mapNotNull null
         val row = JSONObject(source.toString())
             .put("owner_type", if (pharmacy != null) "pharmacie" else "parapharmacie")
             .put("owner_id", pharmacy ?: partner)
