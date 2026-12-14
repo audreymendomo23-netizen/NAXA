@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
-import { isFinalizedNaxaProfile } from "@/lib/auth/finalized-profile";
+import { normalizeProfessionalTarget, resolveProfessionalTarget } from "@/lib/auth/professional-target";
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const value=(form:FormData,key:string,max=500)=>String(form.get(key)??"").trim().slice(0,max);
@@ -35,7 +35,7 @@ async function partnerManagerContext(requestedPartnerId?:string) {
 export async function accorderAffectationParapharmacie(form:FormData) {
   const partnerId=value(form,"partner_id",36);
   const {sb,partnerId:activePartnerId,role}=await partnerManagerContext(partnerId);
-  const username=value(form,"username",30).toLowerCase();
+  const username=value(form,"username",254).toLowerCase();
   const functionCode=value(form,"fonction",40);
   const startRaw=value(form,"commence_at",40);
   const expiryRaw=value(form,"expire_at",40);
@@ -43,7 +43,7 @@ export async function accorderAffectationParapharmacie(form:FormData) {
   const start=startRaw?localDate(startRaw):new Date();
   const expiry=expiryRaw?localDate(expiryRaw):null;
   const allowedRoles=["caisse","gestionnaire_stock","magasinier","pharmacien","responsable","comptable"];
-  if(!uuid.test(activePartnerId)||!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)
+  if(!uuid.test(activePartnerId)||!normalizeProfessionalTarget(username)
     ||!allowedRoles.includes(functionCode)
     ||(role==="responsable"&&functionCode!=="caisse")
     ||!Number.isFinite(start.getTime())
@@ -51,23 +51,12 @@ export async function accorderAffectationParapharmacie(form:FormData) {
     ||reason.length<5)redirect("/partenaire/affectations?erreur=validation");
 
   const admin=supabaseAdmin();
-  const {data:matches,error:lookupError}=await admin.from("profiles")
-    .select("id,username,actif,first_name,last_name,phone,date_of_birth,age_verified,consent_accepted_at")
-    .ilike("username",username).limit(2);
-  if(lookupError)redirect("/partenaire/affectations?erreur=recherche");
-  if(!matches||matches.length!==1||matches[0].actif!==true
-    ||!matches[0].first_name||!matches[0].last_name||!matches[0].phone
-    ||!matches[0].date_of_birth||matches[0].age_verified!==true||!matches[0].consent_accepted_at) {
-    redirect("/partenaire/affectations?erreur=cible");
-  }
-  const {data:authData,error:authError}=await admin.auth.admin.getUserById(matches[0].id);
-  if(authError||!authData.user
-    ||!isFinalizedNaxaProfile({id:matches[0].id,username:matches[0].username??""},authData.user)) {
-    redirect("/partenaire/affectations?erreur=cible");
-  }
+  let target:Awaited<ReturnType<typeof resolveProfessionalTarget>>;
+  try{target=await resolveProfessionalTarget(admin,username)}catch{redirect("/partenaire/affectations?erreur=recherche")}
+  if(!target)redirect("/partenaire/affectations?erreur=cible");
 
   const {error}=await sb.rpc("naxa_grant_partner_professional_assignment",{
-    p_target:matches[0].id,
+    p_target:target.id,
     p_partner_id:activePartnerId,
     p_fonction:functionCode,
     p_commence_at:start.toISOString(),
