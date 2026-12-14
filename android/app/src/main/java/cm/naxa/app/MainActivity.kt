@@ -236,6 +236,13 @@ private fun NaxaRoot(
         val path = openPath ?: return@LaunchedEffect
         if (!adultDeclared || loading || navigationOwner != authenticatedOwner) return@LaunchedEffect
         if (currentProfile == null && !guestMode) return@LaunchedEffect
+        // Keep a valid invitation in memory while the recipient is a visitor.
+        // It is resolved only after a verified Client session; never save its token to disk.
+        if (currentProfile == null && path.startsWith("/invitation/") &&
+            NaxaNativeDeepLinks.resolve(path, "client") is NaxaNativeDeepLink.Invitation) {
+            deepLinkNotice = "Connectez-vous avec l’adresse destinataire pour ouvrir votre invitation."
+            return@LaunchedEffect
+        }
 
         when (val destination = NaxaNativeDeepLinks.resolve(
             path, currentProfile?.activeWorkspace ?: "guest"
