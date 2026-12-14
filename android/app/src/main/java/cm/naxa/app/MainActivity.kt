@@ -659,8 +659,8 @@ private fun LoginScreen(
         Spacer(Modifier.height(8.dp))
         Text("Retrouvez votre espace NAXA+",color=NaxaMuted)
         Spacer(Modifier.height(14.dp))
-        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), leadingIcon={Icon(Icons.Rounded.Email,null)},label = { Text("Adresse e-mail") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), leadingIcon={Icon(Icons.Rounded.Email,null)},label = { Text("Adresse e-mail ou identifiant professionnel") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text))
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), leadingIcon={Icon(Icons.Rounded.Lock,null)},label = { Text("Mot de passe") },
             singleLine = true, visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
@@ -678,7 +678,7 @@ private fun LoginScreen(
         TextButton({ accountMode=false },enabled=!busy,modifier=Modifier.align(Alignment.End)) { Text("Mot de passe oublié") }
         NativeTermsNotice(onOpen = { showTerms = true })
         Button(onClick={ recordNativeTermsContinuation(termsContext); onLogin(email.trim(),password) },
-            enabled=!busy && email.contains("@") && password.isNotBlank(),
+            enabled=!busy && email.trim().length >= 3 && password.isNotBlank(),
             modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)) {
             androidx.compose.animation.AnimatedContent(busy,label="Connexion") { pending ->
                 if(pending) CircularProgressIndicator(Modifier.size(22.dp),strokeWidth=2.dp)
