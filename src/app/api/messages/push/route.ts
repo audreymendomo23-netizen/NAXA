@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { supabaseServer, supabaseAdmin } from "@/lib/supabase/server";
 import { sendFcmToUser } from "@/lib/firebase/fcm";
+import { notificationAllowed, notificationPolicy } from "@/lib/notifications/policy";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Body = { filId?: string; messageId?: string };
@@ -36,37 +37,44 @@ export async function POST(request: Request) {
       if (error || !allowed) return NextResponse.json({ error: "Accès refusé." }, { status: 403 });
       recipients = [fil.client_id];
     } else return NextResponse.json({ error: "Accès refusé." }, { status: 403 });
+    if (recipients.length) {
+      const { data: prefs, error: preferenceError } = await admin.from("client_preferences")
+        .select("user_id,notif_messages,notif_reservations").in("user_id", recipients);
+      if (preferenceError) return NextResponse.json({ error: "Préférences de notification indisponibles." }, { status: 503 });
+      const preferenceByUser = new Map((prefs ?? []).map(row => [row.user_id, row]));
+      recipients = recipients.filter(id => notificationAllowed("message", preferenceByUser.get(id)));
+    }
     const publicKey = process.env.NAXA_VAPID_PUBLIC_KEY;
     const privateKey = process.env.NAXA_VAPID_PRIVATE_KEY;
     if (recipients.length === 0) return NextResponse.json({ ok: true, sent: 0, fcmSent: 0 });
-    const title = message.expediteur === "client" ? (fil.anonyme ? "Nouveau message — client anonyme" : "Nouveau message client") : "Nouvelle réponse de la pharmacie";
+    const policy = notificationPolicy("message");
     const url = message.expediteur === "client" ? "/pharmacie/messages" : "/client/messages";
-    let sent = 0;
-    if (publicKey && privateKey) {
+    let sent = 0, fcmSent = 0, fcmFailed = 0;
+    const webRecipients: string[] = [];
+    for (const recipient of recipients) {
+      const result = await sendFcmToUser(admin, recipient, {
+        title: policy.title, body: policy.body, url, tag: "naxa-message-" + body.messageId,
+        priority: policy.priority, ttlSeconds: policy.ttlSeconds,
+      });
+      fcmSent += result.sent; fcmFailed += result.failed;
+      if (result.sent === 0) webRecipients.push(recipient);
+    }
+    if (publicKey && privateKey && webRecipients.length) {
       webpush.setVapidDetails(process.env.NAXA_VAPID_SUBJECT || "mailto:naxa.home@gmail.com", publicKey, privateKey);
       const { data: subscriptions, error: subscriptionError } = await admin.from("naxa_push_subscriptions")
-        .select("endpoint,subscription").in("user_id", recipients);
+        .select("endpoint,subscription").in("user_id", webRecipients);
       if (subscriptionError) return NextResponse.json({ error: "Abonnements Push indisponibles." }, { status: 503 });
       await Promise.all((subscriptions ?? []).map(async (item: { endpoint: string; subscription: webpush.PushSubscription }) => {
         try {
           await webpush.sendNotification(item.subscription, JSON.stringify({
-            title, body: "Nouveau message reçu. Ouvrez NAXA pour le consulter.", url,
-            tag: "naxa-message-" + body.messageId
-          }));
+            title: policy.title, body: policy.body, url, tag: "naxa-message-" + body.messageId,
+          }), { TTL: policy.ttlSeconds, urgency: "high" });
           sent++;
         } catch (error) {
           const status = (error as { statusCode?: number }).statusCode;
-          if (status === 404 || status === 410) await admin.from("naxa_push_subscriptions").delete().eq("endpoint", item.endpoint);
+          if (status === 404 || status === 410) await admin.from("naxa_push_subscriptions").delete().eq("endpoint", item.endpoint).in("user_id", webRecipients);
         }
       }));
-    }
-    let fcmSent = 0, fcmFailed = 0;
-    for (const recipient of recipients) {
-      const result = await sendFcmToUser(admin, recipient, {
-        title, body: "Nouveau message reçu. Ouvrez NAXA pour le consulter.", url,
-        tag: "naxa-message-" + body.messageId
-      });
-      fcmSent += result.sent; fcmFailed += result.failed;
     }
     return NextResponse.json({ ok: true, sent, fcmSent, fcmFailed });
   } catch {

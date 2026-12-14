@@ -42,8 +42,8 @@ test("le worker push accepte un identifiant UUID et conserve le mode batch histo
   assert.match(route, /webPushFailureDetails/);
   assert.match(route, /providerHost/);
   assert.match(route, /new URL\(sub\.endpoint\)\.hostname/);
-  assert.match(route, /process\.env\.VERCEL_ENV !== "production"/);
-  assert.match(route, /process\.env\.VERCEL_ENV === "production" \? \{\} : \{ webPushFailureDetails \}/);
+  assert.match(route, /if \(!isNotificationProduction\(\)\)/);
+  assert.match(route, /isNotificationProduction\(\) \? \{\} : \{ webPushFailureDetails \}/);
 });
 
 test("le claim push ciblé est réservé au service_role et verrouille une seule notification", () => {

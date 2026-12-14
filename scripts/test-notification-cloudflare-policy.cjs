@@ -10,7 +10,7 @@ const load = path => {
   new Function("exports", "require", code)(api, require);
   return api;
 };
-const { isNotificationProduction, notificationPolicy } = load("src/lib/notifications/policy.ts");
+const { isNotificationProduction, notificationPolicy, notificationAllowed } = load("src/lib/notifications/policy.ts");
 
 test("Cloudflare production uses Vault; Replay and missing env do not", () => {
   assert.equal(isNotificationProduction({ NEXT_PUBLIC_SUPABASE_URL: "https://eouwtuusnsuxaejsxknf.supabase.co" }), true);
@@ -38,4 +38,12 @@ test("Probe follows auth and precedes queue claim; Android defaults to Cloudflar
   assert.ok(source.indexOf('url.searchParams.get("probe")') < source.indexOf('db.rpc("claim_notification_push_outbox"'));
   assert.match(source, /priority: policy.priority/);
   assert.match(fs.readFileSync("android/app/build.gradle.kts","utf8"), /getOrElse\("https:\/\/naxa-plus\.naxa-home\.workers\.dev"\)/);
+});
+
+test("Existing preferences suppress optional push only, never critical or unrelated alerts", () => {
+  const prefs = { notif_messages: false, notif_reservations: false };
+  for (const type of ["message", "reservation", "reservation_status", "reservation_expiry_30m"]) assert.equal(notificationAllowed(type,prefs),false);
+  for (const type of ["incoming_call", "delivery_mission", "lot_expiry_reminder", "suivi_rappel", "support_naxa_reponse"]) assert.equal(notificationAllowed(type,prefs),true);
+  assert.equal(notificationAllowed("message",null),true);
+  assert.equal(notificationAllowed("reservation",{notif_reservations:true}),true);
 });

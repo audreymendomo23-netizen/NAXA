@@ -13,3 +13,13 @@ targetRules = ["gcp-api-key", "generic-api-key"]
 regexTarget = "line"
 paths = ['(^|/)android/app/google-services\.json$']
 regexes = ['"current_key"\s*:\s*"AIza[0-9A-Za-z_-]{35}"']
+
+# Exact verified Supabase public anon JWT, intentionally delivered to clients.
+# Scope is one public key, one file and the JWT rule. Private/service_role keys remain scanned.
+[[allowlists]]
+description = "Exact NAXA public Supabase anon key used by Cloudflare"
+condition = "AND"
+targetRules = ["jwt"]
+regexTarget = "secret"
+paths = ['(^|/)wrangler\.jsonc$']
+regexes = ['^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVvdXd0dXVzbnN1eGFlanN4a25mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEwNjkwMDEsImV4cCI6MjEwNjY0NTAwMX0\.ZIONzwDMtGaeIfkpkhrHCRR8BIknQC5OFoEYxu9FUeY$']

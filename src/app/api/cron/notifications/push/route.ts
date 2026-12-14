@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { sendFcmToUser, probeFcmConfiguration } from "@/lib/firebase/fcm";
-import { isNotificationProduction, notificationPolicy } from "@/lib/notifications/policy";
+import { isNotificationProduction, notificationPolicy, notificationAllowed, notificationHasPreference } from "@/lib/notifications/policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +23,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 export async function GET(request: Request) {
   const authorization = request.headers.get("authorization") ?? "";
   const candidate = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-  if (!candidate) return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
+  if (!candidate) return NextResponse.json({ error: "Non autorisé", contract: "naxa-notification-v2" }, { status: 401, headers: { "Cache-Control": "no-store" } });
 
   let db: ReturnType<typeof supabaseAdmin>;
   try { db = supabaseAdmin(); }
@@ -43,7 +43,13 @@ export async function GET(request: Request) {
       probeFcmConfiguration(),
       db.from("naxa_fcm_tokens").select("token", { count: "exact", head: true }),
     ]);
-    const webPushConfigured = Boolean(process.env.NAXA_VAPID_PUBLIC_KEY && process.env.NAXA_VAPID_PRIVATE_KEY);
+    let webPushConfigured = false;
+    try {
+      if (process.env.NAXA_VAPID_PUBLIC_KEY && process.env.NAXA_VAPID_PRIVATE_KEY) {
+        webpush.setVapidDetails(process.env.NAXA_VAPID_SUBJECT || "mailto:naxa.home@gmail.com", process.env.NAXA_VAPID_PUBLIC_KEY, process.env.NAXA_VAPID_PRIVATE_KEY);
+        webPushConfigured = true;
+      }
+    } catch { /* separate diagnostic, never block FCM */ }
     const ready = fcm.oauthReady && !tokens.error;
     return NextResponse.json({ ok: ready, mode: "probe", production: isNotificationProduction(),
       fcmConfigured: fcm.configured, fcmOAuthReady: fcm.oauthReady,
@@ -72,12 +78,28 @@ export async function GET(request: Request) {
   if (error) return NextResponse.json({ error: "File de notifications indisponible" }, { status: 500 });
 
   const items = (data ?? []) as OutboxItem[];
-  let sent = 0, noDevice = 0, retried = 0, failed = 0, fcmSent = 0, webPushSent = 0, webPushFailures = 0;
+  let sent = 0, noDevice = 0, retried = 0, failed = 0, fcmSent = 0, webPushSent = 0, webPushFailures = 0, suppressed = 0;
   const webPushErrorCodes = new Set<string>();
   const webPushFailureDetails: Array<{ statusCode: number | string; providerHost: string }> = [];
 
   for (const item of items) {
     const policy = notificationPolicy(item.notification_type);
+    if (notificationHasPreference(item.notification_type)) {
+      const { data: prefs, error: prefError } = await db.from("client_preferences")
+        .select("notif_messages,notif_reservations").eq("user_id", item.user_id).maybeSingle();
+      if (prefError || !notificationAllowed(item.notification_type, prefs)) {
+        // The existing RPC has no "suppressed" enum; no_device means no eligible remote channel.
+        // The in-app notification remains available and the response counts suppression separately.
+        const { data: finished, error: finishError } = await db.rpc("finish_notification_push_outbox", {
+          p_outbox_id: item.outbox_id, p_result: prefError ? "retry" : "no_device",
+          p_error: prefError ? "Préférences de notification indisponibles." : null,
+        });
+        if (finishError || finished !== true) failed++;
+        else if (prefError) retried++;
+        else suppressed++;
+        continue;
+      }
+    }
     let hasDevice = false;
     let delivered = false;
     let retry = false;
@@ -173,7 +195,7 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({
-    ok: true, claimed: items.length, sent, noDevice, retried, failed, webPushSent, fcmSent,
+    ok: failed === 0, claimed: items.length, sent, noDevice, suppressed, retried, failed, webPushSent, fcmSent,
     webPushFailures, webPushErrorCodes: [...webPushErrorCodes],
     ...(isNotificationProduction() ? {} : { webPushFailureDetails }),
     notificationId: notificationId ?? null,

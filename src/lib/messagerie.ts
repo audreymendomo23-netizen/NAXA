@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { notificationPolicy, notificationHasPreference, notificationAllowed } from "@/lib/notifications/policy";
 
 export type NotificationNaxa = { id: string; type: string; titre: string; corps: string; fil_id: string | null; pharmacie_id?: string | null; reservation_id?: string | null; related_entity_id?: string | null; lu_le: string | null; created_at: string };
 
@@ -21,14 +22,25 @@ export function useNotifications() {
   useEffect(() => {
     void charger();
     const sb = supabaseBrowser();
-    const receiveNotification = (payload: { new: Record<string, unknown> }) => {
+    const receiveNotification = (payload: { new: Record<string, unknown> }, alert: boolean) => {
       const n = payload.new as unknown as NotificationNaxa;
       setItems(old => [n, ...old.filter(x => x.id !== n.id)].slice(0, 50));
-      if (typeof document !== "undefined" && document.visibilityState !== "visible" && typeof Notification !== "undefined" && Notification.permission === "granted") new Notification(n.titre, { body: n.corps });
+      if (alert && !n.lu_le && typeof document !== "undefined" && document.visibilityState !== "visible" && typeof Notification !== "undefined" && Notification.permission === "granted") {
+        void (async () => {
+          if (notificationHasPreference(n.type)) {
+            const { data: auth } = await sb.auth.getUser();
+            if (!auth.user) return;
+            const { data: prefs, error } = await sb.from("client_preferences").select("notif_messages,notif_reservations").eq("user_id", auth.user.id).maybeSingle();
+            if (error || !notificationAllowed(n.type, prefs)) return;
+          }
+          const policy = notificationPolicy(n.type);
+          try { new Notification(policy.title, { body: policy.body, tag: "naxa-notification-" + n.id }); } catch { /* mobile browser requires a service worker */ }
+        })();
+      }
     };
     const channel = sb.channel("naxa-notifications")
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, receiveNotification)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "notifications" }, receiveNotification)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, payload => receiveNotification(payload, true))
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "notifications" }, payload => receiveNotification(payload, false))
       .subscribe();
     return () => { void sb.removeChannel(channel); };
   }, [charger]);

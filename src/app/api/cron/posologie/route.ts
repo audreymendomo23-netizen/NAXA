@@ -1,4 +1,4 @@
-import { isNotificationProduction } from "@/lib/notifications/policy";
+import { isNotificationProduction, notificationAllowed, notificationHasPreference, notificationPolicy } from "@/lib/notifications/policy";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import webpush from "web-push";
@@ -651,6 +651,7 @@ export async function GET(request: Request) {
   let notificationPushChecked = 0;
   let notificationPushSent = 0;
   let notificationPushFailed = 0;
+  let notificationPushSuppressed = 0;
   const { data: outboxItems, error: outboxError } = await db
     .rpc("claim_naxa_notification_push_outbox", { p_batch_size: 500 });
 
@@ -668,6 +669,20 @@ export async function GET(request: Request) {
     const outboxSubscriptions = new Map<string, any[]>();
     for (const item of outboxItems ?? []) {
       const outboxRetryState = Number(item.attempts) >= 12 ? "failed" : "pending";
+      if (notificationHasPreference(item.notification_type)) {
+        const { data: prefs, error: prefError } = await db.from("client_preferences")
+          .select("notif_messages,notif_reservations").eq("user_id", item.recipient_id).maybeSingle();
+        if (prefError || !notificationAllowed(item.notification_type, prefs)) {
+          const { error: updateError } = await db.from("naxa_notification_push_outbox").update({
+            state: prefError ? outboxRetryState : "sent", locked_at: null,
+            last_error: prefError ? "notification_preference_read_failed" : "suppressed_by_preference",
+            updated_at: new Date().toISOString(),
+          }).eq("id", item.outbox_id).eq("state", "processing");
+          if (prefError || updateError) { failed++; notificationPushFailed++; }
+          else notificationPushSuppressed++;
+          continue;
+        }
+      }
       let subscriptions = outboxSubscriptions.get(item.recipient_id);
       if (!subscriptions) {
         const { data, error: subscriptionError } = await db.from("naxa_push_subscriptions")
@@ -703,14 +718,13 @@ export async function GET(request: Request) {
       const isCall = /call|appel|incoming_call/.test(kind);
       const isMessage = /message|sms/.test(kind);
       const isReminder = /rappel|reminder|appointment/.test(kind);
-      const title = isCall ? "Appel NAXA" : isMessage ? "Nouveau message NAXA" :
-        isReminder ? "Rappel NAXA" : "Notification NAXA";
+      const policy = notificationPolicy(kind);
       const vibrate = isCall ? [700, 250, 700, 250, 900] :
         isMessage ? [180, 80, 180] : isReminder ? [300, 120, 300] : [160, 80, 160];
       const payload = JSON.stringify({
         type: kind,
-        title,
-        body: "Ouvrez NAXA pour consulter votre notification.",
+        title: policy.title,
+        body: policy.body,
         url: typeof item.target_url === "string" ? item.target_url : "/notifications",
         tag: `naxa-notification-${item.outbox_id}`,
         vibrate,
@@ -720,8 +734,8 @@ export async function GET(request: Request) {
       for (const subscription of subscriptions) {
         try {
           await webpush.sendNotification(subscription.subscription, payload, {
-            TTL: 3600,
-            urgency: isCall || isReminder ? "high" : "normal",
+            TTL: policy.ttlSeconds,
+            urgency: policy.priority === "HIGH" ? "high" : "normal",
           });
           sent++;
           notificationPushSent++;
@@ -782,6 +796,7 @@ export async function GET(request: Request) {
     notificationPushChecked,
     notificationPushSent,
     notificationPushFailed,
+    notificationPushSuppressed,
     homeServiceAvailable,
     notificationPushAvailable,
     at: now.toISOString(),

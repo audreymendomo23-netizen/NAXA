@@ -68,7 +68,7 @@ test("un alias Preview ou protégé est refusé avant tout appel", () => {
 
 test("le worker Push vérifie le jeton Vault en Production et CRON_SECRET hors Production", () => {
   assert.match(posologieRoute, /import \{ supabaseAdmin \} from "@\/lib\/supabase\/server";/);
-  assert.match(posologieRoute, /process\.env\.VERCEL_ENV === "production"/);
+  assert.match(posologieRoute, /if \(isNotificationProduction\(\)\)/);
   assert.match(posologieRoute, /rpc\(\s*"naxa_verify_posology_cron_secret"/);
   assert.match(posologieRoute, /p_candidate:\s*bearer/);
   assert.match(posologieRoute, /const secret = process\.env\.CRON_SECRET/);

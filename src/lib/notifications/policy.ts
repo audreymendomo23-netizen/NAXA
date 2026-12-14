@@ -33,3 +33,15 @@ export function notificationPolicy(type: string) {
   }
   return { title, body, category, priority, ttlSeconds: category === "call" ? 60 : 300 };
 }
+
+/** Existing client preferences control optional remote alerts, not the in-app journal or critical alerts. */
+export function notificationAllowed(type: string, preferences?: { notif_messages?: boolean | null; notif_reservations?: boolean | null } | null): boolean {
+  if (type === "message") return preferences?.notif_messages !== false;
+  if (type === "reservation" || type === "reservation_status" || type === "reservation_expiry_30m") {
+    return preferences?.notif_reservations !== false;
+  }
+  return true;
+}
+export function notificationHasPreference(type: string): boolean {
+  return type === "message" || type === "reservation" || type === "reservation_status" || type === "reservation_expiry_30m";
+}
