@@ -48,6 +48,13 @@ Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / P
 
 **Règle de reprise obligatoire :** pour chaque nouvelle demande de poursuite, commencer par ce mandat, le dernier registre de clôture et les preuves réelles, puis effectuer les actions utiles plutôt que répéter la stratégie. La finalité est de terminer NAXA+ sans dérive fonctionnelle, sans pertes de travail et sans faux verts.
 
+## 14 décembre 2026 · Réconciliation SQL e-mail — Production 8/10
+
+- Mandat utilisateur « Lance la réconciliation » : migration additive Production eouwtuusnsuxaejsxknf 20261214062838 naxa_email_outbox_and_independent_reminders_reconciliation, success=true et historique relu. Source Replay 20261117075134 et RPC de rappel 20261117075136/20261117075138, empreintes contrôlées. SQL appliqué versionné main : 434cc98bff2c2fe3d67a4078ad9e6a4714ddf0ea.
+- Quatre RPC manquantes installées : claim_naxa_email_events, finish_naxa_email_event, emettre_rappels_invitations_email, emettre_rappels_conventions_prestations_email ; enqueue_naxa_email_event en complément. Contrat 8/10. ACL : service_role seul autorisé sur les 8 RPC + enqueue ; table privée RLS active, lecture directe refusée anon/authenticated/service_role. Aucun envoi.
+- Replay PASS : fixture synthétique transactionnelle, déduplication, claim, retry, reclaim, finish, refus double finish ; deux rappels invoqués deux fois, second résultat zéro ; rollback, file inchangée à 368 pending. Pas de livraison réelle ni de fixture positive spécifique aux rappels.
+- Deux RPC restantes : tables partner_subscriptions et partner_subscription_payments absentes de Production. Socle Replay 20261117060519 et huit correctifs 20261117060614 à 20261117061839 (dates, accès, SMS, références, indépendance Promoteur), plus 20261120105010 examens. Ne pas rejouer isolément l'ancienne politique de paiement ; qualification de la chaîne complète requise. Déclencheurs métiers email non installés : anciennes URL Vercel et doublons à traiter. NO-GO cron Cloudflare, pas de déploiement, M6 point d'avancement non livré.
+
 ## 14 décembre 2026 · Migration e-mail NAXA hors Vercel (mandat utilisateur)
 
 - Décision : retrait de Vercel pour le circuit e-mail NAXA+, réutilisation du Worker Cloudflare existant naxa-plus, Supabase et Google Apps Script. Ne pas supprimer les files ni les clés sent_* (anti-doublon), ne pas toucher aux OTP Supabase ou au push Firebase. Aucun autre projet modifié.
