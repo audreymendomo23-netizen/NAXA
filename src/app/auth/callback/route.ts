@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { queueConfirmedWelcome } from "@/lib/email/queue-welcome";
 
 function safeNext(value: string | null) {
   if (!value || !value.startsWith("/")) return "/";
@@ -44,6 +45,8 @@ export async function GET(request: Request) {
     response.headers.set("Location", new URL("/connexion?erreur=oauth", url.origin).toString());
     return response;
   }
+
+  await queueConfirmedWelcome(auth.user);
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
