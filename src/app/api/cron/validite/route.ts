@@ -45,6 +45,40 @@ const renderEmailHtml = (value: string) => {
   </div>`;
 };
 
+// Google ContentService redirects the response to a one-time googleusercontent
+// URL. Never forward the POST body or credentials to a redirected origin.
+async function callGoogle(googleUrl: string, body: Record<string, unknown>) {
+  const signal = AbortSignal.timeout(25000);
+  let response = await fetch(googleUrl, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body), redirect: "manual", signal,
+  });
+  if (response.status === 302 || response.status === 303) {
+    const location = response.headers.get("location");
+    if (!location) throw new Error("Redirection Google absente.");
+    const next = new URL(location);
+    if (next.protocol !== "https:" || next.hostname !== "script.googleusercontent.com" ||
+        next.port || next.username || next.password) {
+      throw new Error("Redirection Google non autorisée.");
+    }
+    response = await fetch(next.toString(), { method: "GET", redirect: "manual", signal });
+  }
+  if (response.status >= 300 && response.status < 400) throw new Error("Redirection Google inattendue.");
+  const payload = await response.json().catch(() => null);
+  return { response, payload };
+}
+
+const CONTRACT = "naxa-email-worker-v2";
+const NO_STORE = { "Cache-Control": "no-store" };
+// The deployed Apps Script checks the secret before validating the request.
+// Missing destination and idempotency key guarantee no send in that contract.
+async function probeGateway(googleUrl: string, googleSecret: string): Promise<boolean> {
+  try {
+    const { response, payload } = await callGoogle(googleUrl, { secret: googleSecret });
+    return response.ok && payload?.sent === false && payload?.error === "invalid_request";
+  } catch { return false; }
+}
+
 async function deliverEmail(
   googleUrl: string,
   googleSecret: string,
@@ -63,22 +97,14 @@ async function deliverEmail(
 
     const safeSubject = item.subject.slice(0, 180);
     const safeText = item.text.slice(0, 10000);
-    const response = await fetch(googleUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        secret: googleSecret,
-        idempotencyKey: item.idempotencyKey,
-        to: item.email,
-        subject: safeSubject,
-        text: safeText,
-        html: renderEmailHtml(safeText),
-      }),
-      redirect: "follow",
-      signal: AbortSignal.timeout(25000),
+    const { response, payload } = await callGoogle(googleUrl, {
+      secret: googleSecret,
+      idempotencyKey: item.idempotencyKey,
+      to: item.email,
+      subject: safeSubject,
+      text: safeText,
+      html: renderEmailHtml(safeText),
     });
-
-    const payload = await response.json().catch(() => null);
     if (!response.ok || payload?.sent !== true || typeof payload?.alreadySent !== "boolean") {
       throw new Error(`Google Apps Script HTTP ${response.status}: réponse invalide ou envoi non confirmé.`);
     }
@@ -128,7 +154,7 @@ async function finishUniversal(
 export async function GET(req: Request) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret || req.headers.get("authorization") !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized", contract: CONTRACT }, { status: 401, headers: NO_STORE });
   }
 
   const googleUrl = process.env.GOOGLE_APPS_SCRIPT_URL;
@@ -147,8 +173,27 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "URL Google Apps Script invalide." }, { status: 503 });
   }
   if (parsedUrl.protocol !== "https:" || parsedUrl.hostname !== "script.google.com" ||
+      parsedUrl.port || parsedUrl.username || parsedUrl.password || parsedUrl.search || parsedUrl.hash ||
       !/^\/macros\/s\/[^/]+\/exec$/.test(parsedUrl.pathname)) {
     return NextResponse.json({ error: "L'URL doit être une URL HTTPS Google Apps Script officielle." }, { status: 503 });
+  }
+
+  const gatewayReady = await probeGateway(googleUrl, googleSecret);
+  if (new URL(req.url).searchParams.get("probe") === "1") {
+    let databaseReady = false;
+    try {
+      const sb = supabaseAdmin();
+      // A read-only RPC verifies the server database connection without claiming mail.
+      const { error } = await sb.rpc("naxa_verify_posology_cron_secret", { p_candidate: "" });
+      databaseReady = !error;
+    } catch { /* report only readiness */ }
+    const ok = gatewayReady && databaseReady;
+    return NextResponse.json({ contract: CONTRACT, mode: "probe", ok, gatewayReady, databaseReady },
+      { status: ok ? 200 : 503, headers: NO_STORE });
+  }
+  if (!gatewayReady) {
+    return NextResponse.json({ contract: CONTRACT, error: "Passerelle Google indisponible ou non authentifiée." },
+      { status: 503, headers: NO_STORE });
   }
 
   const sb = supabaseAdmin();
@@ -193,7 +238,7 @@ export async function GET(req: Request) {
 
   // Compatibilité : l'outbox historique Promoteur/Admin continue d'être vidée.
   const { data: legacyData, error: legacyClaimError } = await sb.rpc(
-    "claim_notification_email_outbox", { p_limit: 25 }
+    "claim_notification_email_outbox", { p_limit: 5 }
   );
   if (legacyClaimError) {
     deliveryErrors.push("legacy_outbox_claim");
@@ -218,7 +263,7 @@ export async function GET(req: Request) {
 
   // Nouvelle outbox : destinataires avec ou sans compte NAXA.
   const { data: universalData, error: universalClaimError } = await sb.rpc(
-    "claim_naxa_email_events", { p_limit: 25 }
+    "claim_naxa_email_events", { p_limit: 5 }
   );
   if (universalClaimError) {
     deliveryErrors.push("universal_outbox_claim");
@@ -243,6 +288,7 @@ export async function GET(req: Request) {
 
   const hasErrors = syncErrors.length > 0 || deliveryErrors.length > 0;
   return NextResponse.json({
+    contract: CONTRACT,
     partnerExpired,
     partnerReminders,
     invitationReminders,
@@ -253,5 +299,5 @@ export async function GET(req: Request) {
     dead,
     syncErrors,
     deliveryErrors,
-  }, { status: hasErrors ? 207 : 200 });
+  }, { status: hasErrors ? 207 : 200, headers: NO_STORE });
 }
