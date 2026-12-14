@@ -86,6 +86,9 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
             val pending=rows.length()==0 || (info.getString("role")=="client" &&
                 (!info.optBoolean("age_verified") || fields.split(',').any { info.isNull(it) }))
             info.put("incomplete",pending)
+            // Supabase may have assigned an unfinished legacy alias at signup.
+            // Use verified Auth identity, not editable user metadata, to recognize it.
+            info.put("auth_email",user.optString("email"))
             val meta=user.optJSONObject("user_metadata")
             if(info.isNull("first_name")) info.put("first_name",meta?.optString("given_name"))
             if(info.isNull("last_name")) info.put("last_name",meta?.optString("family_name"))
