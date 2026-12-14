@@ -30,7 +30,7 @@ export async function POST() {
 
     const googleScriptUrl = process.env.GOOGLE_APPS_SCRIPT_URL;
     const googleScriptSecret = process.env.GOOGLE_APPS_SCRIPT_SECRET;
-    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://naxa-naxa3.vercel.app").replace(/\/$/, "");
+    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://naxa-plus.naxa-home.workers.dev").replace(/\/$/, "");
     const privacyContact = process.env.NAXA_PRIVACY_CONTACT_EMAIL || "naxa.home@gmail.com";
     if (!googleScriptUrl || !googleScriptSecret) {
       return NextResponse.json({ sent: false, error: "Le courrier Google n’est pas encore configuré. L’envoi n’est pas confirmé." }, { status: 503 });
@@ -43,7 +43,17 @@ export async function POST() {
     const privacyVersion = "12 octobre 2026";
     const html = `<!doctype html><html lang="fr"><body style="font-family:Arial,sans-serif;color:#102a43;line-height:1.65;max-width:640px;margin:auto;padding:24px"><div style="border-radius:16px;background:#e6fffb;padding:22px"><p style="margin:0;color:#047d78;font-weight:bold;letter-spacing:2px">NAXA</p><h1 style="color:#054a45;margin-bottom:8px">Bienvenue${firstName ? `, ${firstName}` : ""} !</h1><p style="margin-top:0">Votre adresse e-mail est confirmée et votre compte NAXA est prêt.</p></div><p>Merci de rejoindre NAXA. Vous pouvez maintenant accéder aux fonctionnalités disponibles pour votre compte.</p><h2 style="font-size:18px">Vos documents</h2><p><a href="${termsUrl}">Conditions générales d’utilisation</a> — version du ${termsVersion}<br><a href="${privacyUrl}">Politique de confidentialité</a> — version du ${privacyVersion}</p><p>Pour toute question relative à vos données personnelles, écrivez à <a href="mailto:${escapeHtml(privacyContact)}">${escapeHtml(privacyContact)}</a>.</p><p style="font-size:12px;color:#52606d">Ce message est automatique, envoyé à la suite de la confirmation de votre compte NAXA. Il ne s’agit pas d’un message publicitaire.</p><p>À bientôt,<br><strong>L’équipe NAXA</strong></p></body></html>`;
 
-    const response = await fetch(googleScriptUrl, {
+    let scriptUrl: URL;
+    try {
+      scriptUrl = new URL(googleScriptUrl);
+      if (scriptUrl.protocol !== "https:" || scriptUrl.hostname !== "script.google.com" ||
+          scriptUrl.port || scriptUrl.username || scriptUrl.password || scriptUrl.search || scriptUrl.hash ||
+          !/^\/macros\/s\/[^/]+\/exec$/.test(scriptUrl.pathname)) throw new Error("invalid_url");
+    } catch {
+      return NextResponse.json({ sent: false, error: "Configuration du courrier Google invalide." }, { status: 503 });
+    }
+    const signal = AbortSignal.timeout(25000);
+    let response = await fetch(scriptUrl.toString(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -53,8 +63,16 @@ export async function POST() {
         html,
         idempotencyKey: `naxa-welcome-${user.id}`,
       }),
-      cache: "no-store",
+      cache: "no-store", redirect: "manual", signal,
     });
+    if (response.status === 302 || response.status === 303) {
+      const location = response.headers.get("location");
+      const target = location ? new URL(location) : null;
+      if (!target || target.protocol !== "https:" || target.hostname !== "script.googleusercontent.com" || target.port || target.username || target.password) {
+        return NextResponse.json({ sent: false, error: "Redirection Google refusée." }, { status: 502 });
+      }
+      response = await fetch(target.toString(), { method: "GET", redirect: "manual", signal, cache: "no-store" });
+    }
 
     let result: { sent?: boolean; alreadySent?: boolean } | null = null;
     try { result = await response.json(); } catch { /* Invalid provider response: never claim success. */ }
