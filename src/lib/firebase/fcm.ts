@@ -9,15 +9,35 @@ function base64url(value: string | Buffer) {
   return Buffer.from(value).toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
+type FcmConfigurationReason = "ready" | "missing_binding" | "invalid_json" | "missing_fields" | "unsupported_token_uri" | "project_mismatch";
+
+function inspectServiceAccount(env: NodeJS.ProcessEnv = process.env): { account: ServiceAccount | null; reason: FcmConfigurationReason } {
+  const raw = env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim().replace(/^\uFEFF/, "");
+  if (!raw) return { account: null, reason: "missing_binding" };
+  let parsed: ServiceAccount;
+  try { parsed = JSON.parse(raw) as ServiceAccount; }
+  catch { return { account: null, reason: "invalid_json" }; }
+  if (!parsed || typeof parsed !== "object" ||
+    typeof parsed.project_id !== "string" || !parsed.project_id.trim() ||
+    typeof parsed.client_email !== "string" || !parsed.client_email.trim() ||
+    typeof parsed.private_key !== "string" || !parsed.private_key.trim()) {
+    return { account: null, reason: "missing_fields" };
+  }
+  if (parsed.token_uri && parsed.token_uri !== "https://oauth2.googleapis.com/token") {
+    return { account: null, reason: "unsupported_token_uri" };
+  }
+  if (env.FIREBASE_PROJECT_ID && env.FIREBASE_PROJECT_ID !== parsed.project_id) {
+    return { account: parsed, reason: "project_mismatch" };
+  }
+  return { account: parsed, reason: "ready" };
+}
+
+/** Safe diagnostic: only an enumerated reason, never service-account contents. */
+export function fcmConfigurationReason(): FcmConfigurationReason {
+  return inspectServiceAccount().reason;
+}
 function serviceAccount(): ServiceAccount | null {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as ServiceAccount;
-    if (!parsed.project_id || !parsed.client_email || !parsed.private_key) return null;
-    if (parsed.token_uri && parsed.token_uri !== "https://oauth2.googleapis.com/token") return null;
-    return parsed;
-  } catch { return null; }
+  return inspectServiceAccount().account;
 }
 
 async function accessToken(account: ServiceAccount): Promise<string | null> {

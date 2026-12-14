@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { sendFcmToUser, probeFcmConfiguration } from "@/lib/firebase/fcm";
+import { sendFcmToUser, probeFcmConfiguration, fcmConfigurationReason } from "@/lib/firebase/fcm";
 import { isNotificationProduction, notificationPolicy, notificationAllowed, notificationHasPreference } from "@/lib/notifications/policy";
 
 export const runtime = "nodejs";
@@ -23,7 +23,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 export async function GET(request: Request) {
   const authorization = request.headers.get("authorization") ?? "";
   const candidate = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-  if (!candidate) return NextResponse.json({ error: "Non autorisé", contract: "naxa-notification-v2" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  if (!candidate) return NextResponse.json({ error: "Non autorisé", contract: "naxa-notification-v3" }, { status: 401, headers: { "Cache-Control": "no-store" } });
 
   let db: ReturnType<typeof supabaseAdmin>;
   try { db = supabaseAdmin(); }
@@ -53,7 +53,9 @@ export async function GET(request: Request) {
     const ready = fcm.oauthReady && fcm.validationReady && !tokens.error;
     return NextResponse.json({ ok: ready, mode: "probe", production: isNotificationProduction(),
       fcmConfigured: fcm.configured, fcmOAuthReady: fcm.oauthReady, fcmValidationReady: fcm.validationReady,
-      databaseReady: !tokens.error, webPushConfigured }, { status: ready ? 200 : 503, headers: { "Cache-Control": "no-store" } });
+      databaseReady: !tokens.error, webPushConfigured, fcmConfigurationReason: fcmConfigurationReason(),
+      vapidPublicKeyPresent: Boolean(process.env.NAXA_VAPID_PUBLIC_KEY),
+      vapidPrivateKeyPresent: Boolean(process.env.NAXA_VAPID_PRIVATE_KEY) }, { status: ready ? 200 : 503, headers: { "Cache-Control": "no-store" } });
   }
   const notificationId = url.searchParams.get("notification_id");
   if (notificationId && !UUID_RE.test(notificationId)) {

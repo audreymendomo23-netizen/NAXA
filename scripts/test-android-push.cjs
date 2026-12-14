@@ -74,3 +74,24 @@ test('FCM diagnostic validates permissions without delivering or using a registe
   assert.deepEqual(await api.probeFcmConfiguration(),{configured:false,oauthReady:false,validationReady:false})
   assert.equal(calls.length,2)
 })
+
+test('FCM secret diagnostic identifies binding and format failures without returning any secret', () => {
+  const env = {}
+  const api = {}
+  new Function('exports','require','process','fetch',code)(api,require,{env},()=>{throw Error('unexpected network')})
+  const account={project_id:'fixture',client_email:'test@example.invalid',private_key:'private fixture'}
+  assert.equal(api.fcmConfigurationReason(),'missing_binding')
+  env.FIREBASE_SERVICE_ACCOUNT_JSON='not json'
+  assert.equal(api.fcmConfigurationReason(),'invalid_json')
+  env.FIREBASE_SERVICE_ACCOUNT_JSON='null'
+  assert.equal(api.fcmConfigurationReason(),'missing_fields')
+  env.FIREBASE_SERVICE_ACCOUNT_JSON=JSON.stringify({...account,private_key:123})
+  assert.equal(api.fcmConfigurationReason(),'missing_fields')
+  env.FIREBASE_SERVICE_ACCOUNT_JSON=JSON.stringify({...account,token_uri:'https://invalid.example/token'})
+  assert.equal(api.fcmConfigurationReason(),'unsupported_token_uri')
+  env.FIREBASE_SERVICE_ACCOUNT_JSON=JSON.stringify(account)
+  env.FIREBASE_PROJECT_ID='wrong'
+  assert.equal(api.fcmConfigurationReason(),'project_mismatch')
+  env.FIREBASE_PROJECT_ID='fixture'
+  assert.equal(api.fcmConfigurationReason(),'ready')
+})
