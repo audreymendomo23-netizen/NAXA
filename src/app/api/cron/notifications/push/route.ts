@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import webpush from "web-push";
+import { deliverConfiguredAndroidRelease } from "@/lib/notifications/android-release-delivery";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { sendFcmToUser, probeFcmConfiguration, fcmConfigurationReason } from "@/lib/firebase/fcm";
 import { isNotificationProduction, notificationPolicy, notificationAllowed, notificationHasPreference } from "@/lib/notifications/policy";
@@ -196,8 +197,9 @@ export async function GET(request: Request) {
     else retried++;
   }
 
+  const androidRelease=notificationId?"not_requested":await deliverConfiguredAndroidRelease(db);
   return NextResponse.json({
-    ok: failed === 0, claimed: items.length, sent, noDevice, suppressed, retried, failed, webPushSent, fcmSent,
+    androidRelease, ok: failed === 0, claimed: items.length, sent, noDevice, suppressed, retried, failed, webPushSent, fcmSent,
     webPushFailures, webPushErrorCodes: [...webPushErrorCodes],
     ...(isNotificationProduction() ? {} : { webPushFailureDetails }),
     notificationId: notificationId ?? null,
