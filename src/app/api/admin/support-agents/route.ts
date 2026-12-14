@@ -1,4 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { professionalActivationAvailable, issueSupportActivation } from "@/lib/auth/professional-activation-supabase";
+import { professionalInitialAlias } from "@/lib/auth/professional-activation";
 import { NextResponse } from "next/server";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 
@@ -72,12 +74,15 @@ export async function POST(request: Request) {
     last_name?: string;
     date_of_birth?: string;
     permissions?: string[];
+    activation_protocol?: string;
   };
   try { body = await request.json(); } catch {
     return NextResponse.json({ error: "Données Agent invalides." }, { status: 400 });
   }
 
-  const username = String(body.username ?? "").trim().toLowerCase();
+  const v2 = body.activation_protocol === "v2";
+  if (v2 && !await professionalActivationAvailable()) return NextResponse.json({error:"Activation professionnelle indisponible."},{status:503});
+  let username = String(body.username ?? "").trim().toLowerCase();
   const email = String(body.email ?? "").trim().toLowerCase();
   const firstName = String(body.first_name ?? "").trim();
   const lastName = String(body.last_name ?? "").trim();
@@ -98,6 +103,18 @@ export async function POST(request: Request) {
     "queue_view","ticket_view_assigned","ticket_reply",
   ];
 
+  if (v2) {
+    try {
+      let selected=false;
+      for (let sequence=1;sequence<=100;sequence++) {
+        const candidate=professionalInitialAlias(firstName.split(/\s+/)[0] || lastName,sequence).toLowerCase();
+        const {data,error}=await admin.db.rpc("naxa_iam_alias_available",{p_alias:candidate});
+        if(error)throw Error("ALIAS_REGISTRY_UNAVAILABLE");
+        if(data===true){username=candidate;selected=true;break;}
+      }
+      if(!selected)return NextResponse.json({error:"Identifiant indisponible."},{status:409});
+    }catch{return NextResponse.json({error:"Génération des accès indisponible."},{status:503});}
+  }
   if (!USERNAME.test(username) || !EMAIL.test(email)
     || firstName.length < 2 || firstName.length > 80
     || lastName.length < 2 || lastName.length > 80
@@ -115,11 +132,13 @@ export async function POST(request: Request) {
   if (existingProfile || existingAgent) return NextResponse.json({ error: "Ce nom d’utilisateur existe déjà." }, { status: 409 });
 
   const temporaryPassword = randomBytes(24).toString("base64url") + "Aa1";
+  const challengeId = v2 ? randomUUID() : null;
   const { data: created, error: authCreateError } = await admin.db.auth.admin.createUser({
     email,
     password: temporaryPassword,
     email_confirm: true,
     user_metadata: { naxa_signup_pending: true, username },
+    ...(challengeId ? {app_metadata:{naxa_professional_activation_v2:challengeId}} : {}),
   });
   if (authCreateError || !created.user) {
     return NextResponse.json({ error: "Le compte Auth Agent n’a pas pu être créé." }, { status: 400 });
@@ -174,6 +193,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Le journal de création Agent n’a pas été enregistré." }, { status: 500 });
   }
 
+  if (challengeId) {
+    try {
+      const code=await issueSupportActivation(admin.db,userId,challengeId,username);
+      return NextResponse.json({success:true,agent:{user_id:userId,username,first_name:firstName,last_name:lastName,status:"active"},
+        activation_protocol:"v2",activation_code:code,must_share_password_securely:true},
+        {status:201,headers:{"Cache-Control":"private, no-store"}});
+    } catch {
+      // Never fall back to a legacy password for a V2 identity.
+      await admin.db.from("support_agent_permissions").delete().eq("agent_user_id",userId);
+      await admin.db.from("support_agents").delete().eq("user_id",userId);
+      await admin.db.auth.admin.deleteUser(userId);
+      return NextResponse.json({error:"Création des accès non confirmée."},{status:503,headers:{"Cache-Control":"private, no-store"}});
+    }
+  }
   return NextResponse.json({
     success: true,
     agent: { user_id: userId, username, first_name: firstName, last_name: lastName, status: "active" },
