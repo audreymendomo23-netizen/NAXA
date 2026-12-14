@@ -15,6 +15,7 @@ class NaxaBackupDriveTransportTest {
         override fun getResponseCode()=status
         override fun getInputStream()=ByteArrayInputStream(payload.toByteArray())
         override fun getErrorStream()=ByteArrayInputStream(payload.toByteArray())
+        override fun getOutputStream()=java.io.ByteArrayOutputStream()
     }
     @Test fun transientReadsRetryTwiceAndNeverFollowRedirects(){
         var count=0
@@ -42,6 +43,30 @@ class NaxaBackupDriveTransportTest {
         val entry=NaxaPendingUpload("original-account","parent","id","NAXA+-test.naxabackup",byteArrayOf(1))
         assertTrue(runCatching{client.finish("synthetic-token",entry)}.isFailure)
         assertEquals(1,count)
+    }
+    @Test fun conflictAfterAcceptedUploadIsVerifiedAndNeverDuplicates(){
+        var stored=false
+        var posts=0
+        val id="fixture-file";val folder="fixture-folder";val name="NAXA+-fixture.naxabackup"
+        val bytes="fixture ciphertext".toByteArray()
+        val client=NaxaBackupDriveClient(owner,connection={url->
+            val query=java.net.URLDecoder.decode(url.query.orEmpty(),"UTF-8")
+            when{
+                url.path.endsWith("/about")->Reply(url,200,"{\"user\":{\"permissionId\":\"fixture-account\"}}")
+                url.path.startsWith("/upload/")->{
+                    posts++;stored=true;Reply(url,409,"")
+                }
+                query.contains("mimeType = 'application/vnd.google-apps.folder'")->Reply(url,200,"{\"files\":[{\"id\":\"$folder\"}]}")
+                query.contains("alt=media")->Reply(url,200,bytes.toString(Charsets.UTF_8))
+                else->Reply(url,200,if(stored)"{\"files\":[{\"id\":\"$id\",\"name\":\"$name\",\"size\":\""+bytes.size+"\"}]}" else "{\"files\":[]}")
+            }
+        },pause={fail("No retry expected")})
+        val pending=NaxaPendingUpload("fixture-account",folder,id,name,bytes)
+        assertEquals(name,client.finish("synthetic-token",pending))
+        assertEquals(name,client.finish("synthetic-token",pending))
+        assertEquals(1,posts)
+        assertTrue(runCatching{client.finish("synthetic-token",pending.copy(archive="different bytes!!".toByteArray()))}.isFailure)
+        assertEquals(1,posts)
     }
     @Test fun expiredAndQuotaAreNotRetried(){
         for(status in listOf(401,403)){

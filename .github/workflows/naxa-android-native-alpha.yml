@@ -28,6 +28,12 @@ on:
       - 'src/lib/android-release.ts'
       - 'src/lib/notifications/android-release-delivery.ts'
       - 'android/app/src/main/java/cm/naxa/app/NaxaBackup*.kt'
+      - 'android/app/src/main/java/cm/naxa/app/NaxaPendingBackupStore.kt'
+      - 'android/app/src/main/java/cm/naxa/app/NaxaDrivePeriodicWorker.kt'
+      - 'android/app/src/main/java/cm/naxa/app/NaxaInstitutionBackupScreen.kt'
+      - 'android/app/src/main/java/cm/naxa/app/SecureTokenStore.kt'
+      - 'android/app/src/main/java/cm/naxa/app/NativeOperations.kt'
+      - 'android/app/src/test/java/cm/naxa/app/NaxaBackupDriveTransportTest.kt'
       - 'android/app/src/main/java/cm/naxa/app/NaxaPersonalArchive.kt'
       - 'android/app/src/test/java/cm/naxa/app/NaxaUpdateBackupTest.kt'
       - 'android/app/src/main/AndroidManifest.xml'
@@ -156,4 +162,4 @@ jobs:
           adb shell wm density 320
           for key in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$key" 0; done
           gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.TicketPdfDeviceTest,cm.naxa.app.NativeAlphaNavigationTest
-          python3 -c 'import pathlib,xml.etree.ElementTree as E; roots=[E.parse(p).getroot() for p in pathlib.Path("android/app/build/outputs/androidTest-results/connected").rglob("*.xml")]; expected={"generatesOnlyTheRequestedSheets","accountRecoveryAndGuestSearch","guestCanEnterPublicUniversesWithoutAccount","invitationIntentFromCloudflareSurvivesGuestTransition","publicReleaseSettingsAccessibleWithoutAccount"}; tests=[t for r in roots for t in r.iter("testcase") if t.get("name") in expected]; assert {t.get("name") for t in tests}==expected and all(not any(t.find(x) is not None for x in ("failure","error","skipped")) for t in tests), "Expected native tests not executed successfully"; print("ANDROID_NATIVE_CGU_UNIVERSES_INVITATIONS_PASS")'
+          python3 -c 'import pathlib,xml.etree.ElementTree as E; roots=[E.parse(p).getroot() for p in pathlib.Path("android/app/build/outputs/androidTest-results/connected").rglob("*.xml")]; expected={"generatesOnlyTheRequestedSheets","accountRecoveryAndGuestSearch","guestCanEnterPublicUniversesWithoutAccount","invitationIntentFromCloudflareSurvivesGuestTransition","publicReleaseSettingsAccessibleWithoutAccount","pendingDriveArchiveSurvivesStoreRecreationAndKeepsOwnersIsolated"}; tests=[t for r in roots for t in r.iter("testcase") if t.get("name") in expected]; assert {t.get("name") for t in tests}==expected and all(not any(t.find(x) is not None for x in ("failure","error","skipped")) for t in tests), "Expected native tests not executed successfully"; print("ANDROID_NATIVE_CGU_UNIVERSES_INVITATIONS_PASS")'

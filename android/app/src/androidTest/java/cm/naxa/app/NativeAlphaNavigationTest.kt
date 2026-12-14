@@ -13,6 +13,25 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NativeAlphaNavigationTest {
+    @Test fun pendingDriveArchiveSurvivesStoreRecreationAndKeepsOwnersIsolated(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val owner=java.util.UUID.randomUUID().toString()
+        val other=java.util.UUID.randomUUID().toString()
+        val manual=NaxaPendingBackupStore(context,owner)
+        val scheduled=NaxaPendingBackupStore(context,owner,"scheduled")
+        val otherStore=NaxaPendingBackupStore(context,other)
+        try{
+            val archive=NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(org.json.JSONObject().put("id",owner),owner),"synthetic phrase 123")
+            val upload=NaxaPendingUpload("fixture-account","fixture-folder","fixture-file","NAXA+-fixture.naxabackup",archive)
+            manual.save(upload)
+            val recovered=requireNotNull(NaxaPendingBackupStore(context,owner).load())
+            require(recovered.id==upload.id&&recovered.driveAccount==upload.driveAccount&&recovered.archive.contentEquals(archive))
+            require(scheduled.load()==null&&otherStore.load()==null)
+            require(runCatching{manual.save(upload)}.isFailure)
+            manual.clear()
+            require(manual.load()==null)
+        }finally{manual.clear();scheduled.clear();otherStore.clear()}
+    }
     @Test fun publicReleaseSettingsAccessibleWithoutAccount() {
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val context=instrumentation.targetContext
