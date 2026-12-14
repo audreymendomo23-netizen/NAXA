@@ -40,7 +40,7 @@
 | DRIVE-03 | 🟡 | Isolation construite, OAuth Google réel non prouvé. |
 | DRIVE-04 | 🟢 | Crypto/intégrité déjà qualifiées dans périmètres antérieurs. |
 | DRIVE-05 | 🟡 | Autres originaux et factures fiscales non couverts. |
-| DRIVE-06 | 🟡 | Coffre privé Replay vert 49420691887 ; récupération nouvelle, couverture/audit/Production restants. |
+| DRIVE-06 | 🟡 | Coffre privé Replay vert 49420691887 ; récupération des références Replay 49423984448 SUCCESS ; couverture/audit/Production restants. |
 | DRIVE-07 | 🟡 | Adresse CAS Replay 🟢 49420544254 ; restauration transactionnelle institutionnelle non construite. |
 | DRIVE-08 | 🟡 | WorkManager et reprise construits, recette Google/notification/planification institutionnelle restantes. |
 | DRIVE-09 | 🟡 | Replay authentifié et transport 🟢 ; instrumentation finale nouvelle non attestée. |
