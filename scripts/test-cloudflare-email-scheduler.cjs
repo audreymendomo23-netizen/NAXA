@@ -163,3 +163,48 @@ test("activation and interactive welcome share one durable key and preserve lega
   assert.equal((await GET(req)).status, 503);
   assert.equal(delivered, 1);
 });
+
+test("canary accepts only one fixed mailbox and never accesses outbox or business RPCs", async t => {
+  const keys = ["CRON_SECRET","GOOGLE_APPS_SCRIPT_URL","GOOGLE_APPS_SCRIPT_SECRET","NAXA_EMAIL_PROBE_ENABLED","NAXA_EMAIL_CRON_ENABLED","NAXA_EMAIL_CANARY_ENABLED"];
+  const old = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  const origFetch = global.fetch, origNow = Date.now;
+  t.after(() => { for (const k of keys) if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; global.fetch = origFetch; Date.now = origNow; });
+  Object.assign(process.env, {CRON_SECRET:"test-cron",GOOGLE_APPS_SCRIPT_URL:"https://script.google.com/macros/s/test/exec",GOOGLE_APPS_SCRIPT_SECRET:"test-google",NAXA_EMAIL_PROBE_ENABLED:"true",NAXA_EMAIL_CRON_ENABLED:"false",NAXA_EMAIL_CANARY_ENABLED:"true"});
+  Date.now = () => Date.parse("2026-12-14T15:00:00Z");
+  let calls = 0;
+  global.fetch = async (_url, init) => {
+    const p = JSON.parse(init.body);
+    assert.equal(p.to,"naxa.home@gmail.com");
+    assert.equal(p.idempotencyKey,"naxa-canary-20261214-cloudflare-v1");
+    return Response.json({sent:true,alreadySent:++calls > 1});
+  };
+  const { GET } = loadRoute({rpc(){throw Error("canary must not access DB");}});
+  const url = "https://naxa-plus.naxa-home.workers.dev/api/cron/validite?canary=1&to=wrong@example.invalid";
+  const req = () => new Request(url,{headers:{Authorization:"Bearer test-cron"}});
+  assert.equal((await GET(new Request(url))).status,401);
+  process.env.NAXA_EMAIL_CANARY_ENABLED="false";
+  assert.equal((await GET(req())).status,403);
+  process.env.NAXA_EMAIL_CANARY_ENABLED="true";
+  process.env.NAXA_EMAIL_CRON_ENABLED="true";
+  assert.equal((await GET(req())).status,403);
+  process.env.NAXA_EMAIL_CRON_ENABLED="false";
+  assert.equal((await (await GET(req())).json()).alreadySent,false);
+  assert.equal((await (await GET(req())).json()).alreadySent,true);
+  Date.now = () => Date.parse("2026-12-16T00:00:00Z");
+  assert.equal((await GET(req())).status,403);
+  assert.equal(calls,2);
+});
+test("scheduler calls canary only after successful readiness and never dispatches", async t => {
+  const {runEmailSchedule}=await scheduler();
+  const now=Date.now; Date.now=()=>Date.parse("2026-12-14T15:00:00Z"); t.after(()=>{Date.now=now;});
+  const urls=[];
+  const handler={async fetch(req){const query=new URL(req.url).search; urls.push(query);
+    if(query==="?probe=1")return Response.json({contract:"naxa-email-worker-v2",mode:"probe",ok:true,gatewayReady:true,databaseReady:true});
+    assert.equal(query,"?canary=1"); return Response.json({contract:"naxa-email-worker-v2",mode:"canary",ok:true,accepted:true,alreadySent:false});}};
+  const env={...enabled,NAXA_EMAIL_CRON_ENABLED:"false",NAXA_EMAIL_PROBE_ENABLED:"true",NAXA_EMAIL_CANARY_ENABLED:"true"};
+  await runEmailSchedule(handler,event,env,{},quiet);
+  assert.deepEqual(urls,["?probe=1","?canary=1"]);
+  urls.length=0;
+  await runEmailSchedule(handler,event,{...env,NAXA_EMAIL_CRON_ENABLED:"true"},{},quiet);
+  assert.deepEqual(urls,["?probe=1"]);
+});
