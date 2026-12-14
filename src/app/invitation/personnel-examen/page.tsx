@@ -7,12 +7,13 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function AcceptExamStaffInvitationPage({
+export default async function AcceptExamStaffInvitationPage({
   searchParams,
 }: {
-  searchParams: { token?: string };
+  searchParams: Promise<{ token?: string }>;
 }) {
-  const token = String(searchParams?.token ?? "");
+  const params = await searchParams;
+  const token = String(params?.token ?? "");
   return (
     <Suspense fallback={<main className="min-h-screen bg-slate-50 p-6 text-sm text-slate-600">Chargement de l’invitation…</main>}>
       <AcceptExamStaffInvitationClient token={token} />
