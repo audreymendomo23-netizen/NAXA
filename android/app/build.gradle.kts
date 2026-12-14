@@ -25,8 +25,8 @@ android {
         manifestPlaceholders["marketHost"] = URI(naxaBaseUrl).host ?: error("Hôte de catalogue manquant")
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.5.0-alpha"
+        versionCode = providers.environmentVariable("NAXA_ANDROID_VERSION_CODE").orNull?.toInt()?.also { require(it in 1..2100000000) } ?: 7
+        versionName = providers.environmentVariable("NAXA_ANDROID_VERSION_NAME").orNull?.also { require(it.matches(Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:[-.][A-Za-z0-9.]+)?""")) && it.length <= 40) } ?: "0.5.0-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["naxaSupportE2EAccessToken"] =
             providers.environmentVariable("NAXA_SUPPORT_E2E_ACCESS_TOKEN").orElse("").get()

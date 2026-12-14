@@ -1,0 +1,159 @@
+name: NAXA direct Android release qualification - no publication
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/naxa-android-release-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: naxa-direct-release-qualification
+  cancel-in-progress: false
+jobs:
+  signer-lab:
+    name: APK signing laboratory (synthetic keys only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SUPABASE_URL: https://example.invalid
+      SUPABASE_ANON_KEY: compile-only-placeholder
+      NAXA_BASE_URL: https://naxa-plus.naxa-home.workers.dev
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "8.11.1"
+      - name: Build a non-debuggable unsigned test candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$manager" --sdk_root="$sdk" --install "platforms;android-36" "build-tools;35.0.0"
+          gradle -p android --no-daemon --max-workers=2 :app:testDebugUnitTest :app:assembleRelease
+      - name: Qualify signature, wrong signer, downgrade and corrupted APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          tools="$sdk/build-tools/35.0.0"
+          unsigned=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$unsigned"
+          "$tools/zipalign" -P 16 -f 4 "$unsigned" "$d/aligned.apk"
+          for key in a b; do
+            keytool -genkeypair -keystore "$d/$key.p12" -storetype PKCS12 -storepass test-only-123 -keypass test-only-123 -alias fixture -keyalg RSA -keysize 2048 -validity 3 -dname "CN=NAXA test fixture" >/dev/null 2>&1
+            "$tools/apksigner" sign --ks "$d/$key.p12" --ks-key-alias fixture --ks-pass pass:test-only-123 --out "$d/$key.apk" "$d/aligned.apk"
+          done
+          expected="$("$tools/apksigner" verify --print-certs "$d/a.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          verify=scripts/e2e/verify-direct-android-apk.sh
+          bash "$verify" "$d/a.apk" "$expected" 6 7 0.5.0-alpha
+          if bash "$verify" "$d/b.apk" "$expected" 6 7 0.5.0-alpha; then exit 1; fi
+          if bash "$verify" "$d/a.apk" "$expected" 7 7 0.5.0-alpha; then exit 1; fi
+          cp "$d/a.apk" "$d/corrupt.apk"
+          printf 'corruption' | dd of="$d/corrupt.apk" bs=1 seek=100 conv=notrunc status=none
+          if bash "$verify" "$d/corrupt.apk" "$expected" 6 7 0.5.0-alpha; then exit 1; fi
+          echo "NAXA_APK_SYNTHETIC_SIGNATURE_LAB_PASS"
+  official-candidate:
+    name: Official signer and configuration gate (no publishing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SUPABASE_URL: ${{ vars.NAXA_ANDROID_PUBLIC_SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.NAXA_ANDROID_PUBLIC_SUPABASE_ANON_KEY }}
+      NAXA_BASE_URL: https://naxa-plus.naxa-home.workers.dev
+      NAXA_ANDROID_VERSION_CODE: ${{ vars.NAXA_ANDROID_VERSION_CODE }}
+      NAXA_ANDROID_VERSION_NAME: ${{ vars.NAXA_ANDROID_VERSION_NAME }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      EXPECTED_CERT: ${{ vars.NAXA_ANDROID_SIGNING_CERT_SHA256 }}
+      PREVIOUS_CODE: ${{ vars.NAXA_ANDROID_PREVIOUS_VERSION_CODE }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Fail closed if official release settings are absent
+        shell: bash
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.NAXA_ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.NAXA_ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_ALIAS: ${{ secrets.NAXA_ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.NAXA_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in SUPABASE_URL SUPABASE_ANON_KEY NAXA_ANDROID_VERSION_CODE NAXA_ANDROID_VERSION_NAME FIREBASE_PROJECT_ID EXPECTED_CERT PREVIOUS_CODE SIGNING_KEYSTORE SIGNING_STORE_PASSWORD SIGNING_ALIAS SIGNING_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::Missing release setting: $name"; missing=1; fi
+          done
+          test "$missing" = 0
+          [[ "$SUPABASE_URL" =~ ^https://[a-z0-9]+\.supabase\.co$ ]]
+          test "$SUPABASE_URL" != "https://pwfftcsjyeibxxqhwysw.supabase.co"
+          [[ "$EXPECTED_CERT" =~ ^[A-Fa-f0-9]{64}$ ]]
+          [[ "$PREVIOUS_CODE" =~ ^[0-9]+$ && "$NAXA_ANDROID_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
+          (( NAXA_ANDROID_VERSION_CODE > PREVIOUS_CODE ))
+          python3 - <<'PY'
+          import os,json
+          data=json.load(open("android/app/google-services.json"))
+          assert data["project_info"]["project_id"] == os.environ["FIREBASE_PROJECT_ID"], "Firebase project mismatch"
+          assert any(x["client_info"]["android_client_info"]["package_name"]=="cm.naxa.app" for x in data["client"]), "Official package absent"
+          PY
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "8.11.1"
+      - name: Build official release candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$manager" --sdk_root="$sdk" --install "platforms;android-36" "build-tools;35.0.0"
+          gradle -p android --no-daemon --max-workers=2 :app:assembleRelease
+      - name: Sign with existing key and verify pinned certificate
+        shell: bash
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.NAXA_ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.NAXA_ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_ALIAS: ${{ secrets.NAXA_ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.NAXA_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          tools="$sdk/build-tools/35.0.0"
+          printf '%s' "$SIGNING_KEYSTORE" | base64 -d > "$d/key"
+          unset SIGNING_KEYSTORE
+          "$tools/zipalign" -P 16 -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$d/aligned.apk"
+          "$tools/apksigner" sign --ks "$d/key" --ks-key-alias "$SIGNING_ALIAS" --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD --out "$d/official.apk" "$d/aligned.apk"
+          bash scripts/e2e/verify-direct-android-apk.sh "$d/official.apk" "$EXPECTED_CERT" "$PREVIOUS_CODE" "$NAXA_ANDROID_VERSION_CODE" "$NAXA_ANDROID_VERSION_NAME"
+          echo "NAXA_OFFICIAL_SIGNER_GATE_PASS"
+          # Never upload this candidate from a public repository. Publication is a separate approved release.
+  firebase-validation:
+    name: Firebase real validate-only (no broadcast)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22"
+      - name: Validate the real public update topic without delivery
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          node --experimental-strip-types --input-type=module -e 'import {fcmConfigurationReason,sendAndroidReleaseHint} from "./src/lib/firebase/fcm.ts"; const reason=fcmConfigurationReason(); console.log("FCM_CONFIG="+reason); if(reason!=="ready" || !process.env.FIREBASE_PROJECT_ID || !(await sendAndroidReleaseHint(7,true))) process.exit(1); console.log("NAXA_PUBLIC_RELEASE_FCM_VALIDATE_ONLY_PASS");'
