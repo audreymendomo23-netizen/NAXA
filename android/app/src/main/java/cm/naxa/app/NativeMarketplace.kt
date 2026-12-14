@@ -175,7 +175,11 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
         else if (failure) OutlinedButton(onClick = { reload++ }) { Text("Chargement impossible · Réessayer") }
         else if (rows == null) NaxaLoadingRows(Modifier.fillMaxWidth())
         else if (receipt.isNotBlank()) {
-            val r = data.single()
+            val r = data.singleOrNull()
+            if (r == null) {
+                CareNotice("Réservation indisponible. Actualisez ou revenez à votre historique.")
+                return@Column
+            }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Text(r.headline(), style = MaterialTheme.typography.headlineMedium)
@@ -186,7 +190,9 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
                     Text(it.getString("product_name") + " × " + it.getInt("quantity") + " · " + it.getLong("line_total_fcfa") + " FCFA")
                 }
                 item {
-                    Text("Total · " + r.getLong("total_fcfa") + " FCFA", style = MaterialTheme.typography.titleLarge)
+                    FinanceTotals("Total de la réservation",
+                        java.text.NumberFormat.getIntegerInstance(java.util.Locale.FRANCE).format(r.getLong("total_fcfa"))+" FCFA",
+                        readableStatus(r.valueOfField("status")))
                 }
                 item { PartnerPayment(ops,r) { reload++ } }
                 item {

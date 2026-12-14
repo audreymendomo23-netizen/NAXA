@@ -1,6 +1,8 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -146,7 +148,18 @@ internal fun NaxaTheme(content: @Composable () -> Unit) {
         colorScheme = if (dark) Dark else Light,
         shapes = NaxaShapes,
         typography = NaxaTypography,
-        content = content
+        content = {
+            val lift=remember { androidx.compose.animation.core.Animatable(1f) }
+            var rendered by remember { mutableStateOf(dark) }
+            LaunchedEffect(dark) {
+                if (rendered != dark) {
+                    rendered=dark
+                    lift.snapTo(.88f)
+                    lift.animateTo(1f,tween(210))
+                }
+            }
+            Box(Modifier.graphicsLayer { alpha=lift.value },propagateMinConstraints=true) { content() }
+        }
     )
     }
 }

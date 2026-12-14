@@ -1,6 +1,7 @@
 package cm.naxa.app
 
 import android.graphics.Bitmap
+import androidx.compose.material.icons.rounded.SupportAgent
 import android.graphics.Canvas
 import java.io.File
 import androidx.activity.ComponentActivity
@@ -112,5 +113,36 @@ class BusinessRendersTest {
         capture("payment-approved")
         ui.onNodeWithText("Paiement confirmé par la pharmacie.").assertExists()
         ui.onNodeWithText("Déclaration transmise").assertDoesNotExist()
+    }
+
+    @Test fun serviceSelection() {
+        val visits=mutableListOf<Market>()
+        render {
+            SearchScene {}
+            NaxaActionTile("Assistance NAXA","",androidx.compose.material.icons.Icons.Rounded.SupportAgent,
+                highlighted=true,onClick={})
+            ServiceStrip { visits.add(it) }
+        }
+        ui.onNodeWithText("Assistance NAXA").assertIsDisplayed()
+        capture("services")
+        ui.onNodeWithText(Market.DUTY.label).performClick()
+        ui.onNodeWithText(Market.HISTORY.label).performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(listOf(Market.DUTY,Market.HISTORY),visits)
+        capture("services-end")
+    }
+    @Test fun unreadAndUnknownStates() {
+        var read by mutableIntStateOf(1)
+        render {
+            WorkHeadline("Notifications","Mon espace")
+            ReadingSummary(read,3)
+            ReadingSummary(0,0)
+            CareTrend(emptyList(),0f,0f,"")
+        }
+        ui.onNodeWithText("2 messages à lire",useUnmergedTree=true).assertExists()
+        ui.onNodeWithText("Aucune mesure").assertExists()
+        capture("unread")
+        ui.runOnIdle {read=3}
+        ui.onNodeWithText("Tout est lu",useUnmergedTree=true).assertExists()
+        capture("read")
     }
 }

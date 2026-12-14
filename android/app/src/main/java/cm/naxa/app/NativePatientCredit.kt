@@ -157,8 +157,8 @@ internal fun NativeCreditDialog(pharmacyName: String, repository: NativePatientC
 }
 
 @Composable
-internal fun NativePatientCreditHistory(repository: NativePatientCreditRepository, clientId: String) {
-    var expanded by remember(clientId) { mutableStateOf(false) }
+internal fun NativePatientCreditHistory(repository: NativePatientCreditRepository, clientId: String, initiallyOpen:Boolean=false) {
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable(clientId) { mutableStateOf(initiallyOpen) }
     var refresh by remember(clientId) { mutableIntStateOf(0) }
     var data by remember(clientId) { mutableStateOf<List<JSONArray>?>(null) }
     var error by remember(clientId) { mutableStateOf(false) }

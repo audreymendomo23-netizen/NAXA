@@ -94,15 +94,15 @@ internal fun prescriptionCanApprove(lines:JSONArray)=lines.length() in 1..999 &&
 }
 
 @Composable
-internal fun PharmacyToolsPage(ops:NativeOperations,back:()->Unit) {
+internal fun PharmacyToolsPage(ops:NativeOperations,back:()->Unit,initial:String = "") {
     val tools=pharmacyTools(ops.profile)
     if(tools.isEmpty()) { TextButton(onClick=back){ Text("Accès indisponible · Retour") }; return }
-    key(ops.profile) { ToolsContent(ops,back,tools) }
+    key(ops.profile) { ToolsContent(ops,back,tools,initial) }
 }
 
 @Composable
-private fun ToolsContent(ops:NativeOperations,back:()->Unit,tools:List<PharmacyTool>) {
-    var tool by remember { mutableStateOf(tools.first()) }
+private fun ToolsContent(ops:NativeOperations,back:()->Unit,tools:List<PharmacyTool>,initial:String) {
+    var tool by remember(initial) { mutableStateOf(tools.firstOrNull { it.name==initial } ?: tools.first()) }
     if(tool==PharmacyTool.FOLLOW) {
         FollowUpPage(ops) { tool=tools.first() }
         return

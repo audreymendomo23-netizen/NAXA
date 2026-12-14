@@ -199,7 +199,7 @@ internal fun FinanceStatus(label:String,verified:Boolean=false) {
         Row(Modifier.fillMaxWidth().animateContentSize().padding(16.dp).semantics(mergeDescendants=true){
             liveRegion=LiveRegionMode.Polite
         },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            Icon(if(verified) Icons.Rounded.CheckCircle else Icons.Rounded.Schedule,null)
+            DecisionMark(verified)
             Text(label,style=MaterialTheme.typography.titleMedium)
         }
     }

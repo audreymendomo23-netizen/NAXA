@@ -83,7 +83,7 @@ export async function sendFcmToUser(db: SupabaseClient, userId: string, payload:
         headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
         body: JSON.stringify({ message: {
           token: row.token,
-          data: { title: payload.title, body: payload.body, url: payload.url, tag: payload.tag },
+          data: { recipient: userId, title: payload.title, body: payload.body, url: payload.url, tag: payload.tag },
           android: { priority: "HIGH", ttl: "300s" },
         } }),
         cache: "no-store",
@@ -92,8 +92,8 @@ export async function sendFcmToUser(db: SupabaseClient, userId: string, payload:
       const detail = await response.text();
       // INVALID_ARGUMENT peut signaler un payload invalide, pas uniquement
       // un jeton expiré : ne jamais supprimer le jeton sur ce seul indice.
-      if (response.status === 404 || detail.includes("UNREGISTERED")) {
-        await db.from("naxa_fcm_tokens").delete().eq("token", row.token);
+      if (detail.includes("UNREGISTERED")) {
+        await db.from("naxa_fcm_tokens").delete().eq("token", row.token).eq("user_id", userId);
       }
       failed++;
     } catch { failed++; }

@@ -84,10 +84,18 @@ internal object NaxaPalette {
     }
 }
 
-@Composable internal fun SearchScene(onSearch:()->Unit) {
+@Composable internal fun SearchScene(offset:()->Int={0},onSearch:()->Unit) {
+    val motion=android.animation.ValueAnimator.areAnimatorsEnabled()
     val haptic=LocalHapticFeedback.current
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))) {
-        Image(painterResource(R.drawable.naxa_market),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+        Image(painterResource(R.drawable.naxa_market),null,Modifier.matchParentSize().graphicsLayer {
+            if(motion) {
+                val distance=(offset()/size.height.coerceAtLeast(1f)).coerceIn(0f,1f)
+                scaleX=1f+distance*.26f
+                scaleY=scaleX
+                translationY=distance*size.height*.12f
+            }
+        },contentScale=ContentScale.Crop)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
             Color(0x1502190D),Color(0xEF021E12)))))
         Column(Modifier.fillMaxWidth().heightIn(min=(LocalConfiguration.current.screenHeightDp*.32f).coerceIn(212f,330f).dp)

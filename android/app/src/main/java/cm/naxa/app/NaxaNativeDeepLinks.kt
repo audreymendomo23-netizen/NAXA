@@ -5,6 +5,7 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
 internal sealed interface NaxaNativeDeepLink {
+    data class Module(val id:String, val section:String) : NaxaNativeDeepLink
     data object Notifications : NaxaNativeDeepLink
     data object AdminDashboard : NaxaNativeDeepLink
     data class ClientPage(val route: androidx.navigation3.runtime.NavKey) : NaxaNativeDeepLink
@@ -13,6 +14,36 @@ internal sealed interface NaxaNativeDeepLink {
     data class ClientTab(val index: Int, val query: String? = null) : NaxaNativeDeepLink
     data class Unsupported(val reason: String) : NaxaNativeDeepLink
 }
+
+internal val workspaceLinks = mapOf(
+    "/admin/pilotage" to ("admin" to "reports"),
+    "/admin/pilotage/rapports" to ("admin" to "reports.REPORT"),
+    "/admin/pilotage/reservations" to ("admin" to "reports.ORDERS"),
+    "/admin/pilotage/validite" to ("admin" to "reports.TERMS"),
+    "/admin/pilotage/reglements/configuration" to ("admin" to "channels"),
+    "/admin/pilotage/reglements" to ("admin" to "settlements"),
+    "/admin/support-agents" to ("admin" to "staff"),
+    "/admin/alertes" to ("admin" to "govern.ALERTS"),
+    "/admin/configuration" to ("admin" to "govern.SETTINGS"),
+    "/admin/rappels-lots" to ("admin" to "govern.RECALLS"),
+    "/admin/prestations/conventions" to ("admin" to "govern.AGREEMENTS"),
+    "/pharmacie/pilotage" to ("pharmacy" to "reports"),
+    "/pharmacie/pilotage/rapports" to ("pharmacy" to "reports.REPORT"),
+    "/pharmacie/comptable/referentiels" to ("pharmacy" to "office.REFERENCES"),
+    "/pharmacie/comptable/rapports-exports" to ("pharmacy" to "office.REPORTS"),
+    "/pharmacie/promoteur/comptabilite/droits" to ("pharmacy" to "office.RIGHTS"),
+    "/pharmacie/caisses/privileges" to ("pharmacy" to "office.TILLS"),
+    "/pharmacie/promoteur/paiements" to ("pharmacy" to "office.PAYMENT"),
+    "/pharmacie/paiements" to ("pharmacy" to "office.MERCHANT"),
+    "/pharmacie/messages" to ("pharmacy" to "tools.INBOX"),
+    "/pharmacie/pharmacien/suivi-patients" to ("pharmacy" to "tools.FOLLOW"),
+    "/pharmacie/promoteur/parametres" to ("pharmacy" to "tools.SETTINGS"),
+    "/pharmacie/promoteur/securite" to ("pharmacy" to "tools.SECURITY"),
+    "/pharmacie/promoteur/services" to ("pharmacy" to "tools.SERVICES"),
+    "/partenaire/paiements" to ("partner" to "merchant"),
+    "/partenaire/examens" to ("partner" to "exams"),
+    "/centre-examens/ia" to ("medical_exams" to "assistant"),
+)
 
 internal object NaxaNativeDeepLinks {
     fun resolve(rawPath: String?, activeWorkspace: String): NaxaNativeDeepLink {
@@ -53,6 +84,10 @@ internal object NaxaNativeDeepLinks {
 
         if (path == "/notifications") return NaxaNativeDeepLink.Notifications
 
+        if (uri.rawPath == path) workspaceLinks[path]?.let { (space, target) ->
+            if (activeWorkspace != space) return NaxaNativeDeepLink.Unsupported("Changez d’espace pour ouvrir ce lien.")
+            return NaxaNativeDeepLink.Module(target.substringBefore('.'),target.substringAfter('.', ""))
+        }
         if (path == "/admin") {
             return if (activeWorkspace == "admin") NaxaNativeDeepLink.AdminDashboard
             else NaxaNativeDeepLink.Unsupported("Le poste Admin doit être actif pour ouvrir cette destination.")
@@ -63,6 +98,10 @@ internal object NaxaNativeDeepLinks {
 
         if (activeWorkspace == "client" && uri.rawPath == path) {
             val page = when(path) {
+                "/assistance" -> SupportRoute
+                "/achats/credit/suivi" -> ClientCreditRoute
+                "/client/profil/apparence" -> DisplayRoute
+                "/aide", "/faq" -> HelpRoute
                 "/panier" -> PatientCartRoute
                 "/client/examens" -> PatientFileRoute(PatientSection.RESULTS)
                 "/client/ordonnances" -> PatientFileRoute(PatientSection.PRESCRIPTIONS)

@@ -176,9 +176,9 @@ private suspend fun NativeOperations.merchantSales():List<OfficeLine> =
     }
 
 @Composable
-internal fun OfficePage(ops:NativeOperations,back:()->Unit) {
+internal fun OfficePage(ops:NativeOperations,back:()->Unit,initial:String = "") {
     val sections=OfficeSection.entries.filter { it.allows(ops.profile) }
-    var selected by remember(ops) { mutableStateOf<OfficeSection?>(null) }
+    var selected by remember(ops,initial) { mutableStateOf(sections.firstOrNull { it.name == initial }) }
     val section=selected
     if(section==null) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {

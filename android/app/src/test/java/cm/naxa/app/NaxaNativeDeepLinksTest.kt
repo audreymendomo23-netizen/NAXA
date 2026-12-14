@@ -6,6 +6,40 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NaxaNativeDeepLinksTest {
+    @Test fun sectionRequiresActualRole() {
+        val user="f21d9ad2-9c94-48ed-96bf-27cdb7891788"
+        val accountant=NaxaProfile(user,"comptable",true,activePharmacyId=user)
+        val manager=NaxaProfile(user,"promoteur",true)
+        val advisor=NaxaProfile(user,"pharmacien",true,activePharmacyId=user)
+        val client=NaxaProfile(user,"client",true)
+        assertTrue(canOpenModule(accountant,ModuleRoute("office","REPORTS")))
+        assertFalse(canOpenModule(accountant,ModuleRoute("office","RIGHTS")))
+        assertFalse(canOpenModule(manager,ModuleRoute("office","REPORTS")))
+        assertTrue(canOpenModule(manager,ModuleRoute("office","RIGHTS")))
+        assertTrue(canOpenModule(advisor,ModuleRoute("tools","FOLLOW")))
+        assertFalse(canOpenModule(advisor,ModuleRoute("tools","SECURITY")))
+        assertFalse(canOpenModule(manager,ModuleRoute("reports","TERMS")))
+        assertFalse(canOpenModule(client,ModuleRoute("govern","SETTINGS")))
+        assertFalse(canOpenModule(accountant.copy(ageVerified=false),ModuleRoute("office","REPORTS")))
+    }
+    @Test fun exactWorkspaceOnly() {
+        assertEquals(27,workspaceLinks.size)
+        workspaceLinks.forEach { (path, pair) ->
+            val (space,target) = pair
+            assertEquals(NaxaNativeDeepLink.Module(target.substringBefore('.'),target.substringAfter('.', "")),
+                NaxaNativeDeepLinks.resolve(path,space))
+            listOf("guest","client","admin","medical_exams","pharmacy","partner").filterNot { it == space }.forEach {
+                assertTrue(path,NaxaNativeDeepLinks.resolve(path,it) is NaxaNativeDeepLink.Unsupported)
+            }
+        }
+    }
+    @Test fun personalLinks() {
+        mapOf("/assistance" to SupportRoute,"/achats/credit/suivi" to ClientCreditRoute,
+            "/client/profil/apparence" to DisplayRoute,"/faq" to HelpRoute,"/aide" to HelpRoute).forEach { (path,page) ->
+            assertEquals(NaxaNativeDeepLink.ClientPage(page),NaxaNativeDeepLinks.resolve(path,"client"))
+            assertTrue(NaxaNativeDeepLinks.resolve(path,"admin") is NaxaNativeDeepLink.Unsupported)
+        }
+    }
     @Test
     fun notificationsAreAvailableFromEveryAuthenticatedWorkspace() {
         listOf("client", "admin", "pharmacy", "medical_exams", "unresolved").forEach { workspace ->
@@ -24,7 +58,7 @@ class NaxaNativeDeepLinksTest {
             NaxaNativeDeepLinks.resolve("/admin", "client") is NaxaNativeDeepLink.Unsupported
         )
         assertTrue(
-            NaxaNativeDeepLinks.resolve("/admin/pilotage", "admin") is NaxaNativeDeepLink.Unsupported
+            NaxaNativeDeepLinks.resolve("/admin/pilotage", "admin") == NaxaNativeDeepLink.Module("reports","")
         )
     }
 

@@ -61,6 +61,8 @@ internal fun CareNotice(text:String,icon:ImageVector=Icons.Rounded.Info) {
 
 @Composable
 internal fun CareTrend(points:List<Float>, low:Float, high:Float, unit:String) {
+    if(points.isEmpty()) { WorkEmpty("Aucune mesure"); return }
+    if(points.size==1) { Text("${points.first()} $unit",style=MaterialTheme.typography.headlineMedium); return }
     val color=MaterialTheme.colorScheme.primary
     val progress=remember(points) { Animatable(0f) }
     LaunchedEffect(progress) { progress.animateTo(1f,tween(380)) }

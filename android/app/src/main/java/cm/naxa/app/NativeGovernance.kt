@@ -42,9 +42,9 @@ private fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun GovernancePage(ops: NativeOperations, back: () -> Unit) {
+internal fun GovernancePage(ops: NativeOperations, back: () -> Unit, initial:String = "") {
     val admin = NaxaNativeRole.supportsAdminWorkspace(ops.profile.effectiveRole,ops.profile.activeWorkspace)
-    var section by remember(ops) { mutableStateOf(if (admin) null else GovernanceSection.CUMUL) }
+    var section by androidx.compose.runtime.saveable.rememberSaveable(initial) { mutableStateOf(if (admin) GovernanceSection.entries.firstOrNull { it.name == initial } else GovernanceSection.CUMUL) }
     val current = section
     val leave: () -> Unit = { if (admin && current != null) section = null else back() }
     BackHandler(onBack = leave)

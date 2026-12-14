@@ -5,7 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
-if (providers.gradleProperty("NAXA_PARALLEL_ALPHA").orNull != "true") apply(plugin = "com.google.gms.google-services")
+val parallelBuild = providers.gradleProperty("NAXA_PARALLEL_ALPHA").orNull == "true"
+val servicesFile = file("google-services.json")
+val hasParallelClient = servicesFile.isFile && Regex(""""package_name"\s*:\s*"cm\.naxa\.app\.alpha4""" + "\"").containsMatchIn(servicesFile.readText())
+if (!parallelBuild || hasParallelClient) apply(plugin = "com.google.gms.google-services")
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 val naxaBaseUrl = providers.gradleProperty("NAXA_BASE_URL").orElse(providers.environmentVariable("NAXA_BASE_URL")).getOrElse("https://nnaxa.vercel.app")
 val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orElse(providers.environmentVariable("SUPABASE_URL")).getOrElse("")

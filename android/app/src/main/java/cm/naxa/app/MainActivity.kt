@@ -125,7 +125,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Serializable internal data class ModuleRoute(val id: String) : NavKey
+@Serializable internal data class ModuleRoute(val id: String, val section: String = "") : NavKey
+@Serializable internal data object ClientCreditRoute : NavKey
+@Serializable internal data object DisplayRoute : NavKey
+@Serializable internal data object HelpRoute : NavKey
 @Serializable internal data object WorkspaceRoute : NavKey
 @Serializable internal data class MarketRoute(val market: Market,val receipt:String="") : NavKey
 @Serializable internal data class CareRequestRoute(val id:String) : NavKey
@@ -179,6 +182,14 @@ private fun NaxaRoot(
         }
     }
     val currentProfile = profile
+    LaunchedEffect(currentProfile?.userId) {
+        val user = currentProfile?.userId ?: return@LaunchedEffect
+        if (user == fcmRegistration.owner() && fcmRegistration.permitted() && FirebaseApp.getApps(appContext).isNotEmpty()) {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                scope.launch { runCatching { fcmRegistration.register(token, user) } }
+            }
+        }
+    }
     // Use the same saved-state key through session restoration, but render protected
     // entries only after the authenticated owner has been checked.
     val backStack = rememberNavBackStack(WorkspaceRoute)
@@ -236,6 +247,14 @@ private fun NaxaRoot(
                 } else {
                     deepLinkNotice = "Connectez-vous pour consulter vos notifications."
                 }
+            }
+            is NaxaNativeDeepLink.Module -> {
+                goHome()
+                val route = ModuleRoute(destination.id,destination.section)
+                if (currentProfile != null && canOpenModule(currentProfile,route)) {
+                    deepLinkNotice = null
+                    open(route)
+                } else deepLinkNotice = "Cette rubrique est réservée à un autre poste."
             }
             NaxaNativeDeepLink.AdminDashboard -> {
                 if (currentProfile != null &&
@@ -454,7 +473,23 @@ private fun NaxaRoot(
                                 }
                                 entry<ModuleRoute> { route ->
                                     val ops = remember(repository, currentProfile) { NativeOperations(repository, currentProfile) }
-                                    ModulePage(route.id, ops, ::goBack)
+                                    if (canOpenModule(currentProfile,route)) ModulePage(route.id, ops, ::goBack,route.section)
+                                    else LaunchedEffect(route) { goBack() }
+                                }
+                                entry<HelpRoute> { NativeHelp(::goBack) }
+                                entry<DisplayRoute> {
+                                    Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
+                                        TextButton(::goBack) { Text("Retour") }
+                                        WorkHeadline("Apparence","Mon profil")
+                                        AppearanceButton(expanded=true)
+                                    }
+                                }
+                                entry<ClientCreditRoute> {
+                                    Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(18.dp)) {
+                                        TextButton(::goBack) { Text("Retour") }
+                                        WorkHeadline("Achats à crédit","Mes achats")
+                                        NativePatientCreditHistory(remember(repository){NativePatientCreditRepository(repository)},currentProfile.userId,initiallyOpen=true)
+                                    }
                                 }
                                 entry<ProductRoute> { route ->
                                     if (patientCart != null) {
@@ -523,7 +558,7 @@ private fun NaxaRoot(
                                     }
                                 }
                                 entry<NotificationsRoute> {
-                                    NativeNotificationsScreen(notificationsRepository, currentProfile.userId, onBack = {
+                                    NativeNotificationsScreen(notificationsRepository, currentProfile.userId, push = fcmRegistration, onBack = {
                                         goBack()
                                         deepLinkNotice = null
                                     })
@@ -738,9 +773,10 @@ private fun NativeHome(
     ) { insets ->
         NaxaReadingPane(Modifier.fillMaxSize().padding(insets)) {
             tabState.SaveableStateProvider(selected) {
+                val pageScroll=rememberScrollState()
                 Entrance(Modifier.fillMaxSize()) {
                 Column(
-                    Modifier.fillMaxSize().nestedScroll(scrollBehavior).verticalScroll(rememberScrollState())
+                    Modifier.fillMaxSize().nestedScroll(scrollBehavior).verticalScroll(pageScroll)
                         .padding(horizontal = 18.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -756,7 +792,11 @@ private fun NativeHome(
             }
             when (selected) {
                 0 -> {
-                    SearchScene { selected=1; showBar=true }
+                    SearchScene({pageScroll.value}) { selected=1; showBar=true }
+                    if (!isGuest) {
+                        NaxaActionTile("Assistance NAXA", "", Icons.Rounded.SupportAgent,
+                            Modifier.fillMaxWidth(), highlighted = true, onClick = onOpenSupport)
+                    }
                     Text("Accès rapide",style=MaterialTheme.typography.titleLarge)
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         DeskShortcut("Scanner",Icons.Rounded.CameraAlt,Modifier.weight(1f),true) { selected=2;showBar=true }
@@ -769,23 +809,7 @@ private fun NativeHome(
                             Text("Mon panier · "+patientCart.lines.sumOf { it.quantity })
                         }
                         Text("Nos univers",style=MaterialTheme.typography.titleLarge)
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                            Market.entries.forEach { market ->
-                                val icon=when(market) {
-                                    Market.PARA -> Icons.Rounded.Spa
-                                    Market.BABY -> Icons.Rounded.ChildCare
-                                    Market.HOME -> Icons.Rounded.Home
-                                    Market.EXAMS -> Icons.Rounded.Science
-                                    Market.DUTY -> Icons.Rounded.LocalPharmacy
-                                    Market.HISTORY -> Icons.Rounded.ReceiptLong
-                                }
-                                DeskShortcut(market.label,icon,Modifier.width(152.dp)) { onMarket(market) }
-                            }
-                        }
-                    }
-                    if (!isGuest) {
-                        NaxaActionTile("Assistance NAXA", "Contacter le support", Icons.Rounded.SupportAgent,
-                            Modifier.fillMaxWidth(), onClick = onOpenSupport)
+                        ServiceStrip(onMarket)
                     }
                     PharmaciesScreen(pharmacies)
                     NaxaActionTile("Suivi connecté", "Associer un dispositif Bluetooth.", Icons.Rounded.MonitorHeart,
@@ -837,7 +861,7 @@ private fun NativeHome(
                         Text("Votre compte", style = MaterialTheme.typography.titleLarge)
                         PatientShortcuts(onOpenFile)
                         AppearanceButton(expanded = true)
-                        NativeNotificationSettings(fcmRegistration)
+                        NativeNotificationSettings(fcmRegistration, profile.userId)
                         TextButton(onClick = onLogout) { Text("Se déconnecter") }
                     }
                 }
@@ -1473,7 +1497,8 @@ private fun NearbyPharmacyCard(pharmacy: NearbyPharmacy) {
 }
 
 @Composable
-private fun NativeNotificationSettings(repository: FcmRegistrationRepository) {
+internal fun NativeNotificationSettings(repository: FcmRegistrationRepository, user: String) {
+    var active by remember(user) { mutableStateOf(repository.owner() == user) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -1481,7 +1506,7 @@ private fun NativeNotificationSettings(repository: FcmRegistrationRepository) {
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) registerFcmToken(context, repository, scope, { busy = it }, { message = it })
+        if (granted) registerFcmToken(user, repository, scope, { busy = it }, { message = it; active = repository.owner() == user })
         else message = "Autorisation refusée. Activez les notifications NAXA dans les réglages Android."
     }
 
@@ -1503,7 +1528,14 @@ private fun NativeNotificationSettings(repository: FcmRegistrationRepository) {
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     message = null
-                    if (FirebaseApp.getApps(context).isEmpty()) {
+                    if (active) {
+                        busy = true
+                        scope.launch {
+                            try { repository.unregisterCurrentDevice(); message = "Alertes désactivées." }
+                            catch (_: Exception) { message = "Alertes coupées ici. Synchronisation indisponible." }
+                            finally { active = repository.owner() == user; busy = false }
+                        }
+                    } else if (FirebaseApp.getApps(context).isEmpty()) {
                         message = "Le service de notifications n’est pas configuré pour cette version."
                     } else if (
                         Build.VERSION.SDK_INT >= 33 &&
@@ -1512,12 +1544,18 @@ private fun NativeNotificationSettings(repository: FcmRegistrationRepository) {
                     ) {
                         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
-                        registerFcmToken(context, repository, scope, { busy = it }, { message = it })
+                        registerFcmToken(user, repository, scope, { busy = it }, { message = it; active = repository.owner() == user })
                     }
                 }
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
-                else Text("Activer les notifications")
+                else Text(if (active) "Désactiver les notifications" else "Activer les notifications")
+            }
+            if (!repository.permitted()) {
+                TextButton(onClick = {
+                    context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+                }) { Text("Réglages Android") }
             }
             if (message != null) {
                 Spacer(Modifier.height(8.dp))
@@ -1529,7 +1567,7 @@ private fun NativeNotificationSettings(repository: FcmRegistrationRepository) {
 }
 
 private fun registerFcmToken(
-    context: android.content.Context,
+    user: String,
     repository: FcmRegistrationRepository,
     scope: kotlinx.coroutines.CoroutineScope,
     setBusy: (Boolean) -> Unit,
@@ -1540,9 +1578,7 @@ private fun registerFcmToken(
         .addOnSuccessListener { token ->
             scope.launch {
                 try {
-                    repository.register(token)
-                    context.getSharedPreferences(NaxaFirebaseMessagingService.PREFS, 0)
-                        .edit().putString(NaxaFirebaseMessagingService.TOKEN_KEY, token).apply()
+                    repository.register(token, user, explicit = true)
                     setMessage("Notifications activées sur cet appareil.")
                 } catch (e: Exception) {
                     setMessage(e.message ?: "Enregistrement des notifications impossible.")

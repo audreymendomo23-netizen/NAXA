@@ -1,6 +1,10 @@
 package cm.naxa.app
 
 import android.content.Context
+import android.app.NotificationManager
+import android.util.Base64
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -20,9 +24,25 @@ class FcmRegistrationRepository(context: Context, private val tokenStore: Secure
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun register(fcmToken: String) = withContext(Dispatchers.IO) {
+    private val prefs = appContext.getSharedPreferences(NaxaFirebaseMessagingService.PREFS, 0)
+    private companion object { val lock = Mutex() }
+    private fun subject(jwt: String): String? = runCatching {
+        JSONObject(String(Base64.decode(jwt.split('.')[1], Base64.URL_SAFE), Charsets.UTF_8))
+            .getString("sub").takeIf { it.isNotBlank() }
+    }.getOrNull()
+    fun owner() = prefs.getString("owner", null)
+    fun currentOwner() = tokenStore.read()?.first?.let(::subject)
+    fun permitted() = appContext.getSystemService(NotificationManager::class.java).let {
+        it.areNotificationsEnabled() && it.getNotificationChannel("naxa_fcm_alerts")?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+    suspend fun register(fcmToken: String, user: String, explicit: Boolean = false) = lock.withLock {
+        withContext(Dispatchers.IO) {
+        check(permitted()) { "Autorisez les alertes dans les réglages Android." }
+        check(explicit || owner() == user) { "Autorisation requise." }
         val session = tokenStore.read() ?: throw IOException("Connectez-vous avant d'activer les notifications.")
+        check(subject(session.first) == user) { "Compte modifié." }
         requireValidToken(fcmToken)
+        val previous = prefs.getString(NaxaFirebaseMessagingService.TOKEN_KEY, null)
         send(
             Request.Builder()
                 .url(BuildConfig.NAXA_BASE_URL.trimEnd('/') + "/api/notifications/fcm/register")
@@ -31,10 +51,18 @@ class FcmRegistrationRepository(context: Context, private val tokenStore: Secure
                 .post(JSONObject().put("token", fcmToken).toString().toRequestBody(jsonType))
                 .build()
         )
+        check(currentOwner() == user) { "Session terminée." }
+        prefs.edit().putString("owner", user).putString(NaxaFirebaseMessagingService.TOKEN_KEY, fcmToken).apply()
+        if (previous != null && previous != fcmToken) runCatching { unregister(previous) }
+        Unit
+        }
     }
 
-    suspend fun unregisterCurrentDevice() = withContext(Dispatchers.IO) {
-        val prefs = appContext.getSharedPreferences(NaxaFirebaseMessagingService.PREFS, Context.MODE_PRIVATE)
+    suspend fun unregisterCurrentDevice() = lock.withLock { withContext(Dispatchers.IO) {
+        prefs.edit().remove("owner").apply()
+        val manager = appContext.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications.filter { it.notification.channelId == "naxa_fcm_alerts" }
+            .forEach { manager.cancel(it.tag, it.id) }
         val token = prefs.getString(NaxaFirebaseMessagingService.TOKEN_KEY, null)
         if (!token.isNullOrBlank()) {
             unregister(token)
@@ -42,7 +70,8 @@ class FcmRegistrationRepository(context: Context, private val tokenStore: Secure
         }
     }
 
-    suspend fun unregister(fcmToken: String) = withContext(Dispatchers.IO) {
+    }
+    private suspend fun unregister(fcmToken: String) = withContext(Dispatchers.IO) {
         val session = tokenStore.read() ?: return@withContext
         requireValidToken(fcmToken)
         send(
@@ -62,7 +91,7 @@ class FcmRegistrationRepository(context: Context, private val tokenStore: Secure
             } catch (_: Exception) {
                 JSONObject()
             }
-            if (!response.isSuccessful || (payload.has("ok") && !payload.optBoolean("ok"))) {
+            if (!response.isSuccessful || payload.opt("ok") != true) {
                 val message = payload.optString("error").ifBlank {
                     "Enregistrement des notifications impossible (HTTP ${response.code})."
                 }

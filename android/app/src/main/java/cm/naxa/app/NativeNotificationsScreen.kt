@@ -1,6 +1,8 @@
 package cm.naxa.app
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,11 +29,21 @@ import java.util.Locale
 private val alertFormat=DateTimeFormatter.ofPattern("d MMM yyyy · HH:mm",Locale.FRENCH).withZone(ZoneId.systemDefault())
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 internal fun NativeNotificationsScreen(
     repository: NativeNotificationsRepository,
     currentUserId: String,
+    push: FcmRegistrationRepository? = null,
     onBack: () -> Unit
 ) = key(currentUserId) {
+    var settings by rememberSaveable { mutableStateOf(false) }
+    if (settings && push != null) {
+        ModalBottomSheet(onDismissRequest={settings=false}) {
+            Column(Modifier.padding(horizontal=20.dp).padding(bottom=24.dp).verticalScroll(rememberScrollState())) {
+                NativeNotificationSettings(push,currentUserId)
+            }
+        }
+    }
     var messages by remember { mutableStateOf<List<NaxaNotificationItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var marking by remember { mutableStateOf<String?>(null) }
@@ -56,6 +68,9 @@ internal fun NativeNotificationsScreen(
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Retour") }
             Text("Notifications",style=MaterialTheme.typography.titleLarge)
+            if (push != null) IconButton({ settings=true }) {
+                Icon(Icons.Rounded.Settings,"Régler les notifications")
+            }
             IconButton({scope.launch { refresh() }},enabled=!loading && marking==null) {
                 Icon(Icons.Rounded.Refresh,"Actualiser")
             }
@@ -65,6 +80,7 @@ internal fun NativeNotificationsScreen(
             Text(it,Modifier.semantics{liveRegion=LiveRegionMode.Polite},color=MaterialTheme.colorScheme.error)
         }
         LazyColumn(contentPadding=PaddingValues(bottom=24.dp)) {
+            if (messages.isNotEmpty()) item { ReadingSummary(messages.size-unread.size,messages.size) }
             item {
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     FilterChip(!unreadOnly,{unreadOnly=false},label={Text("Toutes")})

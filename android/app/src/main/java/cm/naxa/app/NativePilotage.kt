@@ -19,9 +19,9 @@ private enum class Section(val title: String) {
 }
 
 @Composable
-internal fun PilotagePage(ops: NativeOperations, back: () -> Unit) = key(ops.profile) {
+internal fun PilotagePage(ops: NativeOperations, back: () -> Unit, initial:String = "") = key(ops.profile) {
     val admin = NaxaNativeRole.supportsAdminWorkspace(ops.profile.effectiveRole, ops.profile.activeWorkspace)
-    var section by remember { mutableStateOf(Section.OVERVIEW) }
+    var section by androidx.compose.runtime.saveable.rememberSaveable(initial) { mutableStateOf(Section.entries.firstOrNull { it.name==initial && (admin || it==Section.REPORT) } ?: Section.OVERVIEW) }
     var reload by remember { mutableIntStateOf(0) }
     val up: () -> Unit = { if (section == Section.OVERVIEW) back() else section = Section.OVERVIEW }
     BackHandler(onBack = up)

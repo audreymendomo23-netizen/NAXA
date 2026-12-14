@@ -1,0 +1,169 @@
+/connexion|Me connecter|Adresse e-mail|Mot de passe|Accès professionnel
+/creation-compte|Créer mon compte|Identité|Coordonnées|Vérification
+/mot-de-passe-oublie|Recevoir mon code|Identifiant|Code reçu|Nouveau mot de passe
+/nouveau-mot-de-passe|Enregistrer|Nouveau mot de passe|Confirmation|Connexion
+/achats/credit|Consulter les conditions|Officine|Justificatif|Échéance
+/achats/credit/suivi|Voir les remboursements|Créance|Solde restant|Échéance
+/activation-agent|Vérifier mon invitation|Équipe|Identifiant|Activation
+/admin/abonnements-partenaires|Examiner un abonnement|Partenaire|Période|Justificatif
+/admin/alertes|Examiner une alerte|Priorité|Officine|Dernier signalement
+/admin/configuration|Consulter les réglages|Réseau|Paramètres|Modification
+/admin/examens|Rechercher un centre|Localité|Centre|Activité
+/admin/gardes|Consulter une garde|Date|Officine|Horaires
+/admin/geolocalisation|Rechercher une officine|Localité|Coordonnées|Adresse
+/admin/journal|Examiner un événement|Date|Acteur|Action
+/admin/livraisons|Suivre une livraison|Commande|Livreur|État
+/admin/messagerie|Ouvrir un échange|Équipe|Conversation|Dernier message
+/admin|Explorer le réseau|Officines|Promoteurs|Partenaires
+/admin/pharmaciens|Consulter un profil|Nom|Officine|Fonction
+/admin/pharmacies/[id]|Consulter la fiche|Officine|Adresse|Promoteur
+/admin/pilotage|Choisir la période|Réseau|Activité|Réservations
+/admin/pilotage/rapports|Ouvrir un rapport|Période|Activité|Archives
+/admin/pilotage/reglements/configuration|Examiner le compte|Opérateur|Bénéficiaire|Validité
+/admin/pilotage/reglements|Vérifier le règlement|Promoteur|Montant|Référence
+/admin/pilotage/reservations|Rechercher une réservation|Officine|Mode|Statut
+/admin/pilotage/validite|Vérifier l’accès|Promoteur|Abonnement|Échéance
+/admin/prestations/conventions|Lire la convention|Prestataire|Version|Signature
+/admin/prestations/demandes|Examiner une demande|Prestation|Demandeur|Décision
+/admin/prestations|Explorer les prestations|Catégorie|Intervenant|Disponibilité
+/admin/produits|Rechercher un produit|Dénomination|Présentation|Officine
+/admin/profil|Voir mes informations|Identité|Coordonnées|Poste
+/admin/promoteurs|Consulter le réseau|Promoteur|Officines|Accès
+/admin/promoteurs/partenaires/[id]|Examiner le dossier|Identité|Justificatifs|Décision
+/admin/rappels-lots|Consulter le rappel|Produit|Lot|Officines concernées
+/admin/suivi-professionnels|Consulter les affectations|Professionnel|Activité|État
+/admin/support-agents|Ouvrir la fiche agent|Équipe|Agent|Habilitations
+/admin/univers|Consulter un univers|Catalogue|Catégorie|Ouverture
+/aide|Rechercher une réponse|Compte|Commandes|Assistance
+/assistance|Ouvrir mon dossier|Demande|Messages|Appel avec consentement
+/bebe-maman|Explorer les offres|Catégorie|Disponibilité|Panier
+/centre-examens/agenda|Choisir une journée|Date|Créneaux|Rendez-vous
+/centre-examens/comptabilite|Consulter les écritures|Période|Encaissements|Justificatifs
+/centre-examens/equipements|Consulter un équipement|Appareil|État|Centre
+/centre-examens/ia|Consulter la synthèse|Période|Rendez-vous|Détail
+/centre-examens/messages|Lire un échange|Patient|Dossier|Messages
+/centre-examens|Voir les rendez-vous|Agenda|Patients|Résultats
+/centre-examens/personnel|Voir une affectation|Membre|Poste|Disponibilité
+/centre-examens/resultats|Examiner un résultat|Patient|Examen|Document
+/centre-examens/securite|Consulter les accès|Compte|Poste|Autorisations
+/client/examens|Ouvrir un résultat|Centre|Examen|Document
+/client/historique|Retrouver un achat|Date|Officine|Reçu
+/client/messages|Lire mes messages|Interlocuteur|Conversation|Pièces jointes
+/client/ordonnances|Ajouter une ordonnance|Document|Officine|Transmission
+/client|Rechercher un médicament|Recherche|Scanner|Achats
+/client/posologie|Consulter mon calendrier|Date|Heure|Prise
+/client/profil/[section]|Choisir une préférence|Compte|Affichage|Confidentialité
+/client/profil/adresse|Consulter mes adresses|Ville|Quartier|Repère
+/client/profil/apparence|Choisir le thème|Système|Clair|Sombre
+/client/profil/favoris|Retrouver un favori|Produit|Officine|Disponibilité
+/client/profil/langue|Choisir la langue|Langue active|Langues proposées|Sélection
+/client/profil|Accéder au profil|Dossier|Préférences|Déconnexion
+/client/profil/paiement|Choisir un moyen|Opérateur|Coordonnées|Préférence
+/commande/bebe-maman|Revoir ma commande|Articles|Total|Retrait
+/commande/nouvelle|Revoir les articles|Officine|Total|Remise
+/completer-profil|Compléter mon profil|Identité|Coordonnées|Vérification
+/conditions-utilisation|Lire les conditions|Sommaire|Utilisation|Contact
+/demo/otp|Vérifier mon code|Code|Renvoi|Résultat
+/equipe-support/dossiers/[ticketId]|Traiter le dossier|Objet|Échanges|Assistance audio
+/equipe-support|Ouvrir le dossier|File|Affectation|Historique
+/examens|Rechercher un examen|Examen|Centre|Créneau
+/faq|Rechercher une question|Thème|Réponse|Contact
+/gardes|Trouver une officine|Localité|Garde|Itinéraire
+/invitation/livreur|Vérifier l’invitation|Officine|Mission|Consentement
+/invitation/personnel-examen|Vérifier l’invitation|Centre|Poste|Consentement
+/naxa/cumuls|Consulter la demande|Postes|Justificatif|Décision
+/notifications|Lire les alertes|Toutes|Non lues|Réglages Android
+/offre/[pharmacieId]/[produitId]|Consulter la disponibilité|Officine|Produit|Prix
+/|Accéder à mon espace|Majorité|Connexion|Visite
+/panier|Vérifier le panier|Officine|Articles|Total
+/parapharmacie|Explorer le catalogue|Produit|Partenaire|Panier
+/partenaire/abonnement|Consulter mon abonnement|Formule|Période|Échéance
+/partenaire/affectations|Consulter une affectation|Partenaire|Fonction|Date
+/partenaire/catalogue|Retrouver une offre|Catégorie|Article|Disponibilité
+/partenaire/examens|Consulter un rendez-vous|Centre|Examen|Horaire
+/partenaire/paiements|Vérifier le compte marchand|Opérateur|Bénéficiaire|Référence
+/partenaire/prestations/convention|Consulter la convention|Version|Parties|Signature
+/partenaire/prestations|Consulter une demande|Soin|Date|Intervenant
+/partenaire/prestations/parametres|Choisir le rappel|Prestation|Délai|Préférence
+/partenaire/reservations|Examiner la réservation|Référence|Retrait|Paiement
+/pharmacie/affectations|Choisir mon poste|Officine|Fonction|Période
+/pharmacie/aide|Chercher une réponse|Stock|Caisse|Assistance
+/pharmacie/assistant|Consulter une demande|Officine|Sujet|Échanges
+/pharmacie/assurance|Examiner la couverture|Assureur|Bénéficiaire|Couverture
+/pharmacie/caisse/[section]|Choisir une opération|Vente|Clients|Historique
+/pharmacie/caisse/maquette-visuelle|Examiner la caisse|Session|Ventes|Clôture
+/pharmacie/caisse|Scanner un article|Produit|Panier|Encaissement
+/pharmacie/caisse/parcours-ui|Choisir un parcours|Session|Vente|Reçu
+/pharmacie/caisses|Consulter une caisse|Caisse|Titulaire|Session
+/pharmacie/caisses/privileges|Examiner les droits|Caisse|Agent|Privilèges
+/pharmacie/commandes|Ouvrir une commande|Référence|Préparation|Remise
+/pharmacie/comptabilite/plan|Rechercher un compte|Code|Libellé|Classe
+/pharmacie/comptable/clotures|Examiner la clôture|Période|Écarts|Justificatifs
+/pharmacie/comptable/creances-bordereaux|Retrouver un bordereau|Débiteur|Solde|Échéance
+/pharmacie/comptable/documents|Consulter une pièce|Référence|Date|Document
+/pharmacie/comptable/journal-audit|Vérifier une opération|Date|Auteur|Écriture
+/pharmacie/comptable/journal-ventes|Retrouver une vente|Caisse|Date|Reçu
+/pharmacie/comptable|Consulter le journal|Période|Ventes|Créances
+/pharmacie/comptable/profil|Consulter mon poste|Identité|Officine|Service
+/pharmacie/comptable/rapports-exports|Choisir un rapport|Période|Journal|Export
+/pharmacie/comptable/rapprochements|Examiner un écart|Référence|Montant|Justificatif
+/pharmacie/comptable/referentiels|Consulter une référence|Compte|Libellé|Commande
+/pharmacie/comptable/rejets-relances|Examiner un rejet|Motif|Échéance|Relance
+/pharmacie/comptable/service|Voir mon service|Poste|Début|Fin
+/pharmacie/gestionnaire-stock/commandes|Ouvrir une commande|Fournisseur|Articles|Réception
+/pharmacie/gestionnaire-stock/fournisseurs-receptions|Contrôler la réception|Fournisseur|Quantités|Lots
+/pharmacie/gestionnaire-stock/historique-rapports|Choisir une période|Mouvement|Produit|Rapport
+/pharmacie/gestionnaire-stock/inventaires|Identifier un article|Code|Stock attendu|Comptage
+/pharmacie/gestionnaire-stock/lots-peremptions|Rechercher un lot|Numéro|Produit|Péremption
+/pharmacie/gestionnaire-stock|Rechercher un article|Quantités|Stock faible|Rupture
+/pharmacie/gestionnaire-stock/profil|Consulter mon profil|Identité|Officine|Affectation
+/pharmacie/gestionnaire-stock/reservations|Examiner la réservation|Articles|Quantité|Disponibilité
+/pharmacie/gestionnaire-stock/service|Voir mon service|Officine|Poste|Horaires
+/pharmacie/gestionnaire-stock/stock-logistique|Consulter un mouvement|Emplacement|Article|Quantité
+/pharmacie/livreur|Ouvrir une course|Mission|Adresse|Dernier état
+/pharmacie/livreur/profil|Consulter mes informations|Identité|Contact|Affectation
+/pharmacie/messages|Ouvrir la conversation|Destinataire|Objet|Messages
+/pharmacie|Voir mon activité|Commandes|Stock|Caisse
+/pharmacie/paiements|Vérifier les coordonnées|Opérateur|Compte marchand|Officine
+/pharmacie/pharmacien/[section]|Choisir une activité|Ordonnances|Préparation|Suivi
+/pharmacie/pharmacien|Examiner le dossier|Patient|Ordonnance|Décision
+/pharmacie/pharmacien/service|Voir la garde|Date|Horaires|Officine
+/pharmacie/pharmacien/suivi-patients|Ouvrir un suivi|Patient|Autorisation|Mesures
+/pharmacie/pilotage|Choisir la période|Officine|Activité|Évolution
+/pharmacie/pilotage/rapports|Consulter un rapport|Période|Ventes|Détails
+/pharmacie/promoteur/aide|Rechercher une réponse|Réseau|Abonnement|Support
+/pharmacie/promoteur/comptabilite/droits|Examiner les droits|Officine|Comptable|Habilitations
+/pharmacie/promoteur/comptabilite|Choisir une officine|Période|Écritures|Écarts
+/pharmacie/promoteur/convention|Lire le document|Parties|Version|Signature
+/pharmacie/promoteur/credits|Examiner le solde|Officine|Montant|Échéance
+/pharmacie/promoteur/livraisons|Suivre une course|Officine|Livreur|État
+/pharmacie/promoteur|Choisir une pharmacie|Localité|Officine|Activité
+/pharmacie/promoteur/paiements|Consulter mon règlement|Abonnement|Montant|Référence
+/pharmacie/promoteur/parametres|Consulter les paramètres|Officine|Options|Mise à jour
+/pharmacie/promoteur/profil|Consulter mes informations|Identité|Coordonnées|Accès
+/pharmacie/promoteur/reseau|Explorer une officine|Site|Équipe|Activité
+/pharmacie/promoteur/securite|Contrôler les accès|Compte|Rôle|Sécurité
+/pharmacie/promoteur/services|Consulter un service|Officine|Prestation|Disponibilité
+/pharmacie/rappels-lots|Identifier un lot|Produit|Lot|Consigne
+/pharmacie/responsable/credits|Examiner la créance|Client|Solde|Échéance
+/pharmacie/suspendue|Consulter le motif|Officine|Suspension|Assistance
+/pharmacien/validations|Examiner une ordonnance|Document|Patient|Décision
+/politique-confidentialite|Lire la politique|Données|Utilisation|Droits
+/politique-securite|Consulter les protections|Accès|Confidentialité|Contact
+/prestations/demande/[id]|Actualiser ma demande|Soin|Intervenant|Dernière réponse
+/prestations|Choisir un soin|Prestation|Zone|Disponibilité
+/produit/[id]|Vérifier la disponibilité|Présentation|Substance|Officines
+/promoteur/paiements/[id]/recu|Consulter le reçu|Abonnement|Montant|Référence
+/promoteur/paiements|Voir le règlement|Bénéficiaire|Montant|Vérification
+/recherche|Lancer la recherche|Nom|Substance|Résultats
+/reservation/[id]|Actualiser le suivi|Officine|Remise|Dernier état
+/reservation/[id]/recu|Consulter mon reçu|Officine|Montant|Référence
+/resultats|Comparer les offres|Produit|Officine|Disponibilité
+/scanner|Choisir un document|Appareil photo|Galerie|Aperçu
+/suivi|Associer un dispositif|Autorisation|Bluetooth|Mesures
+/suivi/professionnel/demande|Examiner la demande|Professionnel|Périmètre|Consentement
+/suivi/professionnel/disponibilites|Choisir un créneau|Date|Horaires|Disponibilité
+/suivi/professionnel|Consulter mes suivis|Patients|Autorisations|Activité
+/suivi/professionnel/patients|Rechercher un patient|Dossier|Accès|Dernière mesure
+/univers-reservation/[id]|Ouvrir ma réservation|Partenaire|Retrait|Échéance
+/verification-age|Confirmer ma majorité|Âge|Consentement|Quitter

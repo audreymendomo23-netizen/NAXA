@@ -18,10 +18,11 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).apply()
+        val repository = FcmRegistrationRepository(this, SecureTokenStore(this))
+        val owner = repository.owner() ?: return
         serviceScope.launch {
             try {
-                FcmRegistrationRepository(applicationContext, SecureTokenStore(applicationContext)).register(token)
+                repository.register(token, owner)
             } catch (_: Exception) {
                 // Registration is retried after the next successful app sign-in/settings visit.
             }
@@ -31,6 +32,8 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         val data = message.data
+        val repository = FcmRegistrationRepository(this, SecureTokenStore(this))
+        if (!acceptPush(repository.owner(), repository.currentOwner(), data["recipient"], repository.permitted())) return
         val title = data["title"]?.take(80)?.ifBlank { null } ?: "Notification NAXA"
         val body = data["body"]?.take(180)?.ifBlank { null } ?: "Une nouvelle notification vous attend."
         val path = data["url"]?.takeIf { it.startsWith("/") && !it.startsWith("//") && !it.contains("://") } ?: "/notifications"
@@ -55,10 +58,10 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }.setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title).setContentText(body)
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setContentTitle(title).setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(pending).setAutoCancel(true).build()
-        manager.notify(tag.hashCode(), notification)
+        try { manager.notify(tag.hashCode(), notification) } catch (_: SecurityException) { /* revoked while rendering */ }
     }
 
     companion object {
@@ -67,3 +70,6 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
         private const val CHANNEL = "naxa_fcm_alerts"
     }
 }
+
+internal fun acceptPush(owner:String?, session:String?, recipient:String?, permitted:Boolean) =
+    permitted && !owner.isNullOrBlank() && owner == session && owner == recipient

@@ -23,6 +23,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -74,7 +79,7 @@ internal fun NaxaWorkspaceScaffold(
     ModalNavigationDrawer(
         drawerState = drawer,
         // Leave the system edge free for predictive back.
-        gesturesEnabled = false,
+        gesturesEnabled = drawer.isOpen,
         drawerContent = {
             ModalDrawerSheet(drawerContainerColor = NaxaBackground) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -84,7 +89,22 @@ internal fun NaxaWorkspaceScaffold(
                         AppearanceButton()
                     }
                     HorizontalDivider(Modifier.padding(bottom = 12.dp))
+                    val actions=LocalModules.current + drawerActions
+                    var filter by remember { mutableStateOf("") }
+                    val focus=LocalFocusManager.current
+                    LaunchedEffect(drawer.isOpen) { if(!drawer.isOpen) { filter=""; focus.clearFocus() } }
+                    fun matches(label:String) = label.contains(filter.trim(), ignoreCase=true)
+                    if (secondary.size+actions.size>5) {
+                        OutlinedTextField(filter,{filter=it.take(80)},Modifier.fillMaxWidth().padding(bottom=12.dp),
+                            label={ Text("Trouver un service") },singleLine=true,shape=MaterialTheme.shapes.extraLarge,
+                            keyboardActions=KeyboardActions(onDone={focus.clearFocus()}),
+                            leadingIcon={Icon(Icons.Rounded.Search,null)},
+                            trailingIcon={if(filter.isNotEmpty()) IconButton({filter=""}) {Icon(Icons.Rounded.Close,"Effacer")}})
+                    }
+                    if(secondary.none {matches(it.label)} && actions.none {matches(it.label)} && !matches("Centre d’aide"))
+                        WorkEmpty("Aucun service trouvé")
                     secondary.forEachIndexed { offset, destination ->
+                        if(!matches(destination.label)) return@forEachIndexed
                         val index = offset + primary.size
                         NavigationDrawerItem(
                             label = { Text(destination.label) },
@@ -93,10 +113,10 @@ internal fun NaxaWorkspaceScaffold(
                             onClick = { select(index); scope.launch { drawer.close() } }
                         )
                     }
-                    NavigationDrawerItem(label = { Text("Centre d’aide") },
+                    if(matches("Centre d’aide")) NavigationDrawerItem(label = { Text("Centre d’aide") },
                         icon = { Icon(Icons.Rounded.HelpOutline, null) }, selected = false,
                         onClick = { scope.launch { drawer.close(); help = true } })
-                    (LocalModules.current + drawerActions).forEach { action ->
+                    actions.filter {matches(it.label)}.forEach { action ->
                         NavigationDrawerItem(
                             label = { Text(action.label) },
                             selected = false,
@@ -170,7 +190,12 @@ internal fun NaxaWorkspaceScaffold(
                                             NavigationBarItem(
                                                 selected = selected == index,
                                                 onClick = { select(index) },
-                                                icon = { Icon(destination.icon(selected == index), if (iconsOnly) destination.label else null) },
+                                                icon = {
+                                                    val size by animateFloatAsState(if(selected==index)1.12f else 1f,
+                                                        navigationSpring(),label="Destination active")
+                                                    Icon(destination.icon(selected == index), if (iconsOnly) destination.label else null,
+                                                        Modifier.graphicsLayer { scaleX=size; scaleY=size })
+                                                },
                                                 label = if (iconsOnly) null else ({ Text(destination.label,
                                                     style = if (tight) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                                                     maxLines = 1, overflow = TextOverflow.Ellipsis) }),
@@ -231,14 +256,21 @@ internal fun NaxaActionTile(
         shape = shape,
         color = if (highlighted) MaterialTheme.colorScheme.primaryContainer else NaxaCard
     ) {
-        Column(
-            Modifier.fillMaxWidth().clickable(interactionSource = interaction, indication = ripple(), onClick = onClick)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        val haptic=androidx.compose.ui.platform.LocalHapticFeedback.current
+        Row(
+            Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(interactionSource = interaction, indication = ripple(),
+                role=androidx.compose.ui.semantics.Role.Button) {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                onClick()
+            }.padding(horizontal=16.dp,vertical=12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment=Alignment.CenterVertically
         ) {
             Icon(icon, contentDescription = null, tint = NaxaGreen)
-            Text(title, style = MaterialTheme.typography.titleMedium, color = NaxaInk)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = NaxaMuted)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = NaxaInk)
+                if(subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = NaxaMuted)
+            }
+            Icon(Icons.Rounded.ChevronRight,null,tint=NaxaGreen)
         }
     }
 }

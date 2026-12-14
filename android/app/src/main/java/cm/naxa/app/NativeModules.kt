@@ -36,8 +36,21 @@ internal fun availableModules(p: NaxaProfile) = buildMap<String, String> {
     put("govern", if (admin) "Administration et alertes" else "Mes cumuls")
 }
 
+internal fun canOpenModule(profile:NaxaProfile, route:ModuleRoute):Boolean {
+    if (route.id !in availableModules(profile)) return false
+    if (route.section.isEmpty()) return true
+    return when (route.id) {
+        "office" -> OfficeSection.entries.any { it.name == route.section && it.allows(profile) }
+        "tools" -> pharmacyTools(profile).any { it.name == route.section }
+        "govern" -> NaxaNativeRole.supportsAdminWorkspace(profile.effectiveRole,profile.activeWorkspace) &&
+            GovernanceSection.entries.any { it.name == route.section }
+        "reports" -> route.section == "REPORT" || (profile.activeWorkspace == "admin" && route.section in setOf("TERMS","ORDERS"))
+        else -> false
+    }
+}
+
 @Composable
-internal fun ModulePage(id: String, source: NativeOperations, back: () -> Unit) {
+internal fun ModulePage(id: String, source: NativeOperations, back: () -> Unit, initial:String = "") {
     val p = source.profile
     if (id !in availableModules(p)) {
         LaunchedEffect(id) { back() }
@@ -63,12 +76,12 @@ internal fun ModulePage(id: String, source: NativeOperations, back: () -> Unit) 
             "merchant" -> PartnerMerchantPage(ops, back)
             "receipts" -> PromoterReceiptPage(ops, back)
             "staff" -> StaffSupportPage(ops, back)
-            "govern" -> GovernancePage(ops, back)
+            "govern" -> GovernancePage(ops, back, initial)
             "assistant", "exams", "reminders" -> ClinicalOperationsPage(id, ops, back)
             "follow" -> FollowUpPage(ops, back)
-            "reports" -> PilotagePage(ops, back)
-            "office" -> OfficePage(ops, back)
-            "tools" -> PharmacyToolsPage(ops, back)
+            "reports" -> PilotagePage(ops, back, initial)
+            "office" -> OfficePage(ops, back, initial)
+            "tools" -> PharmacyToolsPage(ops, back, initial)
         }
     }
 }
