@@ -16,7 +16,7 @@ jobs:
     env:
       SUPABASE_URL: https://example.invalid
       SUPABASE_ANON_KEY: compile-only-placeholder
-      NAXA_BASE_URL: https://example.invalid
+      NAXA_BASE_URL: https://naxa-plus.naxa-home.workers.dev
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -42,6 +42,27 @@ jobs:
         run: gradle --no-daemon --max-workers=2 --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Check native Android contracts
         run: node scripts/test-native-support-android.cjs
+      - name: Verify native email origin and public hosted auth guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$NAXA_BASE_URL" = "https://naxa-plus.naxa-home.workers.dev"
+          # Only source paths, never configuration secret values.
+          if git grep -ilE 'https?://[^/[:space:]"<>]*\.vercel\.app' -- android/app/src/main/java android/app/src/main/AndroidManifest.xml android/app/build.gradle.kts; then
+            echo "Native source contains a Vercel URL; inspect reported paths." >&2
+            exit 1
+          fi
+          echo "ANDROID_DIRECT_VERCEL_URLS=0"
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          code="$(curl -sS --max-time 25 -o "$body" -w '%{http_code}' "$NAXA_BASE_URL/api/v1/auth/session")"
+          test "$code" = 401
+          echo "CLOUDFLARE_NATIVE_SESSION_AUTH_NEGATIVE=true"
+          for kind in livreur personnel-examen; do
+            code="$(curl -sS --max-time 25 -o "$body" -w '%{http_code}' "$NAXA_BASE_URL/invitation/$kind")"
+            test "$code" = 200
+            echo "HOSTED_INVITATION_PAGE_$kind=200"
+          done
       - name: Confirm local APK without publishing
         run: test -s android/app/build/outputs/apk/debug/app-debug.apk
       - name: Enable KVM
@@ -63,3 +84,4 @@ jobs:
             adb shell wm size 1080x2400
             adb shell wm density 320
             gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativeAlphaNavigationTest
+            python3 -c 'import pathlib,xml.etree.ElementTree as E; roots=[E.parse(p).getroot() for p in pathlib.Path("android/app/build/outputs/androidTest-results/connected").rglob("*.xml")]; tests=[t for r in roots for t in r.iter("testcase") if t.get("name")=="invitationIntentFromCloudflareSurvivesGuestTransition"]; assert tests and all(not any(t.find(x) is not None for x in ("failure","error","skipped")) for t in tests), "Invitation instrumentation not executed successfully"; print("ANDROID_INVITATION_INSTRUMENTATION_PASS")'
