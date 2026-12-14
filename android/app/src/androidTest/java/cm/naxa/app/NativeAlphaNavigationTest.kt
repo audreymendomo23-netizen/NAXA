@@ -50,6 +50,33 @@ class NativeAlphaNavigationTest {
             require(instrumentation.targetContext.getSharedPreferences("naxa_terms_continuation", 0).getString("version", null) == NATIVE_TERMS_VERSION)
         }
     }
+    @Test fun guestCanEnterPublicUniversesWithoutAccount() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val device = UiDevice.getInstance(instrumentation)
+        SecureTokenStore(context).clear()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            fun reach(label: String): androidx.test.uiautomator.UiObject2 {
+                repeat(7) {
+                    device.findObject(By.text(label))?.let { return it }
+                    device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5,
+                        device.displayWidth / 2, device.displayHeight / 3, 25)
+                    device.waitForIdle()
+                }
+                return requireNotNull(device.wait(Until.findObject(By.text(label)), 8000)) {
+                    "Écran attendu introuvable pour $label"
+                }
+            }
+            reach("Continuer en visiteur").click()
+            requireNotNull(device.wait(Until.findObject(By.textContains("Rechercher un médicament")), 15000))
+            reach("Parapharmacie").click()
+            requireNotNull(device.wait(Until.findObject(By.text("Se connecter pour poursuivre")), 15000))
+            device.pressBack()
+            reach("Bébé & Maman").click()
+            requireNotNull(device.wait(Until.findObject(By.text("Se connecter pour poursuivre")), 15000))
+            device.pressBack()
+        }
+    }
     @Test fun invitationIntentFromCloudflareSurvivesGuestTransition() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
