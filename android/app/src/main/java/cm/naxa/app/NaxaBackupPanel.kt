@@ -26,7 +26,20 @@ import org.json.JSONObject
 // prescriptions, recordings, organizational records or authentication state.
 @Composable
 internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
-    val owner=ops.profile.userId
+    NaxaPersonalBackupScreen(ops.profile.userId,back,snapshot={
+        val active=requireNotNull(ops.auth.restoreSession())
+        require(active.userId==ops.profile.userId && active.activeWorkspace==ops.profile.activeWorkspace &&
+            active.effectiveRole==ops.profile.effectiveRole && active.activePharmacyId==ops.profile.activePharmacyId &&
+            active.activePartnerId==ops.profile.activePartnerId && active.activeCenterId==ops.profile.activeCenterId)
+        ops.ownProfile()
+    },restoreNames=if(ops.profile.activeWorkspace=="client"&&ops.profile.effectiveRole=="client"){
+        {first:String,last:String->ops.rename(first,last)}
+    }else null)
+}
+
+@Composable
+internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspend ()->JSONObject,
+    restoreNames:(suspend (String,String)->Unit)?=null){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val drive=remember(owner){NaxaBackupDriveClient(owner)}
@@ -55,13 +68,7 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
             finally{password="";confirm="";busy=false}
         }
     }
-    suspend fun live():JSONObject{
-        val active=requireNotNull(ops.auth.restoreSession())
-        require(active.userId==owner && active.activeWorkspace==ops.profile.activeWorkspace &&
-            active.effectiveRole==ops.profile.effectiveRole && active.activePharmacyId==ops.profile.activePharmacyId &&
-            active.activePartnerId==ops.profile.activePartnerId && active.activeCenterId==ops.profile.activeCenterId)
-        return ops.ownProfile()
-    }
+    suspend fun live():JSONObject=snapshot().also{require(it.getString("id")==owner)}
     suspend fun connected(value:String){
         live()
         files=withContext(Dispatchers.IO){drive.list(value)}
@@ -142,7 +149,7 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
                     OutlinedButton(enabled=!busy&&first.length in 2..80&&lastName.length in 2..80,onClick={restore=true}){Text("Restaurer mon nom et prénom")}
                     if(restore)AlertDialog(onDismissRequest={restore=false},title={Text("Restaurer le nom et le prénom ?")},
                         text={Text("Prénom : "+first+"\nNom : "+lastName+"\nLes autres données ne seront pas modifiées.")},
-                        confirmButton={TextButton({restore=false;run{live();ops.rename(first,lastName);preview=null;selected=null;notice="Nom et prénom restaurés."}}){Text("Confirmer")}},
+                        confirmButton={TextButton({restore=false;run{live();restoreNames(first,lastName);preview=null;selected=null;notice="Nom et prénom restaurés."}}){Text("Confirmer")}},
                         dismissButton={TextButton({restore=false}){Text("Annuler")}})
                 }
             }
