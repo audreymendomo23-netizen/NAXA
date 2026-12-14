@@ -24,9 +24,11 @@ jobs:
           base="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers"
           curl -fsS --max-time 25 -H "Authorization: Bearer $CF_TOKEN" "$base/scripts/naxa-plus/settings" > "$dir/settings"
           jq -r '(.result.bindings // []) as $b | ["NAXA_EMAIL_CRON_ENABLED","NAXA_EMAIL_PROBE_ENABLED","NAXA_EMAIL_CANARY_ENABLED"][] as $n | "\($n)_TRUE=\(any($b[]; .name == $n and .text == "true"))"' "$dir/settings"
+          curl -fsS --max-time 25 -H "Authorization: Bearer $CF_TOKEN" "$base/scripts/naxa-plus/schedules" > "$dir/schedules"
+          jq -r '"CRON_PRESENT=\(any(.result.schedules[]?; .cron == "*/5 * * * *"))"' "$dir/schedules"
           jq -r '"OBSERVABILITY_ENABLED=\(.result.observability.enabled == true)"' "$dir/settings"
           now="$(date +%s%3N)"
-          jq -n --argjson now "$now" '{queryId:"naxa-email-adhoc",dry:true,view:"events",limit:200,timeframe:{from:($now-3600000),to:$now},parameters:{datasets:["cloudflare-workers"],filterCombination:"and",filters:[{id:"naxa",key:"$metadata.service",operation:"eq",type:"string",value:"naxa-plus"}]}}' > "$dir/query"
+          jq -n --argjson now "$now" '{queryId:"naxa-email-adhoc",dry:true,view:"events",limit:2000,timeframe:{from:($now-3600000),to:$now},parameters:{datasets:["cloudflare-workers"],filterCombination:"and",filters:[{id:"naxa",key:"$metadata.service",operation:"eq",type:"string",value:"naxa-plus"}]}}' > "$dir/query"
           status="$(curl -sS --max-time 30 -o "$dir/events" -w '%{http_code}' -X POST -H "Authorization: Bearer $CF_TOKEN" -H 'Content-Type: application/json' --data-binary @"$dir/query" "$base/observability/telemetry/query")"
           echo "OBSERVABILITY_HTTP=$status"
           if [[ "$status" != 200 ]]; then jq -r '.errors[]?.code | numbers' "$dir/events"; exit 1; fi
@@ -35,9 +37,21 @@ jobs:
           import json,sys
           d=json.load(open(sys.argv[1]))
           counts={}
+          rows=[]
           def walk(x):
               if isinstance(x,dict):
                   w=x.get("$workers")
+                  if isinstance(w,dict) and w.get("eventType") in ("cron","scheduled"):
+                      stamp=x.get("timestamp")
+                      if not isinstance(stamp,int): stamp=None
+                      from datetime import datetime,timezone
+                      ts=datetime.fromtimestamp(stamp/1000,timezone.utc).isoformat() if stamp else None
+                      source=json.dumps(x.get("source",""),ensure_ascii=False)
+                      markers=[m for m in ("NAXA email probe","NAXA email canary","NAXA email probe: readiness failed","NAXA email canary: acceptance failed","NAXA service AI cron incomplete") if m in source]
+                      outcome=w.get("outcome")
+                      if outcome not in ("ok","exception","exceededCpu","exceededMemory","canceled"): outcome="unspecified"
+                      rows.append({"time":ts,"outcome":outcome,"markers":markers})
+
                   if isinstance(w,dict) and w.get("eventType") in ("cron","scheduled"):
                       o=w.get("outcome")
                       if o not in ("ok","exception","exceededCpu","exceededMemory","canceled"): o="unspecified"
@@ -51,5 +65,5 @@ jobs:
               elif isinstance(x,list):
                   for v in x:walk(v)
           walk(d)
-          print(json.dumps({"scheduled_log_indicators":counts},ensure_ascii=False))
+          print(json.dumps({"scheduled_log_indicators":counts,"scheduled_events":rows[:80]},ensure_ascii=False))
           PY
