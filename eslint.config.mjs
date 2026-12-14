@@ -20,6 +20,9 @@ export default defineConfig([
   },
   globalIgnores([
     ".next/**",
+    // OpenNext/Wrangler outputs are generated artifacts, not application source.
+    ".open-next/**",
+    ".wrangler/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
