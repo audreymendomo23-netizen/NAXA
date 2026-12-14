@@ -1,3 +1,4 @@
+import { queueConfirmedWelcome } from "@/lib/email/queue-welcome";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { isFinalizedNaxaProfile } from "@/lib/auth/finalized-profile";
@@ -64,6 +65,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "Ce parcours est réservé aux comptes clients." }, { status: 403 });
     }
     if (currentProfile && isFinalizedNaxaProfile(currentProfile, user)) {
+      await queueConfirmedWelcome(user);
       return NextResponse.json({ ok: true, alreadyCompleted: true });
     }
 
@@ -194,6 +196,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "Impossible de finaliser le compte. Réessayez sans quitter le formulaire." }, { status: 503 });
     }
 
+    await queueConfirmedWelcome(user);
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ ok: false, error: "Impossible de terminer l’inscription. Réessayez." }, { status: 400 });
