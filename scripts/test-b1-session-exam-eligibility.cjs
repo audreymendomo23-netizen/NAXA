@@ -11,8 +11,11 @@ const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.Modu
 const partner = {};
 const partnerSource = fs.readFileSync(path.join(__dirname, "../src/lib/supabase/android-partner.ts"), "utf8");
 new Function("exports", ts.transpileModule(partnerSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(partner);
+const finalized = {};
+const finalizedSource = fs.readFileSync(path.join(__dirname, "../src/lib/auth/finalized-profile.ts"), "utf8");
+new Function("exports", ts.transpileModule(finalizedSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(finalized);
 const row = (role_key, center_id = "center-a", active_role = true) => ({ id: center_id + role_key, center_id, role_key, active_role });
-async function invoke({ role = "client", root = "client", assignments = [], centers = [], centerError = null, pharmacy = "pharmacy-a", memberships = [], inactive = false } = {}) {
+async function invoke({ role = "client", root = "client", assignments = [], centers = [], centerError = null, pharmacy = "pharmacy-a", memberships = [], inactive = false, incomplete = false, unconfirmed = false } = {}) {
   const queries = [];
   const welcomeCalls = [];
   const sb = {
@@ -25,7 +28,7 @@ async function invoke({ role = "client", root = "client", assignments = [], cent
           assert.equal(table, "exam_centers"); assert.equal(column, "id");
           queries.push(ids); return q;
         },
-        maybeSingle() { return Promise.resolve({ data: { id: "user-a", role: root, actif: !inactive, age_verified: true }, error: null }); },
+        maybeSingle() { return Promise.resolve({ data: { id: "user-a", role: root, actif: !inactive, age_verified: true, username: "fixture_client", first_name: "Test", last_name: "Client", phone: "+237600000001", date_of_birth: incomplete ? null : "1990-01-01", consent_accepted_at: "2026-01-01T00:00:00Z" }, error: null }); },
         then(resolve, reject) {
           const values = { exam_staff_assignments: assignments, partner_members: memberships, exam_centers: centers };
           return Promise.resolve({ data: values[table], error: table === "exam_centers" ? centerError : null }).then(resolve, reject);
@@ -42,8 +45,9 @@ async function invoke({ role = "client", root = "client", assignments = [], cent
   const fakeRequire = name => {
     if (name === "@/lib/email/queue-welcome") return { queueConfirmedWelcome: async user => { assert.equal(user.id, "user-a"); welcomeCalls.push(user.id); return false; } };
     if (name === "@/lib/supabase/android-partner") return partner;
+    if (name === "@/lib/auth/finalized-profile") return finalized;
     if (name === "next/server") return { NextResponse: { json: (body, init) => ({ body, status: init.status }) } };
-    if (name === "@/lib/supabase/bearer-auth") return { authenticateSupabaseBearer: async () => ({ ok: true, user: { id: "user-a" }, supabase: sb }) };
+    if (name === "@/lib/supabase/bearer-auth") return { authenticateSupabaseBearer: async () => ({ ok: true, user: { id: "user-a", email: "fixture@example.invalid", email_confirmed_at: unconfirmed ? null : "2026-01-01T00:00:00Z" }, supabase: sb }) };
     throw Error("unexpected dependency " + name);
   };
   const exports = {};
@@ -107,4 +111,14 @@ test("native welcome handoff occurs only after successful authenticated profile 
   assert.deepEqual((await invoke({inactive:true})).welcomeCalls,[]);
   assert.deepEqual((await invoke({role:"livreur",pharmacy:null})).welcomeCalls,[]);
   assert.deepEqual((await invoke({assignments:[row("accueil")],centerError:{code:"XX000"}})).welcomeCalls,[]);
+});
+
+test("incomplete or unconfirmed client cannot resolve an active workspace", async () => {
+  for (const options of [{incomplete:true}, {unconfirmed:true}]) {
+    const r=await invoke(options);
+    assert.equal(r.status,403);
+    assert.equal(r.body.code,"PROFILE_INCOMPLETE");
+    assert.deepEqual(r.queries,[]);
+    assert.deepEqual(r.welcomeCalls,[]);
+  }
 });
