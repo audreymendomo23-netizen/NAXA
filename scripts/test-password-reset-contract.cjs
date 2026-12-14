@@ -8,16 +8,23 @@ const source = fs.readFileSync(
   "utf8",
 );
 
-test("password reset does not disclose whether a username exists", () => {
+const resolver = fs.readFileSync(path.join(process.cwd(), "src/lib/auth/recovery-identity.ts"), "utf8");
+
+test("password reset does not disclose whether an identity exists", () => {
   assert.match(source, /function genericResponse\(\)/);
-  assert.match(source, /if \(!profile\) return genericResponse\(\)/);
-  assert.match(source, /!isFinalizedNaxaProfile\(profile, userData\.user\)/);
+  assert.match(source, /if \(!email\) return genericResponse\(\)/);
+  assert.match(resolver, /if \(!profile\) return null/);
+  assert.match(resolver, /isFinalizedNaxaProfile\(profile, data\.user\)/);
+  assert.match(resolver, /isFinalizedNaxaProfile\(profile, user\)/);
+  assert.match(source, /shouldCreateUser: false/);
   assert.doesNotMatch(source, /NOT_FOUND|status:\s*404/);
 });
 
 test("password reset is rate-limited before profile lookup", () => {
   const limit = source.indexOf('rateLimit("ip_password_reset"');
-  const lookup = source.indexOf('.from("profiles")');
+  const lookup = source.indexOf('await resolveRecoveryEmail(identity)');
+  const identityLimit = source.indexOf('rateLimit("password_user"');
+  assert.ok(identityLimit > limit && lookup > identityLimit);
   assert.ok(limit >= 0 && lookup > limit);
   assert.match(source, /tooManyAttempts\(ipGate\.retryAfter\)/);
 });
