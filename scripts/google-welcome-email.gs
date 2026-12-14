@@ -5,9 +5,7 @@
  * Script Properties requises :
  *   NAXA_WELCOME_SECRET       secret partagé avec GOOGLE_APPS_SCRIPT_SECRET
  *   NAXA_WELCOME_FROM_NAME    facultatif, valeur conseillée : NAXA
- *   NAXA_WORKER_URL           https://nnaxa.vercel.app/api/cron/validite
- *   NAXA_CRON_SECRET          valeur de CRON_SECRET côté Vercel
- *   NAXA_VERCEL_BYPASS_SECRET secret de bypass Vercel, distinct des autres secrets
+ *   Le Worker Cloudflare est l'unique ordonnanceur. Aucun secret cron côté Google.
  *
  * Les e-mails OTP Supabase restent hors de cette passerelle.
  */
@@ -102,78 +100,14 @@ function pruneNotificationKeys_(props) {
   });
 }
 
-/**
- * Worker planifié : appelle le worker e-mail NAXA.
- * Les secrets sont des propriétés distinctes et ne sont jamais journalisés.
- */
+/** Compatibilité avec les déclencheurs historiques : aucun appel distant. */
 function processNaxaNotificationQueue() {
-  const props = PropertiesService.getScriptProperties();
-  const workerUrl = String(props.getProperty("NAXA_WORKER_URL") || "").trim();
-  const cronSecret = String(props.getProperty("NAXA_CRON_SECRET") || "");
-  const bypassSecret = String(props.getProperty("NAXA_VERCEL_BYPASS_SECRET") || "");
-
-  if (!workerUrl || !cronSecret || !bypassSecret) {
-    throw new Error("Configurer NAXA_WORKER_URL, NAXA_CRON_SECRET et NAXA_VERCEL_BYPASS_SECRET.");
-  }
-  if (!/^https:\/\/nnaxa\.vercel\.app\/api\/cron\/validite$/.test(workerUrl)) {
-    throw new Error("NAXA_WORKER_URL doit cibler https://nnaxa.vercel.app/api/cron/validite.");
-  }
-
-  const response = UrlFetchApp.fetch(workerUrl, {
-    method: "get",
-    headers: {
-      Authorization: "Bearer " + cronSecret,
-      "x-vercel-protection-bypass": bypassSecret
-    },
-    muteHttpExceptions: true,
-    followRedirects: false
-  });
-
-  const status = response.getResponseCode();
-  if (status < 200 || status >= 300) {
-    throw new Error("Worker e-mail NAXA HTTP " + status + " (redirection/refus ou erreur serveur).");
-  }
-
-  let result;
-  try {
-    result = JSON.parse(response.getContentText());
-  } catch (_) {
-    throw new Error("Réponse JSON invalide du worker e-mail NAXA.");
-  }
-
-  ["claimed", "sent", "retried", "dead"].forEach(function(key) {
-    if (!result || typeof result[key] !== "number") {
-      throw new Error("Contrat JSON du worker e-mail NAXA invalide : " + key);
-    }
-  });
-
-  const syncErrors = Array.isArray(result.syncErrors) ? result.syncErrors : [];
-  const deliveryErrors = Array.isArray(result.deliveryErrors) ? result.deliveryErrors : [];
-  const summary = {
-    httpStatus: status,
-    claimed: result.claimed,
-    sent: result.sent,
-    retried: result.retried,
-    dead: result.dead,
-    syncErrors: syncErrors.length,
-    deliveryErrors: deliveryErrors.length
-  };
-  console.log("NAXA email worker: " + JSON.stringify(summary));
-  if (syncErrors.length || deliveryErrors.length) {
-    throw new Error("Worker NAXA incomplet : synchronisations=" +
-      syncErrors.join(",") + " ; délivrance=" + deliveryErrors.join(","));
-  }
-  return summary;
+  return removeNaxaNotificationTrigger();
 }
 
-/** À exécuter une seule fois après configuration des propriétés. */
+/** Ancienne fonction d'installation : Cloudflare est désormais seul ordonnanceur. */
 function installNaxaNotificationTrigger() {
-  const handler = "processNaxaNotificationQueue";
-  ScriptApp.getProjectTriggers().forEach(function(trigger) {
-    if (trigger.getHandlerFunction() === handler) ScriptApp.deleteTrigger(trigger);
-  });
-  ScriptApp.newTrigger(handler).timeBased().everyMinutes(5).create();
-  return "Déclencheur NAXA installé : toutes les 5 minutes.";
+  return removeNaxaNotificationTrigger();
 }
 
 /** Arrêt d'urgence du déclencheur e-mail. */
