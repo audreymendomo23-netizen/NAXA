@@ -22,6 +22,8 @@ on:
       - 'android/app/src/main/java/cm/naxa/app/NativeProfessionalActivation.kt'
       - 'android/app/src/main/java/cm/naxa/app/NativeStaffSupport.kt'
       - 'android/app/src/main/java/cm/naxa/app/NaxaAppUpdate.kt'
+      - 'src/lib/android-release.ts'
+      - 'src/lib/notifications/android-release-delivery.ts'
       - 'android/app/src/main/java/cm/naxa/app/NaxaBackup*.kt'
       - 'android/app/src/main/java/cm/naxa/app/NaxaPersonalArchive.kt'
       - 'android/app/src/test/java/cm/naxa/app/NaxaUpdateBackupTest.kt'
