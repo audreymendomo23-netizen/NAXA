@@ -53,6 +53,9 @@ class FcmRegistrationRepository(context: Context, private val tokenStore: Secure
         )
         check(currentOwner() == user) { "Session terminée." }
         prefs.edit().putString("owner", user).putString(NaxaFirebaseMessagingService.TOKEN_KEY, fcmToken).apply()
+        // Public app updates share existing explicit device notification consent.
+        if(com.google.firebase.FirebaseApp.getApps(appContext).isNotEmpty())
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("naxa_android_release_v1")
         if (previous != null && previous != fcmToken) runCatching { unregister(previous) }
         Unit
         }
