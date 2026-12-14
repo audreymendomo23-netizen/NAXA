@@ -48,6 +48,12 @@ Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / P
 
 **Règle de reprise obligatoire :** pour chaque nouvelle demande de poursuite, commencer par ce mandat, le dernier registre de clôture et les preuves réelles, puis effectuer les actions utiles plutôt que répéter la stratégie. La finalité est de terminer NAXA+ sans dérive fonctionnelle, sans pertes de travail et sans faux verts.
 
+## 14 décembre 2026 · J'IA 360° — troisième exécution, pointage complémentaire et rapports natifs
+
+- CI précédente 49225270549 annulée ; aucun vert Web extrapolé.
+- Pointage personnel complémentaire pour Responsable, Pharmacien assistant, Caissier et Livreur : session individuelle distincte de la caisse, RPC serveur, affectation et périmètre actifs, propriétaire seul pour clôture, unicité et rapport automatique. Interface Web et Android via Notifications ; pas de pointage imposé aux patients. Autres univers et planning/pauses restent ouverts.
+- Rapports natifs Android via RPC de lecture autorisée, avec accès aux chiffres et analyse J'IA via endpoint Web/bearer commun. Analyse à la demande, pas d'enrichissement automatique persistant : liste fermée de chiffres, aucun nom/identifiant/note envoyé au fournisseur, repli local. Tests ajoutés. CI/Replay et livraison FCM non encore qualifiés. Aucune production modifiée. M6 point d'avancement non livré.
+
 ## 14 décembre 2026 · J'IA 360° — seconde exécution, rapports événementiels de service
 
 - CI 49223880819 sur 0f574d602b1e61bc53796a49c00f3fdf8701dd36 : 3/3 SUCCESS, socle BI partagé qualifié techniquement. Les fournisseurs hébergés restent à qualifier.

@@ -52,13 +52,17 @@ internal fun NativeNotificationsScreen(
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val haptic=LocalHapticFeedback.current
+    var attendance by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var attendanceBusy by remember { mutableStateOf(false) }
+    var reportId by remember { mutableStateOf<String?>(null) }
+    reportId?.let { id -> NativeServiceReportDialog(repository,id) { reportId=null } }
     val unread=messages.filter { it.readAt==null }
     val visible=if(unreadOnly) unread else messages
 
     suspend fun refresh() {
         loading = true
         error = null
-        try { messages = repository.load() }
+        try { messages = repository.load(); attendance=try { repository.attendanceState() } catch(e:CancellationException){throw e} catch(_:Exception){null} }
         catch(e:CancellationException){ throw e }
         catch (_:Exception){ error="Notifications indisponibles. Actualisez pour réessayer." }
         finally { loading=false }
@@ -80,6 +84,21 @@ internal fun NativeNotificationsScreen(
             Text(it,Modifier.semantics{liveRegion=LiveRegionMode.Polite},color=MaterialTheme.colorScheme.error)
         }
         LazyColumn(contentPadding=PaddingValues(bottom=24.dp)) {
+            attendance?.let { state -> item {
+                val openId=state.optString("open_id").takeIf { isNaxaUuid(it) }
+                Card(Modifier.fillMaxWidth().padding(vertical=8.dp)) {
+                    Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Mon pointage individuel",style=MaterialTheme.typography.titleMedium)
+                        Text(if(openId==null)"Aucun service ouvert" else "Service en cours")
+                        Button(enabled=!attendanceBusy&&(openId!=null||state.optBoolean("eligible")),onClick={
+                            attendanceBusy=true
+                            scope.launch { try { repository.attendanceChange(openId);refresh() }
+                                catch(e:CancellationException){throw e} catch(_:Exception){error="Pointage refusé ou indisponible."}
+                                finally {attendanceBusy=false} }
+                        }) { Text(if(openId==null)"Prendre mon service" else "Terminer mon service") }
+                    }
+                }
+            } }
             if (messages.isNotEmpty()) item { ReadingSummary(messages.size-unread.size,messages.size) }
             item {
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -109,6 +128,11 @@ internal fun NativeNotificationsScreen(
                                 fontWeight=if(fresh)FontWeight.ExtraBold else FontWeight.Medium)
                             Text(item.body,style=MaterialTheme.typography.bodyMedium,
                                 maxLines=if(opened) Int.MAX_VALUE else 2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            if(opened && item.type in setOf("naxa_service_opening","naxa_service_closing")) {
+                                item.relatedEntityId?.takeIf { isNaxaUuid(it) }?.let { id ->
+                                    TextButton(onClick={reportId=id}) {Text("Consulter le rapport")}
+                                }
+                            }
                             if (fresh && item.userId == currentUserId) {
                                 TextButton(enabled=marking==null && !loading,onClick={
                                     if(marking==null && !loading) {
@@ -134,4 +158,39 @@ internal fun NativeNotificationsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun NativeServiceReportDialog(repository:NativeNotificationsRepository,id:String,onDismiss:()->Unit)=key(id) {
+    var data by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var result by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(id) { try { data=repository.serviceReport(id) } catch(e:CancellationException){throw e} catch(_:Exception){error="Rapport inaccessible."} }
+    val labels=mapOf("duree_minutes" to "Durée (minutes)","fond_initial_fcfa" to "Fond initial (FCFA)","total_theorique_fcfa" to "Total théorique (FCFA)","total_compte_fcfa" to "Total compté (FCFA)","ecart_fcfa" to "Écart (FCFA)","references_comptees" to "Références comptées","references_en_ecart" to "Références en écart","references_non_comptees" to "Références non comptées","inventaire_ouverture" to "Inventaire d’ouverture","poste" to "Poste")
+    AlertDialog(onDismissRequest=onDismiss,title={Text("Rapport de service")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
+            if(data==null&&error==null)CircularProgressIndicator()
+            data?.let { report ->
+                Text(report.optString("pharmacie"))
+                Text(report.optString("personnel"))
+                val event=report.optString("occurred_at")
+                Text(runCatching{alertFormat.format(Instant.parse(event))}.getOrDefault(event))
+                Text(if(report.optString("phase")=="opening")"Prise de service" else "Fin de service")
+                if(report.optString("source_kind")=="caisse")Text("Session de tiroir, pas pointage individuel.")
+                val metrics=report.optJSONObject("metrics")
+                labels.forEach { (k,label) -> if(metrics!=null&&metrics.has(k)&&!metrics.isNull(k))Text("$label : ${if(metrics.optString(k)=="a_realiser")"À réaliser" else metrics.optString(k)}") }
+                Button(enabled=!busy,onClick={busy=true;error=null;scope.launch {try { result=repository.serviceAnalysis(id) }
+                    catch(e:CancellationException){throw e} catch(_:Exception){error="Analyse indisponible. Le rapport reste accessible."}
+                    finally {busy=false} }}) {Text(if(busy)"Analyse…" else "Analyser avec J’IA")}
+                result?.let { analysis ->
+                    Text("Actions à vérifier",fontWeight=FontWeight.Bold)
+                    listOf("actions","points").forEach { key -> val list=analysis.optJSONArray(key);if(list!=null)for(i in 0 until list.length())Text("• "+list.optString(i)) }
+                    if(analysis.optString("status")!="disponible")Text("Conseils locaux · IA non disponible ou données insuffisantes.")
+                }
+            }
+        }
+    },confirmButton={TextButton(onClick=onDismiss){Text("Fermer")}})
 }

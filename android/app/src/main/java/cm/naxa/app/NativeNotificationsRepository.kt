@@ -117,6 +117,38 @@ class NativeNotificationsRepository(private val tokenStore: SecureTokenStore) {
         }
     }
 
+    private suspend fun serviceRpc(name:String,args:JSONObject=JSONObject()):String=withContext(Dispatchers.IO){
+        val request=Request.Builder().url(supabaseBaseUrl().toHttpUrl().newBuilder().addPathSegments("rest/v1/rpc/$name").build())
+            .header("apikey",BuildConfig.SUPABASE_ANON_KEY).header("Authorization","Bearer ${accessToken()}")
+            .header("Cache-Control","no-store").post(args.toString().toRequestBody(JSON_MEDIA_TYPE)).build()
+        http.newCall(request).execute().use { response ->
+            if(!response.isSuccessful)throw IOException(errorMessage(response.code))
+            response.body?.string().orEmpty()
+        }
+    }
+    suspend fun attendanceState():JSONObject? {
+        val raw=serviceRpc("naxa_personal_attendance_state")
+        return if(raw.trim()=="null"||raw.isBlank())null else JSONObject(raw)
+    }
+    suspend fun attendanceChange(id:String?) {
+        if(id==null)serviceRpc("naxa_personal_attendance_start")
+        else { require(isNaxaUuid(id));check(serviceRpc("naxa_personal_attendance_end",JSONObject().put("p_session",id)).trim()=="true") }
+    }
+    suspend fun serviceReport(id:String):JSONObject {
+        require(isNaxaUuid(id))
+        return JSONObject(serviceRpc("naxa_service_report_read",JSONObject().put("p_report",id)))
+    }
+    suspend fun serviceAnalysis(id:String):JSONObject=withContext(Dispatchers.IO) {
+        require(isNaxaUuid(id))
+        val request=Request.Builder().url(BuildConfig.NAXA_BASE_URL.trimEnd('/')+"/api/rapports/service/analyse")
+            .header("Authorization","Bearer ${accessToken()}").header("Cache-Control","no-store")
+            .post(JSONObject().put("id",id).toString().toRequestBody(JSON_MEDIA_TYPE)).build()
+        http.newCall(request).execute().use { response ->
+            if(!response.isSuccessful)throw IOException("Analyse indisponible.")
+            JSONObject(response.body?.string().orEmpty())
+        }
+    }
+
     private fun accessToken(): String {
         if (BuildConfig.SUPABASE_ANON_KEY.isBlank()) {
             throw IOException("Configuration Supabase Android indisponible.")
