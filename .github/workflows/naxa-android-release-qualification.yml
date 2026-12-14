@@ -67,18 +67,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      SUPABASE_URL: ${{ vars.NAXA_ANDROID_PUBLIC_SUPABASE_URL }}
-      SUPABASE_ANON_KEY: ${{ secrets.NAXA_ANDROID_PUBLIC_SUPABASE_ANON_KEY }}
       NAXA_BASE_URL: https://naxa-plus.naxa-home.workers.dev
       NAXA_ANDROID_VERSION_CODE: ${{ vars.NAXA_ANDROID_VERSION_CODE }}
       NAXA_ANDROID_VERSION_NAME: ${{ vars.NAXA_ANDROID_VERSION_NAME }}
-      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
       EXPECTED_CERT: ${{ vars.NAXA_ANDROID_SIGNING_CERT_SHA256 }}
       PREVIOUS_CODE: ${{ vars.NAXA_ANDROID_PREVIOUS_VERSION_CODE }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - name: Reuse existing public production bindings (never service credentials)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,json,base64
+          v=json.load(open("wrangler.jsonc"))["vars"]
+          url=v["NEXT_PUBLIC_SUPABASE_URL"]
+          key=v["NEXT_PUBLIC_SUPABASE_ANON_KEY"]
+          project=v["FIREBASE_PROJECT_ID"]
+          assert url=="https://eouwtuusnsuxaejsxknf.supabase.co", "Wrong NAXA production project"
+          if not key.startswith("sb_publishable_"):
+              payload=key.split(".")[1]
+              claims=json.loads(base64.urlsafe_b64decode(payload+"="*(-len(payload)%4)))
+              assert claims["role"]=="anon" and claims["ref"]=="eouwtuusnsuxaejsxknf", "Not the public anonymous key"
+          assert project==json.load(open("android/app/google-services.json"))["project_info"]["project_id"]
+          with open(os.environ["GITHUB_ENV"],"a") as out:
+              out.write("SUPABASE_URL="+url+"\nSUPABASE_ANON_KEY="+key+"\nFIREBASE_PROJECT_ID="+project+"\n")
+          PY
       - name: Fail closed if official release settings are absent
         shell: bash
         env:
@@ -154,6 +170,6 @@ jobs:
       - name: Validate the real public update topic without delivery
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
         run: |
+          export FIREBASE_PROJECT_ID="$(node -p 'JSON.parse(require("fs").readFileSync("wrangler.jsonc","utf8")).vars.FIREBASE_PROJECT_ID')"
           node --experimental-strip-types --input-type=module -e 'import {fcmConfigurationReason,sendAndroidReleaseHint} from "./src/lib/firebase/fcm.ts"; const reason=fcmConfigurationReason(); console.log("FCM_CONFIG="+reason); if(reason!=="ready" || !process.env.FIREBASE_PROJECT_ID || !(await sendAndroidReleaseHint(7,true))) process.exit(1); console.log("NAXA_PUBLIC_RELEASE_FCM_VALIDATE_ONLY_PASS");'

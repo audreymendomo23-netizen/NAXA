@@ -321,6 +321,7 @@ private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
                                 check(agent.getString("status")=="active"&&!agent.getBoolean("must_change_password")&&!agent.isNull("consent_accepted_at"))
                                 backupOwner=agent.getString("user_id").also{require(isNaxaUuid(it))}
                             }}){Text("Sauvegarde Google Drive")}
+                            NativeReleaseSettingsButton()
                             if (calls.isNotEmpty()) Text("Appels entrants à traiter sur le Web")
                             calls.forEach { Text(it.getJSONObject("ticket").getString("sujet")) }
                         }

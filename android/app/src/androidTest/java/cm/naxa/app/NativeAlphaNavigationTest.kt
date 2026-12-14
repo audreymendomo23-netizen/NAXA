@@ -13,6 +13,25 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NativeAlphaNavigationTest {
+    @Test fun publicReleaseSettingsAccessibleWithoutAccount() {
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val context=instrumentation.targetContext
+        val device=UiDevice.getInstance(instrumentation)
+        SecureTokenStore(context).clear()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            var control=device.findObject(By.text("Mises à jour de l’application"))
+            repeat(5) {
+                if(control==null) {
+                    device.swipe(device.displayWidth/2,device.displayHeight*4/5,device.displayWidth/2,device.displayHeight/3,25)
+                    control=device.wait(Until.findObject(By.text("Mises à jour de l’application")),2000)
+                }
+            }
+            requireNotNull(control) { "Public release preferences inaccessible at login" }.click()
+            requireNotNull(device.wait(Until.findObject(By.text("Notifications de version")),10000))
+            requireNotNull(device.wait(Until.findObject(By.textContains("même sans compte")),10000))
+            requireNotNull(device.wait(Until.findObject(By.text("Fermer")),10000)).click()
+        }
+    }
     @Test fun accountRecoveryAndGuestSearch() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(instrumentation)

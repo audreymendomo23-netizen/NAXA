@@ -26,3 +26,18 @@ test("public manifest cannot send push and native installer requires bounded off
  assert.match(sender,/NAXA_ANDROID_RELEASE_NOTIFY/);
  assert.ok(sender.indexOf("naxa_android_release_claim")<sender.indexOf("await sendAndroidReleaseHint"));
 });
+
+test("public device release consent is separate from private account registration and enforced at receipt",()=>{
+ const registration=read("android/app/src/main/java/cm/naxa/app/FcmRegistrationRepository.kt");
+ assert.doesNotMatch(registration,/subscribeToTopic|unsubscribeFromTopic/);
+ const consent=read("android/app/src/main/java/cm/naxa/app/NaxaReleaseConsent.kt");
+ assert.match(consent,/subscribeToTopic\(TOPIC\)/);
+ assert.match(consent,/unsubscribeFromTopic\(TOPIC\)/);
+ assert.match(consent,/releaseNotificationAllowed\(enabled\(context\)/);
+ assert.match(consent,/isNewReleaseNotice\(code,p.getLong\(LAST,0L\)\)/);
+ const service=read("android/app/src/main/java/cm/naxa/app/NaxaFirebaseMessagingService.kt");
+ assert.ok(service.indexOf("NaxaReleaseConsent.sync(this)")<service.indexOf("repository.owner() ?: return"));
+ assert.match(service,/NaxaReleaseConsent.publishOnce\(this,release.code\)/);
+ const main=read("android/app/src/main/java/cm/naxa/app/MainActivity.kt");
+ assert.ok((main.match(/NativeReleaseSettingsButton\(\)/g)||[]).length>=4);
+});
