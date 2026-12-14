@@ -188,8 +188,8 @@ export default async function CaissesPage({ searchParams }: Props) {
               })}
             </select>
           </label>
-          <label className="block text-sm font-semibold">Nom d’utilisateur NAXA de la personne
-            <input name="username" required minLength={3} maxLength={30} pattern="[a-z0-9][a-z0-9._-]{2,29}" autoComplete="off" className={champ} placeholder="ex. mariam237" />
+          <label className="block text-sm font-semibold">Adresse e-mail ou identifiant NAXA de la personne
+            <input name="username" required minLength={3} maxLength={254} autoComplete="off" className={champ} placeholder="ex. contact@exemple.cm" />
           </label>
           <p className="text-xs leading-5 text-slate-600">La personne doit avoir créé et validé son compte NAXA au préalable. Son nom d’utilisateur est unique : ne demandez ni son mot de passe ni son code OTP. NAXA vérifie le compte côté serveur avant l’attribution.</p>
           <button className="btn btn-vert w-full" disabled={!creatablePharmacyIds.length || Boolean(caissesError || architectureError || physicalRegistersError)}>Attribuer le poste Caisse</button>
