@@ -2,6 +2,7 @@ import { queueConfirmedWelcome } from "@/lib/email/queue-welcome";
 import { androidPartner } from "@/lib/supabase/android-partner";
 import { NextResponse } from "next/server";
 import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
+import { isFinalizedNaxaProfile } from "@/lib/auth/finalized-profile";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate",
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
 
   const { data: profile, error: profileError } = await auth.supabase
     .from("profiles")
-    .select("id,role,actif,age_verified")
+    .select("id,role,actif,age_verified,username,first_name,last_name,phone,date_of_birth,consent_accepted_at")
     .eq("id", auth.user.id)
     .maybeSingle();
 
@@ -58,6 +59,17 @@ export async function GET(request: Request) {
       { ok: false, code: "PROFILE_INACTIVE" },
       { status: 403, headers: NO_STORE_HEADERS }
     );
+  }
+
+  // A restored session must not bypass the eligibility checks of native login.
+  // Client identity fields are required only for the client root profile; do
+  // not impose the client onboarding fields on existing professional roots.
+  if (!auth.user.email_confirmed_at || profile.age_verified !== true ||
+      (profile.role === "client" && (!isFinalizedNaxaProfile(profile, auth.user) ||
+        !profile.username || !profile.first_name || !profile.last_name || !profile.phone ||
+        !profile.date_of_birth || !profile.consent_accepted_at))) {
+    return NextResponse.json({ ok: false, code: "PROFILE_INCOMPLETE" },
+      { status: 403, headers: NO_STORE_HEADERS });
   }
 
   // No argument is passed: the database default resolves auth.uid().
