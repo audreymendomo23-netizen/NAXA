@@ -1,0 +1,33 @@
+begin;
+do $qa$
+declare u uuid; other_user uuid; sid uuid; rid uuid; v jsonb; claim uuid; t timestamptz; result jsonb:='{"status":"local","actions":["Vérifier les transmissions."],"points":[]}'::jsonb;
+begin
+ select p.id into u from public.profiles p cross join lateral private.naxa_attendance_scope(p.id) s where s.scope_kind='pharmacy' and not exists(select 1 from private.naxa_personal_attendance a where a.owner_id=p.id and a.ended_at is null) limit 1;
+ select p.id into other_user from public.profiles p where p.actif and private.naxa_business_function(p.id)='client' and not exists(select 1 from private.naxa_attendance_scope(p.id)) limit 1;
+ if u is null or other_user is null then raise exception 'Missing fixtures'; end if;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ sid:=public.naxa_personal_attendance_start();
+ select id into rid from private.naxa_service_reports where source_id=sid and phase='opening';
+ if rid is null then raise exception 'Missing report'; end if;
+ if not exists(select 1 from private.naxa_service_ai_jobs where report_id=rid and state='pending') then raise exception 'Missing queue'; end if;
+ v:=public.naxa_service_ai_claim(rid);claim:=(v->>'claim_token')::uuid;
+ if claim is null or v->'report' ? 'owner_id' or v->'report' ? 'pharmacie_id' then raise exception 'Invalid claim'; end if;
+ if public.naxa_service_ai_claim(rid) is not null then raise exception 'Duplicate claim'; end if;
+ if public.naxa_service_ai_finish(rid,gen_random_uuid(),result) then raise exception 'Wrong lease accepted'; end if;
+ if not public.naxa_service_ai_finish(rid,claim,result) then raise exception 'Finish failed'; end if;
+ if public.naxa_service_ai_finish(rid,claim,result) then raise exception 'Double finish accepted'; end if;
+ if public.naxa_service_report_read(rid)->'analysis' is distinct from result then raise exception 'Persistent result mismatch'; end if;
+ if public.naxa_service_report_read(rid)->>'acknowledged_at' is not null then raise exception 'Read wrongly counted as ACK'; end if;
+ perform set_config('request.jwt.claim.sub',other_user::text,true);
+ if public.naxa_service_report_ack(rid) or public.naxa_service_report_read(rid) is not null then raise exception 'Unauthorized receipt'; end if;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ if not public.naxa_service_report_ack(rid) then raise exception 'Receipt failed'; end if;
+ t:=(public.naxa_service_report_read(rid)->>'acknowledged_at')::timestamptz;
+ if t is null or not public.naxa_service_report_ack(rid) then raise exception 'Missing receipt'; end if;
+ if (public.naxa_service_report_read(rid)->>'acknowledged_at')::timestamptz is distinct from t then raise exception 'Receipt changed'; end if;
+ if not public.naxa_personal_attendance_end(sid) then raise exception 'Close failed'; end if;
+ if (select count(*) from private.naxa_service_ai_jobs j join private.naxa_service_reports sr on sr.id=j.report_id where sr.source_id=sid)<>2 then raise exception 'Queue count mismatch'; end if;
+ if has_function_privilege('authenticated','public.naxa_service_ai_claim(uuid)','execute') or has_function_privilege('anon','public.naxa_service_report_ack(uuid)','execute') then raise exception 'Invalid grants'; end if;
+end $qa$;
+select 'PASS' as service_analysis_receipt_replay;
+rollback;
