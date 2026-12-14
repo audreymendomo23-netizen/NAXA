@@ -9,61 +9,56 @@ const test = require("node:test");
 const gasSource = fs.readFileSync(path.join(__dirname, "google-welcome-email.gs"), "utf8");
 const posologieRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/cron/posologie/route.ts"), "utf8");
 
-function executeEmailWorker({ status = 200, workerUrl = "https://nnaxa.vercel.app/api/cron/validite" } = {}) {
-  const calls = [];
-  const properties = {
-    NAXA_WORKER_URL: workerUrl,
-    NAXA_CRON_SECRET: "test-cron-secret",
-    NAXA_VERCEL_BYPASS_SECRET: "test-vercel-bypass-secret",
-  };
+function gatewayFixture() {
+  const triggers = [
+    { getHandlerFunction: () => "processNaxaNotificationQueue" },
+    { getHandlerFunction: () => "otherUnrelatedJob" },
+  ];
+  const props = new Map([["NAXA_WELCOME_SECRET", "test-secret"]]);
+  const deleted = [], emails = [];
   const context = {
-    PropertiesService: {
-      getScriptProperties: () => ({
-        getProperty: (key) => properties[key] || null,
-      }),
+    ScriptApp: {
+      getProjectTriggers: () => triggers.filter(x => !deleted.includes(x)),
+      deleteTrigger: x => deleted.push(x),
+      newTrigger: () => { throw Error("legacy scheduler must not be reinstalled"); },
     },
-    UrlFetchApp: {
-      fetch: (url, options) => {
-        calls.push({ url, options });
-        return {
-          getResponseCode: () => status,
-          getContentText: () => status >= 200 && status < 300
-            ? JSON.stringify({ claimed: 1, sent: 1, retried: 0, dead: 0 })
-            : "<html>Vercel SSO</html>",
-        };
-      },
-    },
-    console: { log: () => undefined },
+    UrlFetchApp: { fetch: () => { throw Error("legacy external call is forbidden"); } },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: key => props.get(key) ?? null,
+      setProperty: (key, value) => props.set(key, value),
+      getProperties: () => Object.fromEntries(props),
+      deleteProperty: key => props.delete(key),
+    }) },
+    MailApp: { sendEmail: (...args) => emails.push(args) },
+    ContentService: { MimeType: { JSON: "json" }, createTextOutput: text => ({ setMimeType: () => text }) },
+    console: { log() {}, error() {} },
   };
   vm.createContext(context);
   vm.runInContext(gasSource, context, { filename: "google-welcome-email.gs" });
-  return { result: context.processNaxaNotificationQueue(), calls };
+  return { context, deleted, emails, props };
 }
-
-test("Apps Script déclenche uniquement le worker e-mail sur le domaine Production", () => {
-  const { result, calls } = executeEmailWorker();
-
-  assert.deepEqual(calls.map((call) => call.url), [
-    "https://nnaxa.vercel.app/api/cron/validite",
-  ]);
-  assert.equal(calls[0].options.followRedirects, false);
-  assert.equal(calls[0].options.headers.Authorization, "Bearer test-cron-secret");
-  assert.equal(calls[0].options.headers["x-vercel-protection-bypass"], "test-vercel-bypass-secret");
-  assert.equal(result.httpStatus, 200);
-  assert.equal(result.claimed, 1);
-  assert.equal(result.sent, 1);
+test("Apps Script retire uniquement le déclencheur e-mail historique", () => {
+  const { context, deleted } = gatewayFixture();
+  assert.match(context.processNaxaNotificationQueue(), /1$/);
+  assert.equal(deleted.length, 1);
+  assert.equal(deleted[0].getHandlerFunction(), "processNaxaNotificationQueue");
+  assert.match(context.installNaxaNotificationTrigger(), /0$/);
+  assert.equal(deleted.length, 1);
 });
-
-test("un retour SSO/HTTP non-2xx est un échec, pas un faux succès", () => {
-  assert.throws(() => executeEmailWorker({ status: 302 }), /HTTP 302/);
-});
-
-test("un alias Preview ou protégé est refusé avant tout appel", () => {
-  const calls = [];
-  assert.throws(
-    () => executeEmailWorker({ workerUrl: "https://naxa-git-main-naxa3.vercel.app/api/cron/validite" }),
-    /NAXA_WORKER_URL doit cibler https:\/\/nnaxa\.vercel\.app\/api\/cron\/validite\./,
-  );
+test("Google refuse le secret invalide, valide la sonde et déduplique le courrier réel simulé", () => {
+  const { context, emails } = gatewayFixture();
+  const send = payload => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(payload) } }));
+  const base = { secret: "test-secret", to: "fixture@example.invalid", subject: "Bienvenue sur NAXA", html: "<p>Bienvenue</p>", text: "Bienvenue", idempotencyKey: "naxa-welcome-fixture" };
+  assert.deepEqual(send({ ...base, secret: "incorrect" }), { sent: false, error: "unauthorized" });
+  assert.deepEqual(send({ secret: "test-secret" }), { sent: false, error: "invalid_request" });
+  for (const char of ["\r", "\n", "\u0000"]) {
+    assert.deepEqual(send({ ...base, subject: "Titre" + char + "invalide" }), { sent: false, error: "invalid_request" });
+  }
+  assert.equal(emails.length, 0);
+  assert.deepEqual(send(base), { sent: true, alreadySent: false });
+  assert.deepEqual(send(base), { sent: true, alreadySent: true });
+  assert.equal(emails.length, 1);
 });
 
 test("le worker Push vérifie le jeton Vault en Production et CRON_SECRET hors Production", () => {
@@ -76,11 +71,10 @@ test("le worker Push vérifie le jeton Vault en Production et CRON_SECRET hors P
   assert.doesNotMatch(posologieRoute, /createClient\(/);
 });
 
-test("Google Apps Script ne double-dispatche pas les rappels Push", () => {
-  assert.equal(gasSource.split("UrlFetchApp.fetch(").length - 1, 1);
-  assert.match(gasSource, /\/api\/cron\/validite/);
+test("Google Apps Script ne dispatche ni le worker e-mail ni les rappels Push", () => {
+  assert.doesNotMatch(gasSource, /UrlFetchApp\.fetch|ScriptApp\.newTrigger|vercel\.app|x-vercel-protection-bypass/);
   assert.doesNotMatch(gasSource, /posologie|Web Push|pg_cron/i);
-  assert.ok(gasSource.includes("NAXA_WORKER_URL           https://nnaxa.vercel.app/api/cron/validite"));
+  assert.match(gasSource, /function doPost\(e\)/);
 });
 
 test("le worker Push ne renvoie pas un faux vert lorsqu'un sous-traitement échoue", () => {
