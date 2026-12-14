@@ -20,7 +20,9 @@ test("autonomous Android client does not choose a username", () => {
 test("Google completion hides the alias without accepting an unverified identity", () => {
   const profile = read(native + "GoogleProfile.kt");
   assert.doesNotMatch(profile, /field\("Identifiant"/);
-  assert.match(profile, /session\.userId\.replace/);
+  assert.match(profile, /autonomousGoogleAlias\(session\.userId,/);
+  assert.match(profile, /userId\.replace\("-",""\)/);
+  assert.match(profile, /it!=provisional/);
   const auth = read(native + "AuthRepository.kt");
   assert.match(auth, /GoogleGrant\(access,refresh,info,id\)/);
   assert.match(auth, /val profile=loadProfile\(grant\.access\)/);
