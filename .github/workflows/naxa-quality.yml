@@ -110,3 +110,17 @@ jobs:
           test "$ready" = true
           docker exec "$lab" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'select version();'
           docker exec "$lab" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f /repo/scripts/e2e/professional-activation-store-lab.sql
+          # Independent synthetic account, two concurrent sessions, same revision.
+          docker exec "$lab" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c "set role service_role; insert into naxa_iam_internal.aliases(alias,account_id,state) values ('nxrace','00000000-0000-4000-8000-000000000006','reserved'); insert into naxa_iam_internal.challenges(id,account_id,initial_alias,code_digest,code_expires_at,invitation_expires_at) values ('10000000-0000-4000-8000-000000000006','00000000-0000-4000-8000-000000000006','nxrace',repeat('a',64),now()+interval '10 minutes',now()+interval '72 hours');"
+          tmp="$(mktemp -d)"
+          race="begin; set local role service_role; select naxa_iam_internal.exchange_code('10000000-0000-4000-8000-000000000006',0,repeat('a',64),repeat('b',64)); select pg_sleep(1); commit;"
+          docker exec "$lab" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -Atq -c "$race" >"$tmp/one" &
+          first=$!
+          docker exec "$lab" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -Atq -c "$race" >"$tmp/two" &
+          second=$!
+          wait "$first"
+          wait "$second"
+          test "$(grep -hE '^(denied|setup)
+ "$tmp/one" "$tmp/two" | sort | paste -sd, -)" = "denied,setup"
+          rm -rf "$tmp"
+          echo NAXA_PROFESSIONAL_ACTIVATION_CONCURRENT_EXCHANGE_PASS
