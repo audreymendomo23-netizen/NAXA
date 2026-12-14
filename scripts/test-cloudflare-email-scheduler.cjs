@@ -268,3 +268,41 @@ test("Android welcome uses only the server-verified, recently confirmed identity
   const gradle=fs.readFileSync(path.join(base,"android/app/build.gradle.kts"),"utf8");
   assert.match(gradle,/https:\/\/naxa-plus\.naxa-home\.workers\.dev/);
 });
+
+test("native signup confirmation rejects invalid codes and queues only the verified Auth identity", async () => {
+  const name=path.join(base,"src/app/api/auth/signup-otp/verify/route.ts");
+  const user={id:"12345678-1234-4123-8123-123456789abc",email:"fixture@example.invalid",email_confirmed_at:new Date().toISOString()};
+  let verified=0, calls=[], result={session:{user}};
+  const m=new Module(name,module);m.filename=name;
+  m.require=id=>{
+    if(id==="next/server")return {NextResponse:Response};
+    if(id==="@/lib/supabase/server")return {supabaseAdmin:()=>({auth:{admin:{listUsers:async()=>({data:{users:[user]},error:null})}}}),supabaseServer:()=>({auth:{verifyOtp:async args=>{verified++;assert.equal(args.type,"email");assert.equal(args.email,user.email);return {data:result,error:null}}}})};
+    if(id==="@/lib/email/queue-welcome")return {queueConfirmedWelcome:async u=>{calls.push(u);return true}};
+    throw Error("unexpected module: "+id);
+  };
+  m._compile(transformSync(fs.readFileSync(name,"utf8"),{loader:"ts",format:"cjs",target:"node20"}).code,name);
+  const post=token=>m.exports.POST(new Request("https://naxa-plus.naxa-home.workers.dev/api/auth/signup-otp/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:user.email,token})}));
+  assert.equal((await post("not-a-code")).status,400);
+  assert.equal(verified,0);
+  result={session:null}; assert.equal((await post("123456")).status,400);
+  assert.equal(calls.length,0);
+  result={session:{user}}; assert.equal((await post("123456")).status,200);
+  assert.deepEqual(calls,[user]);
+  const flow=fs.readFileSync(path.join(base,"android/app/src/main/java/cm/naxa/app/NativeAccountFlow.kt"),"utf8");
+  assert.match(flow,/signup-otp\/verify/); assert.match(flow,/auth\.completeRegistration\(details, password\)/);
+});
+test("invitation email HTTPS links have a fixed native handoff and same-origin fallback", () => {
+  const name=path.join(base,"src/lib/email/native-invitation-link.ts");
+  const m=new Module(name,module);m.filename=name;
+  m._compile(transformSync(fs.readFileSync(name,"utf8"),{loader:"ts",format:"cjs",target:"node20"}).code,name);
+  const token="f21d9ad2-9c94-48ed-96bf-27cdb7891788";
+  for(const kind of ["livreur","personnel-examen"]){
+    const pathPart="/invitation/"+kind+"?token="+token;
+    const actual=m.exports.nativeInvitationLink(kind,token);
+    assert.equal(actual,"intent://naxa-plus.naxa-home.workers.dev"+pathPart+"#Intent;scheme=https;package=cm.naxa.app;S.browser_fallback_url="+encodeURIComponent("https://naxa-plus.naxa-home.workers.dev"+pathPart)+";end");
+    assert.equal(m.exports.nativeInvitationLink(kind,"invalid;package=other"),null);
+  }
+  assert.equal(m.exports.nativeInvitationLink("https://evil.invalid",token),null);
+  const exam=fs.readFileSync(path.join(base,"src/app/invitation/personnel-examen/page.tsx"),"utf8");
+  assert.match(exam,/await searchParams/);
+});
