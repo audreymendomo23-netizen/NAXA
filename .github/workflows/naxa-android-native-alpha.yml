@@ -11,6 +11,11 @@ on:
       - 'android/app/src/main/java/cm/naxa/app/NativePublicUniverses.kt'
       - 'android/app/src/test/java/cm/naxa/app/NativePublicUniversesTest.kt'
       - 'android/app/src/main/java/cm/naxa/app/MainActivity.kt'
+      - 'android/app/src/main/java/cm/naxa/app/AuthRepository.kt'
+      - 'android/app/src/main/java/cm/naxa/app/NativeAccountFlow.kt'
+      - 'android/app/src/main/java/cm/naxa/app/GoogleProfile.kt'
+      - 'src/lib/auth/professional-activation.ts'
+      - 'src/app/api/v1/auth/native-login/route.ts'
       - 'android/app/src/main/assets/conditions-utilisation.txt'
       - 'android/app/src/androidTest/java/cm/naxa/app/NativeAlphaNavigationTest.kt'
 permissions:
