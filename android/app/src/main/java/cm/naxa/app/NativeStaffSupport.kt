@@ -91,6 +91,9 @@ internal fun StaffSupportPage(ops: NativeOperations, back: () -> Unit) {
 
 @Composable
 private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
+    val termsContext = LocalContext.current
+    var showTerms by remember { mutableStateOf(false) }
+    if (showTerms) NativeTermsSheet(onDismiss = { showTerms = false })
     val admin = ops != null
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf(StaffSession()) }
@@ -235,14 +238,15 @@ private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
                         StaffPassword(if (activate) "Nouveau mot de passe" else "Mot de passe", password, busy) { password = it }
                         if (activate) {
                             StaffPassword("Confirmation", confirmation, busy) { confirmation = it }
-                            TextButton({ doc = "conditions-utilisation.txt" }) { Text("Conditions d’utilisation") }
                             TextButton({ doc = "politique-confidentialite.txt" }) { Text("Politique de confidentialité") }
                             Row {
                                 Checkbox(consent, { consent = it }, enabled = !busy)
-                                Text("Je suis majeur et j’accepte les conditions d’utilisation et la politique de confidentialité.")
+                                Text("J’accepte la politique de confidentialité.")
                             }
                         }
+                        NativeTermsNotice(onOpen = { showTerms = true })
                         Button({
+                            recordNativeTermsContinuation(termsContext)
                             run {
                                 if (activate) {
                                     session.request("support-agent/password", JSONObject().put("password",password)
