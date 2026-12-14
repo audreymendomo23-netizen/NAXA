@@ -51,7 +51,7 @@ export function sameActivationDigest(a: string, b: string): boolean {
   if (!/^[0-9a-f]{64}$/.test(a) || !/^[0-9a-f]{64}$/.test(b)) return false;
   // Decode validated, fixed-length hex into ordinary typed arrays. This also
   // avoids the incompatible Buffer/ArrayBufferView declarations in this build.
-  const bytes = (hex: string): Uint8Array => {
+  const bytes = (hex: string) => {
     const result = new Uint8Array(32);
     for (let i = 0; i < result.length; i++) result[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
     return result;
