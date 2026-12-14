@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { nativeInvitationLink } from "@/lib/email/native-invitation-link";
 import {useEffect,useState} from "react";
 import {supabaseBrowser} from "@/lib/supabase/client";
 
@@ -48,6 +49,7 @@ export function AcceptCourierInvitationClient({token}:{token:string}){
       <p className="text-xs font-black uppercase tracking-widest text-emerald-800">NAXA · Recrutement professionnel</p>
       <h1 className="mt-2 text-2xl font-black">Invitation au poste Livreur</h1>
       <p className="mt-3 text-sm leading-6 text-slate-600">Cette invitation vous permet d’ajouter le poste Livreur à votre identité NAXA. Votre compte conserve une identité Client de base et ne pourra pas recevoir un autre poste professionnel.</p>
+        {validToken && !accepted && <a href={nativeInvitationLink("livreur", token) ?? undefined} className="mt-4 flex min-h-11 items-center justify-center rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-800">Ouvrir dans NAXA+ sur Android</a>}
       {!validToken&&<p role="alert" className="mt-5 rounded-xl bg-red-50 p-3 text-sm text-red-800">Le lien d’invitation est incomplet ou invalide. Demandez un nouveau lien à la pharmacie.</p>}
       {loading?<p className="mt-5 text-sm text-slate-600">Vérification de votre session…</p>:!email&&validToken?
         <div className="mt-5 space-y-3">
