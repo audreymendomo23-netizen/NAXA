@@ -46,13 +46,14 @@ jobs:
           check before
           echo "Preflight OK: email dispatch disabled, probe enabled, required bindings present."
           # Keep existing runtime variables and secrets; never print deploy output which may contain binding values.
-          if ! npx --no-install wrangler deploy --keep-vars > "$tmp/deploy" 2>&1; then
+          if ! npx --no-install wrangler deploy --keep-vars --var NAXA_EMAIL_CANARY_ENABLED:true > "$tmp/deploy" 2>&1; then
             echo "Wrangler deploy failed; sanitized error codes:"
             grep -Eo 'code: [0-9]+|HTTP [45][0-9]{2}' "$tmp/deploy" | sort -u || true
             exit 1
           fi
           echo "WRANGLER_DEPLOY_SUCCESS=true"
           check after
+          jq -e 'any(.result.bindings[]; .name == "NAXA_EMAIL_CANARY_ENABLED" and .text == "true")' "$tmp/settings" >/dev/null
           if [[ -n "$(comm -23 "$tmp/before" "$tmp/after")" ]]; then echo "Existing binding missing after deploy"; exit 1; fi
           echo "EXISTING_BINDINGS_PRESERVED=true"
           curl -fsS --connect-timeout 10 --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$base/schedules" > "$tmp/schedules"
@@ -68,7 +69,7 @@ jobs:
           test "$status" = 401
           jq -e '.contract == "naxa-email-worker-v2"' "$body" >/dev/null
           echo "PUBLIC_CONTRACT_VERIFIED=true"
-      - name: Collect only sanitized scheduled readiness evidence
+      - name: Collect only sanitized one-mail acceptance evidence
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -77,9 +78,9 @@ jobs:
           set -euo pipefail
           # Do not persist or print the raw tail stream.
           set +e
-          timeout 370s npx --no-install wrangler tail naxa-plus --format json 2>/dev/null | jq --unbuffered -c 'select(type=="object") | .logs[]? | .message | select(type=="array" and .[0]=="NAXA email probe") | .[1] | if type=="string" then fromjson? else . end | select(type=="object") | {mode,httpStatus,contractReady,gatewayReady,databaseReady} | select(.mode=="probe" and (.httpStatus|type=="number") and (.contractReady|type=="boolean") and (.gatewayReady|type=="boolean") and (.databaseReady|type=="boolean"))' | head -n 1 > "$RUNNER_TEMP/naxa-probe-summary.json"
+          timeout 370s npx --no-install wrangler tail naxa-plus --format json 2>/dev/null | jq --unbuffered -c 'select(type=="object") | .logs[]? | .message | select(type=="array" and .[0]=="NAXA email canary") | .[1] | if type=="string" then fromjson? else . end | select(type=="object") | {mode,httpStatus,accepted,alreadySent} | select(.mode=="canary" and (.httpStatus|type=="number") and (.accepted|type=="boolean") and (.alreadySent|type=="boolean"))' | head -n 1 > "$RUNNER_TEMP/naxa-probe-summary.json"
           set -e
-          if [[ ! -s "$RUNNER_TEMP/naxa-probe-summary.json" ]]; then echo "No scheduled readiness evidence observed (tail permission, sampling or schedule); dispatch remains disabled."; exit 1; fi
+          if [[ ! -s "$RUNNER_TEMP/naxa-probe-summary.json" ]]; then echo "No canary evidence observed (tail permission, sampling or schedule); dispatch remains disabled."; exit 1; fi
           cat "$RUNNER_TEMP/naxa-probe-summary.json"
-          jq -e '.httpStatus==200 and .contractReady and .gatewayReady and .databaseReady' "$RUNNER_TEMP/naxa-probe-summary.json" >/dev/null
-          echo "RUNTIME_PROBE_READY=true"
+          jq -e '.httpStatus==200 and .accepted' "$RUNNER_TEMP/naxa-probe-summary.json" >/dev/null
+          echo "CANARY_MAILAPP_ACCEPTED=true"
