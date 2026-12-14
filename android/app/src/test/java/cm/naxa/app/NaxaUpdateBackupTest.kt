@@ -1,0 +1,50 @@
+package cm.naxa.app
+import org.junit.Test
+import org.junit.Assert.*
+import org.json.JSONObject
+import org.json.JSONArray
+import java.io.ByteArrayInputStream
+
+class NaxaUpdateBackupTest {
+    private val owner="f21d9ad2-9c94-48ed-96bf-27cdb7891788"
+    private fun release()=JSONObject().put("packageName","cm.naxa.app").put("versionCode",8)
+        .put("versionName","0.5.1-alpha").put("sizeBytes",1024).put("sha256","a".repeat(64))
+        .put("apkPath","/downloads/android/naxa-8.apk").put("notes",JSONArray().put("Nouveauté"))
+    @Test fun versionAndOriginAreStrict(){
+        assertNotNull(NaxaAppUpdate.parse(release(),7,"cm.naxa.app"))
+        assertNull(NaxaAppUpdate.parse(release(),8,"cm.naxa.app"))
+        assertNull(NaxaAppUpdate.parse(release(),7,"cm.naxa.app.alpha4"))
+        for(path in listOf("https://example.invalid/x.apk","//example.invalid/x.apk","/downloads/android/../x.apk","/downloads/android/naxa-x.apk?other=1"))
+            assertNull(NaxaAppUpdate.parse(release().put("apkPath",path),7,"cm.naxa.app"))
+        assertNull(NaxaAppUpdate.parse(release().put("sha256","wrong"),7,"cm.naxa.app"))
+        assertNull(NaxaAppUpdate.parse(release().put("sizeBytes",Long.MAX_VALUE),7,"cm.naxa.app"))
+    }
+    @Test fun reusedArchiveIsScopedEncryptedAndAuthenticated(){
+        val input=JSONObject().put("id",owner).put("first_name","Fixture").put("last_name","Test").put("access_token","not portable").put("role","admin")
+        val snapshot=NaxaPersonalArchive.snapshot(input,owner)
+        assertFalse(snapshot.getJSONObject("records").has("role"))
+        assertFalse(snapshot.getJSONObject("records").has("access_token"))
+        val phrase="synthetic passphrase 123"
+        val raw=NaxaPersonalArchive.seal(snapshot,phrase)
+        assertFalse(raw.toString(Charsets.UTF_8).contains("Fixture"))
+        val decoded=NaxaPersonalArchive.open(raw,phrase)
+        assertEquals("Fixture",NaxaPersonalArchive.verifyOwner(decoded,owner).getJSONObject("records").getString("first_name"))
+        assertTrue(runCatching{NaxaPersonalArchive.verifyOwner(decoded,"00000000-0000-4000-8000-000000000009")}.isFailure)
+        assertTrue(runCatching{NaxaPersonalArchive.open(raw,"incorrect synthetic phrase")}.isFailure)
+        val tampered=JSONObject(raw.toString(Charsets.UTF_8))
+        val bytes=java.util.Base64.getDecoder().decode(tampered.getString("ciphertext"))
+        bytes[0]=(bytes[0].toInt() xor 1).toByte()
+        tampered.put("ciphertext",java.util.Base64.getEncoder().encodeToString(bytes))
+        assertTrue(runCatching{NaxaPersonalArchive.open(tampered.toString().toByteArray(),phrase)}.isFailure)
+    }
+    @Test fun reusedDriveLimitsAreKept(){
+        assertEquals("https://www.googleapis.com/auth/drive.file",naxaBackupDriveScope)
+        val drive=NaxaBackupDriveClient(owner)
+        assertEquals("aB_12-xy",drive.safeId("aB_12-xy"))
+        for(bad in listOf("","../file","a'b","x?alt=media","a/b","a".repeat(201)))
+            assertTrue(runCatching{drive.safeId(bad)}.isFailure)
+        val data=ByteArray(8193)
+        assertArrayEquals(data,drive.bounded(ByteArrayInputStream(data),8193))
+        assertTrue(runCatching{drive.bounded(ByteArrayInputStream(data),8192)}.isFailure)
+    }
+}
