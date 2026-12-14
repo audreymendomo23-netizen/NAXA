@@ -1,4 +1,5 @@
 "use server";
+import { normalizeProfessionalTarget, resolveProfessionalTarget } from "@/lib/auth/professional-target";
 
 import { randomUUID } from "node:crypto";
 import { examOperationsSuggestion } from "@/lib/ai/exam-summary";
@@ -156,15 +157,18 @@ export async function createExamStaffAccount(form:FormData){
 
 export async function assignExamStaff(form:FormData){
   const centerId=textValue(form,"center_id",64);
-  const identifier=textValue(form,"identifier",120);
+  const identifier=textValue(form,"identifier",254);
   const roleKey=textValue(form,"role_key",80);
   const path=BASE+"/personnel";
   const {sb}=await requireActor(centerId,["staff_manage"],path);
-  if(identifier.length<3||!ROLE_KEYS.includes(roleKey as typeof ROLE_KEYS[number])) fail(path,centerId);
+  if(!normalizeProfessionalTarget(identifier)||!ROLE_KEYS.includes(roleKey as typeof ROLE_KEYS[number])) fail(path,centerId);
+  let target:Awaited<ReturnType<typeof resolveProfessionalTarget>>;
+  try{target=await resolveProfessionalTarget(supabaseAdmin(),identifier)}catch{fail(path,centerId)}
+  if(!target)fail(path,centerId);
 
   const {data,error}=await sb.rpc("exam_assign_existing_staff",{
     p_center_id:centerId,
-    p_identifier:identifier,
+    p_identifier:target.username,
     p_role_key:roleKey
   });
   if(error||!data?.assigned||data.center_id!==centerId) fail(path,centerId);
