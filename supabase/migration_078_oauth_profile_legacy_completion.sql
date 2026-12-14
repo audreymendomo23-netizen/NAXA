@@ -25,6 +25,7 @@ declare
   v_role text;
   v_complete boolean;
   v_has_profile boolean := false;
+  v_active boolean;
 begin
   if v_user is null then raise exception 'Connexion requise'; end if;
   if coalesce(auth.jwt()->'app_metadata'->>'provider', '') <> 'google' then
@@ -34,12 +35,13 @@ begin
   select role::text,
          username is not null and first_name is not null and last_name is not null
          and phone is not null and date_of_birth is not null
-         and age_verified and consent_accepted_at is not null
-    into v_role, v_complete
-    from public.profiles where id = v_user;
+         and age_verified and consent_accepted_at is not null,
+         actif
+    into v_role, v_complete, v_active
+    from public.profiles where id = v_user for update;
   v_has_profile := found;
 
-  if v_has_profile and v_role <> 'client' then
+  if v_has_profile and (v_role <> 'client' or v_active is distinct from true) then
     raise exception 'Seul un profil client peut être complété ici';
   end if;
   if v_has_profile and coalesce(v_complete,false) then
@@ -75,7 +77,8 @@ begin
            date_of_birth = p_date_of_birth,
            age_verified = true,
            consent_accepted_at = now()
-     where id = v_user and role = 'client';
+     where id = v_user and role = 'client' and actif is true;
+    if not found then raise exception 'Profil indisponible'; end if;
   else
     insert into public.profiles(
       id, role, username, first_name, last_name, phone, phone_country,
