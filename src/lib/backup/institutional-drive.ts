@@ -1,4 +1,4 @@
-import {createCipheriv,createDecipheriv,createHash,createSign,randomBytes} from "node:crypto";
+import {createCipheriv,createDecipheriv,createHash,createSign,randomBytes,pbkdf2} from "node:crypto";
 
 export type OrganizationKind="pharmacy"|"partner"|"medical_exams";
 export type InstitutionGrant={kind:OrganizationKind;organization:string;actor:string;driveId:string;folderId:string;keyB64:string};
@@ -152,4 +152,20 @@ export async function institutionUpload(token:string,g:InstitutionGrant,fileId:s
     const saved=await institutionRead(token,g,fileId,operation);
     if(!saved||(r.ok&&!saved.equals(bin(raw))))throw Error("INSTITUTION_UPLOAD_UNCONFIRMED");
     return previewInstitution(g,operation,saved);
+}
+
+/** Independent institutional passphrase, per-operation salt and domain separation.
+ * The recovery phrase is never persisted by NAXA and is not an account password. */
+export async function privateInstitutionGrant(kind:OrganizationKind,organization:string,actor:string,operation:string,phrase:unknown):Promise<InstitutionGrant>{
+    if(!validKind(kind)||!validOrganizationId(organization)||!validOrganizationId(actor)||!validOrganizationId(operation)||
+       typeof phrase!=="string"||phrase.length<16||phrase.length>256||Buffer.byteLength(phrase,"utf8")>1024)
+        throw Error("INSTITUTION_RECOVERY_PHRASE_INVALID");
+    const salt=bin(createHash("sha256").update(JSON.stringify(["NAXA-INSTITUTION-PRIVATE-1",kind,organization,operation])).digest());
+    const key=await new Promise<Buffer>((resolve,reject)=>pbkdf2(phrase,salt,600000,32,"sha256",(error,value)=>error?reject(error):resolve(value)));
+    try{return {kind,organization,actor,driveId:"private-naxa",folderId:organization,keyB64:key.toString("base64")}}finally{key.fill(0)}
+}
+export function privateInstitutionPath(kind:OrganizationKind,organization:string,operation:string,fileId:string):string{
+    if(!validKind(kind)||!validOrganizationId(organization)||!validOrganizationId(operation)||fileId!==operation)
+        throw Error("INSTITUTION_OPERATION_INVALID");
+    return kind+"/"+organization+"/"+operation+".encrypted.json";
 }

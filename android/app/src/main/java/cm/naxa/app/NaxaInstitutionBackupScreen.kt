@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -37,6 +38,8 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
     var busy by remember{mutableStateOf(false)}
     var ready by remember{mutableStateOf(false)}
     var consent by remember(selected){mutableStateOf(false)}
+    var phrase by remember(selected){mutableStateOf("")}
+    var confirmPhrase by remember(selected){mutableStateOf("")}
     var notice by remember{mutableStateOf("")}
     var operation by remember(selected){mutableStateOf<JSONObject?>(null)}
     suspend fun ensureSession(){
@@ -54,7 +57,9 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
     suspend fun request(action:String,organization:String,op:String,fileId:String?=null):JSONObject{
         ensureSession()
         val data=JSONObject().put("action",action).put("kind",kind).put("organization",organization).put("operation",op)
+        data.put("backend","private")
         if(fileId!=null)data.put("fileId",fileId)
+        if(action!="prepare")data.put("phrase",phrase)
         val token=ops.auth.currentAccessToken()
         return withContext(Dispatchers.IO){
             val req=Request.Builder().url(BuildConfig.NAXA_BASE_URL.trimEnd('/')+"/api/v1/backup/institutional")
@@ -82,7 +87,7 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
         ready=false
         if(isNaxaUuid(selected)){
             val key=institutionLocalKey(ops.profile.userId,kind,selected)
-            operation=withContext(Dispatchers.IO){storage.preference(key)?.let(::JSONObject)}
+            operation=withContext(Dispatchers.IO){storage.preference(key)?.let(::JSONObject)?.takeIf{it.optString("backend")=="private"}}
             ready=true
         }
     }
@@ -91,7 +96,8 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
         verticalArrangement=Arrangement.spacedBy(12.dp)){
         TextButton(onClick=back,enabled=!busy){Text("Retour")}
         Text("Sauvegarde institutionnelle",style=MaterialTheme.typography.headlineSmall)
-        Text("Catalogues et stocks autorisés uniquement. Destination Google Shared Drive de l’établissement, configurée côté serveur. Aucun Drive personnel, patient, vente ou facture n’est exporté.")
+        Text("Catalogues et stocks autorisés uniquement. Destination privée NAXA de l’établissement. Aucune nouvelle autorisation Google, aucune donnée patient, vente ou facture n’est exportée.")
+        Text("Conservez votre phrase de récupération institutionnelle. Elle n’est ni votre mot de passe NAXA, ni conservée par le serveur.")
         organizations.forEach{(id,label)->Row(Modifier.fillMaxWidth()){
             RadioButton(selected=selected==id,onClick={selected=id},enabled=!busy);Text(label)
         }}
@@ -103,12 +109,15 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
                 Checkbox(checked=consent,onCheckedChange={consent=it},enabled=!busy)
                 Text("Je confirme l’export du catalogue de cet établissement vers sa destination autorisée.")
             }
-            Button(enabled=!busy&&consent,onClick={run{
+            OutlinedTextField(phrase,{phrase=it.take(256)},Modifier.fillMaxWidth(),label={Text("Phrase de récupération (16 caractères minimum)")},visualTransformation=PasswordVisualTransformation(),enabled=!busy)
+            OutlinedTextField(confirmPhrase,{confirmPhrase=it.take(256)},Modifier.fillMaxWidth(),label={Text("Confirmer la phrase")},visualTransformation=PasswordVisualTransformation(),enabled=!busy)
+            Button(enabled=!busy&&consent&&phrase.length>=16&&phrase==confirmPhrase,onClick={run{
                 val current=operation?:kotlin.run{
                     val id=UUID.randomUUID().toString()
                     val prepared=request("prepare",org,id)
                     require(prepared.getString("operation")==id)
-                    val value=JSONObject().put("operation",id).put("fileId",prepared.getString("fileId"))
+                    require(prepared.getString("backend")=="private")
+                    val value=JSONObject().put("operation",id).put("fileId",prepared.getString("fileId")).put("backend","private")
                     withContext(Dispatchers.IO){storage.sealPreference(key,value.toString())}
                     operation=value;value
                 }
@@ -117,13 +126,13 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
                 notice="Archive confirmée : "+result.getInt("rows")+" ligne(s). Empreinte "+result.getString("sha256").take(16)+"…"
             }}){Text(if(operation==null)"Sauvegarder le catalogue" else "Confirmer / reprendre la sauvegarde")}
             operation?.let{current->
-                OutlinedButton(enabled=!busy,onClick={run{
+                OutlinedButton(enabled=!busy&&phrase.length>=16,onClick={run{
                     val result=request("preview",org,current.getString("operation"),current.getString("fileId")).getJSONObject("verified")
                     require(result.getString("organization")==org)
                     val diff=result.getJSONObject("diff")
                     notice="Archive authentifiée : "+result.getInt("rows")+" ligne(s). Identiques : "+diff.getInt("unchanged")+", modifiées : "+diff.getInt("changed")+", absentes : "+diff.getInt("missing")+", nouvelles : "+diff.getInt("added")+". Aucun écrasement automatique."
                 }}){Text("Vérifier l’archive institutionnelle")}
-                TextButton(enabled=!busy,onClick={run{
+                TextButton(enabled=!busy&&phrase.length>=16,onClick={run{
                     // Verify first: an uncertain upload must not silently become a new operation.
                     request("preview",org,current.getString("operation"),current.getString("fileId"))
                     withContext(Dispatchers.IO){storage.removePreference(key)}

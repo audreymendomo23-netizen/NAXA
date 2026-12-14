@@ -37,3 +37,18 @@ test("institution restore preview compares identities and refuses implicit trans
  assert.deepEqual(api.previewInstitution(g,id,raw,[{...a,stock_quantity:3}]).diff,{unchanged:0,changed:1,missing:1,added:0,automaticWrites:0});
  assert.deepEqual(api.institutionRestoreDiff("partner",[a],[a,b]),{unchanged:1,changed:0,missing:0,added:1,automaticWrites:0});
 });
+
+test("private institutional storage derives distinct recovery keys and accepts no arbitrary path",async()=>{
+ const phrase="synthetic institution recovery phrase";
+ const a=await api.privateInstitutionGrant("partner",id,actor,id,phrase);
+ const b=await api.privateInstitutionGrant("partner",id,actor,id,phrase);
+ const c=await api.privateInstitutionGrant("partner",actor,actor,id,phrase);
+ assert.equal(a.keyB64,b.keyB64);assert.notEqual(a.keyB64,c.keyB64);
+ assert.equal(api.privateInstitutionPath("partner",id,id,id),"partner/"+id+"/"+id+".encrypted.json");
+ assert.throws(()=>api.privateInstitutionPath("partner",id,id,"../other"));
+ await assert.rejects(api.privateInstitutionGrant("partner",id,actor,id,"short"));
+ const row={id,name:"fixture",stock_quantity:2,price_fcfa:5,status:"active"};
+ const raw=api.sealInstitution(a,id,[row]);
+ assert.equal(api.previewInstitution(b,id,raw).rows,1);
+ assert.throws(()=>api.previewInstitution(c,id,raw));
+});
