@@ -41,3 +41,17 @@ test("native common password login keeps server rate-limit, finalization and act
   assert.match(root, /Adresse e-mail ou identifiant professionnel/);
   assert.match(root, /NativeTermsNotice\(onOpen = \{ showTerms = true \}\)/);
 });
+
+test("restored native sessions recheck client finalization before resolving permissions", () => {
+  const session = read("src/app/api/v1/auth/session/route.ts");
+  const guard = session.indexOf('code: "PROFILE_INCOMPLETE"');
+  const resolver = session.indexOf('rpc("naxa_business_function")');
+  assert.ok(guard >= 0 && resolver > guard);
+  assert.match(session, /!auth\.user\.email_confirmed_at/);
+  assert.match(session, /profile\.age_verified !== true/);
+  assert.match(session, /profile\.role === "client" && \(!isFinalizedNaxaProfile\(profile, auth\.user\)/);
+  for (const field of ["username","first_name","last_name","phone","date_of_birth","consent_accepted_at"])
+    assert.ok(session.includes("!profile."+field), field);
+  assert.match(session, /authenticateSupabaseBearer\(request\)/);
+  assert.doesNotMatch(session, /supabaseAdmin\(/);
+});
