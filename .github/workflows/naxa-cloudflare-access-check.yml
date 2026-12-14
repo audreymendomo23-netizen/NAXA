@@ -1,0 +1,42 @@
+name: NAXA Cloudflare access check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/naxa-cloudflare-access-check.yml']
+permissions:
+  contents: read
+jobs:
+  access:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check credential presence and read only NAXA worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$CF_TOKEN" ]]; then echo "API_TOKEN_PRESENT=false"; exit 1; fi
+          echo "API_TOKEN_PRESENT=true"
+          if [[ ! "$CF_ACCOUNT" =~ ^[a-fA-F0-9]{32}$ ]]; then echo "ACCOUNT_ID_VALID_FORMAT=false"; exit 1; fi
+          echo "ACCOUNT_ID_VALID_FORMAT=true"
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          base="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/naxa-plus"
+          for resource in settings schedules; do
+            status="$(curl -sS --connect-timeout 10 --max-time 25 -o "$body" -w '%{http_code}' -H "Authorization: Bearer $CF_TOKEN" "$base/$resource")"
+            echo "$resource HTTP=$status"
+            if [[ "$status" != 200 ]] || ! jq -e '.success == true' "$body" >/dev/null; then
+              jq -r '.errors[]?.code | numbers' "$body" || true
+              exit 1
+            fi
+            if [[ "$resource" == settings ]]; then
+              jq -r '(.result.bindings // []) as $b | ["GOOGLE_APPS_SCRIPT_URL","GOOGLE_APPS_SCRIPT_SECRET","CRON_SECRET","SUPABASE_SECRET_KEY","NAXA_EMAIL_CRON_ENABLED","NAXA_EMAIL_PROBE_ENABLED"][] as $n | "\($n)_PRESENT=\(any($b[]; .name == $n))"' "$body"
+              jq -r '(.result.bindings // []) as $b | "DISPATCH_EXPLICITLY_DISABLED=\(any($b[]; .name == "NAXA_EMAIL_CRON_ENABLED" and .text == "false"))"' "$body"
+            else
+              jq -r '"EMAIL_CRON_PRESENT=\(any(.result.schedules[]?; .cron == "*/5 * * * *"))"' "$body"
+            fi
+          done
+          echo "READ_ACCESS_CONFIRMED=true; no writes performed"
