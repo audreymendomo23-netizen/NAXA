@@ -62,7 +62,7 @@ internal fun reservationBody(market: Market, rows: List<JSONObject>, cart: Map<S
     require(rows.distinctBy { it.getString("product_id") }.size == rows.size)
     val items = JSONArray()
     for (row in rows) {
-        require(row.eligible(market) && row.getString("owner_id") == first.getString("owner_id") &&
+        require(!row.optBoolean("native_read_only") && row.eligible(market) && row.getString("owner_id") == first.getString("owner_id") &&
             row.getString("owner_type") == first.getString("owner_type"))
         val count = cart.getValue(row.itemKey())
         require(count in 1..minOf(10, row.getInt("available_quantity")))
@@ -282,7 +282,9 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
                                         }) { Text("Confirmer le rendez-vous") }
                                     }
                                 }
-                                else -> {
+                                else -> if (row.optBoolean("native_read_only")) {
+                                    Text("Consultation disponible · réservation temporairement indisponible.", color = NaxaMuted)
+                                } else {
                                     val key = row.itemKey()
                                     val qty = cart[key] ?: 0
                                     val same = cart.keys.all { it.substringBeforeLast("/") == key.substringBeforeLast("/") }
