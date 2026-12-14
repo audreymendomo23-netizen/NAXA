@@ -236,6 +236,7 @@ private fun NaxaRoot(
         if (loading || currentProfile == null || navigationOwner != authenticatedOwner) return@LaunchedEffect
         pendingUniverse = null
         guestUniverse = null
+        if (openPath != null) return@LaunchedEffect
         if (currentProfile.ageVerified && NaxaNativeRole.supportsClientWorkspace(currentProfile.effectiveRole,currentProfile.activeWorkspace)) {
             if (destination == "dispositifs") open(ConnectedHealthRoute)
             else publicMarketUniverses.firstOrNull { it.name == destination }?.let { open(MarketRoute(it)) }
@@ -352,7 +353,7 @@ private fun NaxaRoot(
                         }
                     }
                 },
-                onGuest = { guestMode = true }
+                onGuest = { pendingUniverse = null; guestMode = true }
             )
             else -> {
                 val workspace: @Composable (NativeCartState?) -> Unit = { patientCart ->
@@ -440,6 +441,7 @@ private fun NaxaRoot(
                                 if (profile != null) open(SupportRoute)
                                 else deepLinkNotice = "Connectez-vous pour accéder à l’assistance."
                             },
+                            onOpenHelp = { if (currentProfile != null) open(HelpRoute) else guestUniverse = "aide" },
                             onOpenNotifications = {
                                 if (profile != null) open(NotificationsRoute)
                                 else deepLinkNotice = "Connectez-vous pour consulter vos notifications."
@@ -456,7 +458,8 @@ private fun NaxaRoot(
                 }
                 if (currentProfile == null) {
                     val universe = guestUniverse
-                    if (universe != null) {
+                    if (universe == "aide") NativeHelp { guestUniverse = null }
+                    else if (universe != null) {
                         NativePublicUniversePage(publicMarketUniverses.firstOrNull { it.name == universe },
                             back = { guestUniverse = null }, signIn = {
                                 pendingUniverse = universe
@@ -726,6 +729,7 @@ private fun NativeHome(
     deepLinkNotice: String?,
     onOpenNotifications: () -> Unit,
     onOpenSupport: () -> Unit,
+    onOpenHelp: () -> Unit,
     isGuest: Boolean,
     onSignIn: () -> Unit,
     onOpenSuiviBluetooth: () -> Unit,
@@ -770,7 +774,7 @@ private fun NativeHome(
             WorkspaceAction("Notifications", onOpenNotifications),
             WorkspaceAction("Assistance", onOpenSupport)
         ),
-        drawerActions = listOf(WorkspaceAction("Dispositifs connectés", onOpenSuiviBluetooth)) +
+        drawerActions = listOf(WorkspaceAction("Dispositifs connectés", onOpenSuiviBluetooth), WorkspaceAction("Centre d’aide", onOpenHelp)) +
             (if (patientCart != null) listOf(WorkspaceAction("Mon panier", onOpenCart), WorkspaceAction("Invitation professionnelle",onInvite), WorkspaceAction(Market.HISTORY.label) { onMarket(Market.HISTORY) }, WorkspaceAction(Market.DUTY.label) { onMarket(Market.DUTY) }) else emptyList()) +
             publicMarketUniverses.map { m -> WorkspaceAction(m.label) { onMarket(m) } },
         showBottomBar = showBar
@@ -828,6 +832,7 @@ private fun NativeHome(
                     PharmaciesScreen(pharmacies)
                     NaxaActionTile("Dispositifs connectés", "Associer un dispositif Bluetooth.", Icons.Rounded.MonitorHeart,
                         Modifier.fillMaxWidth(), onClick = onOpenSuiviBluetooth)
+                    NaxaActionTile("Centre d’aide", "", Icons.Rounded.HelpOutline, Modifier.fillMaxWidth(), onClick = onOpenHelp)
                     if (isGuest) TextButton(onClick = onSignIn) { Text("Se connecter") }
                 }
                 1 -> CatalogueScreen(
