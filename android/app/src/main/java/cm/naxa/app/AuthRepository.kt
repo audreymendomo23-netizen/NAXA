@@ -154,7 +154,9 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
     suspend fun signIn(email: String, password: String): AuthResult = withContext(Dispatchers.IO) {
         sessionMutex.withLock {
         requireConfigured()
-        val response = passwordSession(email, password)
+        val response = execute(Request.Builder()
+            .url(BuildConfig.NAXA_BASE_URL.trimEnd('/') + "/api/v1/auth/native-login")
+            .post(JSONObject().put("identity", email.trim()).put("password", password).toString().toRequestBody(jsonType)).build())
         val access = response.optString("access_token")
         val refresh = response.optString("refresh_token")
         if (access.isBlank() || refresh.isBlank()) throw IOException("Réponse Auth incomplète.")
