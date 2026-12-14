@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -28,6 +30,7 @@ internal object NaxaAppUpdate {
         .retryOnConnectionFailure(false).connectTimeout(15,TimeUnit.SECONDS).readTimeout(30,TimeUnit.SECONDS)
         .callTimeout(8,TimeUnit.MINUTES).build()
     private const val maximum=250L*1024*1024
+    private val downloadLock=Mutex()
     private val base=BuildConfig.NAXA_BASE_URL.trimEnd('/')
     // The exported launcher may receive arbitrary intents. Only a one-time
     // nonce created for an actual notification action starts a download.
@@ -91,7 +94,7 @@ internal object NaxaAppUpdate {
         return candidate.packageName==context.packageName&&version(candidate)==release.code&&version(candidate)>version(current)&&
             installedSigners.isNotEmpty()&&installedSigners==signatures(candidate)
     }
-    suspend fun download(context:Context,release:NaxaRelease,progress:(Int)->Unit):File=withContext(Dispatchers.IO){
+    suspend fun download(context:Context,release:NaxaRelease,progress:(Int)->Unit):File=downloadLock.withLock { withContext(Dispatchers.IO){
         require(base.startsWith("https://")&&Regex("/downloads/android/naxa-[A-Za-z0-9._-]+\\.apk").matches(release.path))
         val folder=File(context.cacheDir,"updates").apply{mkdirs()}
         val file=File(folder,"naxa-"+release.code+".apk")
@@ -114,6 +117,7 @@ internal object NaxaAppUpdate {
             require(verified(context,release,file))
             file
         }catch(e:Exception){part.delete();file.delete();throw e}
+    }
     }
     suspend fun install(context:Context,release:NaxaRelease,file:File){
         require(withContext(Dispatchers.IO){verified(context,release,file)})

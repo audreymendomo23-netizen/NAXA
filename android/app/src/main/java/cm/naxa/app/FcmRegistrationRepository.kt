@@ -53,9 +53,7 @@ class FcmRegistrationRepository(context: Context, private val tokenStore: Secure
         )
         check(currentOwner() == user) { "Session terminée." }
         prefs.edit().putString("owner", user).putString(NaxaFirebaseMessagingService.TOKEN_KEY, fcmToken).apply()
-        // Public app updates share existing explicit device notification consent.
-        if(com.google.firebase.FirebaseApp.getApps(appContext).isNotEmpty())
-            com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("naxa_android_release_v1")
+        // Public updates are governed separately by device consent.
         if (previous != null && previous != fcmToken) runCatching { unregister(previous) }
         Unit
         }
@@ -63,8 +61,7 @@ class FcmRegistrationRepository(context: Context, private val tokenStore: Secure
 
     suspend fun unregisterCurrentDevice() = lock.withLock { withContext(Dispatchers.IO) {
         prefs.edit().remove("owner").apply()
-        if(com.google.firebase.FirebaseApp.getApps(appContext).isNotEmpty())
-            com.google.firebase.messaging.FirebaseMessaging.getInstance().unsubscribeFromTopic("naxa_android_release_v1")
+        // Logout revokes only private account notifications.
         val manager = appContext.getSystemService(NotificationManager::class.java)
         manager.activeNotifications.filter { it.notification.channelId.startsWith("naxa_fcm_") }
             .forEach { manager.cancel(it.tag, it.id) }

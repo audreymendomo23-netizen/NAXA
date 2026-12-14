@@ -18,6 +18,7 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
+        NaxaReleaseConsent.sync(this)
         val repository = FcmRegistrationRepository(this, SecureTokenStore(this))
         val owner = repository.owner() ?: return
         serviceScope.launch {
@@ -76,11 +77,12 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
 
     private suspend fun showReleaseNotice(){
         val manager=getSystemService(NotificationManager::class.java)
-        if(!manager.areNotificationsEnabled())return
+        if(!NaxaReleaseConsent.allowed(this))return
         val release=NaxaAppUpdate.latest(this)?:return
-        val channel="naxa_android_updates"
+        val channel=NaxaReleaseConsent.CHANNEL
         manager.createNotificationChannel(NotificationChannel(channel,"Mises à jour NAXA+",NotificationManager.IMPORTANCE_DEFAULT))
         if(manager.getNotificationChannel(channel)?.importance==NotificationManager.IMPORTANCE_NONE)return
+        NaxaReleaseConsent.publishOnce(this,release.code) {
         val open=Intent(this,MainActivity::class.java).apply{
             flags=Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("openOfficialUpdate",true)
@@ -94,7 +96,8 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
             .setStyle(Notification.BigTextStyle().bigText(summary)).setContentIntent(pending)
             .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this,android.R.drawable.stat_sys_download),"Télécharger",downloadAction).build())
             .setAutoCancel(true).build()
-        try{manager.notify("naxa-release",release.code.hashCode(),notification)}catch(_:SecurityException){}
+        manager.notify("naxa-release",release.code.hashCode(),notification)
+        }
     }
 
     companion object {

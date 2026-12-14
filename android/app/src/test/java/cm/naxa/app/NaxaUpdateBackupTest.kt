@@ -10,6 +10,14 @@ class NaxaUpdateBackupTest {
     private fun release()=JSONObject().put("packageName","cm.naxa.app").put("versionCode",8)
         .put("versionName","0.5.1-alpha").put("sizeBytes",1024).put("sha256","a".repeat(64))
         .put("apkPath","/downloads/android/naxa-8.apk").put("notes",JSONArray().put("Nouveauté"))
+    @Test fun publicReleaseConsentAndDeduplicationAreIndependent(){
+        for(consent in listOf(false,true))for(system in listOf(false,true))for(channel in listOf(false,true))
+            assertEquals(consent&&system&&channel,releaseNotificationAllowed(consent,system,channel))
+        assertFalse(isNewReleaseNotice(0,0))
+        assertFalse(isNewReleaseNotice(8,8))
+        assertFalse(isNewReleaseNotice(7,8))
+        assertTrue(isNewReleaseNotice(9,8))
+    }
     @Test fun versionAndOriginAreStrict(){
         assertNotNull(NaxaAppUpdate.parse(release(),7,"cm.naxa.app"))
         assertNull(NaxaAppUpdate.parse(release(),8,"cm.naxa.app"))

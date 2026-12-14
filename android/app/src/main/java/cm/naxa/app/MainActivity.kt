@@ -104,6 +104,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        NaxaReleaseConsent.sync(this)
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("pendingOpenPath", pendingOpenPath?.takeUnless { it.startsWith("/invitation/") })
         super.onSaveInstanceState(outState)
@@ -589,6 +594,7 @@ private fun NaxaRoot(
                                     val ops = remember(repository,currentProfile) { NativeOperations(repository,currentProfile) }
                                     Column(Modifier.fillMaxSize()) {
                                         TextButton({open(BackupRoute)},modifier=Modifier.fillMaxWidth()){Text("Sauvegarde Google Drive")}
+                                        NativeReleaseSettingsButton()
                                         Box(Modifier.weight(1f)){ProfessionalProfile(ops,::goBack)}
                                     }
                                 }
@@ -719,6 +725,7 @@ private fun LoginScreen(
             TextButton({accountMode=true},enabled=!busy,modifier=Modifier.weight(1f)) { Text("Créer mon compte") }
             TextButton({ recordNativeTermsContinuation(termsContext); onGuest() },enabled=!busy,modifier=Modifier.weight(1f)) { Text("Continuer en visiteur") }
         }
+        NativeReleaseSettingsButton()
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
         TextButton({more=!more},modifier=Modifier.fillMaxWidth(),enabled=!busy) {
             Text("Accès professionnels et aide")
@@ -905,6 +912,7 @@ private fun NativeHome(
                     if (profile == null) {
                         CareHero(R.drawable.naxa_profile, "Mon profil", "Visiteur")
                         AppearanceButton(expanded = true)
+                        NativeReleaseSettingsButton()
                         Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Se connecter") }
                     } else {
                         Text("Votre compte", style = MaterialTheme.typography.titleLarge)
@@ -912,6 +920,7 @@ private fun NativeHome(
                         OutlinedButton(onClick=onOpenBackup,modifier=Modifier.fillMaxWidth()){Text("Sauvegarde Google Drive")}
                         AppearanceButton(expanded = true)
                         NativeNotificationSettings(fcmRegistration, profile.userId)
+                        NativeReleaseSettingsButton()
                         TextButton(onClick = onLogout) { Text("Se déconnecter") }
                     }
                 }
@@ -1569,7 +1578,7 @@ internal fun NativeNotificationSettings(repository: FcmRegistrationRepository, u
             Text("Notifications Android", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = NaxaInk)
             Spacer(Modifier.height(5.dp))
             Text(
-                "Recevez les alertes et mises à jour NAXA sur cet appareil.",
+                "Recevez les alertes de votre compte NAXA sur cet appareil.",
                 color = NaxaMuted, fontSize = 12.sp
             )
             Spacer(Modifier.height(10.dp))
