@@ -97,7 +97,13 @@ internal open class NaxaBackupDriveClient(owner:String,private val connection:(U
         out.write(("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+meta+"\r\n--"+boundary+"\r\nContent-Type: application/json\r\n\r\n").toByteArray())
         out.write(archive);out.write(("\r\n--"+boundary+"--\r\n").toByteArray())
         val j=json(token,upload,"POST","multipart/related; boundary="+boundary,out.toByteArray())
-        safeId(j.getString("id"));return j.optString("name",name)
+        val id=safeId(j.getString("id"))
+        // Do not claim success just because Drive accepted the POST: verify actual stored bytes.
+        val saved=list(token).singleOrNull{it.id==id}?:error("Archive non retrouvée après envoi")
+        require(saved.size==archive.size.toLong())
+        val returned=request(token,base+"/"+id+"?alt=media",max=archive.size)
+        require(java.security.MessageDigest.isEqual(returned,archive)){"Archive différente après envoi"}
+        return saved.name
     }
     fun get(token:String,id:String):ByteArray{
         val f=list(token).singleOrNull{it.id==safeId(id)}?:error("Archive")

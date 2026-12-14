@@ -26,20 +26,25 @@ import org.json.JSONObject
 // prescriptions, recordings, organizational records or authentication state.
 @Composable
 internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
-    NaxaPersonalBackupScreen(ops.profile.userId,back,snapshot={
+    val client=ops.profile.activeWorkspace=="client"&&ops.profile.effectiveRole=="client"
+    suspend fun validateSession(){
         val active=requireNotNull(ops.auth.restoreSession())
         require(active.userId==ops.profile.userId && active.activeWorkspace==ops.profile.activeWorkspace &&
             active.effectiveRole==ops.profile.effectiveRole && active.activePharmacyId==ops.profile.activePharmacyId &&
             active.activePartnerId==ops.profile.activePartnerId && active.activeCenterId==ops.profile.activeCenterId)
+    }
+    NaxaPersonalBackupScreen(ops.profile.userId,back,snapshot={
+        validateSession()
         ops.ownProfile()
-    },restoreNames=if(ops.profile.activeWorkspace=="client"&&ops.profile.effectiveRole=="client"){
+    },addressSnapshot=if(client){{ validateSession();ops.address().also{validateSession()} }}else null,
+    restoreNames=if(client){
         {first:String,last:String->ops.rename(first,last)}
     }else null)
 }
 
 @Composable
 internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspend ()->JSONObject,
-    restoreNames:(suspend (String,String)->Unit)?=null){
+    restoreNames:(suspend (String,String)->Unit)?=null,addressSnapshot:(suspend ()->JSONObject)?=null){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val drive=remember(owner){NaxaBackupDriveClient(owner)}
@@ -54,6 +59,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
     var preview by remember(owner){mutableStateOf<JSONObject?>(null)}
     var selected by remember(owner){mutableStateOf<String?>(null)}
     var last by remember(owner){mutableStateOf("")}
+    var includeAddress by remember(owner,addressSnapshot!=null){mutableStateOf(false)}
     fun run(block:suspend ()->Unit){
         if(busy||pending)return
         busy=true;notice=""
@@ -87,7 +93,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
         TextButton(::leave,enabled=!busy&&!pending){Text("Retour")}
         Text("Sauvegarde et synchronisation",style=MaterialTheme.typography.headlineSmall)
         Text("Google Drive · Profil personnel")
-        Text("Les archives sont chiffrées avec votre phrase secrète. Cette version couvre uniquement les informations personnelles de votre profil. Les données métier, documents médicaux et accès ne sont pas inclus.")
+        Text("Les archives sont chiffrées avec votre phrase secrète. Profil personnel et, pour le client, adresse de livraison sur consentement distinct. Aucun document médical, registre métier, GPS ou accès n’est inclus.")
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(token==null)Button(enabled=!busy&&!pending,onClick={run{
             live()
@@ -111,18 +117,23 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                 token=null;files=emptyList();preview=null;selected=null;password="";confirm=""
             }){Text("Fermer la session Drive")}
             TextButton(enabled=!busy,onClick={run{live();files=withContext(Dispatchers.IO){drive.list(access)}}}){Text("Actualiser les sauvegardes")}
-            if(last.isNotBlank())Text("Dernier envoi : "+last)
+            if(last.isNotBlank())Text("Dernier envoi vérifié : "+last)
+            if(addressSnapshot!=null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                Text("Inclure mon adresse de livraison (facultatif)",Modifier.weight(1f))
+                Checkbox(checked=includeAddress,onCheckedChange={includeAddress=it},enabled=!busy)
+            }
             OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Phrase secrète de sauvegarde")},visualTransformation=PasswordVisualTransformation())
             OutlinedTextField(confirm,{confirm=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Confirmer la phrase secrète")},visualTransformation=PasswordVisualTransformation())
             Button(enabled=!busy&&password.length>=12&&password==confirm,onClick={
                 val p=password
                 run{
                     val profile=live()
-                    val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(profile,owner),p)}
+                    val address=if(includeAddress)requireNotNull(addressSnapshot).invoke() else null
+                    val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(profile,owner,address),p)}
                     live()
                     last=withContext(Dispatchers.IO){drive.put(access,archive)}
                     files=withContext(Dispatchers.IO){drive.list(access)}
-                    notice="Archive personnelle chiffrée enregistrée."
+                    notice="Archive personnelle chiffrée enregistrée et relue avec succès."
                 }
             }){Text("Sauvegarder maintenant")}
             Text("Historique des sauvegardes",style=MaterialTheme.typography.titleMedium)
@@ -142,6 +153,14 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             preview?.let{archive->
                 Text("Archive vérifiée · "+archive.getString("created_at"))
                 Text("Le compte et le format de l’archive correspondent. Pour préserver les données synchronisées, aucune restauration automatique ne remplace les données serveur.")
+                if(archive.has("delivery_address")&&addressSnapshot!=null){
+                    val address=archive.getJSONObject("delivery_address")
+                    Text("Adresse de livraison sauvegardée")
+                    listOf("adresse_defaut","ville_defaut","quartier","repere_defaut").forEach{field->
+                        address.getString(field).takeIf{it.isNotBlank()}?.let{Text(it)}
+                    }
+                    Text("Aperçu uniquement : la restauration automatique de l’adresse n’est pas encore disponible.")
+                }
                 if(restoreNames!=null){
                     val records=archive.getJSONObject("records")
                     val first=records.optString("first_name");val lastName=records.optString("last_name")

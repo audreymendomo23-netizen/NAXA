@@ -17,9 +17,30 @@ internal object NaxaPersonalArchive {
  private fun b64(x:ByteArray)=Base64.getEncoder().encodeToString(x)
  private fun unb64(x:String)=Base64.getDecoder().decode(x)
  private val allowed=setOf("id","first_name","last_name","phone","created_at")
+ private val addressLimits=mapOf("adresse_defaut" to 200,"ville_defaut" to 100,"quartier" to 100,"repere_defaut" to 180)
+ private fun safeAddress(source:JSONObject):JSONObject {
+   val result=JSONObject()
+   addressLimits.forEach{(name,limit)->
+       val value=if(source.has(name)&&!source.isNull(name))source.get(name) else ""
+       require(value is String && value.length<=limit)
+       result.put(name,value)
+   }
+   return result
+ }
  private fun valid(x:JSONObject):JSONObject {
-   require(x.keys().asSequence().toSet()==setOf("format","application","coverage","owner","created_at","records"))
-   require(x.getInt("format")==1 && x.getString("application")=="NAXA+" && x.getString("coverage")=="personal_profile_only")
+   val format=x.getInt("format")
+   val baseKeys=setOf("format","application","coverage","owner","created_at","records")
+   require(x.getString("application")=="NAXA+")
+   when(format){
+       1 -> require(x.keys().asSequence().toSet()==baseKeys && x.getString("coverage")=="personal_profile_only")
+       2 -> {
+           require(x.keys().asSequence().toSet()==baseKeys+"delivery_address" && x.getString("coverage")=="personal_profile_and_delivery_address")
+           val address=x.getJSONObject("delivery_address")
+           require(address.keys().asSequence().toSet()==addressLimits.keys)
+           addressLimits.forEach{(field,limit)->require(address.get(field) is String && address.getString(field).length<=limit)}
+       }
+       else -> error("Unsupported archive format")
+   }
    val owner=x.getString("owner")
    require(owner.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")))
    val row=x.getJSONObject("records")
@@ -28,12 +49,15 @@ internal object NaxaPersonalArchive {
    java.time.Instant.parse(x.getString("created_at"))
    return x
  }
- fun snapshot(profile:JSONObject,owner:String):JSONObject {
+ fun snapshot(profile:JSONObject,owner:String,address:JSONObject?=null):JSONObject {
    require(profile.getString("id")==owner)
    val records=JSONObject()
    allowed.forEach{field->if(profile.has(field))records.put(field,profile.get(field))}
-   return valid(JSONObject().put("format",1).put("application","NAXA+").put("coverage","personal_profile_only")
-       .put("owner",owner).put("created_at",java.time.Instant.now().toString()).put("records",records))
+   val document=JSONObject().put("format",if(address==null)1 else 2).put("application","NAXA+")
+       .put("coverage",if(address==null)"personal_profile_only" else "personal_profile_and_delivery_address")
+       .put("owner",owner).put("created_at",java.time.Instant.now().toString()).put("records",records)
+   if(address!=null)document.put("delivery_address",safeAddress(address))
+   return valid(document)
  }
  fun verifyOwner(x:JSONObject,owner:String):JSONObject=valid(x).also{require(it.getString("owner")==owner)}
 

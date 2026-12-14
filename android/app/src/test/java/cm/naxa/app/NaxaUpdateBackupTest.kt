@@ -45,6 +45,26 @@ class NaxaUpdateBackupTest {
         tampered.put("ciphertext",java.util.Base64.getEncoder().encodeToString(bytes))
         assertTrue(runCatching{NaxaPersonalArchive.open(tampered.toString().toByteArray(),phrase)}.isFailure)
     }
+    @Test fun personalAddressIsOptInAndStripsCoordinatesAndThirdPartyFields(){
+        val profile=JSONObject().put("id",owner).put("first_name","Fixture")
+        val address=JSONObject().put("adresse_defaut","Rue test").put("ville_defaut","Douala")
+            .put("latitude_defaut",4.0).put("longitude_defaut",9.0).put("patient_id","third party").put("token","secret")
+        val basic=NaxaPersonalArchive.snapshot(profile,owner)
+        assertEquals(1,basic.getInt("format"))
+        assertFalse(basic.has("delivery_address"))
+        val expanded=NaxaPersonalArchive.snapshot(profile,owner,address)
+        assertEquals(2,expanded.getInt("format"))
+        val fields=expanded.getJSONObject("delivery_address")
+        assertEquals(setOf("adresse_defaut","ville_defaut","quartier","repere_defaut"),fields.keys().asSequence().toSet())
+        val phrase="synthetic passphrase 123"
+        val encrypted=NaxaPersonalArchive.seal(expanded,phrase)
+        assertFalse(encrypted.toString(Charsets.UTF_8).contains("Rue test"))
+        val reopened=NaxaPersonalArchive.verifyOwner(NaxaPersonalArchive.open(encrypted,phrase),owner)
+        assertEquals("Rue test",reopened.getJSONObject("delivery_address").getString("adresse_defaut"))
+        fields.put("latitude_defaut",4.0)
+        assertTrue(runCatching{NaxaPersonalArchive.seal(expanded,phrase)}.isFailure)
+        assertTrue(runCatching{NaxaPersonalArchive.snapshot(profile,owner,JSONObject().put("adresse_defaut","x".repeat(201)))}.isFailure)
+    }
     @Test fun reusedDriveLimitsAreKept(){
         assertEquals("https://www.googleapis.com/auth/drive.file",naxaBackupDriveScope)
         val drive=NaxaBackupDriveClient(owner)
