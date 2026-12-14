@@ -67,3 +67,56 @@ export function validateProfessionalSetup(value: unknown):
   if (fields.password !== fields.confirmation) return { ok: false, error: "PASSWORD_MISMATCH" };
   return { ok: true, identifier };
 }
+
+
+export type ActivationRecord = {
+  accountId: string;
+  challengeId: string;
+  revision: number;
+  state: "issued" | "setup" | "applying" | "completed" | "locked";
+  attempts: number;
+  codeDigest: string | null;
+  codeExpiresAt: number;
+  invitationExpiresAt: number;
+  grantDigest: string | null;
+  grantExpiresAt: number | null;
+};
+
+// The persistence adapter MUST lock the challenge row and compare revision,
+// then commit next before any grant is returned. Never use these decisions
+// as an in-memory, multi-process authentication store.
+export function decideCodeExchange(record: ActivationRecord, code: string, key: string, now: number):
+  { ok: true; grant: string; next: ActivationRecord } | { ok: false; next: ActivationRecord } {
+  if (record.state !== "issued" || record.attempts >= PROFESSIONAL_ACTIVATION.maxAttempts ||
+    now >= record.codeExpiresAt || now >= record.invitationExpiresAt || !record.codeDigest) {
+    return { ok: false, next: record };
+  }
+  const attempts = record.attempts + 1;
+  const matches = validActivationCode(code) &&
+    sameActivationDigest(record.codeDigest, activationCodeDigest(key, record.accountId, record.challengeId, code));
+  if (!matches) return { ok: false, next: { ...record, attempts, revision: record.revision + 1,
+    state: attempts >= PROFESSIONAL_ACTIVATION.maxAttempts ? "locked" : "issued",
+    codeDigest: attempts >= PROFESSIONAL_ACTIVATION.maxAttempts ? null : record.codeDigest } };
+  const grant = newSetupGrant();
+  return { ok: true, grant, next: { ...record, revision: record.revision + 1, attempts,
+    state: "setup", codeDigest: null,
+    grantDigest: setupGrantDigest(key, record.accountId, record.challengeId, grant),
+    grantExpiresAt: Math.min(record.invitationExpiresAt, now + PROFESSIONAL_ACTIVATION.setupTtlSeconds * 1000) } };
+}
+
+// A successful transition is only a reservation of the finalization operation.
+// Before committing it, the adapter must atomically reserve the new alias
+// across all account types and confirm the account is still in activation-only
+// state. No Auth password, role or profile can be changed from this function.
+export function decideSetup(record: ActivationRecord, grant: string, fields: unknown, key: string, now: number):
+  { ok: true; identifier: string; next: ActivationRecord } | { ok: false; error: string } {
+  if (record.state !== "setup" || !record.grantDigest || record.grantExpiresAt === null ||
+    now >= record.grantExpiresAt || now >= record.invitationExpiresAt ||
+    !/^[A-Za-z0-9_-]{43}$/.test(grant) ||
+    !sameActivationDigest(record.grantDigest, setupGrantDigest(key, record.accountId, record.challengeId, grant)))
+    return { ok: false, error: "ACTIVATION_EXPIRED_OR_INVALID" };
+  const validated = validateProfessionalSetup(fields);
+  if (!validated.ok) return validated;
+  return { ok: true, identifier: validated.identifier, next: { ...record,
+    revision: record.revision + 1, state: "applying", grantDigest: null, grantExpiresAt: null } };
+}
