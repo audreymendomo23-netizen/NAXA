@@ -20,7 +20,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.head_commit.message == 'ci(iam): run isolated authorized B00 Replay repair [CF-Pages-Skip]')
+      github.event.head_commit.message == 'ci(iam): qualify isolated Replay Auth-only identity [CF-Pages-Skip]')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -45,9 +45,10 @@ jobs:
           node --check scripts/e2e/verify-replay-iam-family-isolated.cjs
           node --test scripts/test-auth-session-lifecycle.cjs
       - name: Read and conditionally correct the approved Auth configuration
+        if: github.event_name == 'workflow_dispatch'
         env:
           NAXA_REPLAY_AUTH_MANAGEMENT_TOKEN: ${{ secrets.NAXA_REPLAY_AUTH_MANAGEMENT_TOKEN }}
-          APPLY_REPAIR: ${{ github.event_name == 'push' || inputs.repair_replay_auth == true }}
+          APPLY_REPAIR: ${{ inputs.repair_replay_auth == true }}
         shell: bash
         run: |
           set -euo pipefail
