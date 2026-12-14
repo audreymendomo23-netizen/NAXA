@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     const dateOfBirth = String(body.date_of_birth ?? "").trim();
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-      || !/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)
+      || (username !== "" && !/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username))
       || firstName.length < 2 || lastName.length < 2
       || !/^\+[1-9]\d{6,14}$/.test(phone)
       || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)
