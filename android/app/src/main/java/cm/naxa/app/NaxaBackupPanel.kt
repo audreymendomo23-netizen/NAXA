@@ -55,6 +55,9 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val drive=remember(owner){NaxaBackupDriveClient(owner)}
+    val pendingStore=remember(owner){NaxaPendingBackupStore(context,owner)}
+    var queuedUpload by remember(owner){mutableStateOf(false)}
+    LaunchedEffect(owner){queuedUpload=withContext(Dispatchers.IO){pendingStore.load()!=null}}
     val authorization=remember(context){Identity.getAuthorizationClient(context)}
     var token by remember(owner){mutableStateOf<String?>(null)}
     var files by remember(owner){mutableStateOf<List<NaxaBackupDriveFile>>(emptyList())}
@@ -151,6 +154,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             TextButton(enabled=!busy,onClick={run{
                 withContext(Dispatchers.IO){drive.revoke(access)}
                 authorization.clearToken(ClearTokenRequest.builder().setToken(access).build())
+                withContext(Dispatchers.IO){pendingStore.clear()};queuedUpload=false
                 token=null;files=emptyList();preview=null;selected=null;last=""
                 notice="Accès Google révoqué."
             }}){Text("Déconnecter et révoquer")}
@@ -160,6 +164,25 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             }){Text("Fermer la session Drive")}
             TextButton(enabled=!busy,onClick={run{live();files=withContext(Dispatchers.IO){drive.list(access)}}}){Text("Actualiser les sauvegardes")}
             if(last.isNotBlank())Text("Dernier envoi vérifié : "+last)
+            if(queuedUpload){
+                Text("Une archive chiffrée attend la confirmation de son transfert. Reconnectez le même compte Google.")
+                OutlinedButton(enabled=!busy,onClick={run{
+                    live()
+                    last=withContext(Dispatchers.IO){
+                        val entry=requireNotNull(pendingStore.load())
+                        drive.finish(access,entry).also{pendingStore.clear()}
+                    }
+                    queuedUpload=false
+                    files=withContext(Dispatchers.IO){drive.list(access)}
+                    notice="Transfert confirmé sans doublon."
+                }}){Text("Reprendre l’envoi")}
+                var discard by remember(owner){mutableStateOf(false)}
+                TextButton(enabled=!busy,onClick={discard=true}){Text("Abandonner l’envoi local")}
+                if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("Abandonner cette archive ?")},
+                    text={Text("La copie locale sera supprimée. Un fichier déjà reçu par Drive ne sera pas supprimé.")},
+                    confirmButton={TextButton(onClick={discard=false;run{withContext(Dispatchers.IO){pendingStore.clear()};queuedUpload=false}}){Text("Abandonner")}},
+                    dismissButton={TextButton(onClick={discard=false}){Text("Annuler")}})
+            }
             if(addressSnapshot!=null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                 Text("Inclure mon adresse de livraison (facultatif)",Modifier.weight(1f))
                 Checkbox(checked=includeAddress,onCheckedChange={includeAddress=it},enabled=!busy)
@@ -193,7 +216,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             }
             OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Phrase secrète de sauvegarde")},visualTransformation=PasswordVisualTransformation())
             OutlinedTextField(confirm,{confirm=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Confirmer la phrase secrète")},visualTransformation=PasswordVisualTransformation())
-            Button(enabled=!busy&&password.length>=12&&password==confirm&&(!includeReceipt||isNaxaUuid(receiptId))&&(!includePrescription||isNaxaUuid(prescriptionId)),onClick={
+            Button(enabled=!busy&&!queuedUpload&&password.length>=12&&password==confirm&&(!includeReceipt||isNaxaUuid(receiptId))&&(!includePrescription||isNaxaUuid(prescriptionId)),onClick={
                 val p=password
                 run{
                     val profile=live()
@@ -203,7 +226,11 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     val prescription=if(includePrescription)requireNotNull(prescriptionSnapshot).invoke(prescriptionId.trim()) else null
                     val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(profile,owner,address,index,receipt,prescription),p)}
                     live()
-                    last=withContext(Dispatchers.IO){drive.put(access,archive)}
+                    val prepared=withContext(Dispatchers.IO){drive.prepare(access,archive).also{pendingStore.save(it)}}
+                    queuedUpload=true
+                    live()
+                    last=withContext(Dispatchers.IO){drive.finish(access,prepared).also{pendingStore.clear()}}
+                    queuedUpload=false
                     files=withContext(Dispatchers.IO){drive.list(access)}
                     notice="Archive personnelle chiffrée enregistrée et relue avec succès."
                 }

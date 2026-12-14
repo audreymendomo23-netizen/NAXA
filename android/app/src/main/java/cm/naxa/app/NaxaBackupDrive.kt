@@ -35,6 +35,8 @@ internal data class NaxaBackupDriveFile(val id:String,val name:String,val size:L
 internal class NaxaBackupDriveExpired:IllegalStateException("Google authorization expired")
 internal class NaxaBackupDriveQuota:IllegalStateException("Google Drive quota")
 internal class NaxaBackupDriveTemporary:java.io.IOException("Google Drive temporarily unavailable")
+internal class NaxaBackupDriveConflict:IllegalStateException("Google Drive file already exists")
+internal data class NaxaPendingUpload(val driveAccount:String,val parent:String,val id:String,val name:String,val archive:ByteArray)
 internal fun driveRetryableRead(method:String,status:Int)=method=="GET" && (status==408||status==429||status in 500..599)
 internal open class NaxaBackupDriveClient(owner:String,private val connection:(URL)->HttpURLConnection={it.openConnection() as HttpURLConnection},private val pause:(Long)->Unit={Thread.sleep(it)}) {
     init { require(isNaxaUuid(owner)) }
@@ -64,6 +66,7 @@ internal open class NaxaBackupDriveClient(owner:String,private val connection:(U
             if(body!=null){c.doOutput=true;c.setRequestProperty("Content-Type",requireNotNull(type));c.setFixedLengthStreamingMode(body.size);c.outputStream.use{it.write(body)}}
             val status=c.responseCode
             if(status==401)throw NaxaBackupDriveExpired()
+            if(status==409)throw NaxaBackupDriveConflict()
             if(status==403){
                 val detail=c.errorStream?.let{runCatching{bounded(it,65536).toString(Charsets.UTF_8)}.getOrNull()}.orEmpty()
                 if(listOf("storageQuotaExceeded","dailyLimitExceeded","quotaExceeded").any{detail.contains(it)})throw NaxaBackupDriveQuota()
@@ -103,23 +106,53 @@ internal open class NaxaBackupDriveClient(owner:String,private val connection:(U
             NaxaBackupDriveFile(safeId(it.getString("id")),it.getString("name"),it.optLong("size",-1),it.optString("createdTime"))
         }
     }
-    fun put(token:String,archive:ByteArray):String {
+    fun account(token:String):String {
+        // Stable Drive-specific permission ID; does not require a wider OAuth scope.
+        val id=json(token,"https://www.googleapis.com/drive/v3/about?fields=user(permissionId)").getJSONObject("user").getString("permissionId")
+        require(id.matches(Regex("[A-Za-z0-9_-]{1,200}")))
+        return id
+    }
+    fun prepare(token:String,archive:ByteArray):NaxaPendingUpload{
         require(archive.size in 1..limit)
         val a=JSONObject(archive.toString(Charsets.UTF_8));require(a.getString("format")=="NAXA-PERSONAL-1"&&a.getString("ciphertext").isNotBlank()&&a.getString("kdf")=="PBKDF2-SHA256"&&a.getInt("iterations")==600000&&java.util.Base64.getDecoder().decode(a.getString("salt")).size==16&&java.util.Base64.getDecoder().decode(a.getString("iv")).size==12&&java.util.Base64.getDecoder().decode(a.getString("ciphertext")).size>=16)
-        val parent=requireNotNull(folder(token,true));val boundary="naxa_plus_"+UUID.randomUUID()
+        val account=account(token)
+        val parent=requireNotNull(folder(token,true))
+        val ids=json(token,base+"/generateIds?count=1&space=drive&type=files").getJSONArray("ids")
+        require(ids.length()==1)
+        val id=safeId(ids.getString(0))
         val name="NAXA+-"+java.time.Instant.now().toString().replace(':','-').replace('.','-')+".naxabackup"
-        val meta=JSONObject().put("name",name).put("parents",org.json.JSONArray().put(parent)).put("mimeType","application/json").put("appProperties",JSONObject().put("naxa_plus",archiveMarker))
+        return NaxaPendingUpload(account,parent,id,name,archive)
+    }
+    fun put(token:String,archive:ByteArray):String=finish(token,prepare(token,archive))
+    fun finish(token:String,pending:NaxaPendingUpload):String{
+        val archive=pending.archive
+        require(archive.size in 1..limit)
+        require(account(token)==pending.driveAccount){"Wrong Google account"}
+        val parent=requireNotNull(folder(token,false))
+        require(parent==safeId(pending.parent))
+        val id=safeId(pending.id)
+        require(pending.name.matches(Regex("NAXA[+]-[A-Za-z0-9_-]+[.]naxabackup")))
+        fun verified():String?{
+            val saved=list(token).singleOrNull{it.id==id}?:return null
+            require(saved.size==archive.size.toLong()&&saved.name==pending.name)
+            val returned=request(token,base+"/"+id+"?alt=media",max=archive.size)
+            require(java.security.MessageDigest.isEqual(returned,archive)){"Archive différente après envoi"}
+            return saved.name
+        }
+        verified()?.let{return it}
+        val boundary="naxa_plus_"+UUID.randomUUID()
+        val meta=JSONObject().put("id",id).put("name",pending.name).put("parents",org.json.JSONArray().put(parent))
+            .put("mimeType","application/json").put("appProperties",JSONObject().put("naxa_plus",archiveMarker))
         val out=ByteArrayOutputStream()
         out.write(("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+meta+"\r\n--"+boundary+"\r\nContent-Type: application/json\r\n\r\n").toByteArray())
         out.write(archive);out.write(("\r\n--"+boundary+"--\r\n").toByteArray())
-        val j=json(token,upload,"POST","multipart/related; boundary="+boundary,out.toByteArray())
-        val id=safeId(j.getString("id"))
-        // Do not claim success just because Drive accepted the POST: verify actual stored bytes.
-        val saved=list(token).singleOrNull{it.id==id}?:error("Archive non retrouvée après envoi")
-        require(saved.size==archive.size.toLong())
-        val returned=request(token,base+"/"+id+"?alt=media",max=archive.size)
-        require(java.security.MessageDigest.isEqual(returned,archive)){"Archive différente après envoi"}
-        return saved.name
+        try{
+            val j=json(token,upload,"POST","multipart/related; boundary="+boundary,out.toByteArray())
+            require(safeId(j.getString("id"))==id)
+        }catch(_:NaxaBackupDriveConflict){
+            // Same preallocated ID: success only if the bytes and owner marker verify.
+        }
+        return verified()?:throw NaxaBackupDriveTemporary()
     }
     fun get(token:String,id:String):ByteArray{
         val f=list(token).singleOrNull{it.id==safeId(id)}?:error("Archive")

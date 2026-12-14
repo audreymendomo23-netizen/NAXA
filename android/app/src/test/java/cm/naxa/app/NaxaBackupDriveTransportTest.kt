@@ -32,6 +32,17 @@ class NaxaBackupDriveTransportTest {
         assertTrue(runCatching{denied.list("synthetic-token")}.isFailure)
         assertEquals(1,redirects)
     }
+    @Test fun wrongGoogleAccountStopsBeforeFileAccess(){
+        var count=0
+        val client=NaxaBackupDriveClient(owner,connection={url->
+            count++
+            assertTrue(url.path.endsWith("/about"))
+            Reply(url,200,"{\"user\":{\"permissionId\":\"different-account\"}}")
+        },pause={fail("No retry")})
+        val entry=NaxaPendingUpload("original-account","parent","id","NAXA+-test.naxabackup",byteArrayOf(1))
+        assertTrue(runCatching{client.finish("synthetic-token",entry)}.isFailure)
+        assertEquals(1,count)
+    }
     @Test fun expiredAndQuotaAreNotRetried(){
         for(status in listOf(401,403)){
             var count=0
