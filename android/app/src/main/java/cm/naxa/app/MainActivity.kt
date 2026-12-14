@@ -635,6 +635,15 @@ private fun LoginScreen(
     }
     var accountMode by remember { mutableStateOf<Boolean?>(null) }
     var staff by rememberSaveable { mutableStateOf(false) }
+    var professionalActivation by remember { mutableStateOf(false) }
+    var professionalAvailable by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { professionalAvailable=ProfessionalActivationTransport().available() }
+    if(professionalActivation) {
+        Box(Modifier.statusBarsPadding()) {
+            NativeProfessionalActivationPage(back={professionalActivation=false},completed={professionalActivation=false;staff=true})
+        }
+        return
+    }
     if (staff) {
         androidx.activity.compose.BackHandler { staff = false }
         Box(Modifier.statusBarsPadding()) { StaffAgentLogin { staff = false }
@@ -700,6 +709,9 @@ private fun LoginScreen(
         }
         androidx.compose.animation.AnimatedVisibility(visible=more) {
             Column {
+                if(professionalAvailable) TextButton({professionalActivation=true},enabled=!busy,modifier=Modifier.fillMaxWidth()) {
+                    Text("Activer mes accès professionnels")
+                }
                 TextButton({staff=true},enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("Équipe d’assistance") }
                 TextButton({suspended=true},enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("Accès à mon officine suspendu") }
                 if(BuildConfig.DEBUG) TextButton({lab=true},enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("Démonstrations") }
