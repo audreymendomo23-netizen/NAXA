@@ -10,6 +10,9 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.input.key.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -24,6 +27,19 @@ import java.util.Locale
 
 internal data class CounterState(val session: JSONObject?, val draft: JSONObject?)
 
+internal fun expressCandidate(rows: JSONArray, code: String): JSONObject? {
+    if (rows.length() != 1 || code.isBlank()) return null
+    val row = rows.optJSONObject(0) ?: return null
+    return row.takeIf { it.optString("code_barre").trim() == code.trim() &&
+        isNaxaUuid(it.optString("produit_id")) && it.optInt("quantite") > 0 &&
+        it.optLong("prix", -1) >= 0 }
+}
+internal fun counterProductQuantity(draft: JSONObject, product: String): Int {
+    val rows = draft.getJSONArray("vente_lignes")
+    return (0 until rows.length()).map { rows.getJSONObject(it) }
+        .filter { it.optString("produit_id") == product }.sumOf { it.getInt("quantite") }
+}
+
 private fun fcfa(value: Long) = NumberFormat.getIntegerInstance(Locale.FRANCE).format(value) + " FCFA"
 
 @Composable
@@ -32,6 +48,8 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var stage by remember(id) { mutableIntStateOf(0) }
+    var express by remember(id) { mutableStateOf(false) }
+    var scannerInput by remember(id) { mutableStateOf("") }
     var state by remember { mutableStateOf<CounterState?>(null) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -83,6 +101,43 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
             finally { busy = false }
         }
     }
+    fun scanExpress(rawCode: String) {
+        val code = rawCode.trim()
+        val before = state?.draft ?: return
+        if (busy || !express || code.isBlank() || code.length > 512) return
+        busy = true; matches = emptyList(); scannerInput = ""; notice = null
+        var mutationAttempted = false
+        scope.launch {
+            try {
+                val rows = JSONArray(ops.counterCall("caisse_rechercher_produit", JSONObject()
+                    .put("p_pharmacie", ops.scopeId()).put("p_code_barre", code)
+                    .put("p_recherche", JSONObject.NULL)))
+                val product = expressCandidate(rows, code)
+                if (product == null) {
+                    notice = "Code inconnu, ambigu ou stock indisponible. Aucun ajout. Utilisez la recherche manuelle."
+                    return@launch
+                }
+                val sale = before.getString("id")
+                val productId = product.getString("produit_id")
+                val previous = counterProductQuantity(before, productId)
+                mutationAttempted = true
+                ops.counterCall("vente_ajouter_produit", JSONObject().put("p_vente", sale)
+                    .put("p_produit", productId).put("p_quantite", 1))
+                val next = ops.counterState(id)
+                val refreshed = next.draft ?: error("Panier non confirmé")
+                check(refreshed.getString("id") == sale && counterProductQuantity(refreshed, productId) == previous + 1)
+                state = next
+                notice = product.getString("nom") + " · 1 unité ajoutée"
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                if (mutationAttempted) {
+                    state = null
+                    notice = "Ajout non confirmé. Vérifiez la caisse avant de scanner à nouveau."
+                } else notice = "Recherche indisponible. Aucun ajout."
+            } finally { busy = false }
+        }
+    }
     LaunchedEffect(id) { perform() }
     val current = state
     val session = current?.session
@@ -125,7 +180,33 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
                 }
             }
             if (stage==0) {
-                if (!busy) CounterBarcodeCapture { search(it) }
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
+                    FilterChip(selected=!express, enabled=!busy, onClick={ express=false; scannerInput="" },
+                        label={ Text("Ticket classique") })
+                    FilterChip(selected=express, enabled=!busy, onClick={ express=true; matches=emptyList() },
+                        label={ Text("Ticket express") })
+                }
+                if (express) {
+                    Text("Chaque lecture confirmée ajoute une unité au panier. Aucun règlement automatique.")
+                    if (!busy) CounterBarcodeCapture(label="Ticket express · Scanner une boîte", onCode={ scanExpress(it) })
+                    OutlinedTextField(scannerInput, { scannerInput=it.take(512) }, enabled=!busy,
+                        label={ Text("Lecteur de codes-barres · Entrée") }, singleLine=true,
+                        modifier=Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
+                            if (event.key == Key.Enter && event.type == KeyEventType.KeyUp) {
+                                val code=scannerInput; scannerInput=""; scanExpress(code); true
+                            } else false
+                        },
+                        keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
+                        keyboardActions=KeyboardActions(onDone={ val code=scannerInput; scannerInput=""; scanExpress(code) }),
+                        trailingIcon={ IconButton(onClick={ val code=scannerInput; scannerInput=""; scanExpress(code) },
+                            enabled=!busy && scannerInput.isNotBlank()) { Icon(Icons.Rounded.Check,"Ajouter le code lu") } })
+                    for (i in 0 until lines.length()) {
+                        val line=lines.getJSONObject(i)
+                        val product=line.optJSONObject("produits")
+                        Text(product?.optString("nom").orEmpty()+" "+product?.optString("dosage").orEmpty()+
+                            " × "+line.getInt("quantite")+" · "+fcfa(line.getLong("total_ligne")))
+                    }
+                } else if (!busy) CounterBarcodeCapture { search(it) }
                 OutlinedTextField(query, { query = it; matches = emptyList() },Modifier.fillMaxWidth(),singleLine=true,leadingIcon={Icon(Icons.Rounded.Search,null)}, label = { Text("Produit ou référence") }, enabled = !busy)
                 Button({ search() }, modifier=Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy && query.isNotBlank()) { Text("Rechercher") }
                 matches.forEach { product ->

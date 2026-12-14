@@ -77,7 +77,7 @@ internal fun rememberPrescriptionCapture(
 }
 
 @Composable
-internal fun CounterBarcodeCapture(onCode: (String) -> Unit = {}) {
+internal fun CounterBarcodeCapture(label: String = "Comptoir Express · Scanner une boîte", onCode: (String) -> Unit = {}) {
     val context = LocalContext.current
     val activity = context.findActivity()
     val haptic = LocalHapticFeedback.current
@@ -121,7 +121,7 @@ internal fun CounterBarcodeCapture(onCode: (String) -> Unit = {}) {
         ) {
             Icon(Icons.Rounded.QrCodeScanner, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Comptoir Express · Scanner une boîte")
+            Text(label)
         }
         scannedCode?.takeIf { it.isNotBlank() }?.let { code ->
             Surface(color = NaxaCard, shape = MaterialTheme.shapes.medium) {
