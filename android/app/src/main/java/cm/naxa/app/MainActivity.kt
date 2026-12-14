@@ -87,17 +87,15 @@ class MainActivity : ComponentActivity() {
         val notifications = NativeNotificationsRepository(tokenStore)
         val catalogue = CatalogueRepository()
         val pharmacies = PharmacyRepository(this)
-        val ageGate = AgeGateStore(this)
         val fcmRegistration = FcmRegistrationRepository(this, tokenStore)
         setContent {
             NaxaTheme {
                 NaxaRoot(
                     repository, clientHistory, adminDashboard, courierRepository, notifications, catalogue,
-                    pharmacies, ageGate, fcmRegistration,
+                    pharmacies, fcmRegistration,
                     oauthReturn = oauthReturn, consumeOAuth = { oauthReturn = null },
                     openPath = pendingOpenPath,
-                    onOpenPathHandled = { pendingOpenPath = null },
-                    onExit = { finish() }
+                    onOpenPathHandled = { pendingOpenPath = null }
                 )
             }
         }
@@ -151,19 +149,16 @@ private fun NaxaRoot(
     notificationsRepository: NativeNotificationsRepository,
     catalogue: CatalogueRepository,
     pharmacies: PharmacyRepository,
-    ageGate: AgeGateStore,
     fcmRegistration: FcmRegistrationRepository,
     oauthReturn: android.net.Uri?, consumeOAuth: () -> Unit,
     openPath: String?,
-    onOpenPathHandled: () -> Unit,
-    onExit: () -> Unit
+    onOpenPathHandled: () -> Unit
 ) {
     val appContext = LocalContext.current
     var profile by remember { mutableStateOf<NaxaProfile?>(null) }
     var loading by remember { mutableStateOf(true) }
     var signingIn by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var adultDeclared by remember { mutableStateOf(ageGate.isAdultDeclared()) }
     var guestMode by rememberSaveable { mutableStateOf(false) }
     var selectedClientTab by rememberSaveable { mutableIntStateOf(0) }
     var searchPrefill by rememberSaveable { mutableStateOf<String?>(null) }
@@ -232,9 +227,9 @@ private fun NaxaRoot(
             navigationOwner = authenticatedOwner
         }
     }
-    LaunchedEffect(openPath, loading, currentProfile, guestMode, adultDeclared, navigationOwner) {
+    LaunchedEffect(openPath, loading, currentProfile, guestMode, navigationOwner) {
         val path = openPath ?: return@LaunchedEffect
-        if (!adultDeclared || loading || navigationOwner != authenticatedOwner) return@LaunchedEffect
+        if (loading || navigationOwner != authenticatedOwner) return@LaunchedEffect
         if (currentProfile == null && !guestMode) return@LaunchedEffect
         // Keep a valid invitation in memory while the recipient is a visitor.
         // It is resolved only after a verified Client session; never save its token to disk.
@@ -317,15 +312,8 @@ private fun NaxaRoot(
         onOpenPathHandled()
     }
     Surface(Modifier.fillMaxSize(), color = NaxaBackground) {
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(if (!adultDeclared || (!loading && profile == null && !guestMode)) WindowInsetsSides.Horizontal else WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(if (!loading && profile == null && !guestMode) WindowInsetsSides.Horizontal else WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
         when {
-            !adultDeclared -> AgeDeclarationScreen(
-                onConfirm = {
-                    ageGate.declareAdult()
-                    adultDeclared = true
-                },
-                onDecline = onExit
-            )
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = NaxaGreen)
             }
@@ -587,27 +575,6 @@ private fun NaxaRoot(
 }
 
 @Composable
-private fun AgeDeclarationScreen(onConfirm: () -> Unit, onDecline: () -> Unit) {
-    EntryScene(age=true) {
-        Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.tertiary) {
-            Text("18 ans et plus",Modifier.padding(horizontal=16.dp,vertical=8.dp),style=MaterialTheme.typography.labelLarge)
-        }
-        Spacer(Modifier.height(18.dp))
-        Text("Confirmez votre majorité",style=MaterialTheme.typography.headlineLarge,color=NaxaInk)
-        Spacer(Modifier.height(14.dp))
-        Text("L’accès à NAXA+ est réservé aux personnes majeures. Une vérification distincte peut être demandée à la connexion.",
-            style=MaterialTheme.typography.bodyLarge,color=NaxaMuted)
-        Spacer(Modifier.height(28.dp))
-        Button(onClick=onConfirm,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
-            Text("Je confirme avoir 18 ans ou plus")
-        }
-        TextButton(onClick=onDecline,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
-            Text("Je ne suis pas majeur(e)")
-        }
-    }
-}
-
-@Composable
 private fun LoginScreen(
     callback: android.net.Uri?, consume: () -> Unit, authenticated: (NaxaProfile) -> Unit,
     auth: AuthRepository,
@@ -656,6 +623,8 @@ private fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
+    var showTerms by rememberSaveable { mutableStateOf(false) }
+    if (showTerms) NativeTermsSheet(onDismiss = { showTerms = false })
     EntryScene(age=false) {
         Text("Me connecter",style=MaterialTheme.typography.headlineLarge,color=NaxaInk)
         Spacer(Modifier.height(8.dp))
@@ -678,6 +647,7 @@ private fun LoginScreen(
             Text(error, color = MaterialTheme.colorScheme.error)
         }
         TextButton({ accountMode=false },enabled=!busy,modifier=Modifier.align(Alignment.End)) { Text("Mot de passe oublié") }
+        NativeTermsNotice(onOpen = { showTerms = true })
         Button(onClick={ onLogin(email.trim(),password) },
             enabled=!busy && email.contains("@") && password.isNotBlank(),
             modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)) {
