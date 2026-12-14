@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 internal const val NATIVE_TERMS_ASSET = "conditions-utilisation.txt"
 internal const val NATIVE_TERMS_TITLE = "Conditions Générales d'Utilisations"
 internal const val NATIVE_TERMS_NOTICE = "En continuant, j'accepte les "
-internal const val NATIVE_TERMS_VERSION = "1.0-android-presentation-20261214"
+internal const val NATIVE_TERMS_VERSION = "1.1-android-20261214"
 
 // Local trace of a voluntary entry action, never an age claim or an authorization.
 // Account creation and activation continue to persist their own server consent.
