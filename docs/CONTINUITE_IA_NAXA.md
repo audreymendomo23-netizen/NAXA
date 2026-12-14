@@ -1,5 +1,8 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Mandat simultané FISCAL + DRIVE
+Le cahier [Fiscalité & Conformité 360°](FISCALITE_CONFORMITE_360.md) est validé comme direction de construction par le propriétaire. Reprendre pièces et RBAC existants, OCR, PDF, caisse, archives. Pas de clic fiscal normal supplémentaire. Qualité 49420690661 7/7, stockage privé 49420691887 SUCCESS, scan 49420544217 SUCCESS; build 49420544254 : 5/6 (Replay authentifié, transport, compilation, companion, web verts; instrumentation générale rouge, accès visiteur Parapharmacie). Alpha 49420544229 rouge (démarrage émulateur après list-avds). Nouveau chantier fiscal non livré; DRIVE reste à clôturer. Aucun déploiement.
+
 ## 15/12/2026 — Registre consolidé de clôture : DRIVE-01 à DRIVE-12 et dépendances NAXA+
 
 **Règle de statut : 🟢 VERT = preuve vérifiée dans le périmètre et sur la révision citée ; 🟡 JAUNE = construit mais non qualifié, en cours ou couverture incomplète ; 🔴 ROUGE = échec constaté ou prérequis bloquant.** Ne pas transformer un commit, un job en cours/annulé, une recette simulée ou un test physique délégué en preuve fournisseur. Ce registre remplace les états antérieurs contradictoires, sans effacer leur historique.

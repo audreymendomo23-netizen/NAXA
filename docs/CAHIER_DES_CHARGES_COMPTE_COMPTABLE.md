@@ -1,5 +1,8 @@
 # NAXA — Cahier des charges du compte Comptable
 
+## Extension du 15/12/2026 — Fiscalité & Conformité 360°
+Comptable habilité : dossier fiscal par établissement, lecture des pièces existantes, extraction OCR à confirmer, validation fiscale, échéances, classification, factures/avoirs, rapprochement et audit SYSCOHADA. Accès strict compta_scope_autorise. Aucune modification par caisse, aucun accès inter-pharmacie. Voir [cahier fiscal](FISCALITE_CONFORMITE_360.md).
+
 **Version consolidée : 1.0 — 21 octobre 2026**  
 **Périmètre :** poste de travail Comptable (CPT) de l’ERP NAXA.  
 **Dépôt de référence :** `audreymendomo23-netizen/NAXA`, branche `main`.  

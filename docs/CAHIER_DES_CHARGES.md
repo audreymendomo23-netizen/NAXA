@@ -1,5 +1,8 @@
 # NAXA : Cahier des charges v3.7 + prompt associé
 
+## Mandat du 15/12/2026 — Fiscalité & Conformité 360°
+Le périmètre normatif et technique est figé dans [FISCALITE_CONFORMITE_360.md](FISCALITE_CONFORMITE_360.md). Réutiliser les documents administratifs, OCR, RBAC, caisse et archives existants. Aucune régression Ticket Express, zéro clic fiscal additionnel en situation normale. Exécution simultanée avec DRIVE; aucune homologation DGI présumée.
+
 ## Décision prioritaire du 14/12/2026 — Distribution Android directe, sauvegarde Drive mutualisée et clôture IAM intégrale
 
 **Mandat propriétaire :** terminer la qualification IAM et généraliser le pilote à tous les univers avant fusion des correctifs Replay et déploiement des corrections. Ajouter AVANT ce déploiement les deux fonctionnalités transversales suivantes. Interdiction permanente de distribution Google Play Store pour NAXA+ ; l'utilisation des API Google nécessaires à Firebase/Drive n'est pas une distribution Play Store. La seule réserve exclusivement physique du propriétaire ne bloque jamais le vert global : VERT DÉLÉGUÉ NON BLOQUANT, sans fabriquer une preuve de réception. Les erreurs automatisables, défauts fonctionnels, contrôles de droits, sécurité, secrets/configuration manquants, déploiements et migrations non vérifiés restent des réserves techniques. Aucune publication de version non qualifiée.

@@ -1,4 +1,7 @@
 # NAXA ERP — Compte Caissière
+
+## Extension impérative du 15/12/2026 — Facturation invisible à la caisse
+Conserver Ticket Express, scan, panier, encaissement, impression. Calcul fiscal par ligne, identification établissement, numérotation, registre, écritures, archivage et transmission qualifiée sont des traitements internes. Pas de saisie fiscale par la caissière hors information client légalement requise ou anomalie explicite. Pas de NIU fictif, ni ticket présenté comme facture homologuée. Voir [Fiscalité & Conformité 360°](FISCALITE_CONFORMITE_360.md).
 ## Partie 1 : Cahier des charges + Design
 
 Version de travail du 20/10/2026. Document autonome : il ne suppose aucun accès à la maquette ni aux anciens textes.
