@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
+import { normalizeProfessionalTarget, resolveProfessionalTarget } from "@/lib/auth/professional-target";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -40,7 +41,7 @@ export async function accorderAffectationProfessionnelle(formData:FormData){
   const finDate=nature==="urgence"&&fin?doualaDate(fin):null;
 
   if(!uuid.test(pharmacie)
-    ||!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)
+    ||!normalizeProfessionalTarget(username)
     ||!["caisse","gestionnaire_stock","magasinier","responsable","comptable","livreur"].includes(fonction)
     ||(isPharmacie&&(fonction!=="livreur"||pharmacie!==String(activePharmacy)))
     ||!["ordinaire","urgence"].includes(nature)
@@ -51,15 +52,12 @@ export async function accorderAffectationProfessionnelle(formData:FormData){
   }
 
   const db=supabaseAdmin();
-  const {data:matches,error:lookupError}=await db.from("profiles")
-    .select("id,username,actif").ilike("username",username).limit(2);
-  if(lookupError)redirect("/pharmacie/affectations?erreur=recherche");
-  if(!matches||matches.length!==1||matches[0].actif!==true){
-    redirect("/pharmacie/affectations?erreur=cible");
-  }
+  let target:Awaited<ReturnType<typeof resolveProfessionalTarget>>;
+  try{target=await resolveProfessionalTarget(db,username)}catch{redirect("/pharmacie/affectations?erreur=recherche")}
+  if(!target)redirect("/pharmacie/affectations?erreur=cible");
 
   const {data:cumulativeRequest,error:cumulativeError}=await sb.rpc("naxa_request_cumulative_activity",{
-    p_target_profile_id:matches[0].id,
+    p_target_profile_id:target.id,
     p_direction:"SPD_VERS_PHARMACIE",
     p_destination_pharmacy_id:pharmacie,
     p_destination_partner_id:null,
@@ -71,11 +69,11 @@ export async function accorderAffectationProfessionnelle(formData:FormData){
 
   const {error}=fonction==="livreur"
     ?await sb.rpc("naxa_grant_livreur_assignment",{
-      p_target:matches[0].id,p_pharmacie:pharmacie,
+      p_target:target.id,p_pharmacie:pharmacie,
       p_commence_at:debutDate.toISOString(),p_expire_at:finDate?.toISOString()??null,p_motif:motif,
     })
     :await sb.rpc("naxa_grant_professional_assignment",{
-      p_target:matches[0].id,p_pharmacie:pharmacie,p_fonction:fonction,
+      p_target:target.id,p_pharmacie:pharmacie,p_fonction:fonction,
       p_commence_at:debutDate.toISOString(),p_expire_at:finDate?.toISOString()??null,p_motif:motif,
     });
   if(error)redirect("/pharmacie/affectations?erreur=autorisation");
@@ -204,7 +202,7 @@ export async function proposerAccreditationPharmacien(formData:FormData){
   const file=formData.get("justificatif");
 
   if(!uuid.test(pharmacyId)
-    ||!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)
+    ||!normalizeProfessionalTarget(username)
     ||registrationNumber.length<3||registrationNumber.length>100
     ||issuingAuthority.length<2||issuingAuthority.length>180
     ||specialty.length>120
@@ -216,15 +214,12 @@ export async function proposerAccreditationPharmacien(formData:FormData){
   }
 
   const db=supabaseAdmin();
-  const {data:matches,error:lookupError}=await db.from("profiles")
-    .select("id,username,actif").ilike("username",username).limit(2);
-  if(lookupError)redirect("/pharmacie/affectations?erreur=recherche");
-  if(!matches||matches.length!==1||matches[0].actif!==true){
-    redirect("/pharmacie/affectations?erreur=cible");
-  }
+  let target:Awaited<ReturnType<typeof resolveProfessionalTarget>>;
+  try{target=await resolveProfessionalTarget(db,username)}catch{redirect("/pharmacie/affectations?erreur=recherche")}
+  if(!target)redirect("/pharmacie/affectations?erreur=cible");
 
   const extension=file.type==="application/pdf"?"pdf":file.type==="image/png"?"png":"jpg";
-  const storagePath=[auth.user.id,matches[0].id,pharmacyId,randomUUID()+"."+extension].join("/");
+  const storagePath=[auth.user.id,target.id,pharmacyId,randomUUID()+"."+extension].join("/");
   // Upload avec la session du Promoteur : la policy Storage vérifie son réseau,
   // la pharmacie, le compte cible et le type MIME avant tout stockage.
   const {error:uploadError}=await sb.storage.from("naxa-pharmacien-accreditations")
@@ -232,7 +227,7 @@ export async function proposerAccreditationPharmacien(formData:FormData){
   if(uploadError)redirect("/pharmacie/affectations?erreur=accreditation_document");
 
   const {error:proposalError}=await sb.rpc("naxa_proposer_accreditation_pharmacien",{
-    p_target:matches[0].id,
+    p_target:target.id,
     p_pharmacie:pharmacyId,
     p_registration_number:registrationNumber,
     p_issuing_authority:issuingAuthority,
