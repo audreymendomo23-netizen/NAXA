@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) oauthReturn = intent?.data?.takeIf { it.scheme == packageName }
         pendingOpenPath = if (savedInstanceState != null) savedInstanceState.getString("pendingOpenPath")
         else intent?.let(::marketPath)
-        if(intent?.getBooleanExtra("openOfficialUpdate",false)==true){updateRequest++}
+        if(intent?.getBooleanExtra("openOfficialUpdate",false)==true){updateRequest=if(NaxaAppUpdate.consumeDownloadNonce(this,intent))1 else 2}
         val tokenStore = SecureTokenStore(this)
         val repository = AuthRepository(tokenStore)
         val clientHistory = ClientHistoryRepository(tokenStore)
@@ -122,7 +122,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         oauthReturn = intent.data?.takeIf { it.scheme == packageName }
-        if(intent.getBooleanExtra("openOfficialUpdate",false)){updateRequest++;return}
+        if(intent.getBooleanExtra("openOfficialUpdate",false)){
+            val next=(updateRequest/2+1)*2
+            updateRequest=if(NaxaAppUpdate.consumeDownloadNonce(this,intent))next+1 else next
+            return
+        }
         if(oauthReturn==null) pendingOpenPath = marketPath(intent)
     }
 }
