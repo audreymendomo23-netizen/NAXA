@@ -40,6 +40,12 @@ function loadRoute(db) {
   m.require = id => {
     if (id === "next/server") return { NextResponse: { json: (body, opts) => Response.json(body, opts) } };
     if (id === "@/lib/supabase/server") return { supabaseAdmin: () => db };
+    if (id === "@/lib/email/welcome-content") {
+      const source = path.join(base, "src/lib/email/welcome-content.ts");
+      const child = new Module(source, module);
+      child._compile(transformSync(fs.readFileSync(source, "utf8"), { loader: "ts", format: "cjs", target: "node20" }).code, source);
+      return child.exports;
+    }
     throw Error("unexpected module: " + id);
   };
   m._compile(code, name);
@@ -88,4 +94,50 @@ test("email probe is authenticated, non-mutating, and strips secrets on Google r
   global.fetch = async () => Response.json({ sent: false, error: "unauthorized" });
   assert.equal((await GET(new Request(url.replace("?probe=1", ""), auth))).status, 503);
   assert.equal(rpcCalls.length, 1);
+});
+
+test("activation and interactive welcome share one durable key and preserve legal URLs", async t => {
+  const keys = ["CRON_SECRET", "GOOGLE_APPS_SCRIPT_URL", "GOOGLE_APPS_SCRIPT_SECRET", "NAXA_EMAIL_CRON_ENABLED", "NEXT_PUBLIC_SITE_URL"];
+  const old = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  const originalFetch = global.fetch;
+  t.after(() => {
+    for (const k of keys) if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k];
+    global.fetch = originalFetch;
+  });
+  process.env.CRON_SECRET = "test-cron";
+  process.env.GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/test/exec";
+  process.env.GOOGLE_APPS_SCRIPT_SECRET = "test-google";
+  process.env.NAXA_EMAIL_CRON_ENABLED = "true";
+  process.env.NEXT_PUBLIC_SITE_URL = "https://nnaxa.vercel.app";
+  const uid = "12345678-1234-1234-1234-123456789abc";
+  let delivered = 0, finished = 0;
+  const { GET } = loadRoute({
+    auth: { admin: { getUserById: async id => {
+      assert.equal(id, uid);
+      return { data: { user: { id: uid, email: "fixture@example.invalid", email_confirmed_at: "2026-12-14", app_metadata: {}, user_metadata: {} } }, error: null };
+    } } },
+    rpc: async (name, args) => {
+      if (name === "claim_notification_email_outbox") return { data: [], error: null };
+      if (name === "claim_naxa_email_events") return { data: [{ outbox_id: uid, event_key: "account-activated:" + uid, event_type: "account.activated", recipient_email: "fixture@example.invalid", subject: "Activation", text_body: "Activation", attempt_count: 1 }], error: null };
+      if (name === "finish_naxa_email_event") { assert.equal(args.p_success, true); finished++; return { data: true, error: null }; }
+      return { data: 0, error: null };
+    },
+  });
+  global.fetch = async (url, init) => {
+    const p = JSON.parse(init.body);
+    if (!p.to) return Response.json({ sent: false, error: "invalid_request" });
+    assert.equal(p.idempotencyKey, "naxa-welcome-" + uid);
+    assert.ok(p.html.includes("https://naxa-plus.naxa-home.workers.dev/conditions-utilisation"));
+    assert.ok(!p.html.includes("vercel.app"));
+    delivered++;
+    return Response.json({ sent: true, alreadySent: false });
+  };
+  const req = new Request("https://naxa-plus.naxa-home.workers.dev/api/cron/validite", { headers: { Authorization: "Bearer test-cron" } });
+  const res = await GET(req);
+  assert.equal(res.status, 200);
+  assert.equal(delivered, 1);
+  assert.equal(finished, 1);
+  process.env.NAXA_EMAIL_CRON_ENABLED = "false";
+  assert.equal((await GET(req)).status, 503);
+  assert.equal(delivered, 1);
 });
