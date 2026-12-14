@@ -126,9 +126,24 @@ internal fun NativeUpdateNotice(request:Int){
     var progress by remember{mutableIntStateOf(0)}
     var message by remember{mutableStateOf("")}
     var file by remember{mutableStateOf<File?>(null)}
+    suspend fun start(item:NaxaRelease){
+        busy=true;message=""
+        try{
+            val downloaded=file?:NaxaAppUpdate.download(context,item){p->progress=p}
+            file=downloaded
+            NaxaAppUpdate.install(context,item,downloaded)
+            message=if(context.packageManager.canRequestPackageInstalls())"Confirmez l’installation dans Android." else "Autorisez l’installation, revenez puis appuyez sur Installer."
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){file=null;message="Mise à jour non confirmée. Le fichier doit être complet, signé et compatible."}
+        finally{busy=false}
+    }
     LaunchedEffect(request){
-        try{val next=NaxaAppUpdate.latest(context);release=next;visible=next!=null||request>0;file=null;message=if(next==null)"Aucune nouvelle version disponible." else ""}
-        catch(e:CancellationException){throw e}
+        try{
+            val next=NaxaAppUpdate.latest(context)
+            release=next;visible=next!=null||request>0;file=null;message=if(next==null)"Aucune nouvelle version disponible." else ""
+            // Odd requests originate from the user's explicit notification download action.
+            if(next!=null&&request%2==1)start(next)
+        }catch(e:CancellationException){throw e}
         catch(_:Exception){if(request>0){visible=true;message="Vérification momentanément indisponible."}}
     }
     if(visible)AlertDialog(onDismissRequest={if(!busy)visible=false},
@@ -139,17 +154,7 @@ internal fun NativeUpdateNotice(request:Int){
             if(message.isNotBlank())Text(message)
         }},
         confirmButton={release?.let{item->Button(enabled=!busy,onClick={
-            scope.launch{
-                busy=true;message=""
-                try{
-                    val downloaded=file?:NaxaAppUpdate.download(context,item){p->progress=p}
-                    file=downloaded
-                    NaxaAppUpdate.install(context,item,downloaded)
-                    message=if(context.packageManager.canRequestPackageInstalls())"Confirmez l’installation dans Android." else "Autorisez l’installation, revenez puis appuyez sur Installer."
-                }catch(e:CancellationException){throw e}
-                catch(_:Exception){file=null;message="Mise à jour non confirmée. Le fichier doit être complet, signé et compatible."}
-                finally{busy=false}
-            }
+            scope.launch{start(item)}
         }){Text(if(file==null)"Télécharger la mise à jour" else "Installer")}}},
         dismissButton={TextButton({visible=false},enabled=!busy){Text("Plus tard")}})
 }
