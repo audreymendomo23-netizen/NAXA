@@ -16,11 +16,29 @@ class NativeAlphaNavigationTest {
     @Test fun accountRecoveryAndGuestSearch() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(instrumentation)
-        AgeGateStore(instrumentation.targetContext).declareAdult()
+        SecureTokenStore(instrumentation.targetContext).clear()
+        instrumentation.targetContext.getSharedPreferences("naxa_age_declaration", 0).edit().clear().commit()
+        instrumentation.targetContext.getSharedPreferences("naxa_terms_continuation", 0).edit().clear().commit()
         fun visible(label: String) = requireNotNull(device.wait(Until.findObject(By.textContains(label)), 15000)) {
             "Écran attendu introuvable pour $label"
         }
         ActivityScenario.launch(MainActivity::class.java).use {
+            val notice = visible("En continuant, j'accepte les")
+            val signIn = visible("Se connecter")
+            require(notice.visibleBounds.top < signIn.visibleBounds.top) { "CGU must precede the primary action" }
+            require(!device.hasObject(By.textContains("Confirmez votre majorité")))
+            val link = device.findObject(By.text("Conditions Générales d'Utilisations"))
+            if (link != null) link.click() else {
+                val bounds = notice.visibleBounds
+                // Link wraps onto the last line on compact screens; try only within the notice.
+                device.click(bounds.centerX(), bounds.bottom - 8)
+                if (!device.wait(Until.hasObject(By.desc("Fermer les conditions d’utilisation")), 2000))
+                    device.click(bounds.left + bounds.width() * 3 / 4, bounds.centerY())
+            }
+            val close = requireNotNull(device.wait(Until.findObject(By.desc("Fermer les conditions d’utilisation")), 10000))
+            visible("1. Acceptation des conditions")
+            require(!instrumentation.targetContext.getSharedPreferences("naxa_terms_continuation", 0).contains("version"))
+            close.click()
             visible("Créer mon compte").click()
             visible("Nom d’utilisateur")
             visible("Retour à la connexion").click()
@@ -29,6 +47,7 @@ class NativeAlphaNavigationTest {
             visible("Retour à la connexion").click()
             visible("Continuer en visiteur").click()
             visible("Rechercher un médicament")
+            require(instrumentation.targetContext.getSharedPreferences("naxa_terms_continuation", 0).getString("version", null) == NATIVE_TERMS_VERSION)
         }
     }
     @Test fun invitationIntentFromCloudflareSurvivesGuestTransition() {
@@ -36,7 +55,7 @@ class NativeAlphaNavigationTest {
         val context = instrumentation.targetContext
         val device = UiDevice.getInstance(instrumentation)
         SecureTokenStore(context).clear()
-        AgeGateStore(context).declareAdult()
+        context.getSharedPreferences("naxa_age_declaration", 0).edit().clear().commit()
         org.junit.Assume.assumeTrue("Dedicated Cloudflare origin qualification", BuildConfig.NAXA_BASE_URL == "https://naxa-plus.naxa-home.workers.dev")
         val token = "f21d9ad2-9c94-48ed-96bf-27cdb7891788"
         for (kind in listOf("livreur", "personnel-examen")) {
