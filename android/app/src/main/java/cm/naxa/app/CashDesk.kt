@@ -49,6 +49,7 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
     val haptic = LocalHapticFeedback.current
     var stage by remember(id) { mutableIntStateOf(0) }
     var express by remember(id) { mutableStateOf(false) }
+    var paidExpressSale by remember(id) { mutableStateOf<String?>(null) }
     var scannerInput by remember(id) { mutableStateOf("") }
     var state by remember { mutableStateOf<CounterState?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -187,25 +188,15 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
                         label={ Text("Ticket express") })
                 }
                 if (express) {
-                    Text("Chaque lecture confirmée ajoute une unité. Attendez la confirmation avant le scan suivant.")
-                    if (!busy) CounterBarcodeCapture(label="Ticket express · Scanner une boîte", onCode={ scanExpress(it) })
-                    OutlinedTextField(scannerInput, { if(!busy) scannerInput=it.take(512) }, readOnly=busy,
-                        label={ Text("Lecteur de codes-barres · Entrée") }, singleLine=true,
-                        modifier=Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
-                            if ((event.key == Key.Enter || event.key == Key.NumPadEnter) && event.type == KeyEventType.KeyUp) {
-                                val code=scannerInput; scannerInput=""; scanExpress(code); true
-                            } else false
-                        },
-                        keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
-                        keyboardActions=KeyboardActions(onDone={ val code=scannerInput; scannerInput=""; scanExpress(code) }),
-                        trailingIcon={ IconButton(onClick={ val code=scannerInput; scannerInput=""; scanExpress(code) },
-                            enabled=!busy && scannerInput.isNotBlank()) { Icon(Icons.Rounded.Check,"Ajouter le code lu") } })
-                    for (i in 0 until lines.length()) {
-                        val line=lines.getJSONObject(i)
-                        val product=line.optJSONObject("produits")
-                        Text(product?.optString("nom").orEmpty()+" "+product?.optString("dosage").orEmpty()+
-                            " × "+line.getInt("quantite")+" · "+fcfa(line.getLong("total_ligne")))
-                    }
+                    ExpressScanDialog(draft=draft, busy=busy, notice=notice,
+                        onCode={ scanExpress(it) }, onClose={ express=false },
+                        onCheckout={ stage=1 },
+                        onRemove={ productId ->
+                            perform {
+                                ops.counterCall("vente_produit_retirer",JSONObject().put("p_vente",sale).put("p_produit",productId))
+                                "Panier actualisé."
+                            }
+                        })
                 } else if (!busy) CounterBarcodeCapture { search(it) }
                 OutlinedTextField(query, { query = it; matches = emptyList() },Modifier.fillMaxWidth(),singleLine=true,leadingIcon={Icon(Icons.Rounded.Search,null)}, label = { Text("Produit ou référence") }, enabled = !busy)
                 Button({ search() }, modifier=Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy && query.isNotBlank()) { Text("Rechercher") }
@@ -306,6 +297,7 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
                         perform {
                             val result = JSONArray(ops.counterCall("vente_encaisser_finaliser",
                                 JSONObject().put("p_vente", draft.getString("id")).put("p_montant_percu", value))).getJSONObject(0)
+                            if (express) { paidExpressSale=draft.getString("id"); express=false }
                             "Encaissement confirmé · Monnaie " + fcfa(result.getLong("monnaie_rendue"))
                         }
                     }
@@ -313,6 +305,7 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
             }
         }
     }
+    paidExpressSale?.let { sale -> ExpressPaidReceipt(ops,sale,onClose={ paidExpressSale=null }) }
     confirm?.let { label ->
         AlertDialog(onDismissRequest = { confirm = null }, title = { Text(label) },
             confirmButton = { Button({ confirm = null; confirmationAction?.invoke(); confirmationAction = null }) { Text("Confirmer") } },

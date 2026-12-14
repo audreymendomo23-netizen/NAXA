@@ -96,7 +96,7 @@ internal fun JSONObject.clientTicket(id:String, pharmacy:String):ClientTicket {
     return ClientTicket(sale.moneyField("total_net"),rows,manual)
 }
 
-internal class ClientTicketPrint(private val ticket:ClientTicket,private val qr:Bitmap):PrintDocumentAdapter() {
+internal class ClientTicketPrint(private val ticket:ClientTicket,private val qr:Bitmap,private val referenceLabel:String="Code de réservation"):PrintDocumentAdapter() {
     private val ink=Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize=12f }
     private val sheets=ticket.rows.flatMap { (k,v) ->
         val text="$k    $v"
@@ -129,7 +129,7 @@ internal class ClientTicketPrint(private val ticket:ClientTicket,private val qr:
                 canvas.drawText("Total net   "+ticket.total,48f,90f,title)
                 lines.forEachIndexed { row,line -> canvas.drawText(line,48f,122f+row*18,ink) }
                 canvas.drawBitmap(qr,null,Rect(45,668,169,792),null)
-                canvas.drawText("Code de réservation   "+ticket.manual,185f,725f,ink)
+                canvas.drawText(referenceLabel+"   "+ticket.manual,185f,725f,ink)
                 canvas.drawText("Page ${index+1} / ${sheets.size}",185f,750f,ink)
             }
         }
