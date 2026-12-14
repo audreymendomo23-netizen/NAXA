@@ -110,9 +110,12 @@ async function run(env = process.env) {
     browser = await chromium.launch({ headless: true });
     const context = await browser.newContext();
     const page = await context.newPage();
-    await context.addCookies([{
-      name: "naxa-age-status-v2", value: "adult", url: webBase + "/", sameSite: "Lax",
-    }]);
+    // Exercise the ordinary Web entry flow for the synthetic adult Replay fixture.
+    // A cookie alone no longer initializes the Web home; do not seed either
+    // cookie or localStorage or remove any application eligibility check.
+    await page.goto(webBase + "/", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "J’ai 18 ans ou plus", exact: true }).click({ timeout: 30000 });
+    await page.locator("[data-naxa-public-home]").waitFor({ state: "visible", timeout: 30000 });
     const response = await page.goto(webBase + "/connexion?espace=pharmacie&retour="
       + encodeURIComponent(ROLE_PATH), { waitUntil: "domcontentloaded" });
     await page.locator("#username").waitFor({ state: "visible", timeout: 30000 });
