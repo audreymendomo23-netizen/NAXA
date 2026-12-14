@@ -1,5 +1,73 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Registre consolidé de clôture : DRIVE-01 à DRIVE-12 et dépendances NAXA+
+
+**Règle de statut : 🟢 VERT = preuve vérifiée dans le périmètre et sur la révision citée ; 🟡 JAUNE = construit mais non qualifié, en cours ou couverture incomplète ; 🔴 ROUGE = échec constaté ou prérequis bloquant.** Ne pas transformer un commit, un job en cours/annulé, une recette simulée ou un test physique délégué en preuve fournisseur. Ce registre remplace les états antérieurs contradictoires, sans effacer leur historique.
+
+### Corrections nouvelles et décisions
+
+- Audit SQL en lecture seule du projet Replay pwfftcsjyeibxxqhwysw : colonnes exactes de stocks_lots, partner_products, exam_services, exam_staff_assignments, profiles, client_preferences vérifiées. Les trois projections de catalogue existent. Aucun registre/table avec nom factur, invoice ou fiscal dans le schéma public interrogé ; ne pas assimiler un reçu PDF à une facture fiscale et ne pas inventer un contrat fiscal. RLS UPDATE des trois registres contrôlées : stocks soumis aux autorisations métier, produits partenaires soumis aux univers et droits EDIT_PRODUCT/ARCHIVE_PRODUCT, examens soumis aux membres autorisés et paiement confirmé. Pas de contournement service_role pour les données métier ni écrasement de stocks ou écritures comptables.
+- Commit d1808e79df1393de4194755d830b9ac6f7746038 : alternative institutionnelle privée NAXA, réutilisant Supabase serveur existant et moteur AES-GCM. Route garde l'auth JWT, rôle et établissement vérifiés ; backend private sélectionné dans l'interface Android, aucune nouvelle variable Google requise. Dérivation PBKDF2-SHA256 600000 itérations, sel déterministe spécifique type/organisation/opération UUID aléatoire, phrase de récupération institutionnelle distincte (16 caractères minimum, non persistée), archive AAD et vérification SHA. Chemin serveur strict kind/organization/operation.encrypted.json, id égal opération, aucun dossier fourni par le client, bucket exclusivement privé, MIME et taille bornés, aucune URL publique ni écrasement. Les identifiants existants du serveur NAXA sont réutilisés ; le service admin ne sert qu'à la filière d'objets privée, pas à la lecture des registres métier. La route reste désactivée par son garde existant jusqu'à qualification, bucket Production non provisionné. Le Shared Drive antérieur reste optionnel ; aucun achat ni nouveau secret Google imposé.
+- Commit 2450434849f16b2adc0b1bec3294810e0e971b52 : distinction absence/erreur par inventaire exact de l'objet avant download, recette réelle Replay dédiée avec URL épinglée, secrets NAXA_STORAGE_E2E déjà présents, bucket privé créé si absent uniquement dans Replay. Archive et organisation entièrement synthétiques, relecture, idempotence même opération, refus public/anonyme, mauvaise phrase, chemin divergent et nettoyage exact de l'objet. Campagne 49420691887. Aucun accès ou écriture Production. Le bucket de test reste privé ; aucune donnée réelle.
+- Le stockage privé dans le projet NAXA n'est pas une sauvegarde indépendante contre la perte du projet : conserver les sauvegardes centrales indépendantes. Une phrase perdue ne peut pas être retrouvée par le serveur. La restauration transactionnelle des registres n'est pas implémentée par la prévisualisation de différences. Ne pas lancer d'écriture financière ou de stock sans contrat métier, approbation et recette atomique.
+- Le scan historique et courant 49419729948 est **SUCCESS**. Qualité 49419729932 **7/7 SUCCESS**. Ce sont des preuves antérieures aux deux nouveaux commits. Android 49419622199 annulé par révision suivante après démarrage du contrôle instrumenté ; ne vaut pas qualification verte.
+
+### Matrice exhaustive DRIVE-01 à DRIVE-12
+
+| Point | Statut | Preuve / réserve précise |
+|---|---|---|
+| DRIVE-01 — Réutilisation LOYABLE | 🟢 | Sources OwnerDrive/OwnerBackupPanel référencées dans le registre initial ; transport et cryptographie portés ; aucune identité ni archive LOYABLE importée. |
+| DRIVE-02 — Accès multi-univers | 🟡 | Panneaux personnels et responsables construits ; couverture et parcours de chaque rôle non qualifiés intégralement. |
+| DRIVE-03 — OAuth, compte et isolation | 🟡 | drive.file, dossier, permissionId, propriétaire et reprise contrôlés ; Google réel NAXA+ non attesté, stockage institutionnel privé nouveau en recette. |
+| DRIVE-04 — Chiffrement et intégrité | 🟢 | AES-GCM/PBKDF2 personnel, tests de formats et intégrité sur révision Android antérieure compilée/testée ; nouveau coffre institutionnel à qualifier séparément. |
+| DRIVE-05 — Couverture des données | 🟡 | Profil, adresse, index, reçu de caisse et ordonnance originale construits ; autres documents médicaux et factures fiscales non couverts. |
+| DRIVE-06 — Sauvegarde institutionnelle | 🟡 | Catalogues/stock/services, séparation organisation, alternative NAXA privée d1808e79, recette 49420691887 ; audit durable, rétention, couverture et activation Production non qualifiés. |
+| DRIVE-07 — Restauration | 🟡 | Profil/adresse et extraction individuelle, contrôle CAS Replay ajouté a5b4bd3b ; prévisualisation institutionnelle seulement ; rétablissement transactionnel intégral non construit. |
+| DRIVE-08 — Planification, quotas, reprise | 🟡 | WorkManager profil 1/7/30 jours, Keystore, reprise chiffrée avec même ID, réessais/quota ; recette réelle Google, notifications d'erreur OS et planification institutionnelle non closes. |
+| DRIVE-09 — Isolation et cas négatifs | 🟡 | Tests simulés, unitaires et transport antérieurs verts ; dernière instrumentation et restauration authentifiée Replay non terminées. |
+| DRIVE-10 — OAuth Android officiel | 🔴 | Certificat officiel NAXA+ et preuve OAuth manquants ; réutiliser projet/API Google LOYABLE si compatible, pas de nouvelle variable Google par défaut. |
+| DRIVE-11 — Sauvegarde centrale distincte | 🟡 | Séparation des secrets et transactions intégrée, workflows indépendants existants ; aucune preuve nouvelle de restauration centrale intégrale. |
+| DRIVE-12 — Qualification globale | 🔴 | Gate non franchie : CI nouvelle, OAuth réel, restauration métier et couverture contractuelle incomplètes. |
+
+### Registre transversal des réserves actives
+
+| Contrôle | Statut | Preuve / condition de sortie |
+|---|---|---|
+| Qualité générale de la révision 78644088 | 🟢 | 49419729932 7/7. |
+| Qualité du nouveau SHA | 🟡 | 49420690661. |
+| Scan historique et courant | 🟢 | 49419729948 SUCCESS ; cinq faux positifs classés précisément. |
+| Compilation / tests unitaires Android antérieurs | 🟢 | 49415144181 main app SUCCESS. |
+| Transport patient Android antérieur | 🟢 | 49415144181 patient-loopback SUCCESS. |
+| Instrumentation Android nouvelle | 🟡 | 49420544229, ancien échec non remplacé par une preuve de réussite. |
+| Replay authentifié et restauration adresse CAS | 🟡 | 49420544254, a5b4bd3b ; ancien échec avant authentification. |
+| Stockage institutionnel privé | 🟡 | 49420691887 ; pas de provisionnement Production. |
+| Facture fiscale originale | 🔴 | Aucun contrat fiscal identifié dans le schéma Replay audité ; source canonique à identifier et qualifier. |
+| Restauration transactionnelle institutionnelle | 🟡 | Comparaison et aperçu construits, écritures atomiques métier non implémentées. |
+| IAM — qualité/contrats SQL | 🟢 | Laboratoires qualité 49419729932. |
+| IAM — révocation famille B00 | 🔴 | 49403733985, descendant accepté après rejeu ; dépendance de configuration/fournisseur Replay, ne pas affaiblir la recette. |
+| IAM — généralisation activation professionnelle | 🟡 | Pilotes et rattachements construits, qualification intégrale multi-univers restante. |
+| UPDATE — contrat / ledger / laboratoire de signature | 🟢 | Laboratoire synthétique 49405912316 SUCCESS, ledger 49419729932 SUCCESS. |
+| UPDATE — signature APK officielle | 🔴 | 49405912316 official signer gate FAILURE, configuration propriétaire non attestée. |
+| UPDATE — Firebase réel validate_only | 🔴 | 49405912316 FCM FAILURE, binding CI non attesté. |
+| UPDATE — distribution hébergée et notification universelle | 🟡 | Code construit, aucun manifeste/APK officiel qualifié ou diffusion attestée. |
+| Réconciliation Replay / Production | 🟡 | Non déployée, à réaliser seulement après GO. |
+| Test physique propriétaire | 🟢 DÉLÉGUÉ | Non bloquant en tant que test physique uniquement ; pas de preuve d'exécution revendiquée. |
+| Continuité documentaire | 🟢 | Registre actualisé, ne remplace pas les preuves de fonctionnement. |
+
+### Dernier relevé CI direct
+
+- 49419729948 : Full history, branches and archives=completed/success
+- 49419729932 : IAM activation store — disposable PostgreSQL 17=completed/success; Google profile completion — disposable PostgreSQL 17=completed/success; GitHub Actions syntax and expression checks=completed/success; Tests, TypeScript et lint=completed/success; B2 inventory cost — disposable PostgreSQL 17=completed/success; Android release ledger — disposable PostgreSQL 17=completed/success; IAM Support adapter — disposable PostgreSQL 17=completed/success
+- 49420544229 : compile=in_progress/non terminé
+- 49420544254 : NAXA main app · Compose · tests + debug APK=in_progress/non terminé; Payment companion · standard + professional + admin=completed/success; NAXA main app · Android emulator integration=in_progress/non terminé; patient-replay / web-contracts=completed/success; patient-replay / replay-authenticated=in_progress/non terminé; patient-loopback / android-transport=in_progress/non terminé
+- 49420690661 : Google profile completion — disposable PostgreSQL 17=completed/success; GitHub Actions syntax and expression checks=completed/success; B2 inventory cost — disposable PostgreSQL 17=completed/success; IAM Support adapter — disposable PostgreSQL 17=completed/success; Tests, TypeScript et lint=in_progress/non terminé; IAM activation store — disposable PostgreSQL 17=completed/success; Android release ledger — disposable PostgreSQL 17=completed/success
+- 49420691887 : private-storage=completed/success
+- 49405912316 : Firebase real validate-only (no broadcast)=completed/failure; APK signing laboratory (synthetic keys only)=completed/success; Official signer and configuration gate (no publishing)=completed/failure
+- 49403733985 : b00=completed/failure
+
+**Verdict global du chantier DRIVE : 🟡 NON CLÔTURÉ / NON LIVRÉ.** Aucun déploiement Production ni export de données réelles. Il est interdit de déclarer la clôture intégrale tant que les réserves rouges et jaunes contractuelles restent ouvertes. Aucun nouveau secret Google demandé au propriétaire. La destination institutionnelle NAXA privée est une décision d'architecture sans coût Google imposé ; les quotas et la disponibilité du stockage doivent être contrôlés avant mise en service.
+
+
 ## 15/12/2026 — DRIVE : correction des réserves CI et recette réelle de restauration
 
 - Relevé initial : qualité 49415241025 **7/7 SUCCESS**, donc les erreurs TypeScript de 49415144181/web-contracts sur la révision antérieure sont corrigées et ne constituent plus une erreur du SHA qualifié. Android 49415144181 main app Compose/tests/APK, payment companion et patient-loopback SUCCESS. Instrumentation générale, Replay authentifié et alpha FAILURE.
