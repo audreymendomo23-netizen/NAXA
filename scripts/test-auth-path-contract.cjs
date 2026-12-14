@@ -11,17 +11,17 @@ function source(relativePath) {
   return fs.readFileSync(path.join(root, relativePath), "utf8");
 }
 
-test("les quatre parcours résolvent le nom d'utilisateur par égalité exacte", () => {
+test("les parcours et le résolveur partagé résolvent le nom d'utilisateur par égalité exacte", () => {
   const routes = [
     "src/app/api/auth/login/route.ts",
     "src/app/api/auth/username-recognition/route.ts",
     "src/app/api/auth/username-availability/route.ts",
-    "src/app/api/auth/forgot-password/route.ts",
+    "src/lib/auth/recovery-identity.ts",
     "src/app/api/auth/forgot-password/verify/route.ts",
   ];
   for (const route of routes) {
     const content = source(route);
-    assert.match(content, /\.eq\(["']username["'],\s*(?:username|normalized)\)/, route);
+    assert.match(content, /\.eq\(["']username["'],\s*(?:username|normalized|identity)\)/, route);
     assert.doesNotMatch(content, /\.ilike\(["']username["']/, route);
   }
 });
