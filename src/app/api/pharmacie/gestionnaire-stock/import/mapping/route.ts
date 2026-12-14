@@ -78,7 +78,7 @@ export async function POST(request:NextRequest){
     ||headers.length<2||headers.some(h=>h.length>120))return NextResponse.json({error:"Pharmacie ou en-têtes invalides."},{status:400});
   const auth=await authorized(pharmacieId,request);
   if("error" in auth)return auth.error;
-  const ids=headers.map((header,index)=>({id:"col_"+index,header,label:redactExternalText(header)}));
+  const ids=headers.map((header,index)=>({id:"col_"+index,header,label:/(client|patient|telephone|phone|email|adresse|prescrip|assure|customer|naissance|ordonnance|identite)/i.test(header.normalize("NFD").replace(/[\u0300-\u036f]/g,""))?"[donnée privée masquée]":redactExternalText(header)}));
   const safeSamples=samples.filter((row):row is Record<string,unknown>=>Boolean(row)&&typeof row==="object"&&!Array.isArray(row))
     .map(row=>Object.fromEntries(ids.map(({id,header})=>{
       const key=header.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();

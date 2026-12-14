@@ -34,7 +34,7 @@ internal data class NativeStockItem(
     val location: String?
 )
 
-internal class NativeStockRepository(private val auth: AuthRepository) {
+internal class NativeStockRepository(internal val auth: AuthRepository) {
     private val http = OkHttpClient.Builder().callTimeout(24, TimeUnit.SECONDS).build()
 
     suspend fun page(pharmacyId: String, offset: Int): List<NativeStockItem> = withContext(Dispatchers.IO) {
@@ -92,6 +92,12 @@ internal fun NativeStockScreen(repository: NativeStockRepository, pharmacyId: St
     var query by rememberSaveable(pharmacyId) { mutableStateOf("") }
     var selectedId by rememberSaveable(pharmacyId) { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
+    var importOpen by remember(pharmacyId) { mutableStateOf(false) }
+    if(importOpen){
+        androidx.activity.compose.BackHandler { importOpen=false }
+        NativeStockImport(repository.auth,pharmacyId,onBack={importOpen=false;retry++},onImported={retry++})
+        return
+    }
     var rows by remember { mutableStateOf<List<NativeStockItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -126,6 +132,7 @@ internal fun NativeStockScreen(repository: NativeStockRepository, pharmacyId: St
                         Column(Modifier.weight(1f)) { WorkHeadline("Stock de l’officine","Page "+(page+1)) }
                         FilledTonalIconButton({ retry++ },enabled=!loading) { Icon(Icons.Rounded.Refresh,"Actualiser") }
                     }
+                    OutlinedButton({importOpen=true},modifier=Modifier.fillMaxWidth()){Text("Importer un fichier de stock")}
                     WorkStockOverview(labels,active) { status=it; selectedId=null }
                     OutlinedTextField(
                         value = query, onValueChange = { query = it },

@@ -48,6 +48,12 @@ Le rapport distingue **Fait / Preuves / Écart avant-après / Reste bloquant / P
 
 **Règle de reprise obligatoire :** pour chaque nouvelle demande de poursuite, commencer par ce mandat, le dernier registre de clôture et les preuves réelles, puis effectuer les actions utiles plutôt que répéter la stratégie. La finalité est de terminer NAXA+ sans dérive fonctionnelle, sans pertes de travail et sans faux verts.
 
+## 14 décembre 2026 · BULK IA — import intelligent Android natif et recette
+
+- Après b6c2d889 : accès gestionnaire de stock natif → Importer un fichier de stock → sélecteur Android OpenDocument → analyse locale XLSX/CSV/TSV bornée → choix de feuille → correspondances modifiables via mapping Gemini/Groq/local → prévisualisation via moteur commun importStock (conversion, rapprochement, contradictions) → suggestions IA à sélectionner explicitement → confirmation de l'instantané → route apply existante, contrôle serveur et RPC stock transactionnel inchangés.
+- Nouveau endpoint preview exclusivement Bearer vérifié, profil actif, IMPORT_STOCK et périmètre pharmacie. Aucune mutation dans preview; limite de corps, colonnes, lignes, catalogue et coût de rapprochement. Aucun envoi externe du fichier brut; mapping par types et match par références. L'analyse locale protège contre expansion ZIP/XML externe; XLS ancien, encodage non UTF8 et calendrier Excel 1904 explicitement refusés, limite 8 Mo/5000 lignes/80 colonnes et réponse JSON 4 Mo; l'import Web reste disponible pour les fichiers hors limites. Les candidats manuels sont limités à 30 (signalement Web si davantage). Ces différences empêchent de déclarer la parité absolue avec le Web.
+- Tests de moteur preview et parser CSV ajoutés; campagnes CI à confirmer. La première CI 3f6a660 a échoué sur un test de signature authorized(pharmacieId) historique, corrigé par b6c2d889, pas par neutralisation du contrôle. Gitleaks 49220742357 PASS. Sonde publique 91535 /api/cron/ai/probe HTTP 404 : nouveau déploiement non attesté, ne pas transmettre le secret Vault. Aucun envoi métier ni écriture Production.
+
 ## 14 décembre 2026 · BULK IA — raccordements complémentaires
 
 - Après 6d61a34fa33e82fd029123b40d7afb7d1655fe7b : centre examens, suggestion administrative sur consentement à partir de tranches de comptes uniquement (minimum 10 rendez-vous), quatre réponses prédéfinies, aucune décision externe ni donnée médicale; synthèse et confirmation des rappels restent déterministes. Parcours web relié et journal existant conservé.
