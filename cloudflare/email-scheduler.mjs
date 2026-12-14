@@ -26,6 +26,18 @@ export async function runEmailSchedule(handler, event, env, ctx, logger = consol
     if (response.status !== 200 || !summary.contractReady || !summary.gatewayReady || !summary.databaseReady || body?.ok !== true) {
       throw new Error("NAXA email probe: readiness failed");
     }
+    if (env.NAXA_EMAIL_CANARY_ENABLED === "true" && env.NAXA_EMAIL_CRON_ENABLED === "false" &&
+        Date.now() < Date.parse("2026-12-16T00:00:00Z")) {
+      const canary = await handler.fetch(new Request(endpoint + "?canary=1", {
+        method: "GET", headers: { Authorization: "Bearer " + env.CRON_SECRET }, redirect: "manual",
+      }), env, ctx);
+      const result = await canary.json().catch(() => null);
+      const proof = { mode: "canary", httpStatus: canary.status,
+        accepted: result?.contract === "naxa-email-worker-v2" && result?.mode === "canary" && result?.ok === true && result?.accepted === true,
+        alreadySent: result?.alreadySent === true };
+      logger.log("NAXA email canary", JSON.stringify(proof));
+      if (canary.status !== 200 || !proof.accepted) throw new Error("NAXA email canary: acceptance failed");
+    }
     return summary;
   }
   const counters = ["claimed", "sent", "retried", "dead"];
