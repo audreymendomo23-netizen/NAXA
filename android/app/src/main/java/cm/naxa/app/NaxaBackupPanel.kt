@@ -39,6 +39,7 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
     },addressSnapshot=if(client){{ validateSession();ops.address().also{validateSession()} }}else null,
     addressCurrent=if(client){{ validateSession();ops.backupAddressForRestore().also{validateSession()} }}else null,
     restoreAddress=if(client){{expected,archived->validateSession();ops.restoreBackupAddress(expected,archived)}}else null,
+    indexSnapshot=if(client){{medical,financial->validateSession();ops.backupPersonalIndex(medical,financial).also{validateSession()}}}else null,
     restoreNames=if(client){
         {first:String,last:String->ops.rename(first,last)}
     }else null)
@@ -47,7 +48,8 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
 @Composable
 internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspend ()->JSONObject,
     restoreNames:(suspend (String,String)->Unit)?=null,addressSnapshot:(suspend ()->JSONObject)?=null,
-    addressCurrent:(suspend ()->JSONObject)?=null,restoreAddress:(suspend (JSONObject,JSONObject)->Unit)?=null){
+    addressCurrent:(suspend ()->JSONObject)?=null,restoreAddress:(suspend (JSONObject,JSONObject)->Unit)?=null,
+    indexSnapshot:(suspend (Boolean,Boolean)->JSONObject)?=null){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val drive=remember(owner){NaxaBackupDriveClient(owner)}
@@ -63,6 +65,8 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
     var selected by remember(owner){mutableStateOf<String?>(null)}
     var last by remember(owner){mutableStateOf("")}
     var includeAddress by remember(owner,addressSnapshot!=null){mutableStateOf(false)}
+    var includeMedicalIndex by remember(owner,indexSnapshot!=null){mutableStateOf(false)}
+    var includeFinancialIndex by remember(owner,indexSnapshot!=null){mutableStateOf(false)}
     var addressBefore by remember(owner,selected){mutableStateOf<JSONObject?>(null)}
     fun run(block:suspend ()->Unit){
         if(busy||pending)return
@@ -99,7 +103,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
         TextButton(::leave,enabled=!busy&&!pending){Text("Retour")}
         Text("Sauvegarde et synchronisation",style=MaterialTheme.typography.headlineSmall)
         Text("Google Drive · Profil personnel")
-        Text("Les archives sont chiffrées avec votre phrase secrète. Profil personnel et, pour le client, adresse de livraison sur consentement distinct. Aucun document médical, registre métier, GPS ou accès n’est inclus.")
+        Text("Les archives sont chiffrées avec votre phrase secrète. Profil personnel et options client sur consentement distinct : adresse, index récent des dossiers et crédits. Aucun contenu médical, facture PDF, registre métier, GPS ou accès n’est inclus.")
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(token==null)Button(enabled=!busy&&!pending,onClick={run{
             live()
@@ -128,6 +132,17 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                 Text("Inclure mon adresse de livraison (facultatif)",Modifier.weight(1f))
                 Checkbox(checked=includeAddress,onCheckedChange={includeAddress=it},enabled=!busy)
             }
+            if(indexSnapshot!=null){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    Text("Inclure les références de mes ordonnances et résultats (sensibles)",Modifier.weight(1f))
+                    Checkbox(checked=includeMedicalIndex,onCheckedChange={includeMedicalIndex=it},enabled=!busy)
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    Text("Inclure les références de mes demandes de crédit",Modifier.weight(1f))
+                    Checkbox(checked=includeFinancialIndex,onCheckedChange={includeFinancialIndex=it},enabled=!busy)
+                }
+                Text("Index de 30 entrées par rubrique maximum, identifiants et statuts seulement. Consultation, pas restauration de transactions.")
+            }
             OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Phrase secrète de sauvegarde")},visualTransformation=PasswordVisualTransformation())
             OutlinedTextField(confirm,{confirm=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Confirmer la phrase secrète")},visualTransformation=PasswordVisualTransformation())
             Button(enabled=!busy&&password.length>=12&&password==confirm,onClick={
@@ -135,7 +150,8 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                 run{
                     val profile=live()
                     val address=if(includeAddress)requireNotNull(addressSnapshot).invoke() else null
-                    val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(profile,owner,address),p)}
+                    val index=if(includeMedicalIndex||includeFinancialIndex)requireNotNull(indexSnapshot).invoke(includeMedicalIndex,includeFinancialIndex) else null
+                    val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(profile,owner,address,index),p)}
                     live()
                     last=withContext(Dispatchers.IO){drive.put(access,archive)}
                     files=withContext(Dispatchers.IO){drive.list(access)}
@@ -159,6 +175,15 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             preview?.let{archive->
                 Text("Archive vérifiée · "+archive.getString("created_at"))
                 Text("Le compte et le format de l’archive correspondent. Pour préserver les données synchronisées, aucune restauration automatique ne remplace les données serveur.")
+                if(archive.has("personal_index")&&indexSnapshot!=null){
+                    val index=archive.getJSONObject("personal_index")
+                    val labels=mapOf("prescriptions" to "Ordonnances","exam_results" to "Résultats d’examens","credit_requests" to "Demandes de crédit")
+                    labels.forEach{(name,label)->if(index.has(name)){
+                        val section=index.getJSONObject(name)
+                        Text(label+" : "+section.getJSONArray("rows").length()+" référence(s)"+if(section.getBoolean("more_available"))" (index partiel)" else "")
+                    }}
+                    Text("Index informatif uniquement. Les documents, factures et transactions ne sont pas restaurés.")
+                }
                 if(archive.has("delivery_address")&&addressSnapshot!=null){
                     val address=archive.getJSONObject("delivery_address")
                     Text("Adresse de livraison sauvegardée")

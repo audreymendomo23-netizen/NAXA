@@ -65,6 +65,20 @@ class NaxaUpdateBackupTest {
         assertTrue(runCatching{NaxaPersonalArchive.seal(expanded,phrase)}.isFailure)
         assertTrue(runCatching{NaxaPersonalArchive.snapshot(profile,owner,JSONObject().put("adresse_defaut","x".repeat(201)))}.isFailure)
     }
+    @Test fun indexIsOptInBoundedAndRejectsInjectedContent(){
+        val profile=JSONObject().put("id",owner)
+        val row=JSONObject().put("id",owner).put("statut","active").put("secret","excluded")
+        val index=JSONObject().put("credit_requests",NaxaBackupIndex.section("credit_requests",listOf(row)))
+        val archive=NaxaPersonalArchive.snapshot(profile,owner,index=index)
+        assertEquals(3,archive.getInt("format"))
+        assertFalse(archive.toString().contains("excluded"))
+        val phrase="synthetic passphrase 123"
+        assertEquals(3,NaxaPersonalArchive.open(NaxaPersonalArchive.seal(archive,phrase),phrase).getInt("format"))
+        index.getJSONObject("credit_requests").getJSONArray("rows").getJSONObject(0).put("document","injection")
+        assertTrue(runCatching{NaxaPersonalArchive.seal(archive,phrase)}.isFailure)
+        val invalid=JSONObject().put("prescriptions",NaxaBackupIndex.section("prescriptions",listOf(row)))
+        assertTrue(runCatching{NaxaBackupIndex.validate(invalid)}.isFailure)
+    }
     @Test fun restoreAddressRejectsUnexpectedFieldsAndBlankAddresses(){
         val row=JSONObject().put("adresse_defaut"," Rue test ").put("ville_defaut","Douala").put("quartier","").put("repere_defaut","")
         assertEquals("Rue test",backupAddressFields(row).getString("adresse_defaut"))

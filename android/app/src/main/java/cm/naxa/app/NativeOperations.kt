@@ -192,6 +192,23 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
             "user_id" to "eq."+scopeId()).singleOrNull() ?: JSONObject()
     }
 
+    suspend fun backupPersonalIndex(medical:Boolean,financial:Boolean):JSONObject {
+        checkPatient()
+        require(profile.activeWorkspace=="client" && profile.effectiveRole=="client")
+        require(medical||financial)
+        val index=JSONObject()
+        if(medical){
+            index.put("prescriptions",NaxaBackupIndex.section("prescriptions",read(Register.SCRIPTS,0)))
+            index.put("exam_results",NaxaBackupIndex.section("exam_results",read(Register.RESULTS,0)))
+        }
+        if(financial){
+            val rows=lookup("client_credit_requests","id,statut","client_id" to "eq."+profile.userId,
+                "origine" to "in.(marketplace,caisse)","order" to "created_at.desc,id.desc","limit" to "31")
+            index.put("credit_requests",NaxaBackupIndex.section("credit_requests",rows))
+        }
+        return NaxaBackupIndex.validate(index)
+    }
+
     suspend fun backupAddressForRestore(): JSONObject {
         checkPatient()
         require(profile.activeWorkspace=="client" && profile.effectiveRole=="client")

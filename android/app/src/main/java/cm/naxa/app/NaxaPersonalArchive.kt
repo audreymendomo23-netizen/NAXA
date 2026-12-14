@@ -39,6 +39,17 @@ internal object NaxaPersonalArchive {
            require(address.keys().asSequence().toSet()==addressLimits.keys)
            addressLimits.forEach{(field,limit)->require(address.get(field) is String && address.getString(field).length<=limit)}
        }
+       3 -> {
+           val optional=if(x.has("delivery_address"))setOf("delivery_address") else emptySet()
+           require(x.keys().asSequence().toSet()==baseKeys+optional+"personal_index")
+           require(x.getString("coverage")==if(optional.isEmpty())"personal_profile_and_index" else "personal_profile_address_and_index")
+           if(x.has("delivery_address")){
+               val address=x.getJSONObject("delivery_address")
+               require(address.keys().asSequence().toSet()==addressLimits.keys)
+               addressLimits.forEach{(field,limit)->require(address.get(field) is String && address.getString(field).length<=limit)}
+           }
+           NaxaBackupIndex.validate(x.getJSONObject("personal_index"))
+       }
        else -> error("Unsupported archive format")
    }
    val owner=x.getString("owner")
@@ -49,7 +60,7 @@ internal object NaxaPersonalArchive {
    java.time.Instant.parse(x.getString("created_at"))
    return x
  }
- fun snapshot(profile:JSONObject,owner:String,address:JSONObject?=null):JSONObject {
+ fun snapshot(profile:JSONObject,owner:String,address:JSONObject?=null,index:JSONObject?=null):JSONObject {
    require(profile.getString("id")==owner)
    val records=JSONObject()
    allowed.forEach{field->if(profile.has(field))records.put(field,profile.get(field))}
@@ -57,6 +68,10 @@ internal object NaxaPersonalArchive {
        .put("coverage",if(address==null)"personal_profile_only" else "personal_profile_and_delivery_address")
        .put("owner",owner).put("created_at",java.time.Instant.now().toString()).put("records",records)
    if(address!=null)document.put("delivery_address",safeAddress(address))
+   if(index!=null){
+       document.put("format",3).put("coverage",if(address==null)"personal_profile_and_index" else "personal_profile_address_and_index")
+           .put("personal_index",NaxaBackupIndex.validate(index))
+   }
    return valid(document)
  }
  fun verifyOwner(x:JSONObject,owner:String):JSONObject=valid(x).also{require(it.getString("owner")==owner)}
