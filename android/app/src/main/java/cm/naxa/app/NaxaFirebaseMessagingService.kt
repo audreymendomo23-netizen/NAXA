@@ -39,10 +39,12 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
         val path = data["url"]?.takeIf { it.startsWith("/") && !it.startsWith("//") && !it.contains("://") } ?: "/notifications"
         val tag = data["tag"]?.take(120) ?: "naxa-fcm"
         val manager = getSystemService(NotificationManager::class.java)
+        val channel = pushChannelId(data["category"])
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(NotificationChannel(
-                CHANNEL, "Alertes et rappels NAXA", NotificationManager.IMPORTANCE_HIGH
-            ).apply { description = "Alertes et rappels envoyés par NAXA." })
+                channel, pushChannelLabel(channel), if (channel == "naxa_fcm_general") NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_HIGH
+            ).apply { description = "Notifications NAXA par catégorie." })
+            if (manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) return
         }
         val open = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -53,7 +55,7 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(this, CHANNEL)
+            Notification.Builder(this, channel)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
@@ -67,9 +69,26 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
     companion object {
         const val PREFS = "naxa_firebase"
         const val TOKEN_KEY = "fcm_token"
-        private const val CHANNEL = "naxa_fcm_alerts"
     }
 }
 
 internal fun acceptPush(owner:String?, session:String?, recipient:String?, permitted:Boolean) =
     permitted && !owner.isNullOrBlank() && owner == session && owner == recipient
+
+internal fun pushChannelId(category: String?) = when (category) {
+    "call" -> "naxa_fcm_calls"
+    "message" -> "naxa_fcm_messages"
+    "reminder" -> "naxa_fcm_reminders"
+    "delivery" -> "naxa_fcm_delivery"
+    "reservation", "billing", "availability", "general" -> "naxa_fcm_general"
+    else -> "naxa_fcm_alerts" // compatibility with earlier server versions
+}
+
+private fun pushChannelLabel(id: String) = when (id) {
+    "naxa_fcm_calls" -> "Appels NAXA"
+    "naxa_fcm_messages" -> "Messages NAXA"
+    "naxa_fcm_reminders" -> "Rappels NAXA"
+    "naxa_fcm_delivery" -> "Livraisons NAXA"
+    "naxa_fcm_general" -> "Autres notifications NAXA"
+    else -> "Alertes et rappels NAXA"
+}

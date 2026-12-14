@@ -47,3 +47,16 @@ test("Existing preferences suppress optional push only, never critical or unrela
   assert.equal(notificationAllowed("message",null),true);
   assert.equal(notificationAllowed("reservation",{notif_reservations:true}),true);
 });
+
+test("Legacy Web queue delegates only when the scoped phone queue covers the same event", () => {
+  const route = fs.readFileSync("src/app/api/cron/posologie/route.ts","utf8");
+  const migration = fs.readFileSync("supabase/migrations/20261214040000_naxa_notification_phone_canonical_coverage.sql","utf8");
+  assert.match(route, /coveredIds\.has\(item\.outbox_id\)/);
+  assert.match(route, /delegated_to_phone_outbox/);
+  assert.match(migration, /p\.recipient_user_id=l\.recipient_id/);
+  assert.match(migration, /p\.notification_id=case/);
+  assert.match(migration, /from public,anon,authenticated/);
+  const message = fs.readFileSync("src/app/api/messages/push/route.ts","utf8");
+  assert.match(message, /mode: "scheduled"/);
+  assert.doesNotMatch(message, /sendFcmToUser|sendNotification\(/);
+});

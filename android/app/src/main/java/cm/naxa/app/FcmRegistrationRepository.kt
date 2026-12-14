@@ -61,7 +61,7 @@ class FcmRegistrationRepository(context: Context, private val tokenStore: Secure
     suspend fun unregisterCurrentDevice() = lock.withLock { withContext(Dispatchers.IO) {
         prefs.edit().remove("owner").apply()
         val manager = appContext.getSystemService(NotificationManager::class.java)
-        manager.activeNotifications.filter { it.notification.channelId == "naxa_fcm_alerts" }
+        manager.activeNotifications.filter { it.notification.channelId.startsWith("naxa_fcm_") }
             .forEach { manager.cancel(it.tag, it.id) }
         val token = prefs.getString(NaxaFirebaseMessagingService.TOKEN_KEY, null)
         if (!token.isNullOrBlank()) {

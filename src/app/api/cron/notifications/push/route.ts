@@ -126,7 +126,7 @@ export async function GET(request: Request) {
           body: policy.body,
           url: "/notifications",
           tag: "naxa-notification-" + item.notification_id,
-          priority: policy.priority, ttlSeconds: policy.ttlSeconds,
+          priority: policy.priority, ttlSeconds: policy.ttlSeconds, category: policy.category,
         });
         fcmSent += result.sent;
         if (result.sent > 0) {

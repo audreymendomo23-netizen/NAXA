@@ -43,7 +43,7 @@ export async function GET(request: Request) {
   const authorization = request.headers.get("authorization") ?? "";
   const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
   if (!bearer) {
-    return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
+    return NextResponse.json({ error: "Non autorisé", contract: "naxa-posology-v2" }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
 
   let db: ReturnType<typeof supabaseAdmin>;
@@ -80,11 +80,24 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Configuration Push serveur incomplète" }, { status: 503 });
   }
 
-  webpush.setVapidDetails(
-    process.env.NAXA_VAPID_SUBJECT || "mailto:naxa.home@gmail.com",
-    publicKey,
-    privateKey,
-  );
+  try {
+    webpush.setVapidDetails(process.env.NAXA_VAPID_SUBJECT || "mailto:naxa.home@gmail.com", publicKey, privateKey);
+  } catch {
+    return NextResponse.json({ error: "Configuration Web Push invalide" }, { status: 503 });
+  }
+  // A probe checks configuration without claiming or updating any reminder.
+  if (new URL(request.url).searchParams.get("probe") === "1") {
+    const [schedules, reminders, outbox] = await Promise.all([
+      db.from("naxa_posologie_schedules").select("id", { head: true }).limit(1),
+      db.from("suivi_reminders").select("id", { head: true }).limit(1),
+      db.rpc("naxa_notification_phone_covered", { p_outbox_ids: [] }),
+    ]);
+    const databaseReady = !schedules.error && !reminders.error;
+    const dedupReady = !outbox.error;
+    return NextResponse.json({ ok: databaseReady && dedupReady, mode: "probe", production: isNotificationProduction(),
+      webPushConfigured: true, databaseReady, dedupReady },
+      { status: databaseReady && dedupReady ? 200 : 503, headers: { "Cache-Control": "no-store" } });
+  }
   const { data, error } = await db
     .from("naxa_posologie_schedules")
     .select("id,user_id,heures,timezone,last_notified_key")
@@ -652,6 +665,8 @@ export async function GET(request: Request) {
   let notificationPushSent = 0;
   let notificationPushFailed = 0;
   let notificationPushSuppressed = 0;
+  let notificationPushDelegated = 0;
+  let notificationPushDedupReady = false;
   const { data: outboxItems, error: outboxError } = await db
     .rpc("claim_naxa_notification_push_outbox", { p_batch_size: 500 });
 
@@ -667,8 +682,33 @@ export async function GET(request: Request) {
   } else {
     notificationPushChecked = outboxItems?.length ?? 0;
     const outboxSubscriptions = new Map<string, any[]>();
+    const coveredIds = new Set<string>();
+    let coverageReadFailed = false;
+    if (outboxItems?.length) {
+      const { data: covered, error: coverageError } = await db.rpc("naxa_notification_phone_covered", {
+        p_outbox_ids: outboxItems.map((item: { outbox_id: string }) => item.outbox_id),
+      });
+      if (!coverageError) {
+        notificationPushDedupReady = true;
+        for (const row of covered ?? []) coveredIds.add(row.outbox_id);
+      } else if (!["PGRST202", "42883"].includes(coverageError.code ?? "")) {
+        coverageReadFailed = true;
+      }
+      // A missing migration retains the historical Web path until it is installed.
+      // Other lookup failures retry, rather than risking double sends.
+    }
     for (const item of outboxItems ?? []) {
       const outboxRetryState = Number(item.attempts) >= 12 ? "failed" : "pending";
+      if (coverageReadFailed || coveredIds.has(item.outbox_id)) {
+        const { error: updateError } = await db.from("naxa_notification_push_outbox").update({
+          state: coverageReadFailed ? outboxRetryState : "sent", locked_at: null,
+          last_error: coverageReadFailed ? "phone_coverage_read_failed" : "delegated_to_phone_outbox",
+          updated_at: new Date().toISOString(),
+        }).eq("id", item.outbox_id).eq("state", "processing");
+        if (coverageReadFailed || updateError) { failed++; notificationPushFailed++; }
+        else notificationPushDelegated++;
+        continue;
+      }
       if (notificationHasPreference(item.notification_type)) {
         const { data: prefs, error: prefError } = await db.from("client_preferences")
           .select("notif_messages,notif_reservations").eq("user_id", item.recipient_id).maybeSingle();
@@ -797,6 +837,8 @@ export async function GET(request: Request) {
     notificationPushSent,
     notificationPushFailed,
     notificationPushSuppressed,
+    notificationPushDelegated,
+    notificationPushDedupReady,
     homeServiceAvailable,
     notificationPushAvailable,
     at: now.toISOString(),

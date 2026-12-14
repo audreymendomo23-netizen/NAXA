@@ -1,7 +1,7 @@
 import { createSign } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-type FcmPayload = { title: string; body: string; url: string; tag: string; priority?: "HIGH" | "NORMAL"; ttlSeconds?: number; };
+type FcmPayload = { title: string; body: string; url: string; tag: string; priority?: "HIGH" | "NORMAL"; ttlSeconds?: number; category?: string; };
 type ServiceAccount = { project_id?: string; client_email?: string; private_key?: string; token_uri?: string; };
 let cachedAccessToken: { value: string; expiresAt: number } | null = null;
 
@@ -94,7 +94,7 @@ export async function sendFcmToUser(db: SupabaseClient, userId: string, payload:
         headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
         body: JSON.stringify({ message: {
           token: row.token,
-          data: { recipient: userId, title: payload.title, body: payload.body, url: payload.url, tag: payload.tag },
+          data: { recipient: userId, title: payload.title, body: payload.body, url: payload.url, tag: payload.tag, category: payload.category ?? "general" },
           android: { priority: payload.priority ?? "HIGH", ttl: String(Math.max(0, Math.min(3600, Math.trunc(payload.ttlSeconds ?? 300)))) + "s" },
         } }),
         cache: "no-store",
