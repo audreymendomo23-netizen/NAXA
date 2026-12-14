@@ -23,3 +23,13 @@ targetRules = ["jwt"]
 regexTarget = "secret"
 paths = ['(^|/)wrangler\.jsonc$']
 regexes = ['^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVvdXd0dXVzbnN1eGFlanN4a25mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEwNjkwMDEsImV4cCI6MjEwNjY0NTAwMX0\.ZIONzwDMtGaeIfkpkhrHCRR8BIknQC5OFoEYxu9FUeY$']
+
+# Fixed invitation UUID used only by the four public synthetic test harnesses.
+# Exact value plus exact path plus rule; any other credential still fails.
+[[allowlists]]
+description = "Deterministic invitation fixture UUID, not an authentication credential"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ['(^|/)\.github/workflows/naxa-cloudflare-guarded-email-deploy\.yml$', '(^|/)scripts/test-cloudflare-email-scheduler\.cjs$', '(^|/)android/app/src/androidTest/java/cm/naxa/app/NativeAlphaNavigationTest\.kt$', '(^|/)android/app/src/test/java/cm/naxa/app/NaxaNativeDeepLinksTest\.kt$']
+regexes = ['^f21d9ad2-9c94-48ed-96bf-27cdb7891788$']
