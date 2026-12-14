@@ -171,5 +171,7 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
         run: |
-          export FIREBASE_PROJECT_ID="$(node -p 'JSON.parse(require("fs").readFileSync("wrangler.jsonc","utf8")).vars.FIREBASE_PROJECT_ID')"
+          set -euo pipefail
+          FIREBASE_PROJECT_ID="$(node -p 'JSON.parse(require("fs").readFileSync("wrangler.jsonc","utf8")).vars.FIREBASE_PROJECT_ID')"
+          export FIREBASE_PROJECT_ID
           node --experimental-strip-types --input-type=module -e 'import {fcmConfigurationReason,sendAndroidReleaseHint} from "./src/lib/firebase/fcm.ts"; const reason=fcmConfigurationReason(); console.log("FCM_CONFIG="+reason); if(reason!=="ready" || !process.env.FIREBASE_PROJECT_ID || !(await sendAndroidReleaseHint(7,true))) process.exit(1); console.log("NAXA_PUBLIC_RELEASE_FCM_VALIDATE_ONLY_PASS");'
