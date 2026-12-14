@@ -25,6 +25,9 @@ class NativePatientMapRenderTest {
     @Test fun consentRenderAndHideRealMap() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(instrumentation)
+        device.wakeUp()
+        device.executeShellCommand("wm dismiss-keyguard")
+        device.waitForIdle()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val markerColor = AtomicInteger()
             val ringOffset = AtomicInteger()
@@ -35,7 +38,7 @@ class NativePatientMapRenderTest {
                     NativePatientDeliveryMap(4.05, 9.7, "lab-map")
                 }
             }
-            assertTrue(device.wait(Until.hasObject(By.text("Afficher la carte dans NAXA")), 20000))
+            assertTrue("Consentement cartographique visible après démarrage",device.wait(Until.hasObject(By.text("Afficher la carte dans NAXA")), 30000))
             assertFalse(device.hasObject(By.descStartsWith("Carte chargée")))
             device.findObject(By.text("Afficher la carte dans NAXA")).click()
             fun assertRendered(zoom: Int) {

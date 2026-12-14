@@ -13,6 +13,17 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NativeAlphaNavigationTest {
+    private fun unlock(device:UiDevice){
+        device.wakeUp()
+        device.executeShellCommand("wm dismiss-keyguard")
+        device.waitForIdle()
+    }
+    // On a production-origin test, the official update dialog can legitimately
+    // appear. Dismissing it is a normal user action, not a test bypass.
+    private fun dismissUpdateIfPresent(device:UiDevice){
+        if(device.hasObject(By.textContains("Nouvelle version")))
+            device.findObject(By.text("Plus tard"))?.click()
+    }
     @Test fun pendingDriveArchiveSurvivesStoreRecreationAndKeepsOwnersIsolated(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val owner=java.util.UUID.randomUUID().toString()
@@ -36,8 +47,11 @@ class NativeAlphaNavigationTest {
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val context=instrumentation.targetContext
         val device=UiDevice.getInstance(instrumentation)
+        unlock(device)
         SecureTokenStore(context).clear()
         ActivityScenario.launch(MainActivity::class.java).use {
+            device.wait(Until.hasObject(By.text("Me connecter")),30000)
+            dismissUpdateIfPresent(device)
             var control=device.findObject(By.text("Mises à jour de l’application"))
             repeat(5) {
                 if(control==null) {
@@ -54,10 +68,12 @@ class NativeAlphaNavigationTest {
     @Test fun accountRecoveryAndGuestSearch() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(instrumentation)
+        unlock(device)
         SecureTokenStore(instrumentation.targetContext).clear()
         instrumentation.targetContext.getSharedPreferences("naxa_age_declaration", 0).edit().clear().commit()
         instrumentation.targetContext.getSharedPreferences("naxa_terms_continuation", 0).edit().clear().commit()
         fun visible(label: String): androidx.test.uiautomator.UiObject2 {
+            dismissUpdateIfPresent(device)
             device.wait(Until.findObject(By.textContains(label)), 5000)?.let { return it }
             // Account and legal sheets may exceed compact viewport height.
             // Search without changing the expectation or creating any real account.
@@ -74,6 +90,8 @@ class NativeAlphaNavigationTest {
             throw AssertionError("Écran attendu introuvable pour $label")
         }
         ActivityScenario.launch(MainActivity::class.java).use {
+            device.wait(Until.hasObject(By.text("Me connecter")),30000)
+            dismissUpdateIfPresent(device)
             val notice = visible("En continuant, j'accepte les")
             val signIn = visible("Se connecter")
             require(notice.visibleBounds.top < signIn.visibleBounds.top) { "CGU must precede the primary action" }
@@ -107,8 +125,11 @@ class NativeAlphaNavigationTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val device = UiDevice.getInstance(instrumentation)
+        unlock(device)
         SecureTokenStore(context).clear()
         ActivityScenario.launch(MainActivity::class.java).use {
+            device.wait(Until.hasObject(By.text("Me connecter")),30000)
+            dismissUpdateIfPresent(device)
             fun reach(label: String): androidx.test.uiautomator.UiObject2 {
                 repeat(7) {
                     device.findObject(By.text(label))?.let { return it }
@@ -134,6 +155,7 @@ class NativeAlphaNavigationTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val device = UiDevice.getInstance(instrumentation)
+        unlock(device)
         SecureTokenStore(context).clear()
         context.getSharedPreferences("naxa_age_declaration", 0).edit().clear().commit()
         org.junit.Assume.assumeTrue("Dedicated Cloudflare origin qualification", BuildConfig.NAXA_BASE_URL == "https://naxa-plus.naxa-home.workers.dev")

@@ -10,3 +10,12 @@ c345ce936ed9a675aa6c732d7dcf47e308f7f6fb:src/components/ActionProtegee.tsx:gener
 # These entries match only this exact file path, rule and line.
  /repo/src/components/ActionProtegee.tsx:generic-api-key:7
 /repo/NAXA-main.zip!NAXA-main/src/components/ActionProtegee.tsx:generic-api-key:7
+
+# Five historical findings reviewed at exact original commit and line, 15/12/2026.
+# Four refer to the same fixed synthetic invitation UUID; fifth is documentation
+# containing commit hashes, boolean flags and the name CRON_SECRET, not a secret value.
+347ba33532fe04f21aba1f655f86a16349e748bc:.github/workflows/naxa-cloudflare-guarded-email-deploy.yml:generic-api-key:82
+b07b0751fb9e6655b1eaa012a688c4256a1ffdb3:scripts/test-cloudflare-email-scheduler.cjs:generic-api-key:298
+88286e13f5a78899a73c3e84ec459c5b1fdc9326:android/app/src/androidTest/java/cm/naxa/app/NativeAlphaNavigationTest.kt:generic-api-key:41
+4e6131800991ca7e06f4f09d45245ea5a3bf4655:android/app/src/test/java/cm/naxa/app/NaxaNativeDeepLinksTest.kt:generic-api-key:122
+7e8803533dfa79484abb24c9c6d6ea0541261283:docs/runbooks/NAXA_EMAIL_CLOUDFLARE_CUTOVER.md:generic-api-key:23

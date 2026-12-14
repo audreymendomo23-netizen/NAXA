@@ -162,6 +162,9 @@ jobs:
             set -eu
             test -n "$SUPABASE_URL"
             test -n "$SUPABASE_ANON_KEY"
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            adb shell input keyevent 82
             # Both excluded classes run in the dedicated mandatory jobs above with their own fixtures.
             cd android && gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=cm.naxa.app.NativePatientBulk02TransportTest,cm.naxa.app.NativePatientReplayAuthTest
 

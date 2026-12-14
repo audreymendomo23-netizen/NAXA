@@ -28,3 +28,7 @@ Les quatre empreintes exactes sont consignées dans `.gitleaksignore`. Aucune r�
 ## Sécurité des données
 
 Ne jamais inscrire les valeurs de secrets dans ce registre. En cas de véritable jeton ou mot de passe trouvé dans l'historique, le considérer compromis, le révoquer/rotater puis documenter son remplacement ; l'effacement du commit n'annule pas l'exposition historique.
+
+## Contre-audit des cinq alertes du 15/12/2026
+
+Campagne 49415144192 / job 152100603771 : 9800 commits, cinq alertes generic-api-key. Lecture des cinq blobs historiques aux SHA/lignes exacts, sans extraire ni transmettre de secrets. Les quatre premières lignes désignent le même UUID déterministe de recette d'invitation, utilisé dans une sonde d'accès public et des tests de routage, et non un identifiant généré pour un compte réel. La cinquième ligne est un paragraphe du runbook de diagnostic email contenant des SHA de commits, des flags booléens et le nom CRON_SECRET, aucune valeur de secret. Les empreintes exactes sont ajoutées à .gitleaksignore. Aucun wildcard, règle entière ou dossier ignoré ; le scan historique et le scan de l'arbre courant restent obligatoires. Pas de conclusion d'absence d'intrusion à partir de ce classement.

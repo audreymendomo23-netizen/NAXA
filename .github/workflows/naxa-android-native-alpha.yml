@@ -146,7 +146,17 @@ jobs:
             exit 1
           fi
           test -f "$SDK_ROOT/system-images/android-35/google_apis/x86_64/source.properties"
-          printf 'no\n' | "$AVDMANAGER" create avd --force -n naxa-ci -k "$IMAGE"
+          # avdmanager and emulator must resolve the same home, even on hosted runners
+          # that preconfigure ANDROID_USER_HOME / ANDROID_EMULATOR_HOME separately.
+          export ANDROID_HOME="$SDK_ROOT" ANDROID_SDK_ROOT="$SDK_ROOT"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/naxa-android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$AVDMANAGER" create avd --force -n naxa-ci -k "$IMAGE" -p "$ANDROID_AVD_HOME/naxa-ci.avd"
+          test -s "$ANDROID_AVD_HOME/naxa-ci.ini"
+          test -s "$ANDROID_AVD_HOME/naxa-ci.avd/config.ini"
+          "$SDK_ROOT/emulator/emulator" -list-avds | grep -Fx naxa-ci
           "$SDK_ROOT/emulator/emulator" -avd naxa-ci -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -cores 2 -port 5554 >"$RUNNER_TEMP/naxa-emulator.log" 2>&1 &
           emulator_pid=$!
           trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
@@ -158,6 +168,9 @@ jobs:
             sleep 5
           done
           test "$booted" = true
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell input keyevent 82
           adb shell wm size 1080x2400
           adb shell wm density 320
           for key in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$key" 0; done
