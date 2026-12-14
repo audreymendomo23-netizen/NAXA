@@ -27,17 +27,23 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
-        with:
-          gradle-version: "8.11.1"
-      - name: Build a non-debuggable unsigned test candidate
+      - name: Create an unsigned synthetic APK without Gradle dependencies
         shell: bash
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
           "$manager" --sdk_root="$sdk" --install "platforms;android-36" "build-tools;35.0.0"
-          gradle -p android --no-daemon --max-workers=2 :app:testDebugUnitTest :app:assembleRelease
+          d="$RUNNER_TEMP/naxa-signature-fixture"
+          mkdir -p "$d/assets"
+          cat > "$d/AndroidManifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cm.naxa.app" android:versionCode="7" android:versionName="0.5.0-alpha">
+              <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+              <application android:hasCode="false" android:label="NAXA synthetic signature fixture" />
+          </manifest>
+          XML
+          dd if=/dev/urandom of="$d/assets/synthetic.bin" bs=4096 count=1 status=none
+          "$sdk/build-tools/35.0.0/aapt" package -f -M "$d/AndroidManifest.xml" -I "$sdk/platforms/android-36/android.jar" -A "$d/assets" -F "$d/unsigned.apk"
       - name: Qualify signature, wrong signer, downgrade and corrupted APK
         shell: bash
         run: |
@@ -46,7 +52,7 @@ jobs:
           trap 'rm -rf "$d"' EXIT
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           tools="$sdk/build-tools/35.0.0"
-          unsigned=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          unsigned="$RUNNER_TEMP/naxa-signature-fixture/unsigned.apk"
           test -s "$unsigned"
           "$tools/zipalign" -P 16 -f 4 "$unsigned" "$d/aligned.apk"
           for key in a b; do
