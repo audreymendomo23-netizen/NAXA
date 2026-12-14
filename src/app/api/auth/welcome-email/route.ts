@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[char] ?? char);
-}
+import { welcomeEmail } from "@/lib/email/welcome-content";
 
 export async function POST() {
   try {
@@ -30,18 +26,11 @@ export async function POST() {
 
     const googleScriptUrl = process.env.GOOGLE_APPS_SCRIPT_URL;
     const googleScriptSecret = process.env.GOOGLE_APPS_SCRIPT_SECRET;
-    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://naxa-plus.naxa-home.workers.dev").replace(/\/$/, "");
-    const privacyContact = process.env.NAXA_PRIVACY_CONTACT_EMAIL || "naxa.home@gmail.com";
     if (!googleScriptUrl || !googleScriptSecret) {
       return NextResponse.json({ sent: false, error: "Le courrier Google n’est pas encore configuré. L’envoi n’est pas confirmé." }, { status: 503 });
     }
 
-    const firstName = escapeHtml(String(user.user_metadata?.first_name ?? ""));
-    const termsUrl = `${siteUrl}/conditions-utilisation`;
-    const privacyUrl = `${siteUrl}/politique-confidentialite`;
-    const termsVersion = "12 octobre 2026";
-    const privacyVersion = "12 octobre 2026";
-    const html = `<!doctype html><html lang="fr"><body style="font-family:Arial,sans-serif;color:#102a43;line-height:1.65;max-width:640px;margin:auto;padding:24px"><div style="border-radius:16px;background:#e6fffb;padding:22px"><p style="margin:0;color:#047d78;font-weight:bold;letter-spacing:2px">NAXA</p><h1 style="color:#054a45;margin-bottom:8px">Bienvenue${firstName ? `, ${firstName}` : ""} !</h1><p style="margin-top:0">Votre adresse e-mail est confirmée et votre compte NAXA est prêt.</p></div><p>Merci de rejoindre NAXA. Vous pouvez maintenant accéder aux fonctionnalités disponibles pour votre compte.</p><h2 style="font-size:18px">Vos documents</h2><p><a href="${termsUrl}">Conditions générales d’utilisation</a> — version du ${termsVersion}<br><a href="${privacyUrl}">Politique de confidentialité</a> — version du ${privacyVersion}</p><p>Pour toute question relative à vos données personnelles, écrivez à <a href="mailto:${escapeHtml(privacyContact)}">${escapeHtml(privacyContact)}</a>.</p><p style="font-size:12px;color:#52606d">Ce message est automatique, envoyé à la suite de la confirmation de votre compte NAXA. Il ne s’agit pas d’un message publicitaire.</p><p>À bientôt,<br><strong>L’équipe NAXA</strong></p></body></html>`;
+    const message = welcomeEmail(user.id, user.user_metadata?.first_name);
 
     let scriptUrl: URL;
     try {
@@ -59,9 +48,7 @@ export async function POST() {
       body: JSON.stringify({
         secret: googleScriptSecret,
         to: user.email,
-        subject: "Bienvenue sur NAXA — votre compte est prêt",
-        html,
-        idempotencyKey: `naxa-welcome-${user.id}`,
+        ...message,
       }),
       cache: "no-store", redirect: "manual", signal,
     });
