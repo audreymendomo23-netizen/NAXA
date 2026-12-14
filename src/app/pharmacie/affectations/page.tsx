@@ -182,8 +182,8 @@ export default async function AffectationsPage({
               {(pharmacies??[]).map(p=><option key={p.id} value={p.id}>{p.nom}</option>)}
             </select>
           </label>
-          <label className="text-sm font-semibold">Nom d’utilisateur NAXA
-            <input name="username" required minLength={3} maxLength={30} pattern="[a-z0-9][a-z0-9._-]{2,29}" autoComplete="off" className="mt-1 w-full rounded-lg border p-3"/>
+          <label className="text-sm font-semibold">Adresse e-mail ou identifiant NAXA
+            <input name="username" required minLength={3} maxLength={254} autoComplete="off" className="mt-1 w-full rounded-lg border p-3"/>
           </label>
           <label className="text-sm font-semibold">Fonction supplémentaire
             <select name="fonction" required className="mt-1 w-full rounded-lg border p-3" defaultValue="">
@@ -220,8 +220,8 @@ export default async function AffectationsPage({
               {(pharmacies??[]).map(p=><option key={p.id} value={p.id}>{p.nom}</option>)}
             </select>
           </label>
-          <label className="text-sm font-semibold">Nom d’utilisateur NAXA du Pharmacien
-            <input name="username" required minLength={3} maxLength={30} pattern="[a-z0-9][a-z0-9._-]{2,29}" autoComplete="off" className="mt-1 w-full rounded-lg border p-3" placeholder="ex. pharmacien01"/>
+          <label className="text-sm font-semibold">Adresse e-mail ou identifiant NAXA du Pharmacien
+            <input name="username" required minLength={3} maxLength={254} autoComplete="off" className="mt-1 w-full rounded-lg border p-3" placeholder="ex. contact@exemple.cm"/>
           </label>
           <label className="text-sm font-semibold">Numéro d’inscription professionnelle
             <input name="registration_number" required minLength={3} maxLength={100} className="mt-1 w-full rounded-lg border p-3"/>
