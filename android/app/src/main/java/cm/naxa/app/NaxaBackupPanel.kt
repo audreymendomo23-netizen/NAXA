@@ -1,0 +1,152 @@
+package cm.naxa.app
+
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
+import com.google.android.gms.common.api.Scope
+import kotlinx.coroutines.*
+import org.json.JSONObject
+
+// LOYABLE OwnerBackupPanel pattern, with a separate NAXA profile scope.
+// Only the caller's personal profile is currently portable, not the ledger,
+// prescriptions, recordings, organizational records or authentication state.
+@Composable
+internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
+    val owner=ops.profile.userId
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    val drive=remember(owner){NaxaBackupDriveClient(owner)}
+    val authorization=remember(context){Identity.getAuthorizationClient(context)}
+    var token by remember(owner){mutableStateOf<String?>(null)}
+    var files by remember(owner){mutableStateOf<List<NaxaBackupDriveFile>>(emptyList())}
+    var password by remember(owner){mutableStateOf("")}
+    var confirm by remember(owner){mutableStateOf("")}
+    var busy by remember(owner){mutableStateOf(false)}
+    var pending by remember(owner){mutableStateOf(false)}
+    var notice by remember(owner){mutableStateOf("")}
+    var preview by remember(owner){mutableStateOf<JSONObject?>(null)}
+    var selected by remember(owner){mutableStateOf<String?>(null)}
+    var last by remember(owner){mutableStateOf("")}
+    fun run(block:suspend ()->Unit){
+        if(busy||pending)return
+        busy=true;notice=""
+        scope.launch{
+            try{block()}
+            catch(e:CancellationException){throw e}
+            catch(e:NaxaBackupDriveExpired){
+                token?.let{authorization.clearToken(ClearTokenRequest.builder().setToken(it).build())}
+                token=null;files=emptyList();preview=null;selected=null
+                notice="Reconnectez Google Drive."
+            }catch(_:Exception){notice="Opération non confirmée. Vérifiez votre connexion ou votre phrase secrète."}
+            finally{password="";confirm="";busy=false}
+        }
+    }
+    suspend fun live():JSONObject{
+        val active=requireNotNull(ops.auth.restoreSession())
+        require(active.userId==owner && active.activeWorkspace==ops.profile.activeWorkspace &&
+            active.effectiveRole==ops.profile.effectiveRole && active.activePharmacyId==ops.profile.activePharmacyId &&
+            active.activePartnerId==ops.profile.activePartnerId && active.activeCenterId==ops.profile.activeCenterId)
+        return ops.ownProfile()
+    }
+    suspend fun connected(value:String){
+        live()
+        files=withContext(Dispatchers.IO){drive.list(value)}
+        token=value;notice="Google Drive connecté."
+    }
+    val consent=rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()){result->
+        pending=false
+        if(result.resultCode==Activity.RESULT_OK && result.data!=null)run{
+            connected(naxaBackupDriveToken(authorization.getAuthorizationResultFromIntent(requireNotNull(result.data))))
+        }else notice="Autorisation annulée."
+    }
+    fun leave(){if(!busy&&!pending){token=null;password="";confirm="";preview=null;back()}}
+    BackHandler { leave() }
+    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement=Arrangement.spacedBy(12.dp)){
+        TextButton(::leave,enabled=!busy&&!pending){Text("Retour")}
+        Text("Sauvegarde et synchronisation",style=MaterialTheme.typography.headlineSmall)
+        Text("Google Drive · Profil personnel")
+        Text("Les archives sont chiffrées avec votre phrase secrète. Cette version couvre uniquement les informations personnelles de votre profil. Les données métier, documents médicaux et accès ne sont pas inclus.")
+        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        if(token==null)Button(enabled=!busy&&!pending,onClick={run{
+            live()
+            val result=authorization.authorize(AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(naxaBackupDriveScope))).build()).naxaBackupAwait()
+            if(result.hasResolution()){
+                pending=true
+                try{consent.launch(IntentSenderRequest.Builder(requireNotNull(result.pendingIntent).intentSender).build())}
+                catch(e:Exception){pending=false;throw e}
+            }else connected(naxaBackupDriveToken(result))
+        }}){Text("Associer mon Google Drive")}
+        token?.let{access->
+            Text("Google Drive associé pour cette session.")
+            TextButton(enabled=!busy,onClick={run{
+                withContext(Dispatchers.IO){drive.revoke(access)}
+                authorization.clearToken(ClearTokenRequest.builder().setToken(access).build())
+                token=null;files=emptyList();preview=null;selected=null;last=""
+                notice="Accès Google révoqué."
+            }}){Text("Déconnecter et révoquer")}
+            TextButton(enabled=!busy,onClick={
+                authorization.clearToken(ClearTokenRequest.builder().setToken(access).build())
+                token=null;files=emptyList();preview=null;selected=null;password="";confirm=""
+            }){Text("Fermer la session Drive")}
+            TextButton(enabled=!busy,onClick={run{live();files=withContext(Dispatchers.IO){drive.list(access)}}}){Text("Actualiser les sauvegardes")}
+            if(last.isNotBlank())Text("Dernier envoi : "+last)
+            OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Phrase secrète de sauvegarde")},visualTransformation=PasswordVisualTransformation())
+            OutlinedTextField(confirm,{confirm=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Confirmer la phrase secrète")},visualTransformation=PasswordVisualTransformation())
+            Button(enabled=!busy&&password.length>=12&&password==confirm,onClick={
+                val p=password
+                run{
+                    val profile=live()
+                    val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(profile,owner),p)}
+                    live()
+                    last=withContext(Dispatchers.IO){drive.put(access,archive)}
+                    files=withContext(Dispatchers.IO){drive.list(access)}
+                    notice="Archive personnelle chiffrée enregistrée."
+                }
+            }){Text("Sauvegarder maintenant")}
+            Text("Historique des sauvegardes",style=MaterialTheme.typography.titleMedium)
+            if(files.isEmpty())Text("Aucune archive.")
+            files.forEach{file->
+                Text(file.name)
+                OutlinedButton(enabled=!busy&&password.length>=12,onClick={
+                    val p=password
+                    run{
+                        preview=null;selected=null;live()
+                        val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.verifyOwner(NaxaPersonalArchive.open(drive.get(access,file.id),p),owner)}
+                        preview=archive;selected=file.id
+                        notice="Archive vérifiée. Aucune donnée modifiée."
+                    }
+                }){Text("Vérifier cette archive")}
+            }
+            preview?.let{archive->
+                Text("Archive vérifiée · "+archive.getString("created_at"))
+                Text("Le compte et le format de l’archive correspondent. Pour préserver les données synchronisées, aucune restauration automatique ne remplace les données serveur.")
+                if(ops.profile.activeWorkspace=="client"&&ops.profile.effectiveRole=="client"){
+                    val records=archive.getJSONObject("records")
+                    val first=records.optString("first_name");val lastName=records.optString("last_name")
+                    var restore by remember(selected){mutableStateOf(false)}
+                    OutlinedButton(enabled=!busy&&first.length in 2..80&&lastName.length in 2..80,onClick={restore=true}){Text("Restaurer mon nom et prénom")}
+                    if(restore)AlertDialog(onDismissRequest={restore=false},title={Text("Restaurer le nom et le prénom ?")},
+                        text={Text("Prénom : "+first+"\nNom : "+lastName+"\nLes autres données ne seront pas modifiées.")},
+                        confirmButton={TextButton({restore=false;run{live();ops.rename(first,lastName);preview=null;selected=null;notice="Nom et prénom restaurés."}}){Text("Confirmer")}},
+                        dismissButton={TextButton({restore=false}){Text("Annuler")}})
+                }
+            }
+        }
+        if(notice.isNotBlank())Text(notice)
+    }
+}
