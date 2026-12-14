@@ -160,6 +160,8 @@ private fun NaxaRoot(
     var signingIn by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var guestMode by rememberSaveable { mutableStateOf(false) }
+    var guestUniverse by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingUniverse by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedClientTab by rememberSaveable { mutableIntStateOf(0) }
     var searchPrefill by rememberSaveable { mutableStateOf<String?>(null) }
     var deepLinkNavigationId by rememberSaveable { mutableIntStateOf(0) }
@@ -204,6 +206,8 @@ private fun NaxaRoot(
         loading = true
         goHome()
         navigationOwner = null
+        guestUniverse = null
+        pendingUniverse = null
         selectedClientTab = 0
         searchPrefill = null
         deepLinkNotice = null
@@ -225,6 +229,16 @@ private fun NaxaRoot(
         if (!loading && navigationOwner != authenticatedOwner) {
             goHome()
             navigationOwner = authenticatedOwner
+        }
+    }
+    LaunchedEffect(loading, authenticatedOwner, navigationOwner, pendingUniverse) {
+        val destination = pendingUniverse ?: return@LaunchedEffect
+        if (loading || currentProfile == null || navigationOwner != authenticatedOwner) return@LaunchedEffect
+        pendingUniverse = null
+        guestUniverse = null
+        if (currentProfile.ageVerified && NaxaNativeRole.supportsClientWorkspace(currentProfile.effectiveRole,currentProfile.activeWorkspace)) {
+            if (destination == "dispositifs") open(ConnectedHealthRoute)
+            else publicMarketUniverses.firstOrNull { it.name == destination }?.let { open(MarketRoute(it)) }
         }
     }
     LaunchedEffect(openPath, loading, currentProfile, guestMode, navigationOwner) {
@@ -404,7 +418,10 @@ private fun NaxaRoot(
                         else -> NativeHome(
                             ops = if (currentProfile != null && patientCart != null) remember(currentProfile,repository) { NativeOperations(repository,currentProfile) } else null,
                             onInvite = { invitation=""; if (patientCart != null) open(InviteRoute) },
-                            onMarket = { if (patientCart != null) open(MarketRoute(it)) },
+                            onMarket = { market ->
+                                if (patientCart != null) open(MarketRoute(market))
+                                else if (currentProfile == null && market in publicMarketUniverses) guestUniverse = market.name
+                            },
                             profile = profile,
                             onOpenFile = { open(PatientFileRoute(it)) },
                             clientHistory = clientHistory,
@@ -431,14 +448,22 @@ private fun NaxaRoot(
                             onSignIn = { guestMode = false },
                             onOpenSuiviBluetooth = {
                                 if (profile != null) open(ConnectedHealthRoute)
-                                else deepLinkNotice = "Connectez-vous pour associer un dispositif Bluetooth à votre espace de suivi."
+                                else guestUniverse = "dispositifs"
                             },
                             onLogout = ::logout
                         )
                     }
                 }
                 if (currentProfile == null) {
-                    workspace(null)
+                    val universe = guestUniverse
+                    if (universe != null) {
+                        NativePublicUniversePage(publicMarketUniverses.firstOrNull { it.name == universe },
+                            back = { guestUniverse = null }, signIn = {
+                                pendingUniverse = universe
+                                guestUniverse = null
+                                guestMode = false
+                            })
+                    } else workspace(null)
                 } else if (navigationOwner == authenticatedOwner) {
                     key(authenticatedOwner) {
                         val patientCart = if (currentProfile.ageVerified &&
@@ -745,8 +770,9 @@ private fun NativeHome(
             WorkspaceAction("Notifications", onOpenNotifications),
             WorkspaceAction("Assistance", onOpenSupport)
         ),
-        drawerActions = listOf(WorkspaceAction("Suivi connecté", onOpenSuiviBluetooth)) +
-            if (patientCart != null) listOf(WorkspaceAction("Mon panier", onOpenCart), WorkspaceAction("Invitation professionnelle",onInvite)) + Market.entries.map { m -> WorkspaceAction(m.label) { onMarket(m) } } else emptyList(),
+        drawerActions = listOf(WorkspaceAction("Dispositifs connectés", onOpenSuiviBluetooth)) +
+            (if (patientCart != null) listOf(WorkspaceAction("Mon panier", onOpenCart), WorkspaceAction("Invitation professionnelle",onInvite), WorkspaceAction(Market.HISTORY.label) { onMarket(Market.HISTORY) }, WorkspaceAction(Market.DUTY.label) { onMarket(Market.DUTY) }) else emptyList()) +
+            publicMarketUniverses.map { m -> WorkspaceAction(m.label) { onMarket(m) } },
         showBottomBar = showBar
     ) { insets ->
         NaxaReadingPane(Modifier.fillMaxSize().padding(insets)) {
@@ -786,11 +812,21 @@ private fun NativeHome(
                             Spacer(Modifier.width(8.dp))
                             Text("Mon panier · "+patientCart.lines.sumOf { it.quantity })
                         }
-                        Text("Nos univers",style=MaterialTheme.typography.titleLarge)
-                        ServiceStrip(onMarket)
+                    }
+                    Text("Nos univers",style=MaterialTheme.typography.titleLarge)
+                    NaxaActionTile("Pharmacie", "Médicaments et pharmacies", Icons.Rounded.LocalPharmacy,
+                        Modifier.fillMaxWidth(), onClick = { selected=1; showBar=true })
+                    publicMarketUniverses.forEach { market ->
+                        val icon = when(market) {
+                            Market.PARA -> Icons.Rounded.Spa
+                            Market.BABY -> Icons.Rounded.ChildCare
+                            Market.EXAMS -> Icons.Rounded.Science
+                            else -> Icons.Rounded.Home
+                        }
+                        NaxaActionTile(market.label, "", icon, Modifier.fillMaxWidth(), onClick = { onMarket(market) })
                     }
                     PharmaciesScreen(pharmacies)
-                    NaxaActionTile("Suivi connecté", "Associer un dispositif Bluetooth.", Icons.Rounded.MonitorHeart,
+                    NaxaActionTile("Dispositifs connectés", "Associer un dispositif Bluetooth.", Icons.Rounded.MonitorHeart,
                         Modifier.fillMaxWidth(), onClick = onOpenSuiviBluetooth)
                     if (isGuest) TextButton(onClick = onSignIn) { Text("Se connecter") }
                 }
