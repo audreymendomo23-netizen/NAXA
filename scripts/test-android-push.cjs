@@ -48,3 +48,29 @@ test('Push Android • destinataire, projet et suppression du seul jeton expiré
   }
   assert.deepEqual(removed,[['token','expired','user_id','client-a']])
 })
+
+test('FCM diagnostic validates permissions without delivering or using a registered device', async () => {
+  const { privateKey } = generateKeyPairSync('rsa',{modulusLength:2048})
+  const account={project_id:'fixture',client_email:'test@example.invalid',private_key:privateKey.export({type:'pkcs8',format:'pem'})}
+  const env={FIREBASE_SERVICE_ACCOUNT_JSON:JSON.stringify(account),FIREBASE_PROJECT_ID:'fixture'}
+  const calls=[]
+  const api={}
+  new Function('exports','require','process','fetch',code)(api,require,{env},async(url,request)=>{
+    calls.push(url)
+    if(url==='https://oauth2.googleapis.com/token') return Response.json({access_token:'local'})
+    assert.equal(url,'https://fcm.googleapis.com/v1/projects/fixture/messages:send')
+    const body=JSON.parse(request.body)
+    assert.equal(body.validate_only,true)
+    assert.equal(body.message.topic,'naxa-qualification-probe')
+    assert.equal(body.message.token,undefined)
+    return Response.json({name:'validation-only'})
+  })
+  assert.deepEqual(await api.probeFcmConfiguration(),{configured:true,oauthReady:true,validationReady:true})
+  assert.equal(calls.length,2)
+  env.FIREBASE_PROJECT_ID='wrong'
+  assert.deepEqual(await api.probeFcmConfiguration(),{configured:false,oauthReady:false,validationReady:false})
+  env.FIREBASE_PROJECT_ID='fixture'
+  env.FIREBASE_SERVICE_ACCOUNT_JSON=JSON.stringify({...account,token_uri:'https://invalid.example/token'})
+  assert.deepEqual(await api.probeFcmConfiguration(),{configured:false,oauthReady:false,validationReady:false})
+  assert.equal(calls.length,2)
+})

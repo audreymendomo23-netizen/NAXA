@@ -50,9 +50,9 @@ export async function GET(request: Request) {
         webPushConfigured = true;
       }
     } catch { /* separate diagnostic, never block FCM */ }
-    const ready = fcm.oauthReady && !tokens.error;
+    const ready = fcm.oauthReady && fcm.validationReady && !tokens.error;
     return NextResponse.json({ ok: ready, mode: "probe", production: isNotificationProduction(),
-      fcmConfigured: fcm.configured, fcmOAuthReady: fcm.oauthReady,
+      fcmConfigured: fcm.configured, fcmOAuthReady: fcm.oauthReady, fcmValidationReady: fcm.validationReady,
       databaseReady: !tokens.error, webPushConfigured }, { status: ready ? 200 : 503, headers: { "Cache-Control": "no-store" } });
   }
   const notificationId = url.searchParams.get("notification_id");

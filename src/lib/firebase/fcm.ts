@@ -52,14 +52,28 @@ async function accessToken(account: ServiceAccount): Promise<string | null> {
   return data.access_token;
 }
 
-/** Checks OAuth only. Does not send FCM or access any registered device. */
+/** Checks OAuth and FCM IAM using the official validate_only mode; never delivers a notification. */
 export async function probeFcmConfiguration() {
   const account = serviceAccount();
   if (!account || (process.env.FIREBASE_PROJECT_ID && account.project_id !== process.env.FIREBASE_PROJECT_ID)) {
-    return { configured: false, oauthReady: false };
+    return { configured: false, oauthReady: false, validationReady: false };
   }
-  try { return { configured: true, oauthReady: Boolean(await accessToken(account)) }; }
-  catch { return { configured: true, oauthReady: false }; }
+  let bearer: string | null = null;
+  try { bearer = await accessToken(account); } catch { /* diagnostic is non-sensitive */ }
+  if (!bearer) return { configured: true, oauthReady: false, validationReady: false };
+  try {
+    const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id!)}/messages:send`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ validate_only: true, message: {
+        topic: "naxa-qualification-probe",
+        data: { type: "qualification_probe" },
+        android: { priority: "NORMAL", ttl: "0s" },
+      } }),
+      cache: "no-store",
+    });
+    return { configured: true, oauthReady: true, validationReady: response.ok };
+  } catch { return { configured: true, oauthReady: true, validationReady: false }; }
 }
 
 export async function sendFcmToUser(db: SupabaseClient, userId: string, payload: FcmPayload) {

@@ -5,7 +5,7 @@ Deux tâches Supabase existantes : naxa-notification-phone-push-every-minute et 
 ## Conditions impératives
 1. Build Cloudflare qualifié au SHA contenant le contrat v2; préserver Vercel.
 2. GET sans authentification sur /api/cron/notifications/push?probe=1 et /api/cron/posologie?probe=1 retourne HTTP 401 et le marqueur contract attendu (naxa-notification-v2 / naxa-posology-v2).
-3. Avec le secret existant naxa_posology_cron_secret dans Vault, appeler les deux routes en probe=1. Exiger HTTP 200, mode=probe, production=true, databaseReady=true; téléphone: fcmOAuthReady=true; posologie: webPushConfigured=true et dedupReady=true. Le probe ne valide pas la réception d'un push.
+3. Avec le secret existant naxa_posology_cron_secret dans Vault, appeler les deux routes en probe=1. Exiger HTTP 200, mode=probe, production=true, databaseReady=true; téléphone: fcmOAuthReady=true et fcmValidationReady=true (HTTP v1 validate_only, aucun envoi); posologie: webPushConfigured=true et dedupReady=true. Le probe ne valide pas la réception d'un push.
 4. Installer la migration additive de couverture en Production après validation Replay et autorisation; configurer les clés VAPID existantes dans les secrets Cloudflare (ne pas régénérer les clés des abonnements existants).
 5. Vérifier l'APK et l'enregistrement FCM d'un appareil de test. Aucun envoi de masse aux comptes réels.
 
