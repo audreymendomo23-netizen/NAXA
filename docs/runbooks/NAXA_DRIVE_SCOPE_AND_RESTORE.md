@@ -34,3 +34,15 @@ Relecture HTTPS du fichier après upload, comparaison exacte et taille. Lectures
 ## Qualification
 
 Tests JVM v1/v2/v3, règles de projection, restauration d'adresse et classification de retry ; compilation Android et campagne CI à vérifier. Restauration concurrente réelle, faux transport Drive et API Google réelle à qualifier. La signature officielle et OAuth Android sont des dépendances externes finales. Aucun export, restauration ou déploiement réel n'est autorisé avant GO.
+
+
+## Mise à jour — passe renforcée 14/12/2026
+
+Le code remplace plusieurs étapes du cadrage initial. Les anciennes lignes « non implémentée » ci-dessus décrivent le relevé historique, pas le nouveau statut.
+
+- V4 : un reçu de caisse PDF (2 Mio). V5 : un original d'ordonnance client PDF/JPEG/PNG (3 Mio), sous consentements distincts, JWT/RLS, propriétaire et chemin privé, extraction explicite sans recréer de transaction/dossier. Les autres documents et factures fiscales restent réservés.
+- Transfert personnel : file durable d'archives déjà chiffrées, ID Google préalloué avant POST, permissionId Google et dossier vérifiés lors de reprise, contrôle 409/relecture octets et taille, pas de reprise au dernier octet. La suppression locale n'efface pas le fichier Drive éventuellement reçu.
+- WorkManager : planification profil client 1/7/30 jours, config et phrase chiffrées Android Keystore, contrôle de session et compte Drive, aucune interaction Google forcée. Pas de données sensibles supplémentaires dans les sauvegardes automatiques. Statuts visibles, erreurs push et recette provider à qualifier.
+- Institution : endpoint /api/v1/backup/institutional, gardé par NAXA_INSTITUTIONAL_DRIVE_ENABLED=true (non activé), NAXA_INSTITUTIONAL_DRIVE_GRANTS_JSON (kind, organization, actor, driveId, folderId, keyB64 32 octets), NAXA_INSTITUTIONAL_DRIVE_SERVICE_ACCOUNT_JSON (compte dédié). Secrets runtime uniquement. Aucun service account LOYABLE/Firebase réutilisé. Destination Google Shared Drive organisationnelle approuvée, pas My Drive. Si indisponible sur l'offre actuelle, décider avec propriétaire d'une alternative institutionnelle privée avant activation, sans coût imposé.
+- Interface responsable : préparer/reprendre/vérifier, archive chiffrée non nominative, stocks/catalogues/services max 1000 lignes. Prévisualisation du diff avec l'état courant, aucun rétablissement automatique de données transactionnelles. Restauration institutionnelle et audit durable à concevoir avec contrats métier existants, pas d'import additif naïf.
+- Derniers commits et résultats CI : consulter docs/CONTINUITE_IA_NAXA.md. Tests Node 778/778 sur la révision 6e6fb8b4; TypeScript a échoué et son correctif 2fd2dfdc est en qualification. Ne pas distribuer.
