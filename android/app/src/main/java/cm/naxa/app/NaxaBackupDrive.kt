@@ -1,6 +1,6 @@
 package cm.naxa.app
 
-// Transport reused from NAXA+ NaxaBackupDrive.kt, 20d37a37, blob ae3b8af5f5176b35d8d0dbdf693504cecf1d4ea7.
+// Transport reused from LOYABLE OwnerDrive.kt, 20d37a37, blob ae3b8af5f5176b35d8d0dbdf693504cecf1d4ea7.
 // Separate OAuth grant, folder, format and application namespace.
 
 import com.google.android.gms.auth.api.identity.AuthorizationResult
@@ -29,16 +29,19 @@ internal suspend fun <T> Task<T>.naxaBackupAwait():T = suspendCancellableCorouti
 }
 internal fun naxaBackupDriveToken(result:AuthorizationResult):String {
     require(!result.hasResolution() && result.grantedScopes.contains(naxaBackupDriveScope))
-    return requireNotNull(result.accessToken).also { require(it.isNotBlank()) }
+    return requireNotNull(result.accessToken).also { require(it.isNotBlank()&&it.length<=8192&&!it.any{c->c.isWhitespace()}) }
 }
 internal data class NaxaBackupDriveFile(val id:String,val name:String,val size:Long,val created:String)
 internal class NaxaBackupDriveExpired:IllegalStateException("Google authorization expired")
-internal object NaxaBackupDrive : NaxaBackupDriveClient()
-internal open class NaxaBackupDriveClient(private val connection:(URL)->HttpURLConnection={it.openConnection() as HttpURLConnection}) {
+internal open class NaxaBackupDriveClient(owner:String,private val connection:(URL)->HttpURLConnection={it.openConnection() as HttpURLConnection}) {
+    init { require(isNaxaUuid(owner)) }
+    private val namespace=java.security.MessageDigest.getInstance("SHA-256").digest(owner.lowercase().toByteArray()).joinToString(""){"%02x".format(it)}
+    private val folderMarker="backup-folder-v1-"+namespace
+    private val archiveMarker="encrypted-archive-v1-"+namespace
     private val base="https://www.googleapis.com/drive/v3/files"
     private val upload="https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime"
     private val limit=15000000
-    private val folderQuery="trashed = false and mimeType = 'application/vnd.google-apps.folder' and appProperties has { key='naxa_plus' and value='backup-folder-v1' }"
+    private val folderQuery="trashed = false and mimeType = 'application/vnd.google-apps.folder' and appProperties has { key='naxa_plus' and value='$folderMarker' }"
     internal fun safeId(id:String):String { require(id.matches(Regex("[A-Za-z0-9_-]{1,200}")));return id }
     private fun enc(s:String)=URLEncoder.encode(s,"UTF-8")
     internal fun bounded(input:InputStream,max:Int):ByteArray=input.use { stream ->
@@ -75,12 +78,12 @@ internal open class NaxaBackupDriveClient(private val connection:(URL)->HttpURLC
         val rows=query(token,folderQuery);require(rows.size<=1)
         if(rows.isNotEmpty())return safeId(rows[0].getString("id"))
         if(!create)return null
-        val meta=JSONObject().put("name","NAXA+ — Sauvegardes").put("mimeType","application/vnd.google-apps.folder").put("appProperties",JSONObject().put("naxa_plus","backup-folder-v1"))
+        val meta=JSONObject().put("name","NAXA+ — Sauvegardes").put("mimeType","application/vnd.google-apps.folder").put("appProperties",JSONObject().put("naxa_plus",folderMarker))
         return safeId(json(token,base+"?fields=id","POST","application/json",meta.toString().toByteArray()).getString("id"))
     }
     fun list(token:String):List<NaxaBackupDriveFile>{
         val parent=folder(token,false)?:return emptyList()
-        return query(token,"trashed = false and '"+safeId(parent)+"' in parents and appProperties has { key='naxa_plus' and value='encrypted-archive-v1' }").map {
+        return query(token,"trashed = false and '"+safeId(parent)+"' in parents and appProperties has { key='naxa_plus' and value='$archiveMarker' }").map {
             NaxaBackupDriveFile(safeId(it.getString("id")),it.getString("name"),it.optLong("size",-1),it.optString("createdTime"))
         }
     }
@@ -89,7 +92,7 @@ internal open class NaxaBackupDriveClient(private val connection:(URL)->HttpURLC
         val a=JSONObject(archive.toString(Charsets.UTF_8));require(a.getString("format")=="NAXA-PERSONAL-1"&&a.getString("ciphertext").isNotBlank()&&a.getString("kdf")=="PBKDF2-SHA256"&&a.getInt("iterations")==600000&&android.util.Base64.decode(a.getString("salt"),android.util.Base64.DEFAULT).size==16&&android.util.Base64.decode(a.getString("iv"),android.util.Base64.DEFAULT).size==12&&android.util.Base64.decode(a.getString("ciphertext"),android.util.Base64.DEFAULT).size>=16)
         val parent=requireNotNull(folder(token,true));val boundary="naxa_plus_"+UUID.randomUUID()
         val name="NAXA+-"+java.time.Instant.now().toString().replace(':','-').replace('.','-')+".naxabackup"
-        val meta=JSONObject().put("name",name).put("parents",org.json.JSONArray().put(parent)).put("mimeType","application/json").put("appProperties",JSONObject().put("naxa_plus","encrypted-archive-v1"))
+        val meta=JSONObject().put("name",name).put("parents",org.json.JSONArray().put(parent)).put("mimeType","application/json").put("appProperties",JSONObject().put("naxa_plus",archiveMarker))
         val out=ByteArrayOutputStream()
         out.write(("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+meta+"\r\n--"+boundary+"\r\nContent-Type: application/json\r\n\r\n").toByteArray())
         out.write(archive);out.write(("\r\n--"+boundary+"--\r\n").toByteArray())
