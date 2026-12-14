@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "naxa-plus",
-  "main": ".open-next/worker.js",
+  "main": "./cloudflare/worker.mjs",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": ".open-next/assets",
@@ -20,5 +20,10 @@
     "NEXT_PUBLIC_SUPABASE_URL": "https://eouwtuusnsuxaejsxknf.supabase.co",
     "NEXT_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVvdXd0dXVzbnN1eGFlanN4a25mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEwNjkwMDEsImV4cCI6MjEwNjY0NTAwMX0.ZIONzwDMtGaeIfkpkhrHCRR8BIknQC5OFoEYxu9FUeY",
     "FIREBASE_PROJECT_ID": "naxatechnologie"
+  },
+  "triggers": {
+    "crons": [
+      "*/5 * * * *"
+    ]
   }
 }
