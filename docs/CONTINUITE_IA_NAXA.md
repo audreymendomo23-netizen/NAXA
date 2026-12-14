@@ -21,7 +21,7 @@
 | DRIVE-03 — OAuth, compte et isolation | 🟡 | drive.file, dossier, permissionId, propriétaire et reprise contrôlés ; Google réel NAXA+ non attesté, stockage institutionnel privé nouveau en recette. |
 | DRIVE-04 — Chiffrement et intégrité | 🟢 | AES-GCM/PBKDF2 personnel, tests de formats et intégrité sur révision Android antérieure compilée/testée ; nouveau coffre institutionnel à qualifier séparément. |
 | DRIVE-05 — Couverture des données | 🟡 | Profil, adresse, index, reçu de caisse et ordonnance originale construits ; autres documents médicaux et factures fiscales non couverts. |
-| DRIVE-06 — Sauvegarde institutionnelle | 🟡 | Catalogues/stock/services, séparation organisation, alternative NAXA privée d1808e79, recette 49420691887 ; audit durable, rétention, couverture et activation Production non qualifiés. |
+| DRIVE-06 — Sauvegarde institutionnelle | 🟡 | Catalogues/stock/services, séparation organisation, alternative NAXA privée d1808e79, recette de stockage Replay 49420691887 SUCCESS ; audit durable, rétention, couverture et activation Production non qualifiés. |
 | DRIVE-07 — Restauration | 🟡 | Profil/adresse et extraction individuelle, contrôle CAS Replay ajouté a5b4bd3b ; prévisualisation institutionnelle seulement ; rétablissement transactionnel intégral non construit. |
 | DRIVE-08 — Planification, quotas, reprise | 🟡 | WorkManager profil 1/7/30 jours, Keystore, reprise chiffrée avec même ID, réessais/quota ; recette réelle Google, notifications d'erreur OS et planification institutionnelle non closes. |
 | DRIVE-09 — Isolation et cas négatifs | 🟡 | Tests simulés, unitaires et transport antérieurs verts ; dernière instrumentation et restauration authentifiée Replay non terminées. |
@@ -40,7 +40,8 @@
 | Transport patient Android antérieur | 🟢 | 49415144181 patient-loopback SUCCESS. |
 | Instrumentation Android nouvelle | 🟡 | 49420544229, ancien échec non remplacé par une preuve de réussite. |
 | Replay authentifié et restauration adresse CAS | 🟡 | 49420544254, a5b4bd3b ; ancien échec avant authentification. |
-| Stockage institutionnel privé | 🟡 | 49420691887 ; pas de provisionnement Production. |
+| Stockage institutionnel privé — recette fournisseur Replay | 🟢 | 49420691887 SUCCESS : archive synthétique, relecture, idempotence, refus public, mauvaise phrase et nettoyage. |
+| Stockage institutionnel privé — activation Production et parcours complet | 🟡 | Aucun provisionnement ni activation Production ; qualification des droits et parcours Android restante. |
 | Facture fiscale originale | 🔴 | Aucun contrat fiscal identifié dans le schéma Replay audité ; source canonique à identifier et qualifier. |
 | Restauration transactionnelle institutionnelle | 🟡 | Comparaison et aperçu construits, écritures atomiques métier non implémentées. |
 | IAM — qualité/contrats SQL | 🟢 | Laboratoires qualité 49419729932. |
