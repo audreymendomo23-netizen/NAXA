@@ -115,6 +115,7 @@ private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
     var confirmation by remember { mutableStateOf("") }
     var consent by remember { mutableStateOf(false) }
     var doc by remember { mutableStateOf<String?>(null) }
+    var backupOwner by remember { mutableStateOf<String?>(null) }
 
     fun run(action: suspend () -> Unit) {
         if (busy) return
@@ -206,6 +207,19 @@ private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
                 }
             }
         }
+    }
+    val backup=backupOwner
+    if(backup!=null){
+        key(backup){
+            NaxaPersonalBackupScreen(backup,back={backupOwner=null},snapshot={
+                val agent=session.request("support-agent/session").getJSONObject("agent")
+                check(agent.getString("user_id")==backup&&agent.getString("status")=="active"&&
+                    !agent.getBoolean("must_change_password")&&!agent.isNull("consent_accepted_at")&&agent.optString("consent_accepted_at").isNotBlank())
+                JSONObject().put("id",backup).put("first_name",agent.optString("first_name"))
+                    .put("last_name",agent.optString("last_name"))
+            })
+        }
+        return
     }
     BackHandler { leave() }
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(16.dp)) {
@@ -302,6 +316,11 @@ private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
                                     if (available) "unavailable" else "available"), true)
                                 load(view)
                             } }, enabled = !busy) { Text(if (available) "Passer indisponible" else "Me rendre disponible") }
+                            TextButton(enabled=!busy,onClick={run{
+                                val agent=session.request("support-agent/session").getJSONObject("agent")
+                                check(agent.getString("status")=="active"&&!agent.getBoolean("must_change_password")&&!agent.isNull("consent_accepted_at"))
+                                backupOwner=agent.getString("user_id").also{require(isNaxaUuid(it))}
+                            }}){Text("Sauvegarde Google Drive")}
                             if (calls.isNotEmpty()) Text("Appels entrants à traiter sur le Web")
                             calls.forEach { Text(it.getJSONObject("ticket").getString("sujet")) }
                         }
