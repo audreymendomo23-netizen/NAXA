@@ -26,7 +26,7 @@ const CHECKS:Record<string,string>={
 export function serviceAnalysisInput(raw:unknown){
  const report=raw&&typeof raw==="object"?raw as Record<string,unknown>:{};
  const m=report.metrics&&typeof report.metrics==="object"?report.metrics as Record<string,unknown>:{};
- const role=report.source_kind==="attendance"?m.poste:report.source_kind;
+ const role=report.source_kind==="attendance"?m.poste:report.source_kind==="stock_inventory"?"stock":report.source_kind;
  const poste=ROLES.find(r=>r===role)??"service";
  const phase=report.phase==="closing"?"closing":"opening";
  const indicateurs:Record<string,number>={};

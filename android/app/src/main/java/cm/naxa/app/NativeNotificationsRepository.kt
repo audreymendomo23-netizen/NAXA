@@ -130,6 +130,10 @@ class NativeNotificationsRepository(private val tokenStore: SecureTokenStore) {
         val raw=serviceRpc("naxa_personal_attendance_state")
         return if(raw.trim()=="null"||raw.isBlank())null else JSONObject(raw)
     }
+    suspend fun attendancePause(id:String,resume:Boolean):Boolean {
+        require(isNaxaUuid(id))
+        return serviceRpc("naxa_personal_attendance_pause",JSONObject().put("p_session",id).put("p_resume",resume)).trim()=="true"
+    }
     suspend fun attendanceChange(id:String?) {
         if(id==null)serviceRpc("naxa_personal_attendance_start")
         else { require(isNaxaUuid(id));check(serviceRpc("naxa_personal_attendance_end",JSONObject().put("p_session",id)).trim()=="true") }

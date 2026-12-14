@@ -89,13 +89,19 @@ internal fun NativeNotificationsScreen(
                 Card(Modifier.fillMaxWidth().padding(vertical=8.dp)) {
                     Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Mon pointage individuel",style=MaterialTheme.typography.titleMedium)
-                        Text(if(openId==null)"Aucun service ouvert" else "Service en cours")
+                        Text(if(openId==null)"Aucun service ouvert" else if(state.optBoolean("pause_active"))"En pause" else "Service en cours")
                         Button(enabled=!attendanceBusy&&(openId!=null||state.optBoolean("eligible")),onClick={
                             attendanceBusy=true
                             scope.launch { try { repository.attendanceChange(openId);refresh() }
                                 catch(e:CancellationException){throw e} catch(_:Exception){error="Pointage refusé ou indisponible."}
                                 finally {attendanceBusy=false} }
                         }) { Text(if(openId==null)"Prendre mon service" else "Terminer mon service") }
+                        if(openId!=null) OutlinedButton(enabled=!attendanceBusy&&(state.optBoolean("eligible")||state.optBoolean("pause_active")),onClick={
+                            attendanceBusy=true
+                            scope.launch {try {check(repository.attendancePause(openId,state.optBoolean("pause_active")));refresh()}
+                                catch(e:CancellationException){throw e} catch(_:Exception){error="Pause non enregistrée."}
+                                finally{attendanceBusy=false}}
+                        }) {Text(if(state.optBoolean("pause_active"))"Reprendre mon service" else "Prendre une pause")}
                     }
                 }
             } }
@@ -169,7 +175,7 @@ private fun NativeServiceReportDialog(repository:NativeNotificationsRepository,i
     val scope=rememberCoroutineScope()
     var acknowledged by remember { mutableStateOf(false) }
     LaunchedEffect(id) { try { val report=repository.serviceReport(id);data=report;result=report.optJSONObject("analysis");acknowledged=!report.isNull("acknowledged_at") } catch(e:CancellationException){throw e} catch(_:Exception){error="Rapport inaccessible."} }
-    val labels=mapOf("duree_minutes" to "Durée (minutes)","fond_initial_fcfa" to "Fond initial (FCFA)","total_theorique_fcfa" to "Total théorique (FCFA)","total_compte_fcfa" to "Total compté (FCFA)","ecart_fcfa" to "Écart (FCFA)","references_comptees" to "Références comptées","references_en_ecart" to "Références en écart","references_non_comptees" to "Références non comptées","inventaire_ouverture" to "Inventaire d’ouverture","poste" to "Poste")
+    val labels=mapOf("duree_minutes" to "Durée (minutes)","fond_initial_fcfa" to "Fond initial (FCFA)","total_theorique_fcfa" to "Total théorique (FCFA)","total_compte_fcfa" to "Total compté (FCFA)","ecart_fcfa" to "Écart (FCFA)","references_comptees" to "Références comptées","references_en_ecart" to "Références en écart","references_non_comptees" to "Références non comptées","inventaire_ouverture" to "Inventaire d’ouverture","poste" to "Poste","pauses_count" to "Nombre de pauses","pauses_minutes" to "Durée des pauses (minutes)","security_signals_site" to "Signaux techniques du site","security_pending_site" to "Signaux à vérifier sur le site")
     AlertDialog(onDismissRequest=onDismiss,title={Text("Rapport de service")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
@@ -179,10 +185,10 @@ private fun NativeServiceReportDialog(repository:NativeNotificationsRepository,i
                 Text(report.optString("personnel"))
                 val event=report.optString("occurred_at")
                 Text(runCatching{alertFormat.format(Instant.parse(event))}.getOrDefault(event))
-                Text(if(report.optString("phase")=="opening")"Prise de service" else "Fin de service")
+                Text(if(report.optString("source_kind")=="stock_inventory")"Inventaire de prise de service terminé" else if(report.optString("phase")=="opening")"Prise de service" else "Fin de service")
                 if(report.optString("source_kind")=="caisse")Text("Session de tiroir, pas pointage individuel.")
                 val metrics=report.optJSONObject("metrics")
-                labels.forEach { (k,label) -> if(metrics!=null&&metrics.has(k)&&!metrics.isNull(k))Text("$label : ${if(metrics.optString(k)=="a_realiser")"À réaliser" else metrics.optString(k)}") }
+                labels.forEach { (k,label) -> if(metrics!=null&&metrics.has(k)&&!metrics.isNull(k))Text("$label : ${if(metrics.optString(k)=="a_realiser")"À réaliser" else if(metrics.optString(k)=="termine")"Terminé" else metrics.optString(k)}") }
                 if(acknowledged)Text("Lecture confirmée.")
                 else TextButton(enabled=!busy,onClick={busy=true;error=null;scope.launch {try { check(repository.acknowledgeServiceReport(id));acknowledged=true } catch(e:CancellationException){throw e} catch(_:Exception){error="Confirmation non enregistrée."} finally{busy=false} }}) {Text("Confirmer la lecture")}
                 Button(enabled=!busy,onClick={busy=true;error=null;scope.launch {try { result=repository.serviceAnalysis(id) }
