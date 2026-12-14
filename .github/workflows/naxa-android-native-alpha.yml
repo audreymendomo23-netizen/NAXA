@@ -7,6 +7,9 @@ on:
       - '.github/workflows/naxa-android-native-alpha.yml'
       - 'android/app/src/main/java/cm/naxa/app/ClientTicket.kt'
       - 'android/app/src/androidTest/java/cm/naxa/app/TicketPdfDeviceTest.kt'
+      - 'android/app/src/main/java/cm/naxa/app/NativeTerms.kt'
+      - 'android/app/src/main/assets/conditions-utilisation.txt'
+      - 'android/app/src/androidTest/java/cm/naxa/app/NativeAlphaNavigationTest.kt'
 permissions:
   contents: read
 jobs:
