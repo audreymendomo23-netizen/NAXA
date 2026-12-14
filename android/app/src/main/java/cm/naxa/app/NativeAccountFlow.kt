@@ -73,7 +73,6 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
     val session = remember { AccountSession() }
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(AccountStep.DETAILS) }
-    var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var first by remember { mutableStateOf("") }
     var last by remember { mutableStateOf("") }
@@ -93,7 +92,7 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
     val country = mapOf("+237" to "CM", "+236" to "CF", "+235" to "TD", "+242" to "CG",
         "+243" to "CD", "+240" to "GQ", "+241" to "GA", "+239" to "ST", "+244" to "AO",
         "+257" to "BI", "+250" to "RW").entries.firstOrNull { phone.startsWith(it.key) }?.value
-    val details = JSONObject().put("username", username.trim().lowercase()).put("email", email.trim().lowercase())
+    val details = JSONObject().put("email", email.trim().lowercase())
         .put("first_name", first.trim()).put("last_name", last.trim()).put("date_of_birth", birth)
         .put("phone", phone).put("phone_country", country).put("consent_accepted", consent)
 
@@ -122,7 +121,7 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
             if (phone.length != digits + 4 || !phone.drop(1).all { it.isDigit() }) throw AccountFailure("Numéro de téléphone invalide.")
             session.post("signup-availability", JSONObject().put("email", details.getString("email")).put("phone", phone))
             session.post("signup-otp", details)
-        } else session.post("forgot-password", JSONObject().put("username", details.getString("username")))
+        } else session.post("forgot-password", JSONObject().put("email", details.getString("email")))
         cooldown = 60
         code = ""
         step = AccountStep.CODE
@@ -172,7 +171,7 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
                 }
                 when (step) {
                     AccountStep.DETAILS -> {
-                        if (!contact) AccountField("Nom d’utilisateur", username, busy) { username = it }
+                        if (!signup) AccountField("Adresse e-mail", email, busy, KeyboardType.Email) { email = it }
                         if (signup && !contact) {
                             AccountField("Prénom", first, busy) { first = it }
                             AccountField("Nom", last, busy) { last = it }
@@ -181,7 +180,7 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
                                 if (runCatching { LocalDate.parse(birth).plusYears(18) <= LocalDate.now() }.getOrDefault(false)) {
                                     contact=true; error=null
                                 } else error="Les informations du compte ne permettent pas de poursuivre. Consultez les conditions d’utilisation."
-                            },Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=username.isNotBlank() && first.isNotBlank() && last.isNotBlank() && birth.isNotBlank()) {
+                            },Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=first.isNotBlank() && last.isNotBlank() && birth.isNotBlank()) {
                                 Text("Continuer")
                             }
                         }
@@ -198,14 +197,14 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
                         if (!signup || contact) Button({
                             if (signup) recordNativeTermsContinuation(termsContext)
                             requestCode()
-                        }, Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy && username.isNotBlank() && (!signup || consent)) { Text("Recevoir mon code") }
+                        }, Modifier.fillMaxWidth().heightIn(min=52.dp), enabled = !busy && email.contains("@") && (!signup || consent)) { Text("Recevoir mon code") }
                     }
                     AccountStep.CODE -> {
                         Text("Saisissez les six chiffres reçus par e-mail.")
                         AccountOtp(code,busy,error!=null) { code=it;error=null }
                         Button({
                             runStep {
-                                val field = if (signup) "email" else "username"
+                                val field = "email"
                                 session.post(if (signup) "signup-otp/verify" else "forgot-password/verify",
                                     JSONObject().put(field, details.getString(field)).put("token", code))
                                 code = ""
