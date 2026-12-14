@@ -66,6 +66,14 @@ create trigger naxa_iam_support_alias_sync after insert or update of username or
 for each row execute function naxa_iam_internal.sync_alias();
 
 -- All public RPCs are SECURITY INVOKER, service-role only. They do not issue JWTs.
+create function public.naxa_iam_alias_available(p_alias text)
+returns boolean language sql stable security invoker set search_path='' as $$
+  select coalesce(p_alias ~ '^[a-z0-9][a-z0-9._-]{2,29}$',false)
+    and not exists(select 1 from naxa_iam_internal.aliases where alias=p_alias)
+$$;
+revoke all on function public.naxa_iam_alias_available(text) from public,anon,authenticated;
+grant execute on function public.naxa_iam_alias_available(text) to service_role;
+
 create function public.naxa_iam_support_issue(p_id uuid,p_account uuid,p_alias text,p_digest text)
 returns boolean language plpgsql security invoker set search_path='' as $$
 begin
