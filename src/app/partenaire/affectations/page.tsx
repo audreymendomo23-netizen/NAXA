@@ -120,8 +120,8 @@ export default async function AffectationsParapharmacie({
         <p className="my-2 text-sm leading-6 text-slate-600">Un même compte Parapharmacie peut recevoir plusieurs fonctions, mais un seul poste est actif à la fois. Une affectation ordinaire reste active jusqu’à révocation ; une date de fin crée une affectation temporaire d’urgence. Les comptes Pharmacie et Parapharmacie ne sont jamais réutilisables entre les deux domaines.</p>
         <form action={accorderAffectationParapharmacie} className="grid gap-4 sm:grid-cols-2">
           <input type="hidden" name="partner_id" value={partnerId}/>
-          <label className="text-sm font-semibold">Nom d’utilisateur NAXA
-            <input name="username" required minLength={3} maxLength={30} pattern="[a-z0-9][a-z0-9._-]{2,29}" autoComplete="off" className="mt-1 w-full rounded-lg border p-3"/>
+          <label className="text-sm font-semibold">Adresse e-mail ou identifiant NAXA
+            <input name="username" required minLength={3} maxLength={254} autoComplete="off" className="mt-1 w-full rounded-lg border p-3"/>
           </label>
           <label className="text-sm font-semibold">Fonction
             <select name="fonction" required defaultValue="" className="mt-1 w-full rounded-lg border bg-white p-3">
