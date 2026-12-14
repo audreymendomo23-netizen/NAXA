@@ -3,7 +3,7 @@ import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
 import {androidPartner} from "@/lib/supabase/android-partner";
 import {catalogSpecs,institutionGrant,validKind,validOrganizationId,validDriveFileId,institutionToken,institutionalFolder,sharedDriveRequest,institutionRead,institutionUpload,sealInstitution,previewInstitution,privateInstitutionGrant,privateInstitutionPath} from "@/lib/backup/institutional-drive";
 
-import {privateInstitutionRead,privateInstitutionUpload} from "@/lib/backup/institutional-private";
+import {privateInstitutionRead,privateInstitutionUpload,privateInstitutionList} from "@/lib/backup/institutional-private";
 
 export const dynamic="force-dynamic";
 const respond=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
@@ -17,12 +17,14 @@ export async function POST(request:Request){
         const raw=await request.text();
         if(raw.length>4096)return respond({code:"REQUEST_INVALID"},400);
         const input=JSON.parse(raw);
-        const {kind,organization,operation,action,fileId,backend,phrase}=input;
+        const {kind,organization,operation,action,fileId,backend,phrase,offset}=input;
         const privateBackend=backend==="private";
         if(backend!==undefined&&backend!=="private"&&backend!=="shared_drive")return respond({code:"REQUEST_INVALID"},400);
         if(!privateBackend&&phrase!==undefined)return respond({code:"REQUEST_INVALID"},400);
-        if(!validKind(kind)||!validOrganizationId(organization)||!validOrganizationId(operation)||!["prepare","backup","preview"].includes(action)||Object.keys(input).some(k=>!["kind","organization","operation","action","fileId","backend","phrase"].includes(k)))return respond({code:"REQUEST_INVALID"},400);
-        if(action!=="prepare"&&!validDriveFileId(fileId))return respond({code:"REQUEST_INVALID"},400);
+        if(!validKind(kind)||!validOrganizationId(organization)||!["prepare","backup","preview","list"].includes(action)||Object.keys(input).some(k=>!["kind","organization","operation","action","fileId","backend","phrase","offset"].includes(k)))return respond({code:"REQUEST_INVALID"},400);
+        if(action==="list"){
+            if(!privateBackend||operation!==undefined||fileId!==undefined||phrase!==undefined||!Number.isSafeInteger(offset)||offset<0||offset>10000)return respond({code:"REQUEST_INVALID"},400);
+        }else if(!validOrganizationId(operation)||offset!==undefined||(action!=="prepare"&&!validDriveFileId(fileId)))return respond({code:"REQUEST_INVALID"},400);
         const sb=auth.supabase;
         const actor=auth.user.id;
         const {data:profile,error:pe}=await sb.from("profiles").select("id,actif,age_verified").eq("id",actor).maybeSingle();
@@ -48,6 +50,11 @@ export async function POST(request:Request){
             return !ce&&center?.id===organization;
         }
         if(!(await verifyRole()))return respond({code:"ACCESS_DENIED"},403);
+        if(action==="list"){
+            const result=await privateInstitutionList(kind,organization,offset);
+            if(!(await verifyRole()))return respond({code:"ACCESS_DENIED"},403);
+            return respond({organization,...result});
+        }
         if(privateBackend&&action==="prepare"){
             if(phrase!==undefined)return respond({code:"REQUEST_INVALID"},400);
             return respond({fileId:operation,operation,backend:"private"});

@@ -23,6 +23,10 @@ async function main(){
  const again=await vault.privateInstitutionUpload(grant,op,op,api.sealInstitution(grant,op,[{...row,stock_quantity:99}]));
  assert.equal(result.sha256,again.sha256);
  const bytes=await vault.privateInstitutionRead(grant,op,op);assert.ok(bytes.equals(raw));
+ const history=await vault.privateInstitutionList("partner",org,0);assert.equal(history.archives.length,1);assert.equal(history.archives[0].operation,op);
+ assert.equal((await vault.privateInstitutionList("partner",randomUUID(),0)).archives.length,0);
+ await assert.rejects(vault.privateInstitutionList("partner","../other",0));
+ console.log("INSTITUTION_PRIVATE_REPLAY_HISTORY_RECOVERY_PASS");
  const denied=await publicClient.storage.from(bucket).download(objectPath);assert.ok(denied.error);
  const publicUrl=url+"/storage/v1/object/public/"+bucket+"/"+objectPath;
  const response=await fetch(publicUrl,{redirect:"error"});assert.ok(!response.ok);

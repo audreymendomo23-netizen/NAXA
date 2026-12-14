@@ -1,5 +1,5 @@
 import {supabaseAdmin} from "@/lib/supabase/server";
-import {type InstitutionGrant,privateInstitutionPath,previewInstitution} from "@/lib/backup/institutional-drive";
+import {type InstitutionGrant,type OrganizationKind,validKind,validOrganizationId,privateInstitutionPath,previewInstitution} from "@/lib/backup/institutional-drive";
 
 export const institutionPrivateBucket="naxa-institutional-archives";
 const MAX=3*1024*1024;
@@ -42,4 +42,18 @@ export async function privateInstitutionUpload(g:InstitutionGrant,operation:stri
     if(!saved)throw Error("INSTITUTION_PRIVATE_UPLOAD_UNCONFIRMED");
     if(!error&&!saved.equals(Uint8Array.from(raw)))throw Error("INSTITUTION_PRIVATE_UPLOAD_UNCONFIRMED");
     return previewInstitution(g,operation,saved);
+}
+
+/** Recover references on a new device. Metadata only, exact organization prefix. */
+export async function privateInstitutionList(kind:OrganizationKind,organization:string,offset:number){
+ if(!validKind(kind)||!validOrganizationId(organization)||!Number.isSafeInteger(offset)||offset<0||offset>10000)throw Error("INSTITUTION_LIST_INVALID");
+ const storage=await vault();
+ const {data,error}=await storage.from(institutionPrivateBucket).list(kind+"/"+organization,{limit:51,offset,sortBy:{column:"created_at",order:"desc"}});
+ if(error||!Array.isArray(data))throw Error("INSTITUTION_PRIVATE_READ_DENIED");
+ const archives=data.slice(0,50).flatMap(item=>{
+   const suffix=".encrypted.json",operation=item.name.endsWith(suffix)?item.name.slice(0,-suffix.length):"";
+   if(!validOrganizationId(operation)||!item.id||typeof item.created_at!=="string")return [];
+   return [{operation,fileId:operation,createdAt:item.created_at}];
+ });
+ return {archives,nextOffset:data.length>50&&offset<10000?offset+50:null};
 }

@@ -42,6 +42,9 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
     var confirmPhrase by remember(selected){mutableStateOf("")}
     var notice by remember{mutableStateOf("")}
     var operation by remember(selected){mutableStateOf<JSONObject?>(null)}
+    var archived by remember(selected){mutableStateOf<List<JSONObject>>(emptyList())}
+    var nextOffset by remember(selected){mutableStateOf<Int?>(null)}
+    var chosenArchive by remember(selected){mutableStateOf<JSONObject?>(null)}
     suspend fun ensureSession(){
         val p=requireNotNull(ops.auth.restoreSession())
         require(p.userId==ops.profile.userId&&p.activeWorkspace==ops.profile.activeWorkspace&&p.effectiveRole==ops.profile.effectiveRole)
@@ -54,12 +57,14 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
             catch(_:Exception){notice="Opération non confirmée. Vérifiez l’autorisation institutionnelle ou réessayez."}
             finally{busy=false}}
     }
-    suspend fun request(action:String,organization:String,op:String,fileId:String?=null):JSONObject{
+    suspend fun request(action:String,organization:String,op:String?=null,fileId:String?=null,offset:Int?=null):JSONObject{
         ensureSession()
-        val data=JSONObject().put("action",action).put("kind",kind).put("organization",organization).put("operation",op)
+        val data=JSONObject().put("action",action).put("kind",kind).put("organization",organization)
+        if(op!=null)data.put("operation",op)
+        if(offset!=null)data.put("offset",offset)
         data.put("backend","private")
         if(fileId!=null)data.put("fileId",fileId)
-        if(action!="prepare")data.put("phrase",phrase)
+        if(action!="prepare"&&action!="list")data.put("phrase",phrase)
         val token=ops.auth.currentAccessToken()
         return withContext(Dispatchers.IO){
             val req=Request.Builder().url(BuildConfig.NAXA_BASE_URL.trimEnd('/')+"/api/v1/backup/institutional")
@@ -125,6 +130,33 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
                 require(result.getString("organization")==org&&result.getString("operation")==current.getString("operation"))
                 notice="Archive confirmée : "+result.getInt("rows")+" ligne(s). Empreinte "+result.getString("sha256").take(16)+"…"
             }}){Text(if(operation==null)"Sauvegarder le catalogue" else "Confirmer / reprendre la sauvegarde")}
+            HorizontalDivider()
+            Text("Retrouver les sauvegardes de l’établissement",style=MaterialTheme.typography.titleMedium)
+            OutlinedButton(enabled=!busy,onClick={run{
+                val result=request("list",org,offset=0)
+                require(result.getString("organization")==org)
+                archived=result.getJSONArray("archives").marketRecords()
+                nextOffset=if(result.isNull("nextOffset"))null else result.getInt("nextOffset")
+                chosenArchive=null
+                if(archived.isEmpty())notice="Aucune archive trouvée."
+            }}){Text("Afficher les archives")}
+            archived.forEach{item->Row(Modifier.fillMaxWidth()){
+                RadioButton(selected=chosenArchive?.optString("operation")==item.optString("operation"),onClick={chosenArchive=item},enabled=!busy)
+                Text("Sauvegarde du "+item.optString("createdAt").take(19).replace('T',' '))
+            }}
+            nextOffset?.let{offset->TextButton(enabled=!busy,onClick={run{
+                val result=request("list",org,offset=offset)
+                require(result.getString("organization")==org)
+                archived=(archived+result.getJSONArray("archives").marketRecords()).distinctBy{it.optString("operation")}
+                nextOffset=if(result.isNull("nextOffset"))null else result.getInt("nextOffset")
+            }}){Text("Afficher les suivantes")}}
+            chosenArchive?.let{item->OutlinedButton(enabled=!busy&&phrase.length>=16,onClick={run{
+                val id=item.getString("operation")
+                val result=request("preview",org,id,id).getJSONObject("verified")
+                require(result.getString("organization")==org&&result.getString("operation")==id)
+                val diff=result.getJSONObject("diff")
+                notice="Archive authentifiée : "+result.getInt("rows")+" ligne(s). Identiques : "+diff.getInt("unchanged")+", modifiées : "+diff.getInt("changed")+", absentes : "+diff.getInt("missing")+", nouvelles : "+diff.getInt("added")+". Aucune écriture."
+            }}){Text("Vérifier cette ancienne archive")}}
             operation?.let{current->
                 OutlinedButton(enabled=!busy&&phrase.length>=16,onClick={run{
                     val result=request("preview",org,current.getString("operation"),current.getString("fileId")).getJSONObject("verified")
