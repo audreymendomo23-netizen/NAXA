@@ -63,3 +63,38 @@ test("Cloudflare compatible redirect refusal never forwards provider credentials
  const failed=load("src/lib/ai/providers.ts",{GROQ_API_KEY:"fixture"},async()=>{throw new TypeError("private detail");});
  const failure=await failed.requestAiJson("groq","{}");assert.equal(failure.reason,"transport_type_error");assert.doesNotMatch(JSON.stringify(failure),/private detail|fixture/);
 });
+
+test("stock mapping excludes private columns before sending or accepting AI mappings, including fallback",async()=>{
+ const prompts=[];
+ let mode="ai";
+ const api={AI_ORDER:["gemini","groq"],requestAiJson:async(provider,prompt)=>{
+  prompts.push(prompt);
+  return mode==="ai"?{ok:true,value:{mapping:{name:"col_0",quantity:"col_3",location:"col_1",dci:"col_2"}}}:{ok:false};
+ }};
+ const sb={auth:{getUser:async()=>({data:{user:{id:"fixture"}},error:null})},
+  from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{actif:true},error:null})})})}),
+  rpc:async()=>({data:true,error:null})};
+ const privacy=load("src/lib/ai/privacy.ts",{},()=>{});
+ const route=load("src/app/api/pharmacie/gestionnaire-stock/import/mapping/route.ts",{},()=>{},{
+  "@/lib/supabase/bearer-auth":{}, "@/lib/ai/providers":api,"@/lib/ai/privacy":privacy,
+  "next/server":{NextResponse:{json:(value,opts)=>({value,opts})}},
+  "@/lib/supabase/server":{supabaseServer:()=>sb}
+ });
+ const headers=["Nom patient","Adresse","DCI","Quantité","Nom produit"];
+ const payload={pharmacieId:"11111111-1111-4111-8111-111111111111",headers,samples:[{"Nom patient":"CONFIDENTIEL","Adresse":"Rue privée","DCI":"paracetamol","Quantité":3,"Nom produit":"Produit test"}]};
+ const request={headers:new Headers(),json:async()=>payload};
+ const result=await route.POST(request);
+ assert.deepEqual(result.value.mapping,{dci:"DCI",quantity:"Quantité"});
+ assert.doesNotMatch(prompts[0],/Nom patient|Adresse|CONFIDENTIEL|Rue privée|col_0|col_1|paracetamol|Produit test/);
+ mode="fallback";
+ const fallback=await route.POST(request);
+ assert.equal(fallback.value.mapping.name,"Nom produit");
+ assert.equal(fallback.value.mapping.quantity,"Quantité");
+ assert.ok(!Object.values(fallback.value.mapping).includes("Nom patient"));
+ assert.ok(!Object.values(fallback.value.mapping).includes("Adresse"));
+ const before=prompts.length;
+ const insufficient=await route.POST({headers:new Headers(),json:async()=>({...payload,headers:["Nom patient","Adresse"]})});
+ assert.equal(insufficient.value.fallback,true);
+ assert.deepEqual(insufficient.value.mapping,{});
+ assert.equal(prompts.length,before);
+});
