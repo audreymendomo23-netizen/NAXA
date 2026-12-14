@@ -7,13 +7,13 @@ create table private.naxa_service_reports (
  started_at timestamptz not null, occurred_at timestamptz not null,
  metrics jsonb not null check(jsonb_typeof(metrics)='object'),
  created_at timestamptz not null default now(),
- unique(source_kind,source_id,phase)
+ constraint naxa_service_report_event_unique unique(source_kind,source_id,phase)
 );
 alter table private.naxa_service_reports enable row level security;
 revoke all on private.naxa_service_reports from public,anon,authenticated;
 create table private.naxa_service_report_recipients (
  report_id uuid not null references private.naxa_service_reports(id),
- recipient_id uuid not null, notification_id uuid not null references public.notifications(id),
+ recipient_id uuid not null, notification_id uuid not null,
  primary key(report_id,recipient_id)
 );
 alter table private.naxa_service_report_recipients enable row level security;
@@ -83,7 +83,7 @@ begin
  end if;
  insert into private.naxa_service_reports(source_kind,source_id,phase,pharmacie_id,owner_id,started_at,occurred_at,metrics)
  values(k,sid,phase,ph,owner_id,started,event_at,metrics)
- on conflict(source_kind,source_id,phase) do nothing returning id into rid;
+ on conflict on constraint naxa_service_report_event_unique do nothing returning id into rid;
  if rid is null then return new; end if;
  label:=case when k='caisse' then case when phase='opening' then 'Ouverture de caisse' else 'Clôture de caisse' end
              else case when phase='opening' then 'Prise de service' else 'Fin de service' end end;
