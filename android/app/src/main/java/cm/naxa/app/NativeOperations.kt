@@ -13,6 +13,8 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+internal class NativeMissingRpc : IOException("Contrat catalogue indisponible.")
+
 /** The server enforces RLS. Each read is also limited to the selected workspace. */
 internal class NativeOperations(internal val auth: AuthRepository, val profile: NaxaProfile) {
     private val http = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS)
@@ -312,8 +314,13 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
         requireOpen(market)
         val now = java.time.Instant.now()
         return when (market) {
-            Market.PARA, Market.BABY -> JSONArray(send("get_universe_catalog_v2",
-                JSONObject().put("p_universe_slug",market.slug))).marketRecords().filter { it.eligible(market) }
+            Market.PARA, Market.BABY -> {
+                val args = JSONObject().put("p_universe_slug",market.slug)
+                try { JSONArray(send("get_universe_catalog_v2",args)).marketRecords().filter { it.eligible(market) } }
+                catch (_: NativeMissingRpc) {
+                    legacyPublicCatalog(JSONArray(send("get_universe_catalog",args)).marketRecords(), market)
+                }
+            }
             Market.HOME -> JSONArray(send("get_home_service_catalog_for_client",JSONObject())).marketRecords()
             Market.HISTORY -> lookup("universe_reservations","id,pickup_code,total_fcfa,status,payment_status,created_at",
                 "client_id" to "eq."+scopeId(),"order" to "created_at.desc")
@@ -393,13 +400,16 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
         val request = builder.header("apikey", BuildConfig.SUPABASE_ANON_KEY)
             .header("Authorization", "Bearer " + auth.currentAccessToken()).build()
         http.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (response.code == 404 && request.url.encodedPath.endsWith("/rpc/get_universe_catalog_v2") &&
+                runCatching { JSONObject(raw).optString("code") == "PGRST202" }.getOrDefault(false)) throw NativeMissingRpc()
             if (!response.isSuccessful) throw IOException(when (response.code) {
                 401 -> "Reconnectez-vous pour continuer."
                 403 -> "Accès refusé pour ce poste."
                 409 -> "Le dossier a changé. Actualisez avant de continuer."
                 else -> "Opération refusée. Vérifiez les données et actualisez."
             })
-            response.body?.string().orEmpty()
+            raw
         }
     }
 
