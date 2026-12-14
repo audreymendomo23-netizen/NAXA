@@ -8,6 +8,9 @@ on:
       - 'android/app/src/main/java/cm/naxa/app/ClientTicket.kt'
       - 'android/app/src/androidTest/java/cm/naxa/app/TicketPdfDeviceTest.kt'
       - 'android/app/src/main/java/cm/naxa/app/NativeTerms.kt'
+      - 'android/app/src/main/java/cm/naxa/app/NativePublicUniverses.kt'
+      - 'android/app/src/test/java/cm/naxa/app/NativePublicUniversesTest.kt'
+      - 'android/app/src/main/java/cm/naxa/app/MainActivity.kt'
       - 'android/app/src/main/assets/conditions-utilisation.txt'
       - 'android/app/src/androidTest/java/cm/naxa/app/NativeAlphaNavigationTest.kt'
 permissions:
@@ -82,10 +85,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.TicketPdfDeviceTest
-            grep -rF 'generatesOnlyTheRequestedSheets' android/app/build/outputs/androidTest-results/connected/ --include='*.xml' -l
-            echo "TicketPdfDeviceTest passed on Android 15"
+            adb wait-for-device
             adb shell wm size 1080x2400
             adb shell wm density 320
-            gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativeAlphaNavigationTest
-            python3 -c 'import pathlib,xml.etree.ElementTree as E; roots=[E.parse(p).getroot() for p in pathlib.Path("android/app/build/outputs/androidTest-results/connected").rglob("*.xml")]; tests=[t for r in roots for t in r.iter("testcase") if t.get("name")=="invitationIntentFromCloudflareSurvivesGuestTransition"]; assert tests and all(not any(t.find(x) is not None for x in ("failure","error","skipped")) for t in tests), "Invitation instrumentation not executed successfully"; print("ANDROID_INVITATION_INSTRUMENTATION_PASS")'
+            adb shell getprop sys.boot_completed
+            gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.TicketPdfDeviceTest,cm.naxa.app.NativeAlphaNavigationTest
+            python3 -c 'import pathlib,xml.etree.ElementTree as E; roots=[E.parse(p).getroot() for p in pathlib.Path("android/app/build/outputs/androidTest-results/connected").rglob("*.xml")]; expected={"generatesOnlyTheRequestedSheets","accountRecoveryAndGuestSearch","guestCanEnterPublicUniversesWithoutAccount","invitationIntentFromCloudflareSurvivesGuestTransition"}; tests=[t for r in roots for t in r.iter("testcase") if t.get("name") in expected]; assert {t.get("name") for t in tests}==expected and all(not any(t.find(x) is not None for x in ("failure","error","skipped")) for t in tests), "Expected native tests not executed successfully"; print("ANDROID_NATIVE_CGU_UNIVERSES_INVITATIONS_PASS")'
