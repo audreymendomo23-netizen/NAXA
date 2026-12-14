@@ -29,6 +29,17 @@ internal object NaxaAppUpdate {
         .callTimeout(8,TimeUnit.MINUTES).build()
     private const val maximum=250L*1024*1024
     private val base=BuildConfig.NAXA_BASE_URL.trimEnd('/')
+    // The exported launcher may receive arbitrary intents. Only a one-time
+    // nonce created for an actual notification action starts a download.
+    fun issueDownloadNonce(context:Context):String=java.util.UUID.randomUUID().toString().also{
+        context.getSharedPreferences("naxa_update_action",0).edit().putString("nonce",it).apply()
+    }
+    @Synchronized fun consumeDownloadNonce(context:Context,intent:Intent?):Boolean{
+        val supplied=intent?.getStringExtra("officialUpdateNonce")?:return false
+        val prefs=context.getSharedPreferences("naxa_update_action",0)
+        if(prefs.getString("nonce",null)!=supplied)return false
+        return prefs.edit().remove("nonce").commit()
+    }
     internal fun parse(raw:JSONObject,installed:Long,packageName:String):NaxaRelease? {
         if(packageName!="cm.naxa.app"||raw.optString("packageName")!=packageName)return null
         val code=raw.optLong("versionCode",-1)
