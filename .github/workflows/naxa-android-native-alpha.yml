@@ -101,6 +101,13 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Install emulator runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0
+          ldconfig -p | grep 'libpulse.so.0'
       - name: Check native screens on Android 15 using verified SDK installation
         shell: bash
         run: |
@@ -117,6 +124,13 @@ jobs:
             sleep $((attempt*5))
           done
           "$SDK_ROOT/emulator/emulator" -version
+          QEMU="$SDK_ROOT/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+          test -x "$QEMU"
+          ldd "$QEMU" | tee "$RUNNER_TEMP/naxa-qemu-libraries.log"
+          if grep -q 'not found' "$RUNNER_TEMP/naxa-qemu-libraries.log"; then
+            echo "Missing emulator runtime dependencies" >&2
+            exit 1
+          fi
           test -f "$SDK_ROOT/system-images/android-35/google_apis/x86_64/source.properties"
           printf 'no\n' | "$AVDMANAGER" create avd --force -n naxa-ci -k "$IMAGE"
           "$SDK_ROOT/emulator/emulator" -avd naxa-ci -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -cores 2 -port 5554 >"$RUNNER_TEMP/naxa-emulator.log" 2>&1 &
