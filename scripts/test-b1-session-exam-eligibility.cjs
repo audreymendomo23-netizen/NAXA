@@ -14,6 +14,7 @@ new Function("exports", ts.transpileModule(partnerSource, { compilerOptions: { m
 const row = (role_key, center_id = "center-a", active_role = true) => ({ id: center_id + role_key, center_id, role_key, active_role });
 async function invoke({ role = "client", root = "client", assignments = [], centers = [], centerError = null, pharmacy = "pharmacy-a", memberships = [], inactive = false } = {}) {
   const queries = [];
+  const welcomeCalls = [];
   const sb = {
     from(table) {
       const q = {
@@ -39,6 +40,7 @@ async function invoke({ role = "client", root = "client", assignments = [], cent
     },
   };
   const fakeRequire = name => {
+    if (name === "@/lib/email/queue-welcome") return { queueConfirmedWelcome: async user => { assert.equal(user.id, "user-a"); welcomeCalls.push(user.id); return false; } };
     if (name === "@/lib/supabase/android-partner") return partner;
     if (name === "next/server") return { NextResponse: { json: (body, init) => ({ body, status: init.status }) } };
     if (name === "@/lib/supabase/bearer-auth") return { authenticateSupabaseBearer: async () => ({ ok: true, user: { id: "user-a" }, supabase: sb }) };
@@ -46,7 +48,7 @@ async function invoke({ role = "client", root = "client", assignments = [], cent
   };
   const exports = {};
   new Function("require", "exports", compiled)(fakeRequire, exports);
-  return { ...await exports.GET(new Request("http://localhost/api/v1/auth/session")), queries };
+  return { ...await exports.GET(new Request("http://localhost/api/v1/auth/session")), queries, welcomeCalls };
 }
 for (const role of ["client", "comptable", "livreur", "caisse", "gestionnaire_stock", "pharmacien"]) {
   test("B1: inaccessible pending centre cannot override " + role, async () => {
@@ -98,4 +100,11 @@ test("Admin and Promoteur bootstrap remain unchanged", async () => {
     assert.equal(r.body.profile.activeWorkspace, workspace);
     assert.deepEqual(r.queries, []);
   }
+});
+
+test("native welcome handoff occurs only after successful authenticated profile resolution", async () => {
+  assert.deepEqual((await invoke()).welcomeCalls,["user-a"]);
+  assert.deepEqual((await invoke({inactive:true})).welcomeCalls,[]);
+  assert.deepEqual((await invoke({role:"livreur",pharmacy:null})).welcomeCalls,[]);
+  assert.deepEqual((await invoke({assignments:[row("accueil")],centerError:{code:"XX000"}})).welcomeCalls,[]);
 });
