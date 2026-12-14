@@ -208,3 +208,26 @@ test("scheduler calls canary only after successful readiness and never dispatche
   await runEmailSchedule(handler,event,{...env,NAXA_EMAIL_CRON_ENABLED:"true"},{},quiet);
   assert.deepEqual(urls,["?probe=1"]);
 });
+
+test("direct temporary canary is scoped, authenticated, expiring and does not forward caller input", async t => {
+  const {runDirectEmailCanary,CANARY_PATH}=await import("../cloudflare/email-canary.mjs");
+  const now=Date.now; Date.now=()=>Date.parse("2026-12-14T15:00:00Z"); t.after(()=>{Date.now=now;});
+  const token="a".repeat(64);
+  const env={...enabled,NAXA_EMAIL_CRON_ENABLED:"false",NAXA_EMAIL_PROBE_ENABLED:"true",NAXA_EMAIL_CANARY_ENABLED:"true",NAXA_EMAIL_CANARY_TEST_TOKEN:token};
+  let calls=0;
+  const handler={async fetch(req){
+    calls++; assert.equal(new URL(req.url).search,"?canary=1"); assert.equal(req.method,"GET");
+    assert.equal(req.headers.get("authorization"),"Bearer test-only");
+    return Response.json({contract:"naxa-email-worker-v2",mode:"canary",ok:true,accepted:true,alreadySent:true,secret:"not-returned"});
+  }};
+  const make=(authorization,method="POST",suffix="")=>new Request("https://naxa-plus.naxa-home.workers.dev"+CANARY_PATH+suffix,{method,headers:{authorization}});
+  assert.equal((await runDirectEmailCanary(handler,make("Bearer "+"b".repeat(64)),env,{})).status,401);
+  assert.equal((await runDirectEmailCanary(handler,make("Bearer "+token,"GET"),env,{})).status,404);
+  assert.equal((await runDirectEmailCanary(handler,make("Bearer "+token,"POST","?to=bad"),env,{})).status,404);
+  assert.equal((await runDirectEmailCanary(handler,make("Bearer "+token),{...env,NAXA_EMAIL_CRON_ENABLED:"true"},{})).status,403);
+  assert.equal((await runDirectEmailCanary(handler,make("Bearer "+token),{...env,NAXA_EMAIL_CANARY_TEST_TOKEN:undefined},{})).status,401);
+  assert.deepEqual(await (await runDirectEmailCanary(handler,make("Bearer "+token),env,{})).json(),{ok:true,accepted:true,alreadySent:true,upstreamStatus:200});
+  Date.now=()=>Date.parse("2026-12-16T00:00:00Z");
+  assert.equal((await runDirectEmailCanary(handler,make("Bearer "+token),env,{})).status,403);
+  assert.equal(calls,1);
+});
