@@ -37,7 +37,9 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const username = String(body.username ?? "").trim().toLowerCase();
+    const requestedUsername = String(body.username ?? "").trim().toLowerCase();
+    // The Android autonomous client has no visible username. Keep legacy callers intact.
+    const username = requestedUsername || `c${user.id.replace(/-/g, "").slice(0, 29)}`;
     const firstName = String(body.first_name ?? "").trim();
     const lastName = String(body.last_name ?? "").trim();
     const phone = String(body.phone ?? "").trim();
@@ -80,7 +82,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "Impossible de vérifier le nom d’utilisateur. Réessayez." }, { status: 503 });
     }
     if (matchingProfiles?.length) {
-      return NextResponse.json({ ok: false, error: "Ce nom d’utilisateur est déjà utilisé. Revenez au formulaire et choisissez-en un autre." }, { status: 409 });
+      return NextResponse.json({ ok: false, error: requestedUsername ? "Ce nom d’utilisateur est déjà utilisé. Revenez au formulaire et choisissez-en un autre." : "Impossible de finaliser ce compte. Contactez l’assistance." }, { status: 409 });
     }
 
     const phoneDigits = phone.replace(/\D/g, "");
