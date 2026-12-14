@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
-import { isFinalizedNaxaProfile } from "@/lib/auth/finalized-profile";
+import { normalizeProfessionalTarget, resolveProfessionalTarget } from "@/lib/auth/professional-target";
 
 async function exigerGestionEquipe() {
   const sb = supabaseServer();
@@ -29,7 +29,7 @@ export async function creerCaisse(formData: FormData) {
   const pharmacieId = value(formData, "pharmacie_id");
   const username = value(formData, "username").toLowerCase();
 
-  if (!pharmacieId || !/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)) {
+  if (!pharmacieId || !normalizeProfessionalTarget(username)) {
     redirect("/pharmacie/caisses?erreur=validation");
   }
 
@@ -57,25 +57,10 @@ export async function creerCaisse(formData: FormData) {
   if (authError || autorise !== true) redirect("/pharmacie/caisses?erreur=autorisation");
 
   const db = supabaseAdmin();
-  const { data: matches, error: lookupError } = await db
-    .from("profiles")
-    .select("id,username,actif,first_name,last_name,phone,date_of_birth,age_verified,consent_accepted_at")
-    .ilike("username", username)
-    .limit(2);
-  if (lookupError) redirect("/pharmacie/caisses?erreur=lookup");
-  if (!matches || matches.length !== 1) redirect("/pharmacie/caisses?erreur=compte_introuvable");
-
-  const target = matches[0];
-  if (target.actif !== true || !target.first_name || !target.last_name
-    || !target.phone || !target.date_of_birth || target.age_verified !== true || !target.consent_accepted_at) {
-    redirect("/pharmacie/caisses?erreur=compte_non_eligible");
-  }
-
-  const { data: authData, error: authLookupError } = await db.auth.admin.getUserById(target.id);
-  if (authLookupError || !authData.user
-    || !isFinalizedNaxaProfile({ id: target.id, username: target.username ?? "" }, authData.user)) {
-    redirect("/pharmacie/caisses?erreur=compte_non_eligible");
-  }
+  let target:Awaited<ReturnType<typeof resolveProfessionalTarget>>;
+  try { target=await resolveProfessionalTarget(db,username); }
+  catch { redirect("/pharmacie/caisses?erreur=lookup"); }
+  if(!target)redirect("/pharmacie/caisses?erreur=compte_non_eligible");
 
   // Affectation et création du poste physique sont atomiques côté base.
   // La RPC conserve les contrôles réseau, privilège CREATE_CAISSE et quota.
