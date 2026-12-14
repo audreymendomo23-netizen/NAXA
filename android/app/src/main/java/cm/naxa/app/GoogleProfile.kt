@@ -46,7 +46,7 @@ internal fun googleFormIssue(username:String,first:String,last:String,phone:Stri
     first.trim().length !in 2..80 || last.trim().length !in 2..80 -> "Vérifiez votre nom et votre prénom."
     googleCountry(phone)==null -> "Vérifiez votre numéro et son indicatif international."
     !runCatching { LocalDate.parse(birth) <= today.minusYears(18) }.getOrDefault(false) ->
-        "Vérifiez votre date de naissance. L’âge minimum est de 18 ans."
+        "Les informations du compte ne permettent pas de poursuivre."
     !consent -> "Votre accord est nécessaire pour continuer."
     else -> null
 }
@@ -68,6 +68,8 @@ internal fun GoogleProfilePage(auth:AuthRepository,callback:Uri?,consume:()->Uni
     var birth by remember { mutableStateOf("") }
     var consent by remember { mutableStateOf(false) }
     var document by remember { mutableStateOf<String?>(null) }
+    var showTerms by remember { mutableStateOf(false) }
+    if (showTerms) NativeTermsSheet(onDismiss = { showTerms = false })
     fun leave() {
         if (busy) return
         if (document!=null) document=null else {
@@ -115,7 +117,9 @@ internal fun GoogleProfilePage(auth:AuthRepository,callback:Uri?,consume:()->Uni
             val session=grant
             if(session==null) {
                 Text("Sélectionnez votre compte Google. Si votre profil est incomplet, vous pourrez le compléter à votre retour.")
+                NativeTermsNotice(onOpen = { showTerms = true })
                 Button({
+                    recordNativeTermsContinuation(context)
                     busy=true
                     error=""
                     scope.launch {
@@ -144,14 +148,16 @@ internal fun GoogleProfilePage(auth:AuthRepository,callback:Uri?,consume:()->Uni
                 field("Nom",last) { last=it.take(80) }
                 field("Téléphone avec indicatif",phone,KeyboardType.Phone) { phone=it.filterNot(Char::isWhitespace) }
                 field("Naissance · AAAA-MM-JJ",birth) { birth=it.take(10) }
-                listOf("conditions-utilisation" to "Conditions d’utilisation","politique-confidentialite" to "Confidentialité",
+                listOf("politique-confidentialite" to "Confidentialité",
                     "politique-securite" to "Sécurité et protection des données").forEach { (file,title) ->
                     TextButton({document="$file.txt"},enabled=!busy) { Text(title) }
                 }
-                Row { Checkbox(consent,{consent=it},enabled=!busy); Text("J’accepte les conditions d’utilisation et les deux politiques ci-dessus.") }
+                Row { Checkbox(consent,{consent=it},enabled=!busy); Text("J’accepte les deux politiques ci-dessus.") }
+                NativeTermsNotice(onOpen = { showTerms = true })
                 Button({
                     val issue=googleFormIssue(username,first,last,phone,birth,consent)
                     if(issue!=null) error=issue else {
+                        recordNativeTermsContinuation(context)
                         busy=true
                         scope.launch {
                             try {
