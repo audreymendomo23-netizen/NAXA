@@ -40,7 +40,8 @@ async function run(env = process.env) {
   try {
     const created = await request("/auth/v1/admin/users", admin, "POST", {
       email, password, email_confirm: true,
-      user_metadata: { naxa_e2e_iam_isolated: true, username: "naxa_iam_" + suffix, first_name: "IAM", last_name: "Replay", role: "client" }
+      // Use the existing Auth-only pending identity path; no NAXA profile or business access is created.
+      user_metadata: { naxa_e2e_iam_isolated: true, naxa_signup_pending: true }
     });
     const user = created.data?.user || created.data;
     if (!created.ok || !user?.id || user.email !== email) throw Error("Fixture create HTTP " + created.status);
