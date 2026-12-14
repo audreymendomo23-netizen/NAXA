@@ -23,6 +23,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.input.key.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -189,6 +193,7 @@ internal fun ExpressScanDialog(draft:JSONObject,busy:Boolean,notice:String?,onCo
     val rows=expressLines(draft)
     var remove by remember {mutableStateOf<ExpressLine?>(null)}
     var fallback by remember {mutableStateOf(false)}
+    var codeInput by remember {mutableStateOf("")}
     Dialog(onDismissRequest={if(!busy)onClose()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=!busy,dismissOnClickOutside=false)) {
         Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -197,8 +202,19 @@ internal fun ExpressScanDialog(draft:JSONObject,busy:Boolean,notice:String?,onCo
                     Text("Ticket express",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
                     IconButton({fallback=!fallback},enabled=!busy){Icon(Icons.Rounded.QrCodeScanner,"Scanner alternatif")}
                 }
-                if(fallback) CounterBarcodeCapture(label="Scanner une boîte",onCode={if(!busy)onCode(it)})
-                else ExpressLiveCamera(enabled=!busy && remove==null,onCode=onCode,modifier=Modifier.fillMaxWidth().weight(.38f))
+                if(fallback) {
+                    if(!busy) CounterBarcodeCapture(label="Scanner une boîte",onCode={onCode(it)})
+                    OutlinedTextField(codeInput,{if(!busy)codeInput=it.take(512)},readOnly=busy,
+                        singleLine=true,label={Text("Lecteur de codes-barres · Entrée")},
+                        modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp).onPreviewKeyEvent{event->
+                            if((event.key==Key.Enter||event.key==Key.NumPadEnter)&&event.type==KeyEventType.KeyUp){
+                                if(!busy&&codeInput.isNotBlank()){val value=codeInput;codeInput="";onCode(value)};true
+                            }else false
+                        },
+                        keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
+                        keyboardActions=KeyboardActions(onDone={if(!busy&&codeInput.isNotBlank()){val value=codeInput;codeInput="";onCode(value)}}),
+                        trailingIcon={IconButton({val value=codeInput;codeInput="";onCode(value)},enabled=!busy&&codeInput.isNotBlank()){Icon(Icons.Rounded.Check,"Ajouter le code lu")}})
+                } else ExpressLiveCamera(enabled=!busy && remove==null,onCode=onCode,modifier=Modifier.fillMaxWidth().weight(.38f))
                 Surface(Modifier.fillMaxWidth().weight(.62f),shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
