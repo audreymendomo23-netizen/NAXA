@@ -82,6 +82,22 @@ Run initial 49266325757 : sonde publique réussie, dry-run annulé par concurren
 - Visibilité réelle du dépôt via API GitHub : private=false, visibility=public. L'archive APK interne du run 49327339179 est SKIPPED conformément à la garde de confidentialité. L'Alpha 49328071080 n'a aucun artifact. Aucun APK de test contenant une configuration placeholder, aucune release publique, aucune modification de visibilité ni de clé de signature effectuée pendant ce mandat. Une diffusion installable officielle requiert une filière de signature/distribution qualifiée ; l'archive privée Replay n'est pas une publication Android de production.
 - Point de reprise dans le même chantier : lire les runs 49339010460, 49339119839, 49339551653 et preuves finales ; distinguer publication serveur, build APK, instrumentation et véritable acceptation avec compte destinataire et réception OTP réelle. Aucun nouveau chantier. Aucun changement à Vercel ni aux autres modules, aucun service payant.
 
+## 14 décembre 2026 · Périmètre de clôture e-mail définitivement figé — ordre utilisateur
+
+Le chantier e-mail NAXA+ est limité aux six critères suivants, sans extension de clôture :
+1. Envoi et réception réelle du moteur commun : VERT (Gmail INBOX, recette 49319658819).
+2. Activation des producteurs métier : VERT (4/4 Production).
+3. Fonctionnement de l'ordonnanceur Cloudflare : VERT (49322107563, cycle sans erreur, flags de production vérifiés).
+4. Raccordement des déclencheurs Android au moteur commun : VERT pour le contrat serveur et le raccordement natif (753 tests Node réussis dans 49328070935, campagne Android 49339119839 SUCCESS). Les preuves de réception réelle du moteur ne sont pas des preuves OTP de bout en bout.
+5. Validité et ouverture des deux types de liens d'invitation : qualification Android VERT (49339119839/job 151829100657, HTTP 200 des deux pages avec déclaration adulte, ANDROID_INVITATION_INSTRUMENTATION_PASS). La recette instrumentée établit l'ouverture du lien natif et le contrôle visiteur, non l'acceptation authentifiée complète. Publication des corrections du bouton natif à attester dans le run Cloudflare ci-dessous.
+6. Indépendance du circuit e-mail vis-à-vis de Vercel : VERT sur les contrôles ciblés (ANDROID_DIRECT_VERCEL_URLS=0, API native Cloudflare HTTP 401 attendue sans session, 0 ordonnanceur e-mail concurrent, 0 référence Vercel dans les six fonctions privées contrôlées). Ne pas en déduire une indépendance de tous les modules NAXA+.
+
+**Barrière de clôture unique restante :** publication qualifiée des derniers correctifs via 49339010460/job 151828697493 (build réussi, étape déploiement et vérifications en cours au dernier relevé). Après succès attesté du run, vérifier les marqueurs de publication, conservation des bindings, flags, handoff hébergé et cycle propre, puis fermer ce chantier. Ne pas relancer une publication déjà engagée ou réussie. Aucun nouveau critère après fixation du périmètre sauf régression directement imputable aux modifications du circuit e-mail.
+
+**Hors critères de clôture e-mail :** acceptation métier complète des invitations avec compte authentifié, finalisation intégrale des comptes et recette OTP réelle de bout en bout, signature/distribution APK et qualification générale des parcours Android. Ces réserves rejoignent le registre de qualification Android existant sans ouvrir de chantier supplémentaire et sans prétendre qu'elles sont déjà qualifiées. Non-régression générale 49339551653 : compilation principale, compagnon et contrats Web réussis, autres jobs en cours au relevé ; ne pas bloquer la clôture e-mail pour un échec sans lien causal avec le changement.
+
+**Question produit séparée, non décision de mise en œuvre :** possibilité de retirer uniquement l'accès visiteur de l'application Android native, en conservant le Web public et les écrans d'authentification, inscription, récupération, déclaration d'âge et liens d'invitation. Analyse du code MainActivity.kt : guestMode et bouton Continuer en visiteur contrôlent l'entrée dans NativeHome sans session. Aucun changement de navigation dans cette passe ; attente d'un mandat produit explicite, sans rattacher cette évolution à la clôture e-mail.
+
 ## Repli sans Vercel
 Désactiver NAXA_EMAIL_CRON_ENABLED. Conserver la file et les clés d'idempotence, corriger la cause et requalifier le Worker avant reprise. Ne pas réactiver automatiquement l'ancien déclencheur ni effacer les files. Un HTTP 207 n'est jamais une clôture réussie.
 
