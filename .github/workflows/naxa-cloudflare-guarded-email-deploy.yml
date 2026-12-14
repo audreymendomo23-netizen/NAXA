@@ -45,20 +45,53 @@ jobs:
           }
           check before
           echo "Preflight OK: email dispatch disabled, probe enabled, required bindings present."
-          # Keep existing runtime variables and secrets; never print deploy output which may contain binding values.
-          if ! npx --no-install wrangler deploy --keep-vars --var NAXA_EMAIL_CANARY_ENABLED:true > "$tmp/deploy" 2>&1; then
+          # Generate a scoped ephemeral token, never expose CRON_SECRET to CI.
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::$token"
+          jq -n --arg t "$token" '{NAXA_EMAIL_CANARY_TEST_TOKEN:$t}' > "$tmp/one-secret.json"
+          cleanup() {
+            rc=$?
+            trap - EXIT
+            if [[ "${uploaded:-false}" == true ]]; then
+              printf '%s' '{"NAXA_EMAIL_CANARY_TEST_TOKEN":null}' > "$tmp/remove.json"
+              if npx --no-install wrangler secret bulk "$tmp/remove.json" --name naxa-plus > "$tmp/cleanup" 2>&1; then
+                curl -fsS --max-time 25 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$base/settings" > "$tmp/final" || rc=1
+                if jq -e 'all(.result.bindings[]; .name != "NAXA_EMAIL_CANARY_TEST_TOKEN")' "$tmp/final" >/dev/null; then
+                  echo "TEMPORARY_CANARY_TOKEN_REMOVED=true"
+                else rc=1; fi
+              else
+                echo "Temporary token cleanup failed; hard expiry remains enforced."
+                rc=1
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          uploaded=true
+          if ! npx --no-install wrangler deploy --keep-vars --var NAXA_EMAIL_CANARY_ENABLED:true --secrets-file "$tmp/one-secret.json" > "$tmp/deploy" 2>&1; then
             echo "Wrangler deploy failed; sanitized error codes:"
             grep -Eo 'code: [0-9]+|HTTP [45][0-9]{2}' "$tmp/deploy" | sort -u || true
             exit 1
           fi
           echo "WRANGLER_DEPLOY_SUCCESS=true"
           check after
-          jq -e 'any(.result.bindings[]; .name == "NAXA_EMAIL_CANARY_ENABLED" and .text == "true")' "$tmp/settings" >/dev/null
+          jq -e 'any(.result.bindings[]; .name == "NAXA_EMAIL_CANARY_ENABLED" and .text == "true") and any(.result.bindings[]; .name == "NAXA_EMAIL_CANARY_TEST_TOKEN" and .type == "secret_text")' "$tmp/settings" >/dev/null
           if [[ -n "$(comm -23 "$tmp/before" "$tmp/after")" ]]; then echo "Existing binding missing after deploy"; exit 1; fi
           echo "EXISTING_BINDINGS_PRESERVED=true"
           curl -fsS --connect-timeout 10 --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$base/schedules" > "$tmp/schedules"
           jq -e '.success == true and any(.result.schedules[]?; .cron == "*/5 * * * *")' "$tmp/schedules" >/dev/null
           echo "SCHEDULE_PRESENT=true"
+          endpoint='https://naxa-plus.naxa-home.workers.dev/__naxa-email-canary'
+          unauth="$(curl -sS --max-time 25 -X POST -o "$tmp/unauth" -w '%{http_code}' "$endpoint")"
+          test "$unauth" = 401
+          echo "DIRECT_CANARY_AUTH_NEGATIVE=true"
+          code="$(curl -sS --connect-timeout 10 --max-time 45 -X POST -H "Authorization: Bearer $token" -o "$tmp/result" -w '%{http_code}' "$endpoint")"
+          echo "DIRECT_CANARY_HTTP=$code"
+          jq -c '{ok:(.ok==true),accepted:(.accepted==true),alreadySent:(.alreadySent==true),upstreamStatus:(.upstreamStatus // null)}' "$tmp/result"
+          test "$code" = 200
+          jq -e '.ok == true and .accepted == true' "$tmp/result" >/dev/null
+          echo "CANARY_MAILAPP_ACCEPTED=true"
       - name: Verify hosted public contract after publication
         shell: bash
         run: |
@@ -69,18 +102,3 @@ jobs:
           test "$status" = 401
           jq -e '.contract == "naxa-email-worker-v2"' "$body" >/dev/null
           echo "PUBLIC_CONTRACT_VERIFIED=true"
-      - name: Collect only sanitized one-mail acceptance evidence
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Do not persist or print the raw tail stream.
-          set +e
-          timeout 370s npx --no-install wrangler tail naxa-plus --format json 2>/dev/null | jq --unbuffered -c 'select(type=="object") | .logs[]? | .message | select(type=="array" and .[0]=="NAXA email canary") | .[1] | if type=="string" then fromjson? else . end | select(type=="object") | {mode,httpStatus,accepted,alreadySent} | select(.mode=="canary" and (.httpStatus|type=="number") and (.accepted|type=="boolean") and (.alreadySent|type=="boolean"))' | head -n 1 > "$RUNNER_TEMP/naxa-probe-summary.json"
-          set -e
-          if [[ ! -s "$RUNNER_TEMP/naxa-probe-summary.json" ]]; then echo "No canary evidence observed (tail permission, sampling or schedule); dispatch remains disabled."; exit 1; fi
-          cat "$RUNNER_TEMP/naxa-probe-summary.json"
-          jq -e '.httpStatus==200 and .accepted' "$RUNNER_TEMP/naxa-probe-summary.json" >/dev/null
-          echo "CANARY_MAILAPP_ACCEPTED=true"
