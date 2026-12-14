@@ -142,7 +142,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             preview?.let{archive->
                 Text("Archive vérifiée · "+archive.getString("created_at"))
                 Text("Le compte et le format de l’archive correspondent. Pour préserver les données synchronisées, aucune restauration automatique ne remplace les données serveur.")
-                if(ops.profile.activeWorkspace=="client"&&ops.profile.effectiveRole=="client"){
+                if(restoreNames!=null){
                     val records=archive.getJSONObject("records")
                     val first=records.optString("first_name");val lastName=records.optString("last_name")
                     var restore by remember(selected){mutableStateOf(false)}
