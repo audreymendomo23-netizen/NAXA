@@ -79,6 +79,9 @@ async function cleanup(){
     }
     console.log("BULK02_EPHEMERAL_ORDER_AND_DESTINATION_DELETED");
   }
+  // Delete only preferences created by the disposable, verified fixture identity.
+  await req("/rest/v1/client_preferences?user_id=eq."+record.id,"DELETE",admin);
+  assert.equal((await req("/rest/v1/client_preferences?select=user_id&user_id=eq."+record.id,"GET",admin)).length,0);
   await req("/auth/v1/admin/users/"+record.id,"DELETE",admin);
   fs.unlinkSync(file);
   console.log("BULK02_EPHEMERAL_PATIENT_DELETED");

@@ -97,7 +97,7 @@ class NaxaDrivePeriodicWorker(context:Context,params:WorkerParameters):Coroutine
             }
             profile()
             val entry=requireNotNull(pending)
-            withContext(Dispatchers.IO){drive.finish(access,entry);queue.clear()}
+            withContext(Dispatchers.IO){check(!isStopped&&active()!=null);drive.finish(access,entry);queue.clear()}
             NaxaDriveSchedule.record(context,owner,"Profil personnel sauvegardé et relu")
             Result.success()
         }catch(e:CancellationException){throw e}

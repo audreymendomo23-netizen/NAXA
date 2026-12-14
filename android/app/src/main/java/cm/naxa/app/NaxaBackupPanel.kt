@@ -56,7 +56,7 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
     prescriptionSnapshot=if(client){{id->validateSession();ops.backupOriginalPrescription(id).also{validateSession()}}}else null,
     allowSchedule=client,
     restoreNames=if(client){
-        {first:String,last:String->ops.rename(first,last)}
+        {first:String,last:String->validateSession();ops.rename(first,last)}
     }else null)
 }
 
@@ -170,7 +170,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
         token?.let{access->
             Text("Google Drive associé pour cette session.")
             TextButton(enabled=!busy,onClick={run{
-                withContext(Dispatchers.IO){drive.revoke(access)}
+                withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{NaxaDriveSchedule.disable(context,owner);drive.revoke(access)}}
                 authorization.clearToken(ClearTokenRequest.builder().setToken(access).build())
                 withContext(Dispatchers.IO){pendingStore.clear();NaxaDriveSchedule.disable(context,owner);NaxaPendingBackupStore(context,owner,"scheduled").clear()};queuedUpload=false;scheduleOn=false
                 token=null;files=emptyList();preview=null;selected=null;last=""
@@ -260,7 +260,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                 val status=NaxaDriveSchedule.status(context,owner)
                 if(status.isNotBlank())Text(status)
                 if(scheduleOn)OutlinedButton(enabled=!busy,onClick={run{
-                    withContext(Dispatchers.IO){NaxaDriveSchedule.disable(context,owner);NaxaPendingBackupStore(context,owner,"scheduled").clear()}
+                    withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{NaxaDriveSchedule.disable(context,owner);NaxaPendingBackupStore(context,owner,"scheduled").clear()}}
                     scheduleOn=false;scheduleConsent=false;notice="Planification désactivée."
                 }}){Text("Désactiver la sauvegarde automatique")}
                 else{
@@ -278,7 +278,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                             live()
                             val account=withContext(Dispatchers.IO){drive.account(access)}
                             live()
-                            withContext(Dispatchers.IO){NaxaDriveSchedule.enable(context,owner,account,phrase,scheduleDays)}
+                            withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{NaxaDriveSchedule.enable(context,owner,account,phrase,scheduleDays)}}
                             scheduleOn=true;notice="Planification enregistrée. Le prochain transfert nécessite une session et une autorisation encore valides."
                         }
                     }){Text("Activer la sauvegarde automatique")}
