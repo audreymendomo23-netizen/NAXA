@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     const ipGate = await rateLimit("ip_password_reset", ip, "attempt", 5, 600, 60, 900);
     if (!ipGate.allowed) return tooManyAttempts(ipGate.retryAfter);
 
-    const accountGate = await rateLimit("password_reset_identity", identity, "attempt", 5, 600, 60, 900);
+    const accountGate = await rateLimit("password_user", "reset-send:" + identity, "attempt", 5, 600, 60, 900);
     if (!accountGate.allowed) return tooManyAttempts(accountGate.retryAfter);
     const email = await resolveRecoveryEmail(identity);
     if (!email) return genericResponse();
