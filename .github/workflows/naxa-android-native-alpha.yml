@@ -59,7 +59,8 @@ jobs:
           test "$code" = 401
           echo "CLOUDFLARE_NATIVE_SESSION_AUTH_NEGATIVE=true"
           for kind in livreur personnel-examen; do
-            code="$(curl -sS --max-time 25 -o "$body" -w '%{http_code}' "$NAXA_BASE_URL/invitation/$kind")"
+            code="$(curl -sS --max-time 25 -o "$body" -w '%{http_code}' --cookie 'naxa-age-status-v2=adult' "$NAXA_BASE_URL/invitation/$kind")"
+            echo "HOSTED_INVITATION_${kind}_HTTP=$code"
             test "$code" = 200
             echo "HOSTED_INVITATION_PAGE_$kind=200"
           done
