@@ -1,5 +1,11 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Qualification du correctif invitations : 20/20 jobs verts
+
+- SHA qualifié 8609682e06ee9436fe45ac92b69f79b15f4f5a8 : qualité 49441052402 SUCCESS 9/9, Android PR 49441052542 SUCCESS 6/6, Alpha 49441052452 SUCCESS 5/5 jobs (quatre scopes et gate final). Total 20/20 jobs terminés, 6/6 tests Alpha exigés sans skip, erreur ni échec. DRIVE isolation 152190280135, invitations Cloudflare 152190280503, récupération 152190280565, navigation/PDF 152190280424, agrégat 152193106439 : SUCCESS. Les invitations Livreur et Personnel d'examens sont qualifiées pour le parcours natif visiteur et les contrôles d'accès ; pas de preuve d'acceptation professionnelle réelle déduite de cette recette.
+- Restauration métadonnées examens DRIVE et registre fiscal en PostgreSQL jetable : SUCCESS ; session Replay authentifiée et transport Android : SUCCESS. Correction du harnais invitation confirmée, aucune régression observée dans ces suites.
+- Support audiovisuel : run 49437154336 encore IN_PROGRESS à la dernière lecture ; 49441052413 en attente. Aucune preuve terminale vidéo/consentement supplémentaire. DRIVE-09 JAUNE au contrat complet (isolation Android VERTE ; réinstallation et révocation réelle non attestées). Matrice 2 verts / 1 jaune / 9 rouges inchangée ; pas de déploiement, fusion, publication, variable ajoutée ni suppression de socle. Prochaine action : audit de clôture élargi, preuves ciblées et correction des lacunes démontrées uniquement.
+
 ## 15/12/2026 — Audit réel du parcours invitation Android et correction ciblée
 
 - SHA 24f671a93f4051931162c86c75213940ac7b4a6e : qualité 49438714835 9/9 SUCCESS, Android PR 49438714747 6/6 SUCCESS. Alpha 49438715332 : DRIVE isolation 152182349216 SUCCESS, récupération 152182349764 SUCCESS, navigation/PDF 152182349686 SUCCESS, invitations 152182349610 FAILURE (5/6 tests attestés), gate agrégé 152186642313 FAILURE. Journal invitation : IllegalArgumentException "Écran attendu introuvable pour Continuer en visiteur", NativeAlphaNavigationTest.kt:191 ; 1 test terminé, ADB emulator-5554 reste device. Aucun crash ADB établi dans cette recette.
