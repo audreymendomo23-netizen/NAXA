@@ -71,13 +71,24 @@ class NativeSupportAndroidE2EInstrumentationTest {
             shareButton!!.click()
 
             // Android MediaProjection remains the authority for the capture grant.
-            device.wait(Until.findObject(By.textContains("Entire screen")), 3_000)?.click()
-            val startCapture = device.wait(
-                Until.findObject(By.textContains("Start now")),
-                15_000
-            ) ?: device.wait(Until.findObject(By.textContains("Start")), 3_000)
-            assertNotNull("Le dialogue MediaProjection doit exiger une confirmation système.", startCapture)
-            startCapture!!.click()
+            // API 35 defaults to single-app selection. Open the real SystemUI
+            // selector before selecting full-screen capture on this synthetic device.
+            val mode = requireNotNull(device.wait(Until.findObject(By.res(
+                java.util.regex.Pattern.compile("com.android.systemui:id/screen_share_mode_(spinner|options)")
+            )), 15_000)) { "Le sélecteur système MediaProjection doit être visible." }
+            mode.click()
+            val entireScreen = By.text(java.util.regex.Pattern.compile("(?i)(share |record )?entire screen"))
+            requireNotNull(device.wait(Until.findObject(entireScreen), 10_000)) {
+                "Le mode écran entier doit être proposé par Android."
+            }.click()
+            requireNotNull(device.wait(Until.findObject(entireScreen), 10_000)) {
+                "Le mode écran entier doit être sélectionné avant confirmation."
+            }
+            val startCapture = requireNotNull(device.wait(Until.findObject(By.res("android:id/button1")
+                .text(java.util.regex.Pattern.compile("(?i)start( now| recording| sharing)?"))), 15_000)) {
+                "Le dialogue MediaProjection doit exiger une confirmation système."
+            }
+            startCapture.click()
 
             assertNotNull(
                 "La capture native doit devenir active après confirmation système.",
