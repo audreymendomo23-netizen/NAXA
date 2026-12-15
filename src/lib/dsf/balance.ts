@@ -86,6 +86,7 @@ export function dsfRetainBalanceTrace(current:Record<string,unknown>,previous:un
   const b=record(record(raw)?.balanceEvidence);
   if(b&&typeof b.row==="string"){const group=groups.get(b.row)??[];group.push(path);groups.set(b.row,group)}
  }
+ for(const [path,raw] of Object.entries(out)){const item=record(raw);if(item&&Object.hasOwn(item,"balanceEvidence")){const {balanceEvidence:_,...rest}=item;out[path]=rest}}
  for(const group of groups.values()){
   if(group.length!==5||!group.every(path=>{const a=record(current[path]),b=record(old[path]);return !!a&&!!b&&a.value===b.value&&a.documentReference===b.documentReference}))continue;
   for(const path of group){const a=record(current[path])!,b=record(old[path])!;out[path]={...a,balanceEvidence:b.balanceEvidence}}

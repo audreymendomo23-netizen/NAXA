@@ -1,4 +1,8 @@
 
+## Bulk DSF Excel et Annexes 360 — reprise
+Quality 49658147139 et Support 49658147084 échouent sur le même test 310 : la trace courante conservait une preuve structurée périmée malgré le contrôle du groupe. Correction : retirer toutes les preuves héritées avant de réattester uniquement les cinq valeurs et références inchangées. Nouvelle qualification requise.
+Périmètre propriétaire : gestionnaire commun des annexes Normal/SMT, automatique par défaut via sources qualifiées, saisie interne et import externe, justificatifs, applicabilité documentée, rapprochement bilan/résultat, révision et relecture, déclaration des soldes et soumission. Aucun zéro implicite, aucun écrasement des corrections. Installation des binaires, migration, acceptation DGI de la version, intégrité exhaustive des formules et contrat de transmission restent à qualifier. Ce cadrage ne constitue pas une implémentation des annexes.
+
 ### Consolidation sécurité Excel
 - Ajout d'une décompression préalable bornée par taille déclarée de chaque entrée avant analyse SheetJS, contrôle de taille réelle, refus DTD/entités XML et relations externes. Renforcement des contraintes SQL (preuve de structure, états non officiels obligatoires, chemin lié à officine/ID/type), stockage immuable ; une insertion incertaine peut laisser un objet privé orphelin à rapprocher, jamais supprimé automatiquement si le commit est ambigu. Ajout d'une recette PostgreSQL jetable avec politique Storage permissive simulée puis restriction, refus inter-officine et contrôle immutabilité. Tests non encore exécutés sur le dernier SHA. Pas de certification de sécurité exhaustive ni de migration réelle.
 
