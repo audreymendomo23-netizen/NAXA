@@ -169,3 +169,25 @@ export function privateInstitutionPath(kind:OrganizationKind,organization:string
         throw Error("INSTITUTION_OPERATION_INVALID");
     return kind+"/"+organization+"/"+operation+".encrypted.json";
 }
+
+
+// A provider may cap response size independently of .limit(1001).
+// Keyset paging plus a final empty page proves the bounded inventory was exhausted.
+// No multi-page read is claimed to be a database transaction.
+export async function readInstitutionCatalog(kind:OrganizationKind,readPage:(after:string|null,limit:number)=>Promise<unknown[]>){
+    const rows:Record<string,unknown>[]=[];
+    let after:string|null=null;
+    for(let page=0;page<=1000;page++){
+        const batch=projectInstitutionRows(kind,await readPage(after,200));
+        if(batch.length>200)throw Error("INSTITUTION_SCOPE_LIMIT");
+        if(batch.length===0)return rows;
+        for(const row of batch){
+            const id=row.id as string;
+            if(after!==null&&id.toLowerCase()<=after.toLowerCase())throw Error("INSTITUTION_CATALOG_ORDER_INVALID");
+            rows.push(row);
+            if(rows.length>1000)throw Error("INSTITUTION_SCOPE_LIMIT");
+            after=id;
+        }
+    }
+    throw Error("INSTITUTION_SCOPE_LIMIT");
+}
