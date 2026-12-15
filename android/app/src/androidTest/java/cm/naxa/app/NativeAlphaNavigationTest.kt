@@ -188,13 +188,55 @@ class NativeAlphaNavigationTest {
             require(resolved.activityInfo.name == MainActivity::class.java.name)
             intent.setClassName(context.packageName, resolved.activityInfo.name)
             ActivityScenario.launch<MainActivity>(intent).use {
-                fun visible(label: String) = requireNotNull(device.wait(Until.findObject(By.textContains(label)), 20000)) {
-                    "Écran attendu introuvable pour $label"
+                // The hosted origin can return a genuine update notice, unlike
+                // the local Replay server. EntryScene also has a scrolling hero
+                // and form: wait for login, then use normal user scroll actions.
+                // Never log or dump the invitation token or UI contents.
+                fun loginControl(label: String): androidx.test.uiautomator.UiObject2 {
+                    val deadline = android.os.SystemClock.elapsedRealtime() + 30_000
+                    while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                        dismissUpdateIfPresent(device)
+                        device.wait(Until.findObject(By.text(label)), 1_000)?.let { return it }
+                        if (device.hasObject(By.text("Me connecter")) ||
+                            device.hasObject(By.text("Se connecter")) ||
+                            device.hasObject(By.text("Continuer avec Google"))) {
+                            device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5,
+                                device.displayWidth / 2, device.displayHeight / 3, 25)
+                            device.waitForIdle()
+                        }
+                    }
+                    // A compact screen may hide the login title after scrolling.
+                    // Use a bounded search in both directions, exactly as in the
+                    // successful native account-recovery recipe.
+                    for (direction in listOf(true, false)) {
+                        repeat(5) {
+                            dismissUpdateIfPresent(device)
+                            device.wait(Until.findObject(By.text(label)), 1_500)?.let { return it }
+                            val lower = device.displayHeight * 4 / 5
+                            val upper = device.displayHeight / 3
+                            device.swipe(device.displayWidth / 2, if (direction) lower else upper,
+                                device.displayWidth / 2, if (direction) upper else lower, 25)
+                            device.waitForIdle()
+                        }
+                    }
+                    throw AssertionError("Action de connexion introuvable: $label ($kind)")
                 }
-                visible("Continuer en visiteur").click()
-                visible("Connectez-vous avec l’adresse destinataire pour ouvrir votre invitation.")
+                freshUi { loginControl("Continuer en visiteur").click() }
+                val notice = "Connectez-vous avec l’adresse destinataire pour ouvrir votre invitation."
+                val deadline = android.os.SystemClock.elapsedRealtime() + 20_000
+                var noticeVisible = false
+                while (!noticeVisible && android.os.SystemClock.elapsedRealtime() < deadline) {
+                    dismissUpdateIfPresent(device)
+                    noticeVisible = device.wait(Until.hasObject(By.text(notice)), 1_000)
+                }
+                require(noticeVisible) { "Invitation visiteur non conservée ($kind)" }
+                // Check access protection while the invitation notice is active,
+                // not merely after leaving the screen.
+                require(!device.hasObject(By.textContains("Accepter · Livreur")))
+                require(!device.hasObject(By.textContains("Accepter · Personnel")))
+                require(!context.getSharedPreferences("naxa_terms_continuation", 0)
+                    .getString("version", null).isNullOrBlank()) { "CGU non enregistrées ($kind)" }
                 device.pressBack()
-                // The parser must not route a guest to a privileged acceptance screen.
                 require(!device.hasObject(By.textContains("Accepter · Livreur")))
                 require(!device.hasObject(By.textContains("Accepter · Personnel")))
             }
