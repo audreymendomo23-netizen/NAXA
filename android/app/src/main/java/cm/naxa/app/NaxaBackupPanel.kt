@@ -35,19 +35,16 @@ internal suspend fun verifyNaxaBackupIdentity(expected:String,validateSession:su
 // prescriptions, recordings, organizational records or authentication state.
 @Composable
 internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
-    val client=ops.profile.activeWorkspace=="client"&&ops.profile.effectiveRole=="client"
-    val institutionKind=when{
-        ops.profile.activeWorkspace=="pharmacy"&&ops.profile.effectiveRole=="promoteur"->"pharmacy"
-        ops.profile.activeWorkspace=="partner"&&ops.profile.effectiveRole=="owner"->"partner"
-        ops.profile.activeWorkspace=="medical_exams"&&ops.profile.effectiveRole=="directeur"->"medical_exams"
-        else->null
+    val access=naxaDriveProfileAccess(ops.profile)
+    if(access==null){
+        TextButton(onClick=back){Text("Accès restreint · Retour")}
+        return
     }
+    val client=access.clientOptions
+    val institutionKind=access.institutionKind
     var showInstitution by remember(ops.profile){mutableStateOf(false)}
     suspend fun validateSession(){
-        val active=requireNotNull(ops.auth.restoreSession())
-        require(active.ageVerified && active.userId==ops.profile.userId && active.activeWorkspace==ops.profile.activeWorkspace &&
-            active.effectiveRole==ops.profile.effectiveRole && active.activePharmacyId==ops.profile.activePharmacyId &&
-            active.activePartnerId==ops.profile.activePartnerId && active.activePartnerType==ops.profile.activePartnerType && active.activeCenterId==ops.profile.activeCenterId)
+        requireNaxaDriveProfileSession(ops.profile,ops.auth.restoreSession())
     }
     if(showInstitution&&institutionKind!=null){
         NaxaInstitutionBackupScreen(ops,institutionKind){showInstitution=false}
