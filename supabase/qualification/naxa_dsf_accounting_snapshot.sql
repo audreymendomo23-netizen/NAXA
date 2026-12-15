@@ -6,7 +6,7 @@ returns jsonb language plpgsql stable security invoker set search_path='' as $fn
 declare result jsonb;
 begin
  if p_year is null or p_year not between 2000 and 2100 then raise exception 'DSF_YEAR_INVALID' using errcode='22023';end if;
- if p_pharmacie is null or public.compta_scope_autorise(p_pharmacie) is distinct from true or public.compta_ecriture_autorisee(p_pharmacie) is distinct from true then
+ if p_pharmacie is null or public.naxa_active_role_pharmacy() is distinct from p_pharmacie or public.compta_scope_autorise(p_pharmacie) is distinct from true or public.compta_ecriture_autorisee(p_pharmacie) is distinct from true then
   raise exception 'DSF_ACCOUNTING_ACCESS_DENIED' using errcode='42501';
  end if;
  with years as (select generate_series(p_year-2,p_year) as y),

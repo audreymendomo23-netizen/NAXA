@@ -87,6 +87,7 @@ async function handle(request:Request){
  }
  const {year,type}=validateSelection(body.year,body.type);
  if(body.action==="history"){
+  if(initial==="comptable")await requireWrite();
   if(!live)throw new DsfError("DSF_HTTPS_NOT_QUALIFIED",409);
   const config=await db.from("naxa_dsf_credentials").select("sealed,updated_at").eq("pharmacie_id",pharmacy).maybeSingle();
   if(config.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);

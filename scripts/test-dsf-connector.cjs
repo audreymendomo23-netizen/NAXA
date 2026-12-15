@@ -16,7 +16,7 @@ test("DSF authentication errors and malformed record responses are refused",asyn
 test("DSF vault ciphertext bound to office and tamper rejected",async()=>{const key="ab".repeat(32),v=await sealDsf("office-a",credentials,key);assert.deepEqual(await openDsf("office-a",v,key),credentials);assert(!v.includes("test"));assert.notEqual(v,await sealDsf("office-a",credentials,key));await assert.rejects(openDsf("office-b",v,key));const end=v.endsWith("00")?"01":"00";await assert.rejects(openDsf("office-a",v.slice(0,-2)+end,key));await assert.rejects(sealDsf("office-a",credentials,undefined))});
 const data={pharmacy:"office-a",year:2026,periods:[{id:"p",date_debut:"2026-01-01",date_fin:"2026-12-31",statut:"cloturee"}],events:[],entries:[{id:"e",pharmacieId:"office-a",dateEcriture:"2026-12-15",journalCode:"J",libelle:"fixture",lignes:[{compteId:"a",libelle:"d",debitFcfa:"2000",creditFcfa:0},{compteId:"b",libelle:"c",debitFcfa:0,creditFcfa:"2000"}]}],accounts:[{id:"a",code:"A",libelle:"fixture",statut:"valide"},{id:"b",code:"B",libelle:"fixture",statut:"valide"}],complete:true};
 test("DSF reuse accounting engine without inventing official mappings",()=>{const r=prepareDsfAccounting(data);assert.equal(r.totalDebitFcfa,"2000");assert.equal(r.totalCreditFcfa,"2000");assert.equal(r.periodsClosed,true);assert.equal(r.official,false);assert.equal(r.submitted,false);assert(r.blockers.includes("OFFICIAL_MAPPING_UNVERIFIED"));assert.throws(()=>prepareDsfAccounting({...data,complete:false}));assert.throws(()=>prepareDsfAccounting({...data,pharmacy:"other"}));assert(prepareDsfAccounting({...data,periods:[],events:[{statut:"erreur"}]}).blockers.includes("ACCOUNTING_EVENTS_PENDING"))});
-test("DSF server preserves scope and remote mutation lock, SQL denies direct authenticated access",()=>{const r=fs.readFileSync("src/app/api/v1/fiscal/dsf/route.ts","utf8"),s=fs.readFileSync("supabase/qualification/naxa_dsf_registry.sql","utf8");assert.match(r,/my_pharmacies/);assert.match(r,/MANAGE_ACCOUNTING/);assert.match(r,/DSF_REMOTE_WRITES_LOCKED/);assert.doesNotMatch(r,/transport\.(create|patchPage|deleteDraft)\(/);assert.match(s,/enable row level security/g);assert.match(s,/from public,anon,authenticated,service_role/);});
+test("DSF server preserves scope and remote mutation lock, SQL denies direct authenticated access",()=>{const r=fs.readFileSync("src/app/api/v1/fiscal/dsf/route.ts","utf8"),s=fs.readFileSync("supabase/qualification/naxa_dsf_registry.sql","utf8");assert.match(r,/my_pharmacies/);assert.match(r,/compta_ecriture_autorisee/);assert.match(r,/DSF_REMOTE_WRITES_LOCKED/);assert.doesNotMatch(r,/transport\.(create|patchPage|deleteDraft)\(/);assert.match(s,/enable row level security/g);assert.match(s,/from public,anon,authenticated,service_role/);});
 
 const {dsfModels,getDsfModel,validateDsfPage,nestedDsfBody}=load("src/lib/dsf/models.ts");
 test("DSF ten historical schemas retain exact source counts and separate type/version",()=>{
@@ -52,4 +52,17 @@ test("DSF accounting calendar detects gaps, overlap, leap day and noncalendar pe
  assert.equal(storedDsfExercise(2025,{exerciseCalendar:ok}).calendarVerified,false);
  assert.equal(storedDsfExercise(2024,{exerciseCalendar:ok}).calendarVerified,true);
  assert.equal(storedDsfExercise(2024,{}).calendarVerified,false);
+});
+
+const {validateDsfSnapshot}=load("src/lib/dsf/snapshot.ts");
+const sampleYear=(year,amount)=>({year,entryCount:1,invalidEntries:0,totalDebitFcfa:amount,totalCreditFcfa:amount,pendingEvents:0,periods:[{date_debut:year+"-01-01",date_fin:year+"-12-31",statut:"cloturee"}],accounts:[{accountId:"a",code:"A",debitFcfa:amount,creditFcfa:"0"},{accountId:"b",code:"B",debitFcfa:"0",creditFcfa:amount}]});
+test("DSF comparative snapshot preserves exact amounts and three fiscal years",()=>{
+ const input={pharmacy:"a",year:2026,years:[sampleYear(2026,"9007199254740993"),sampleYear(2025,"5"),sampleYear(2024,"10")]};
+ const {summary,snapshot}=validateDsfSnapshot(input,"a",2026);
+ assert.equal(summary.totalDebitFcfa,"9007199254740993");assert.equal(snapshot.years[0].accounts[1].movementNetFcfa,"-9007199254740993");assert.deepEqual(summary.comparatives.map(x=>x.year),[2026,2025,2024]);assert.equal(summary.official,false);
+ for(const alter of [x=>x.pharmacy="b",x=>x.years[1].year=2023,x=>x.years[0].invalidEntries=1,x=>x.years[0].accounts[0].debitFcfa=9007199254740992,x=>x.years[0].accounts[0].debitFcfa="1",x=>x.years[0].accounts[1].accountId="a"]){const copy=structuredClone(input);alter(copy);assert.throws(()=>validateDsfSnapshot(copy,"a",2026))}
+});
+test("DSF prepare requires scoped delegated accountant and consistent read-only RPC",()=>{
+ const r=fs.readFileSync("src/app/api/v1/fiscal/dsf/route.ts","utf8"),s=fs.readFileSync("supabase/qualification/naxa_dsf_accounting_snapshot.sql","utf8");
+ assert.match(r,/DSF_ACCOUNTANT_REQUIRED/);assert.match(r,/compta_ecriture_autorisee/);assert.match(r,/sb.rpc\("naxa_dsf_accounting_snapshot"/);assert.doesNotMatch(r,/\.limit\(5000\)/);assert.match(s,/stable security invoker/);assert.match(s,/naxa_active_role_pharmacy/);assert.match(s,/d::text/);
 });
