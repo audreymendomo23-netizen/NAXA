@@ -199,8 +199,9 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
         TextButton(::leave,enabled=!busy&&!pending){Text("Retour")}
         Text("Sauvegarde et synchronisation",style=MaterialTheme.typography.headlineSmall)
         Text("Google Drive · Profil personnel")
+        Text(if(addressSnapshot!=null) "Périmètre : profil personnel et options Client" else "Périmètre : profil personnel uniquement")
         if(institutionAvailable)OutlinedButton(onClick=institution,enabled=!busy&&!pending){Text("Sauvegarde institutionnelle") }
-        Text("Les archives sont chiffrées avec votre phrase secrète. Profil personnel et options client sur consentement distinct : adresse, index récent des dossiers et crédits. Une copie de reçu de caisse vérifié peut être incluse séparément. Un original d’ordonnance personnelle peut aussi être inclus sur accord distinct. Aucun dossier tiers, facture fiscale, registre métier, GPS ou accès n’est inclus.")
+        Text(if(addressSnapshot!=null) "Les archives sont chiffrées avec votre phrase secrète. Profil personnel et options Client sur consentement distinct : adresse, index récent, reçu de caisse, ordonnance et pièce de résultat publiée. Aucun dossier tiers, facture fiscale, registre métier, GPS ou accès n’est inclus." else "Les archives sont chiffrées avec votre phrase secrète. Seul votre propre profil est portable. Aucun document Client, dossier tiers, registre métier, GPS ou accès n’est inclus dans cette sauvegarde personnelle.")
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(token==null)Button(enabled=!busy&&!pending,onClick={run{
             live()
