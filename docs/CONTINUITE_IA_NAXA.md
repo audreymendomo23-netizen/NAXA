@@ -1,5 +1,12 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Clôture hébergée Support audiovisuel et résultats de qualification
+
+- SHA 8c8310988f4782bc2ae39069df0f5e13781b0cb1 : qualité 49485697208 9/9 ; Alpha 49485697319 5/5 (six recettes exactes, invitations Cloudflare et DRIVE isolation/réinstallation incluses) ; Android PR 49485697329 5/6 ; Support 49485697246 1/1. Total 20/21 jobs, 95,24 % ; ce ratio n'est pas un pourcentage global de livraison NAXA+.
+- Support audiovisuel **VERT en qualification hébergée Replay** : job 152339740564, six tests du harnais réussis, 787/787 tests généraux, appel audio RTP entrant 1 / sortant 4, vidéo 720x1280, 20 paquets, 12105 octets, 1 image décodée, connexion connectée, consentement, arrêt explicite, raccrochage, heartbeats et audit serveur. NAXA_HOSTED_SUPPORT_ANDROID_1_PASS, PASS GLOBAL, nettoyage Patient et Agent PASS. Pas de publication. Ce résultat confirme le parcours hébergé, pas une qualification physique/prod ni une endurance réseau.
+- Réserve rouge unique des campagnes courantes : Android partagé job 152339740544 NativePatientMapRenderTest.consentRenderAndHideRealMap, assertion Marker color mismatch at offset 0, zoom 16. Les autres jobs sont verts. Audit cartographie ciblé avant correction.
+- DRIVE-09 reste jaune : preuves locales, transport simulé, réinstallation réelle émulateur validés ; OAuth/révocation Google réelle non attestée. Ne pas confondre cette réserve avec les autres exigences contractuelles DRIVE. My NAXA reporté, compte Admin conservé. Aucun déploiement production.
+
 ## 15/12/2026 — Correction du harnais de preuve média après audit contradictoire
 
 - Dernier SHA qualifié partiellement 234429a5 : qualité 49480508214 9/9, Android PR 49480508319 6/6, Alpha 49480508325 3/5 (account-recovery 152322548668 et agrégat échoués), Support 49480508393 échec ; 18/21. Alpha account-recovery déclaré FAILED sans détail d'assertion, puis ADB device emulator-5554 not found et UTP expected 1 received 0 ; cause de perte de l'émulateur non prouvée. Même recette Android PR et précédentes campagnes Alpha vertes. Support : appel créé/routé/accepté, Realtime join et READY_SENT, aucune offre SDP observée ; Chromium assert audio.connection/compteurs en échec avant preuve RTP. Pas de preuve d'un défaut systématique du moteur.
