@@ -1,5 +1,10 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — BULK 02 : contrôle ciblé sans extension
+
+- Candidat 0cdb16340e5d1fdbe0fb24e0c2b78d852afe8a8c : qualité 49492699968 9/9 SUCCESS ; Android PR 49492700131 6/6 SUCCESS. Job 152363015475 : tunnel ADB attesté, NativePatientReplayAuthTest OK (1 test), tunnel retiré et étape de nettoyage Replay réussie. Échec réseau antérieur clos sur ce candidat. Alpha 49492699982 : drive-isolation SUCCESS, trois jobs en cours au contrôle ; Support 49492699993 en cours. Compilation/tests JVM verts, sans extrapoler à un transfert Google réel de pièce 6 Mio.
+- Décision propriétaire : clôture ciblée, aucune extension fonctionnelle ni modification préventive sans échec objectivé. Ne pas rouvrir les contrôles verts ; nouvelles recommandations d'extension hors passe. Les exigences contractuelles non démontrées (rôles exhaustifs, source fiscale définitive, OAuth officiel, couverture au-delà du plafond existant) restent distinctes des échecs CI ; pas de vert fictif. Aucune correction de code, migration, fusion, publication ni modification production pendant ce contrôle.
+
 ## 15/12/2026 — BULK 02 : correction de transport Replay et extension bornée des originaux
 
 - Contre-audit du candidat 2d75410b : qualité 49491267417 9/9 (dont registre fiscal et restauration métadonnées examen PostgreSQL), Android PR 49491267221 5/6 (compilation et tests Compose réussis). Seul échec : job 152358296945, NativePatientReplayAuthTest.realSessionAndRouteIsolation, connexion 10.0.2.2:3000 ENETUNREACH avant qualification métier terminale ; l'API Next avait démarré, aucune preuve de régression IAM ou DRIVE dans cet échec. Alpha 49491267208 : invitations, account-recovery, drive-isolation SUCCESS, public-navigation-pdf annulé, agrégat non terminal au dernier contrôle. Support 49491267224 encore en cours.
