@@ -223,6 +223,39 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
         }
     }
 
+    /** Read the exact patient-published attachment under the existing JWT/RLS and download audit. */
+    suspend fun backupPublishedExamFile(id:String):JSONObject {
+        checkPatient()
+        require(profile.activeWorkspace=="client" && profile.effectiveRole=="client" && isNaxaUuid(id))
+        val file=lookup("exam_result_files","id,result_id,center_id,storage_path,content_type,size_bytes","id" to "eq."+id,"limit" to "2").single()
+        val resultId=file.getString("result_id");val centerId=file.getString("center_id")
+        val result=lookup("exam_results","id,center_id,client_id,status","id" to "eq."+resultId,"center_id" to "eq."+centerId,"client_id" to "eq."+profile.userId,"status" to "eq.published","limit" to "2").single()
+        val parts=NaxaBackupExamFile.authorize(file,result,id,profile.userId)
+        val token=auth.currentAccessToken()
+        val client=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).callTimeout(30,TimeUnit.SECONDS).build()
+        val root=BuildConfig.SUPABASE_URL.toHttpUrl()
+        fun request(url:okhttp3.HttpUrl)=Request.Builder().url(url).header("apikey",BuildConfig.SUPABASE_ANON_KEY).header("Authorization","Bearer "+token).header("Cache-Control","no-store")
+        val log=JSONObject().put("result_id",resultId).put("center_id",centerId).put("actor_id",profile.userId).put("action_key","download")
+        return withContext(Dispatchers.IO){
+            val auditUrl=root.newBuilder().addPathSegments("rest/v1/exam_result_access_log").build()
+            client.newCall(request(auditUrl).header("Prefer","return=minimal").post(log.toString().toRequestBody("application/json".toMediaType())).build()).execute().use{require(it.isSuccessful)}
+            val url=root.newBuilder().addPathSegments("storage/v1/object/authenticated/exam-results").apply{parts.forEach{addPathSegment(it)}}.build()
+            client.newCall(request(url).build()).execute().use{response->
+                require(response.isSuccessful)
+                val body=requireNotNull(response.body)
+                val mime=body.contentType()?.let{it.type+"/"+it.subtype}?:error("Type inconnu")
+                val expected=file.getLong("size_bytes")
+                require(mime==file.getString("content_type") && (body.contentLength()<0||body.contentLength()==expected))
+                val bytes=body.byteStream().use{input->
+                    val output=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
+                    while(true){val n=input.read(buffer);if(n<0)break;require(output.size()+n<=expected);output.write(buffer,0,n)}
+                    output.toByteArray()
+                }
+                try{require(bytes.size.toLong()==expected);NaxaBackupExamFile.pack(id,resultId,mime,bytes)}finally{bytes.fill(0)}
+            }
+        }
+    }
+
     suspend fun backupPaidReceipt(id:String):JSONObject {
         checkPatient()
         require(profile.activeWorkspace=="client" && profile.effectiveRole=="client" && isNaxaUuid(id))

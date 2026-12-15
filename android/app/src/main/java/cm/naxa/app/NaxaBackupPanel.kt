@@ -34,18 +34,19 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
         ops.profile.activeWorkspace=="medical_exams"&&ops.profile.effectiveRole=="directeur"->"medical_exams"
         else->null
     }
-    var showInstitution by remember(ops.profile.userId,ops.profile.activeWorkspace){mutableStateOf(false)}
+    var showInstitution by remember(ops.profile){mutableStateOf(false)}
     suspend fun validateSession(){
         val active=requireNotNull(ops.auth.restoreSession())
-        require(active.userId==ops.profile.userId && active.activeWorkspace==ops.profile.activeWorkspace &&
+        require(active.ageVerified && active.userId==ops.profile.userId && active.activeWorkspace==ops.profile.activeWorkspace &&
             active.effectiveRole==ops.profile.effectiveRole && active.activePharmacyId==ops.profile.activePharmacyId &&
-            active.activePartnerId==ops.profile.activePartnerId && active.activeCenterId==ops.profile.activeCenterId)
+            active.activePartnerId==ops.profile.activePartnerId && active.activePartnerType==ops.profile.activePartnerType && active.activeCenterId==ops.profile.activeCenterId)
     }
     if(showInstitution&&institutionKind!=null){
         NaxaInstitutionBackupScreen(ops,institutionKind){showInstitution=false}
         return
     }
-    NaxaPersonalBackupScreen(ops.profile.userId,back,institution={if(institutionKind!=null)showInstitution=true},institutionAvailable=institutionKind!=null,snapshot={
+    // Dispose old consent, previews and OAuth state on every workspace/role change.
+    key(ops.profile) { NaxaPersonalBackupScreen(ops.profile.userId,back,institution={if(institutionKind!=null)showInstitution=true},institutionAvailable=institutionKind!=null,snapshot={
         validateSession()
         ops.ownProfile()
     },addressSnapshot=if(client){{ validateSession();ops.address().also{validateSession()} }}else null,
@@ -54,17 +55,18 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
     indexSnapshot=if(client){{medical,financial->validateSession();ops.backupPersonalIndex(medical,financial).also{validateSession()}}}else null,
     receiptSnapshot=if(client){{id->validateSession();ops.backupPaidReceipt(id).also{validateSession()}}}else null,
     prescriptionSnapshot=if(client){{id->validateSession();ops.backupOriginalPrescription(id).also{validateSession()}}}else null,
+    examFileSnapshot=if(client){{id->validateSession();ops.backupPublishedExamFile(id).also{validateSession()} }}else null,
     allowSchedule=client,
     restoreNames=if(client){
         {first:String,last:String->validateSession();ops.rename(first,last)}
-    }else null)
+    }else null) }
 }
 
 @Composable
 internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspend ()->JSONObject,
     restoreNames:(suspend (String,String)->Unit)?=null,addressSnapshot:(suspend ()->JSONObject)?=null,
     addressCurrent:(suspend ()->JSONObject)?=null,restoreAddress:(suspend (JSONObject,JSONObject)->Unit)?=null,
-    indexSnapshot:(suspend (Boolean,Boolean)->JSONObject)?=null,receiptSnapshot:(suspend (String)->JSONObject)?=null,prescriptionSnapshot:(suspend (String)->JSONObject)?=null,allowSchedule:Boolean=false,institution:()->Unit={},institutionAvailable:Boolean=false){
+    indexSnapshot:(suspend (Boolean,Boolean)->JSONObject)?=null,receiptSnapshot:(suspend (String)->JSONObject)?=null,prescriptionSnapshot:(suspend (String)->JSONObject)?=null,examFileSnapshot:(suspend (String)->JSONObject)?=null,allowSchedule:Boolean=false,institution:()->Unit={},institutionAvailable:Boolean=false){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val drive=remember(owner){NaxaBackupDriveClient(owner)}
@@ -77,6 +79,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
     LaunchedEffect(owner){queuedUpload=withContext(Dispatchers.IO){runCatching{pendingStore.load()!=null}.getOrDefault(true)}}
     val authorization=remember(context){Identity.getAuthorizationClient(context)}
     var token by remember(owner){mutableStateOf<String?>(null)}
+    var driveAccount by remember(owner){mutableStateOf<String?>(null)}
     var files by remember(owner){mutableStateOf<List<NaxaBackupDriveFile>>(emptyList())}
     var password by remember(owner){mutableStateOf("")}
     var confirm by remember(owner){mutableStateOf("")}
@@ -94,6 +97,8 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
     var receiptId by remember(owner){mutableStateOf("")}
     var includePrescription by remember(owner){mutableStateOf(false)}
     var prescriptionId by remember(owner){mutableStateOf("")}
+    var includeExamFile by remember(owner){mutableStateOf(false)}
+    var examFileId by remember(owner){mutableStateOf("")}
     fun run(block:suspend ()->Unit){
         if(busy||pending)return
         busy=true;notice=""
@@ -102,7 +107,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             catch(e:CancellationException){throw e}
             catch(e:NaxaBackupDriveExpired){
                 val expired=token
-                token=null;files=emptyList();preview=null;selected=null;last="";addressBefore=null
+                token=null;driveAccount=null;files=emptyList();preview=null;selected=null;last="";addressBefore=null
                 if(expired!=null){
                     try{authorization.clearToken(ClearTokenRequest.builder().setToken(expired).build()).naxaBackupAwait()}
                     catch(cancelled:CancellationException){throw cancelled}
@@ -120,11 +125,14 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
         live()
         val loaded=withContext(Dispatchers.IO){
             // Validate the stable Drive account ID before exposing an associated session.
-            drive.account(value)
-            drive.list(value)
+            val account=drive.account(value)
+            val rows=drive.list(value)
+            require(drive.account(value)==account)
+            account to rows
         }
         live()
-        files=loaded
+        driveAccount=loaded.first
+        files=loaded.second
         token=value;notice="Google Drive connecté."
     }
     val consent=rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()){result->
@@ -132,6 +140,12 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
         if(result.resultCode==Activity.RESULT_OK && result.data!=null)run{
             connected(naxaBackupDriveToken(authorization.getAuthorizationResultFromIntent(requireNotNull(result.data))))
         }else notice="Autorisation annulée."
+    }
+    suspend fun verifyDriveAccount(access:String){
+        live()
+        val expected=requireNotNull(driveAccount)
+        require(withContext(Dispatchers.IO){drive.account(access)}==expected) { "Compte Google différent" }
+        live()
     }
     val saveReceipt=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")){uri->
         pending=false
@@ -159,7 +173,18 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             finally{bytes.fill(0)}
         }
     }
-    fun leave(){if(!busy&&!pending){token=null;password="";confirm="";preview=null;back()}}
+    val saveExamFile=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
+        pending=false
+        if(uri!=null)run{
+            val archive=requireNotNull(preview);require(examFileSnapshot!=null)
+            verifyDriveAccount(requireNotNull(token))
+            NaxaPersonalArchive.verifyOwner(archive,owner)
+            val bytes=NaxaBackupExamFile.bytes(archive.getJSONObject("personal_exam_file"))
+            try{withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).use{it.write(bytes)}};notice="Pièce originale extraite. Aucun résultat serveur modifié."}
+            finally{bytes.fill(0)}
+        }
+    }
+    fun leave(){if(!busy&&!pending){token=null;driveAccount=null;password="";confirm="";preview=null;back()}}
     BackHandler { leave() }
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -179,11 +204,11 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             }else connected(naxaBackupDriveToken(result))
         }}){Text("Associer mon Google Drive")}
         token?.let{access->
-            Text("Google Drive associé pour cette session.")
+            Text("Google Drive associé pour cette session · compte …"+requireNotNull(driveAccount).takeLast(6))
             TextButton(enabled=!busy,onClick={run{
                 // Close the local grant immediately, even if the remote OAuth
                 // endpoint is unreachable. Never present remote revocation as confirmed on failure.
-                token=null;files=emptyList();preview=null;selected=null;last="";addressBefore=null
+                token=null;driveAccount=null;files=emptyList();preview=null;selected=null;last="";addressBefore=null
                 scheduleConsent=false
                 withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{NaxaDriveSchedule.disable(context,owner)}}
                 scheduleOn=false
@@ -206,7 +231,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                 }
             }}){Text("Déconnecter et révoquer")}
             TextButton(enabled=!busy,onClick={
-                token=null;files=emptyList();preview=null;selected=null;password="";confirm="";last="";addressBefore=null
+                token=null;driveAccount=null;files=emptyList();preview=null;selected=null;password="";confirm="";last="";addressBefore=null
                 run{
                     try{
                         authorization.clearToken(ClearTokenRequest.builder().setToken(access).build()).naxaBackupAwait()
@@ -216,12 +241,12 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     }
                 }
             }){Text("Fermer la session Drive")}
-            TextButton(enabled=!busy,onClick={run{live();files=withContext(Dispatchers.IO){drive.list(access)}}}){Text("Actualiser les sauvegardes")}
+            TextButton(enabled=!busy,onClick={run{verifyDriveAccount(access);files=withContext(Dispatchers.IO){drive.list(access)}}}){Text("Actualiser les sauvegardes")}
             if(last.isNotBlank())Text("Dernier envoi vérifié : "+last)
             if(queuedUpload){
                 Text("Une archive chiffrée attend la confirmation de son transfert. Reconnectez le même compte Google.")
                 OutlinedButton(enabled=!busy,onClick={run{
-                    live()
+                    verifyDriveAccount(access)
                     last=withContext(Dispatchers.IO){
                         val entry=requireNotNull(pendingStore.load())
                         NaxaDriveSchedule.transferMutex.withLock{drive.finish(access,entry).also{pendingStore.clear()}}
@@ -255,7 +280,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             if(receiptSnapshot!=null){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     Text("Inclure un reçu de caisse personnel (peut révéler les achats)",Modifier.weight(1f))
-                    Checkbox(checked=includeReceipt,onCheckedChange={includeReceipt=it},enabled=!busy)
+                    Checkbox(checked=includeReceipt,onCheckedChange={includeReceipt=it},enabled=!busy&&!includeExamFile)
                 }
                 if(includeReceipt)OutlinedTextField(receiptId,{receiptId=it.take(36)},Modifier.fillMaxWidth(),
                     enabled=!busy,singleLine=true,label={Text("Identifiant de la réservation (UUID)")})
@@ -263,23 +288,33 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             if(prescriptionSnapshot!=null){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     Text("Inclure une ordonnance originale personnelle (donnée médicale sensible)",Modifier.weight(1f))
-                    Checkbox(checked=includePrescription,onCheckedChange={includePrescription=it},enabled=!busy)
+                    Checkbox(checked=includePrescription,onCheckedChange={includePrescription=it},enabled=!busy&&!includeExamFile)
                 }
                 if(includePrescription)OutlinedTextField(prescriptionId,{prescriptionId=it.take(36)},Modifier.fillMaxWidth(),
                     enabled=!busy,singleLine=true,label={Text("Identifiant de l’ordonnance (UUID), 3 Mio maximum")})
             }
+            if(examFileSnapshot!=null){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    Text("Inclure une pièce originale de mes résultats publiés (sensible)",Modifier.weight(1f))
+                    Checkbox(checked=includeExamFile,onCheckedChange={includeExamFile=it},enabled=!busy&&!includeReceipt&&!includePrescription)
+                }
+                if(includeExamFile)OutlinedTextField(examFileId,{examFileId=it.take(36)},Modifier.fillMaxWidth(),enabled=!busy,singleLine=true,label={Text("Identifiant de la pièce (UUID), 3 Mio maximum")})
+                Text("Les pièces d’examen sont sauvegardées séparément des reçus et ordonnances pour respecter la limite chiffrée.")
+            }
             OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Phrase secrète de sauvegarde")},visualTransformation=PasswordVisualTransformation())
             OutlinedTextField(confirm,{confirm=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Confirmer la phrase secrète")},visualTransformation=PasswordVisualTransformation())
-            Button(enabled=!busy&&!queuedUpload&&password.length>=12&&password==confirm&&(!includeReceipt||isNaxaUuid(receiptId))&&(!includePrescription||isNaxaUuid(prescriptionId)),onClick={
+            Button(enabled=!busy&&!queuedUpload&&password.length>=12&&password==confirm&&(!includeReceipt||isNaxaUuid(receiptId))&&(!includePrescription||isNaxaUuid(prescriptionId))&&(!includeExamFile||(isNaxaUuid(examFileId)&&!includeReceipt&&!includePrescription)),onClick={
                 val p=password
                 run{
+                    verifyDriveAccount(access)
                     val profile=live()
                     val address=if(includeAddress)requireNotNull(addressSnapshot).invoke() else null
                     val index=if(includeMedicalIndex||includeFinancialIndex)requireNotNull(indexSnapshot).invoke(includeMedicalIndex,includeFinancialIndex) else null
                     val receipt=if(includeReceipt)requireNotNull(receiptSnapshot).invoke(receiptId.trim()) else null
                     val prescription=if(includePrescription)requireNotNull(prescriptionSnapshot).invoke(prescriptionId.trim()) else null
-                    val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(profile,owner,address,index,receipt,prescription),p)}
-                    live()
+                    val examFile=if(includeExamFile)requireNotNull(examFileSnapshot).invoke(examFileId.trim()) else null
+                    val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(profile,owner,address,index,receipt,prescription,examFile),p)}
+                    verifyDriveAccount(access)
                     val prepared=withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{drive.prepare(access,archive).also{pendingStore.save(it)}}}
                     queuedUpload=true
                     live()
@@ -327,7 +362,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                 OutlinedButton(enabled=!busy&&password.length>=12,onClick={
                     val p=password
                     run{
-                        preview=null;selected=null;live()
+                        preview=null;selected=null;verifyDriveAccount(access)
                         val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.verifyOwner(NaxaPersonalArchive.open(drive.get(access,file.id),p),owner)}
                         preview=archive;selected=file.id
                         notice="Archive vérifiée. Aucune donnée modifiée."
@@ -337,6 +372,13 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             preview?.let{archive->
                 Text("Archive vérifiée · "+archive.getString("created_at"))
                 Text("Le compte et le format de l’archive correspondent. Pour préserver les données synchronisées, aucune restauration automatique ne remplace les données serveur.")
+                if(archive.has("personal_exam_file")&&examFileSnapshot!=null){
+                    val doc=archive.getJSONObject("personal_exam_file")
+                    val ext=when(doc.getString("mime")){"application/pdf"->"pdf";"image/jpeg"->"jpg";else->"png"}
+                    Text("Résultat d’examen publié · pièce originale chiffrée")
+                    Text("L’extraction produit une copie non chiffrée à l’emplacement choisi. Aucun résultat serveur n’est recréé.")
+                    OutlinedButton(enabled=!busy&&!pending,onClick={pending=true;try{saveExamFile.launch("NAXA-examen."+ext)}catch(_:Exception){pending=false;notice="Destination indisponible."}}){Text("Extraire ma pièce d’examen")}
+                }
                 if(archive.has("personal_prescription")&&prescriptionSnapshot!=null){
                     val doc=archive.getJSONObject("personal_prescription")
                     val ext=when(doc.getString("mime")){"application/pdf"->"pdf";"image/jpeg"->"jpg";else->"png"}

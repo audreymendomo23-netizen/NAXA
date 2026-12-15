@@ -83,6 +83,29 @@ class NaxaUpdateBackupTest {
         assertTrue(institutionLocalKey(owner,"pharmacy",owner).contains(owner))
         assertTrue(runCatching{institutionLocalKey(owner,"client",owner)}.isFailure)
     }
+    @Test fun publishedExamAttachmentRequiresExactOwnerScopeAndOriginalBytes(){
+        val other="00000000-0000-4000-8000-000000000009"
+        val pdf="%PDF-1.4\nfixture\n%%EOF".toByteArray()
+        val file=JSONObject().put("id",owner).put("result_id",other).put("center_id",owner)
+            .put("storage_path","$owner/$other/${owner}_fixture.pdf").put("content_type","application/pdf").put("size_bytes",pdf.size)
+        val result=JSONObject().put("id",other).put("center_id",owner).put("client_id",owner).put("status","published")
+        assertEquals(3,NaxaBackupExamFile.authorize(file,result,owner,owner).size)
+        for(status in listOf("draft","validated","withdrawn"))
+            assertTrue(runCatching{NaxaBackupExamFile.authorize(file,JSONObject(result.toString()).put("status",status),owner,owner)}.isFailure)
+        assertTrue(runCatching{NaxaBackupExamFile.authorize(file,result,owner,other)}.isFailure)
+        assertTrue(runCatching{NaxaBackupExamFile.authorize(JSONObject(file.toString()).put("storage_path","$other/$other/${owner}_fixture.pdf"),result,owner,owner)}.isFailure)
+        val doc=NaxaBackupExamFile.pack(owner,other,"application/pdf",pdf)
+        val profile=JSONObject().put("id",owner)
+        val archive=NaxaPersonalArchive.snapshot(profile,owner,examFile=doc)
+        assertEquals(6,archive.getInt("format"))
+        val phrase="synthetic passphrase 123"
+        val restored=NaxaPersonalArchive.verifyOwner(NaxaPersonalArchive.open(NaxaPersonalArchive.seal(archive,phrase),phrase),owner)
+        assertArrayEquals(pdf,NaxaBackupExamFile.bytes(restored.getJSONObject("personal_exam_file")))
+        assertTrue(runCatching{NaxaPersonalArchive.verifyOwner(restored,other)}.isFailure)
+        assertTrue(runCatching{NaxaPersonalArchive.snapshot(profile,owner,receipt=NaxaBackupReceipt.pack(owner,pdf),examFile=doc)}.isFailure)
+        doc.put("sha256","0".repeat(64))
+        assertTrue(runCatching{NaxaPersonalArchive.seal(archive,phrase)}.isFailure)
+    }
     @Test fun prescriptionV5PreservesOriginalAndRefusesCrossOwnerPath(){
         val pdf="%PDF-1.4\nfixture\n%%EOF".toByteArray()
         val doc=NaxaBackupPrescription.pack(owner,"application/pdf",pdf)

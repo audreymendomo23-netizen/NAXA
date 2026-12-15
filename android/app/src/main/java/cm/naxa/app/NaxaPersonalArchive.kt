@@ -39,7 +39,7 @@ internal object NaxaPersonalArchive {
            require(address.keys().asSequence().toSet()==addressLimits.keys)
            addressLimits.forEach{(field,limit)->require(address.get(field) is String && address.getString(field).length<=limit)}
        }
-       3,4,5 -> {
+       3,4,5,6 -> {
            val optional=if(x.has("delivery_address"))setOf("delivery_address") else emptySet()
            val indexKeys=if(x.has("personal_index"))setOf("personal_index") else emptySet()
            if(format==3){
@@ -50,12 +50,16 @@ internal object NaxaPersonalArchive {
                require(x.keys().asSequence().toSet()==baseKeys+optional+indexKeys+"personal_receipt")
                require(x.getString("coverage")=="personal_profile_and_receipt")
                NaxaBackupReceipt.validate(x.getJSONObject("personal_receipt"))
-           }else{
+           }else if(format==5){
                val receiptKeys=if(x.has("personal_receipt"))setOf("personal_receipt") else emptySet()
                require(x.keys().asSequence().toSet()==baseKeys+optional+indexKeys+receiptKeys+"personal_prescription")
                require(x.getString("coverage")=="personal_profile_and_prescription")
                NaxaBackupPrescription.validate(x.getJSONObject("personal_prescription"))
                if(x.has("personal_receipt"))NaxaBackupReceipt.validate(x.getJSONObject("personal_receipt"))
+           }else{
+               require(x.keys().asSequence().toSet()==baseKeys+optional+indexKeys+"personal_exam_file")
+               require(x.getString("coverage")=="personal_profile_and_exam_file")
+               NaxaBackupExamFile.bytes(x.getJSONObject("personal_exam_file")).fill(0)
            }
            if(x.has("delivery_address")){
                val address=x.getJSONObject("delivery_address")
@@ -74,7 +78,8 @@ internal object NaxaPersonalArchive {
    java.time.Instant.parse(x.getString("created_at"))
    return x
  }
- fun snapshot(profile:JSONObject,owner:String,address:JSONObject?=null,index:JSONObject?=null,receipt:JSONObject?=null,prescription:JSONObject?=null):JSONObject {
+ fun snapshot(profile:JSONObject,owner:String,address:JSONObject?=null,index:JSONObject?=null,receipt:JSONObject?=null,prescription:JSONObject?=null,examFile:JSONObject?=null):JSONObject {
+   require(examFile==null||(receipt==null&&prescription==null))
    require(profile.getString("id")==owner)
    val records=JSONObject()
    allowed.forEach{field->if(profile.has(field))records.put(field,profile.get(field))}
@@ -88,6 +93,7 @@ internal object NaxaPersonalArchive {
    }
    if(receipt!=null)document.put("format",4).put("coverage","personal_profile_and_receipt").put("personal_receipt",NaxaBackupReceipt.validate(receipt))
    if(prescription!=null)document.put("format",5).put("coverage","personal_profile_and_prescription").put("personal_prescription",NaxaBackupPrescription.validate(prescription))
+   if(examFile!=null)document.put("format",6).put("coverage","personal_profile_and_exam_file").put("personal_exam_file",examFile)
    return valid(document)
  }
  fun verifyOwner(x:JSONObject,owner:String):JSONObject=valid(x).also{require(it.getString("owner")==owner)}
