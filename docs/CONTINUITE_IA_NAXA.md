@@ -1,5 +1,11 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF DGI : checkpoint réconciliation de trésorerie
+
+- Branche work/naxa-fiscal-drive-closure-20261215, PR brouillon #118. Code exact reconcitresor, OBNL NORMAL PDA 2025 ; JSON original lu directement, trois captures, fixture 42d1543a et contrat 784661d4. 29 clés racine, 67 champs terminaux (chaînes), 65 chemins obligatoires distincts : 19 lignes × 3 colonnes c10/c11/c12 et 8 lignes × c12 uniquement. La liste DGI répète r25e:c12 (66 occurrences) ; l'ordre original c12/c10/c11 de r25e est conservé. desigEntite et numerodIdent hors liste obligatoire. By Id observé, année/type dérivé du contrat commun, PUT/PATCH/DELETE et quatre erreurs documentées. Libellés, formats et règles de calcul non qualifiés.
+- Cumul : 9 fixtures (2 opérations générales + 7 pages), 180 clés racine, 473 champs terminaux, 426 obligatoires distincts par page. DSF-API-07 partielle, DSF-API-08 inconnue ; 7/8 familles principales identifiées seulement. Point autonome [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md). Prochaine collecte : bilan, puis autres formulaires. Modèle commercial officine, HTTPS, soumission et mapping comptable restent non qualifiés. Aucun appel DGI, migration, code applicatif, fusion, déploiement ou modification caisse/DRIVE. Historique conservé.
+
+
 ## 15/12/2026 — DSF DGI : checkpoint exécution budgétaire
 
 - Branche work/naxa-fiscal-drive-closure-20261215, PR brouillon #118. Code exact budgetaire, OBNL NORMAL PDA 2025 ; JSON original lu, trois captures, fixture dfc8e5f7 et contrat 5a5b3ac7. 11 clés racine, 73 champs terminaux (chaînes), 71 chemins obligatoires : huit lignes × huit colonnes c10–c17 et r16 × sept colonnes c11–c17. r16:c10 absent du JSON et des obligatoires ; desigEntite et numerodIdent hors liste obligatoire. Ne pas inventer exerciceClos ou dureeMois, absents. By Id observé, année/type dérivé du contrat commun, PUT/PATCH/DELETE et quatre erreurs documentées. Libellés, formats et règles de calcul non qualifiés.
