@@ -331,7 +331,10 @@ internal fun NativeSupportScreen(
                                 android.util.Log.i("NaxaSupportStage","REALTIME_JOINED")
                                 realtime.broadcastSignal(JSONObject().put("kind", "ready"))
                                 android.util.Log.i("NaxaSupportStage","READY_SENT")
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
+                                android.util.Log.i("NaxaSupportStage","RTC_SETUP_FAILED "+error.javaClass.simpleName)
                                 closeMediaSession()
                                 attemptedRtcCallId = callId
                                 callError = error.message ?: "La connexion audio sécurisée n’a pas abouti."

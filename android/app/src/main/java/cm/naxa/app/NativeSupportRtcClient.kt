@@ -6,6 +6,8 @@ import android.media.projection.MediaProjection
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -30,7 +32,6 @@ import org.webrtc.SurfaceTextureHelper
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Native requester side of the existing web Support WebRTC call.
@@ -44,7 +45,7 @@ class NativeSupportRtcClient(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val shareMutex = Mutex()
-    private val pendingCandidates = CopyOnWriteArrayList<IceCandidate>()
+    private val pendingCandidates = mutableListOf<IceCandidate>()
     private var peer: PeerConnection? = null
     private var channel: NaxaSupportRealtime? = null
     private var factory: PeerConnectionFactory? = null
@@ -61,6 +62,10 @@ class NativeSupportRtcClient(
     @Volatile private var remoteDescriptionSet = false
     @Volatile private var readyReplySent = false
     @Volatile private var closed = false
+    private val signals = NaxaSupportSignalQueue<JSONObject>()
+    private val signalJob = scope.launch {
+        signals.consume { signal -> if (!closed) processSignal(signal) }
+    }
 
     suspend fun prepare(
         id: String,
@@ -105,7 +110,15 @@ class NativeSupportRtcClient(
 
     fun handleSignal(signal: JSONObject) {
         if (closed) return
-        scope.launch {
+        if (!signals.offer(signal)) {
+            android.util.Log.i("NaxaSupportStage","SIGNAL_QUEUE_REJECTED")
+            onStatus("disconnected")
+            close()
+        }
+    }
+
+    // One consumer preserves the arrival order of SDP and ICE callbacks.
+    private suspend fun processSignal(signal: JSONObject) {
             try {
                 when (signal.optString("kind")) {
                     "ready" -> {
@@ -122,14 +135,18 @@ class NativeSupportRtcClient(
                         }
                     }
                     "candidate" -> {
-                        val raw = signal.optJSONObject("candidate") ?: return@launch
+                        val raw = signal.optJSONObject("candidate") ?: return
                         val candidate = IceCandidate(
                             raw.optString("sdpMid").takeIf { it.isNotBlank() && it != "null" },
                             raw.optInt("sdpMLineIndex"),
                             raw.optString("candidate")
                         )
-                        if (remoteDescriptionSet) peer?.addIceCandidate(candidate)
-                        else pendingCandidates.add(candidate)
+                        if (remoteDescriptionSet) {
+                            check(peer?.addIceCandidate(candidate) == true) { "Candidat ICE distant refusé." }
+                        } else {
+                            check(pendingCandidates.size < 128) { "File ICE distante saturée." }
+                            pendingCandidates.add(candidate)
+                        }
                     }
                     "hangup", "screen-share-stopped" -> {
                         if (signal.optString("kind") == "hangup") {
@@ -138,10 +155,12 @@ class NativeSupportRtcClient(
                         }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                onStatus(error.message ?: "La signalisation WebRTC native a échoué.")
+                android.util.Log.i("NaxaSupportStage","SIGNAL_PROCESS_FAILED "+error.javaClass.simpleName)
+                onStatus("disconnected")
             }
-        }
     }
 
     private suspend fun handleOffer(sdp: String) {
@@ -160,10 +179,10 @@ class NativeSupportRtcClient(
         }, SessionDescription(SessionDescription.Type.OFFER, sdp))
         kotlinx.coroutines.withTimeout(10_000) { remoteSet.await() }
         remoteDescriptionSet = true
-        pendingCandidates.toList().forEach { candidate ->
-            connection.addIceCandidate(candidate)
-            pendingCandidates.remove(candidate)
+        pendingCandidates.forEach { candidate ->
+            check(connection.addIceCandidate(candidate)) { "Candidat ICE distant refusé." }
         }
+        pendingCandidates.clear()
 
         val videoTransceiver = connection.transceivers.firstOrNull {
             it.mediaType == org.webrtc.MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO
@@ -390,7 +409,10 @@ class NativeSupportRtcClient(
     fun close() {
         if (closed) return
         closed = true
+        signals.close()
         scope.launch {
+            signalJob.cancelAndJoin()
+            pendingCandidates.clear()
             runCatching { stopScreenShare("call_ended", audit = false) }
             peer?.close()
             peer?.dispose()
