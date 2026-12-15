@@ -53,4 +53,37 @@ begin
 end $$;
 revoke all on function public.naxa_fiscal_append_dossier(uuid,uuid,bigint,jsonb),public.naxa_fiscal_register_draft(uuid,uuid,bigint,text,jsonb) from public,anon,authenticated;
 grant execute on function public.naxa_fiscal_append_dossier(uuid,uuid,bigint,jsonb),public.naxa_fiscal_register_draft(uuid,uuid,bigint,text,jsonb) to service_role;
+-- Transactional replay of PRELIMINARY drafts only, after server-side verification
+-- of the encrypted archive, organization, authorization and canonical source.
+-- Existing dossier revisions must already exist. Never restore POS/accounting
+-- transactions or pretend a draft is an original fiscal invoice.
+create function public.naxa_fiscal_restore_draft_batch(p_pharmacie uuid,p_entries jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $
+declare item jsonb; sale uuid; seen uuid[]:=array[]::uuid[]; outcome text; inserted int:=0; unchanged int:=0;
+begin
+ if p_pharmacie is null or p_entries is null or jsonb_typeof(p_entries)<>'array' or octet_length(p_entries::text)>10485760 then raise exception 'FISCAL_INVALID_BATCH'; end if;
+ if jsonb_array_length(p_entries) not between 1 and 100 then raise exception 'FISCAL_INVALID_BATCH'; end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('naxa-fiscal:'||p_pharmacie::text,0));
+ for item in select value from pg_catalog.jsonb_array_elements(p_entries) loop
+   if jsonb_typeof(item)<>'object' then raise exception 'FISCAL_INVALID_BATCH_ENTRY'; end if;
+   if (item - array['venteId','dossierRevision','sourceSha256','draft'])<>'{}'::jsonb
+     or not (item ?& array['venteId','dossierRevision','sourceSha256','draft'])
+     or jsonb_typeof(item->'venteId') is distinct from 'string'
+     or jsonb_typeof(item->'dossierRevision') is distinct from 'number'
+     or jsonb_typeof(item->'sourceSha256') is distinct from 'string'
+     or jsonb_typeof(item->'draft') is distinct from 'object'
+     or coalesce(item->>'venteId','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+     or coalesce(item->>'dossierRevision','') !~ '^[1-9][0-9]{0,17} then raise exception 'FISCAL_INVALID_BATCH_ENTRY'; end if;
+   sale:=(item->>'venteId')::uuid;
+   if sale=any(seen) then raise exception 'FISCAL_DUPLICATE_BATCH_SALE'; end if;
+   seen:=array_append(seen,sale);
+   outcome:=public.naxa_fiscal_register_draft(p_pharmacie,sale,(item->>'dossierRevision')::bigint,item->>'sourceSha256',item->'draft');
+   if outcome='registered' then inserted:=inserted+1;
+   elsif outcome='already_registered' then unchanged:=unchanged+1;
+   else raise exception 'FISCAL_UNEXPECTED_RESTORE_RESULT'; end if;
+ end loop;
+ return jsonb_build_object('inserted',inserted,'unchanged',unchanged,'mode','preliminary_drafts_only','officialFiscalCompliance',false);
+end $;
+revoke all on function public.naxa_fiscal_restore_draft_batch(uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.naxa_fiscal_restore_draft_batch(uuid,jsonb) to service_role;
 commit;
