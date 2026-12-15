@@ -40,15 +40,31 @@ async function contextFor(browser,session){
 const save=s=>fs.writeFileSync(STATE,JSON.stringify(s),{mode:0o600});
 const load=()=>fs.existsSync(STATE)?JSON.parse(fs.readFileSync(STATE,"utf8")):null;
 async function prepare(){
- const clientSession=await sessionFor("naxa_e2e_acheteur","client"),adminSession=await sessionFor("e2e_admin_261104","admin");
+ // Reuse the successful BULK02 disposable Patient onboarding pattern.
+ // Never share the requester with other suites or touch an existing Patient.
+ const admin=adminClient(),crypto=require("node:crypto");
+ const tag=String(process.env.GITHUB_RUN_ID||Date.now()).slice(-8)+crypto.randomBytes(4).toString("hex"),subject="NAXA Android Support "+tag;
+ const email="naxa-support-"+crypto.randomUUID()+"@example.invalid",password=crypto.randomUUID()+"Aa!9";
+ const created=await admin.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{username:"lab"+crypto.randomUUID().replaceAll("-","").slice(0,20),first_name:"Recette",last_name:"Support",phone:"+237000000000",phone_country:"CM",date_of_birth:"1990-01-01",consent_accepted:true,naxa_storage_e2e:true}});
+ if(created.error)throw Error("Support synthetic Patient creation failed");
+ const requesterId=created.data.user?.id;assert.ok(requesterId);
+ const state={tag,subject,requesterId,requesterEmail:email,ticketId:null,agent:null,callId:null};save(state);
  const client=createClient(SUPABASE_URL,required(ANON,"NAXA_STORAGE_E2E_ANON_KEY"),{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
- const set=await client.auth.setSession({access_token:clientSession.access,refresh_token:clientSession.refresh});if(set.error)throw set.error;
- const auth=await client.auth.getUser();if(auth.error)throw auth.error;assert.equal(auth.data.user.id,clientSession.profile.id);
- const tag=String(process.env.GITHUB_RUN_ID||Date.now()).slice(-8)+Math.random().toString(36).slice(2,6),subject="NAXA Android Support "+tag;
+ const signed=await client.auth.signInWithPassword({email,password});if(signed.error)throw Error("Support synthetic Patient login failed");
+ const session=signed.data.session;assert.ok(session?.access_token&&session?.refresh_token);
+ assert.equal(signed.data.user?.id,requesterId);
+ state.access=session.access_token;state.refresh=session.refresh_token;save(state);
+ // Prove the very same native session endpoint and business scope before Android.
+ const check=await fetch(BASE+"/api/v1/auth/session",{headers:{Authorization:"Bearer "+state.access},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(30000)});
+ if(check.status!==200)throw Error("Support native session preflight HTTP "+check.status);
+ const payload=await check.json();
+ assert.ok(payload.ok===true&&payload.user?.id===requesterId&&payload.profile?.activeWorkspace==="client"&&payload.profile?.activeRole==="client"&&payload.profile?.ageVerified===true,"Support native Client context not verified");
+ console.log("SUPPORT_DISPOSABLE_CLIENT_SESSION_PASS");
  const ticket=await client.rpc("open_naxa_support_ticket",{p_categorie:"technique",p_sujet:subject,p_message:"Recette E2E Android native et partage MediaProjection."});
- if(ticket.error)throw ticket.error;
+ if(ticket.error)throw Error("Support synthetic ticket creation failed");
  const ticketRow=Array.isArray(ticket.data)?ticket.data[0]:ticket.data;assert.ok(ticketRow?.ticket_id);
- const state={tag,subject,ticketId:String(ticketRow.ticket_id),requesterId:clientSession.profile.id,access:clientSession.access,refresh:clientSession.refresh,agent:null,callId:null};save(state);
+ state.ticketId=String(ticketRow.ticket_id);save(state);
+ const adminSession=await sessionFor("e2e_admin_261104","admin");
  let browser;
  try{
   browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
@@ -65,7 +81,7 @@ async function prepare(){
   }finally{await ctx.close();}
  }finally{if(browser)await browser.close();}
  if(process.env.GITHUB_ENV){
-  for(const [key,value] of Object.entries({NAXA_SUPPORT_E2E_ACCESS_TOKEN:state.access,NAXA_SUPPORT_E2E_REFRESH_TOKEN:state.refresh,NAXA_SUPPORT_E2E_SUBJECT:state.subject})){
+  for(const [key,value] of Object.entries({NAXA_SUPPORT_E2E_ACCESS_TOKEN:state.access,NAXA_SUPPORT_E2E_REFRESH_TOKEN:state.refresh,NAXA_SUPPORT_E2E_SUBJECT:state.subject,NAXA_SUPPORT_E2E_REQUESTER_ID:state.requesterId})){
    if(key.endsWith("TOKEN"))process.stdout.write("::add-mask::"+value+"\n");
    fs.appendFileSync(process.env.GITHUB_ENV,key+"="+String(value).replace(/[\r\n]/g,"")+"\n");
   }
@@ -95,7 +111,7 @@ async function loginAgent(browser,agent){
  return {context:ctx,page};
 }
 async function waitCall(admin,ticketId){
- const until=Date.now()+120000;let last=null;
+ const until=Date.now()+300000;let last=null;
  while(Date.now()<until){
   const r=await admin.from("support_calls").select("id,requester_user_id,agent_user_id,status").eq("ticket_id",ticketId).order("created_at",{ascending:false}).limit(1).maybeSingle();
   if(r.error)throw r.error;last=r.data;if(last?.status==="ringing")return last;await new Promise(resolve=>setTimeout(resolve,500));
@@ -177,6 +193,14 @@ async function cleanup(){
  if(state.agent?.id){
   const d=await admin.auth.admin.deleteUser(state.agent.id);if(d.error&&!/not found|does not exist/i.test(d.error.message||""))throw d.error;
   const remaining=await admin.from("support_agents").select("user_id").eq("user_id",state.agent.id);if(remaining.error)throw remaining.error;assert.equal((remaining.data||[]).length,0);
+ }
+ if(state.requesterEmail){
+  assert.match(state.requesterEmail,/^naxa-support-[0-9a-f-]{36}@example\.invalid$/);
+  const u=await admin.auth.admin.getUserById(state.requesterId);if(u.error)throw Error("Support fixture identity check failed");
+  assert.equal(u.data.user.email,state.requesterEmail,"Refusing to delete unrelated Patient");
+  const prefs=await admin.from("client_preferences").delete().eq("user_id",state.requesterId);if(prefs.error)throw Error("Support fixture preferences cleanup failed");
+  const d=await admin.auth.admin.deleteUser(state.requesterId);if(d.error)throw Error("Support fixture Patient cleanup failed");
+  console.log("SUPPORT_DISPOSABLE_CLIENT_CLEANUP_PASS");
  }
  fs.unlinkSync(STATE);console.log("CLEANUP PASS — ticket et Agent temporaire supprimés de Replay.");
 }

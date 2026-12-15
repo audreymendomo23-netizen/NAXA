@@ -34,6 +34,8 @@ android {
             providers.environmentVariable("NAXA_SUPPORT_E2E_REFRESH_TOKEN").orElse("").get()
         testInstrumentationRunnerArguments["naxaSupportE2ESubject"] =
             providers.environmentVariable("NAXA_SUPPORT_E2E_SUBJECT").orElse("").get()
+        testInstrumentationRunnerArguments["naxaSupportE2ERequesterId"] =
+            providers.environmentVariable("NAXA_SUPPORT_E2E_REQUESTER_ID").orElse("").get()
         buildConfigField("String", "NAXA_BASE_URL", quoted(naxaBaseUrl))
         buildConfigField("String", "SUPABASE_URL", quoted(supabaseUrl))
         buildConfigField("String", "SUPABASE_ANON_KEY", quoted(supabaseAnonKey))

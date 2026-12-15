@@ -15,6 +15,10 @@ cleanup_agent() {
 trap cleanup_agent EXIT
 
 adb shell settings put system system_locales en-US || true
+adb wait-for-device
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell settings put system screen_off_timeout 1800000
 # Build before opening the agent's bounded call acceptance window.
 (cd android && gradle --no-daemon --stacktrace --init-script ../scripts/e2e/gradle-central-mirror.init.gradle :app:assembleDebug :app:assembleDebugAndroidTest)
 : > "$AGENT_LOG"
