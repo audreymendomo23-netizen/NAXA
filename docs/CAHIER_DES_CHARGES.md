@@ -1,7 +1,7 @@
 # NAXA : Cahier des charges v3.7 + prompt associé
 
 ## Mandat du 15/12/2026 — Fiscalité & Conformité 360°
-Le périmètre normatif et technique est figé dans [FISCALITE_CONFORMITE_360.md](FISCALITE_CONFORMITE_360.md). Réutiliser les documents administratifs, OCR, RBAC, caisse et archives existants. Aucune régression Ticket Express, zéro clic fiscal additionnel en situation normale. Exécution simultanée avec DRIVE; aucune homologation DGI présumée.
+Le périmètre normatif et technique est figé dans [FISCALITE_CONFORMITE_360.md](FISCALITE_CONFORMITE_360.md). Réutiliser les documents administratifs, OCR, RBAC, caisse et archives existants. Aucune régression Ticket Express, zéro clic fiscal additionnel en situation normale. Exécution simultanée avec DRIVE; aucune homologation DGI présumée. Décision propriétaire du 15/12/2026 : émission électronique agréée DGI, connecteur/transmission DGI et homologation associée hors périmètre de livraison actuel ; le raccordement DRIVE-05 de ces factures définitives indisponibles est retiré. Conserver identité et données fiscales par officine, calculs, reçus, facturation existante, comptabilité et obligations légales applicables. Les exigences retirées ne valent pas qualification. Voir la décision prioritaire dans le cahier fiscal dédié.
 
 ## Décision prioritaire du 14/12/2026 — Distribution Android directe, sauvegarde Drive mutualisée et clôture IAM intégrale
 

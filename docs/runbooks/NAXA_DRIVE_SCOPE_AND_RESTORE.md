@@ -1,6 +1,6 @@
 # NAXA+ — Matrice des périmètres Drive, restauration et planification
 
-Référence DRIVE-01–12. Le transport et le chiffrement LOYABLE portés dans NAXA+ restent la seule filière Android. Un export chiffré ne remplace jamais la base transactionnelle Supabase. Aucun envoi automatique de données médicales, financières ou institutionnelles vers le compte Google individuel d'un employé.
+Référence DRIVE-01–12. **Décision propriétaire du 15/12/2026 :** le raccordement et la sauvegarde des factures fiscales définitives issues d'un dispositif agréé DGI que NAXA+ ne produit pas sont hors périmètre de livraison et de qualification DRIVE-05. Les autres critères DRIVE-05, reçus PDF, documents personnels autorisés et mécanismes existants sont inchangés. Cette exclusion ne supprime ni les obligations légales de conservation, ni les documents, ni les fonctions de facturation existantes. Voir [périmètre fiscal](../FISCALITE_CONFORMITE_360.md). Les mentions contraires ci-dessous sont historiques. Le transport et le chiffrement LOYABLE portés dans NAXA+ restent la seule filière Android. Un export chiffré ne remplace jamais la base transactionnelle Supabase. Aucun envoi automatique de données médicales, financières ou institutionnelles vers le compte Google individuel d'un employé.
 
 | Espace | Données personnelles autorisées dans le code | Données institutionnelles | Restauration autorisée |
 |---|---|---|---|

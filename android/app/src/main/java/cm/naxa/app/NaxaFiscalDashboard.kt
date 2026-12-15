@@ -56,7 +56,8 @@ internal fun NaxaFiscalDashboard(ops:NativeOperations){
                     Text("Validité et authenticité fiscales non attestées",style=MaterialTheme.typography.bodySmall)
                 }}
             }
-            Text("Régime, centre fiscal, dates de validité, extraction OCR et émission fiscale : qualification complémentaire requise.")
+            Text("Régime, centre fiscal, dates de validité et extraction OCR : qualification complémentaire requise.")
+            Text("NAXA+ ne délivre pas de facture électronique agréée DGI dans ce périmètre. L’officine utilise le dispositif fiscal applicable à son régime.",style=MaterialTheme.typography.bodySmall)
         }
     }
 }
