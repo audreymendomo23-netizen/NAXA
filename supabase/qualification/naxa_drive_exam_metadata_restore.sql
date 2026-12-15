@@ -19,16 +19,18 @@ begin
  if p_changes is null or jsonb_typeof(p_changes)<>'array' or octet_length(p_changes::text)>262144 then raise exception 'DRIVE_RESTORE_INVALID'; end if;
  if jsonb_array_length(p_changes) not between 1 and 100 then raise exception 'DRIVE_RESTORE_INVALID'; end if;
  -- Stable lock ordering; all changes are in the caller's one transaction.
- for item in select value from pg_catalog.jsonb_array_elements(p_changes) order by value->>'id' loop
+ for item in select value from pg_catalog.jsonb_array_elements(p_changes) order by lower(value->>'id') loop
    if jsonb_typeof(item)<>'object' or not(item ?& array['id','expected','target']) or (item-array['id','expected','target'])<>'{}'::jsonb
      or jsonb_typeof(item->'id') is distinct from 'string'
      or coalesce(item->>'id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
      or jsonb_typeof(item->'expected') is distinct from 'object'
      or jsonb_typeof(item->'target') is distinct from 'object'
-     or (item->'expected'-array['name','category'])<>'{}'::jsonb
-     or (item->'target'-array['name','category'])<>'{}'::jsonb
+     or ((item->'expected')-array['name','category'])<>'{}'::jsonb
+     or ((item->'target')-array['name','category'])<>'{}'::jsonb
      or not((item->'expected') ?& array['name','category'])
      or not((item->'target') ?& array['name','category'])
+     or jsonb_typeof(item->'expected'->'name') is distinct from 'string'
+     or jsonb_typeof(item->'expected'->'category') not in ('string','null')
      or jsonb_typeof(item->'target'->'name') is distinct from 'string'
      or jsonb_typeof(item->'target'->'category') not in ('string','null')
      or length(btrim(item->'target'->>'name')) not between 1 and 256
