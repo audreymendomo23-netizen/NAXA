@@ -52,6 +52,53 @@ async function setup(){
   await req("/rest/v1/naxa_merchant_payment_destinations","POST",admin,{id:destinationId,pharmacie_id:pharmacy,canal:"mtn_momo",merchant_name:"BULK02 SYNTHETIC "+destinationId,merchant_phone:"237000000000",merchant_code:"000000",is_active:true});
   await req("/rest/v1/reservations","POST",admin,{id:orderId,client_id:user.id,pharmacie_id:pharmacy,mode:"commande",statut:"confirmee",commande_statut:"acceptee",total:1000,frais_livraison:1500,paiement_mode:"mtn_marchand",paiement_statut:"a_verifier",livraison_confirmee_stock_at:new Date().toISOString(),expires_at:new Date(Date.now()+3600000).toISOString(),stock_decremented:false});
   console.log("BULK02_EPHEMERAL_PATIENT_AND_ORDER_READY");
+  await prepareDriveCashier(record);
+}
+// Reuse the previously qualified merchant Replay assignment contract, without
+// registering a payment device, posting SMS or changing the existing sponsor.
+async function prepareDriveCashier(record){
+  const sponsor="b5b79627-46ac-4dea-8ea9-6f0464cb3404";
+  const sponsorAuth=await req("/auth/v1/admin/users/"+sponsor,"GET",admin);
+  assert.equal(sponsorAuth.email,"naxa.e2e.promoteur@example.invalid");
+  const links=await req("/rest/v1/promoteur_pharmacies?select=pharmacie_id&actif=eq.true&promoteur_id=eq."+sponsor+"&pharmacie_id=eq."+pharmacy,"GET",admin);
+  assert.equal(links.length,1);
+  const sponsors=await req("/rest/v1/profiles?select=role,actif&id=eq."+sponsor,"GET",admin);
+  assert.equal(sponsors.length,1);assert.equal(sponsors[0].role,"promoteur");assert.equal(sponsors[0].actif,true);
+  const email="naxa-drive02-cashier-"+randomUUID()+"@example.invalid",password=randomUUID()+"Aa!9";
+  const user=await req("/auth/v1/admin/users","POST",admin,{email,password,email_confirm:true,user_metadata:{username:"drive"+randomUUID().replaceAll("-","").slice(0,20),first_name:"Recette",last_name:"DriveCaisse",phone:"+237000000000",phone_country:"CM",date_of_birth:"1990-01-01",consent_accepted:true,naxa_storage_e2e:true}});
+  assert.match(user.id,/^[0-9a-f-]{36}$/i);
+  const cashier={id:user.id,email,password,assignment:randomUUID(),pharmacy};
+  record.driveCashier=cashier;
+  fs.writeFileSync(file,JSON.stringify(record),{mode:0o600});
+  const profiles=await req("/rest/v1/profiles?select=id,role,actif,age_verified&id=eq."+user.id,"GET",admin);
+  assert.equal(profiles.length,1);assert.equal(profiles[0].role,"client");assert.equal(profiles[0].actif,true);assert.equal(profiles[0].age_verified,true);
+  await req("/rest/v1/naxa_professional_assignments","POST",admin,{id:cashier.assignment,profile_id:user.id,pharmacie_id:pharmacy,fonction:"caisse",role_code:"caisse",statut:"active",nature_affectation:"urgence",commence_at:new Date(Date.now()-1000).toISOString(),expire_at:new Date(Date.now()+3600000).toISOString(),accorde_par:sponsor,motif:"Fixture CI service_role Replay DRIVE-02, aucun acte du promoteur"});
+  const login=await req("/auth/v1/token?grant_type=password","POST",anon,{email,password});
+  try{
+    await req("/rest/v1/rpc/naxa_select_active_role","POST",anon,{p_role_code:"caisse",p_pharmacie_id:pharmacy},login.access_token);
+    assert.equal(await req("/rest/v1/rpc/naxa_business_function","POST",anon,{},login.access_token),"caisse");
+  }finally{
+    await req("/auth/v1/logout?scope=local","POST",anon,undefined,login.access_token);
+  }
+  console.log("DRIVE02_EPHEMERAL_CASHIER_READY");
+}
+async function cleanupDriveCashier(cashier){
+  if(!cashier)return;
+  assert.match(cashier.email,/^naxa-drive02-cashier-[0-9a-f-]{36}@example\.invalid$/);
+  assert.equal(cashier.pharmacy,pharmacy);
+  assert.match(cashier.id,/^[0-9a-f-]{36}$/i);
+  assert.match(cashier.assignment,/^[0-9a-f-]{36}$/i);
+  const user=await req("/auth/v1/admin/users/"+cashier.id,"GET",admin);
+  assert.equal(user.email,cashier.email);assert.equal(user.user_metadata?.naxa_storage_e2e,true);
+  const scope="profile_id=eq."+cashier.id;
+  await req("/rest/v1/naxa_professional_assignments?id=eq."+cashier.assignment+"&"+scope+"&pharmacie_id=eq."+pharmacy,"DELETE",admin);
+  await req("/rest/v1/naxa_profile_active_roles?"+scope,"DELETE",admin);
+  assert.deepEqual(await req("/rest/v1/naxa_professional_assignments?select=id&"+scope,"GET",admin),[]);
+  await req("/rest/v1/naxa_professional_account_domains?"+scope+"&domain_code=eq.PHARMACIE","DELETE",admin);
+  assert.deepEqual(await req("/rest/v1/naxa_professional_account_domains?select=profile_id&"+scope,"GET",admin),[]);
+  await req("/rest/v1/client_preferences?user_id=eq."+cashier.id,"DELETE",admin);
+  await req("/auth/v1/admin/users/"+cashier.id,"DELETE",admin);
+  console.log("DRIVE02_EPHEMERAL_CASHIER_DELETED");
 }
 async function cleanup(){
   if(!fs.existsSync(file))return;
@@ -59,6 +106,8 @@ async function cleanup(){
   assert.match(record.email,/^naxa-bulk02-[0-9a-f-]{36}@example\.invalid$/);
   const user=await req("/auth/v1/admin/users/"+record.id,"GET",admin);
   assert.equal(user.email,record.email,"Refusing to delete unrelated user");
+  await cleanupDriveCashier(record.driveCashier);
+  if(record.driveCashier){delete record.driveCashier;fs.writeFileSync(file,JSON.stringify(record),{mode:0o600});}
   if(record.orderId){
     const orderFilter="reservation_id=eq."+record.orderId+"&client_id=eq."+record.id;
     const order=await req("/rest/v1/reservations?select=id,client_id,pharmacie_id&id=eq."+record.orderId,"GET",admin);
