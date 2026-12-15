@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** Local historical-schema workbench. Not an official declaration or submission. */
+/** Local published-schema workbench. Not an official declaration or submission. */
 @Composable
 internal fun NaxaDsfPageEditor(preparationId:String, accountant:Boolean, call:suspend (JSONObject)->JSONObject, close:()->Unit) {
     val scope=rememberCoroutineScope()
@@ -78,9 +78,15 @@ internal fun NaxaDsfPageEditor(preparationId:String, accountant:Boolean, call:su
     OutlinedCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Rubriques DSF locales",style=MaterialTheme.typography.titleMedium)
-            Text("Contrats historiques partiels. Les codes de champ et leur présence sont contrôlés, pas la conformité fiscale de l’exercice.")
+            Text("Référentiel DGI publié : couverture partielle. Les dates du modèle ne limitent pas l’exercice.")
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(message.isNotBlank())Text(message)
+            val calendar=catalog?.optJSONObject("exerciseCalendar")
+            if(calendar!=null){
+                Text("Exercice "+calendar.optInt("year")+" · N−1 : "+calendar.optInt("previousYear")+" · N−2 : "+calendar.optInt("previousPreviousYear"))
+                if(calendar.optBoolean("calendarVerified"))Text("Période : "+calendar.optString("openingDate")+" au "+calendar.optString("closingDate")+" · "+calendar.optInt("durationMonths")+" mois")
+                else Text("Période comptable non confirmée : dates à vérifier avant relecture.")
+            }
             val models=catalog?.optJSONArray("models")
             if(models==null)OutlinedButton(onClick={runAction("models")},enabled=!busy){Text("Charger les rubriques")}
             else if(models.length()==0)Text("Aucun modèle validé dans ce catalogue pour ce type.")
@@ -99,14 +105,22 @@ internal fun NaxaDsfPageEditor(preparationId:String, accountant:Boolean, call:su
                 val start=segment*12
                 for(i in start until minOf(start+12,fields.length())){
                     val field=fields.getJSONObject(i);val path=field.getString("path")
-                    OutlinedTextField(value=values[path].orEmpty(),onValueChange={if(it.length<=2000){values[path]=it;dirty=true}},label={Text(path+if(field.optBoolean("required"))" *" else "")},modifier=Modifier.fillMaxWidth(),enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=if(field.optString("kind")=="number")KeyboardType.Number else KeyboardType.Text))
+                    val auto=page.optJSONArray("automaticFields")
+                    val locked=(0 until (auto?.length()?:0)).any{auto?.optString(it)==path}
+                    val yearLabel=calendar?.let{c->when(path.substringAfterLast('.').lowercase()){
+                        "anneen","n"->c.optInt("year").toString()
+                        "anneen-1","anneenmin1","nmin1"->c.optInt("previousYear").toString()
+                        "nmin2"->c.optInt("previousPreviousYear").toString()
+                        else->""
+                    }}.orEmpty()
+                    OutlinedTextField(value=values[path].orEmpty(),onValueChange={if(!locked&&it.length<=2000){values[path]=it;dirty=true}},label={Text(path+(if(yearLabel.isNotBlank())" · "+yearLabel else "")+(if(field.optBoolean("required"))" *" else "")+(if(locked)" · automatique" else ""))},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=locked,keyboardOptions=KeyboardOptions(keyboardType=if(field.optString("kind")=="number")KeyboardType.Number else KeyboardType.Text))
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     OutlinedButton(onClick={segment--},enabled=segment>0&&!busy){Text("Précédent")}
                     Text((segment+1).toString()+" / "+count)
                     OutlinedButton(onClick={segment++},enabled=segment+1<count&&!busy){Text("Suivant")}
                 }
-                Button(onClick={runAction("save_page",model)},enabled=!busy&&dirty){Text("Enregistrer le brouillon")}
+                Button(onClick={runAction("save_page",model)},enabled=!busy&&(dirty||page.getInt("revision")==0)){Text("Enregistrer le brouillon")}
                 if(dirty)OutlinedButton(onClick={runAction("load_page",model)},enabled=!busy){Text("Abandonner les modifications")}
                 if(accountant)OutlinedButton(onClick={confirmation=true},enabled=!busy&&!dirty&&page.getInt("revision")>0&&(page.optJSONArray("missing")?.length()==0)&&!page.optBoolean("locallyReviewed")){Text("Confirmer la relecture locale")}
             }

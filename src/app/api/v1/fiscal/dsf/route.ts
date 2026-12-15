@@ -2,7 +2,8 @@ import {NextResponse} from "next/server";
 import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
 import {supabaseAdmin} from "@/lib/supabase/server";
 import {DsfError,DsfTransport,validateCredentials,validateSelection} from "@/lib/dsf/transport";
-import {dsfModels,getDsfModel,validateDsfPage,nestedDsfBody,type DsfModel} from "@/lib/dsf/models";
+import {dsfModels,getDsfModel,dsfPageWithExercise,dsfAutomaticFields,nestedDsfBody,type DsfModel} from "@/lib/dsf/models";
+import {storedDsfExercise} from "@/lib/dsf/exercise";
 import {openDsf,sealDsf} from "@/lib/dsf/vault";
 import {prepareDsfAccounting} from "@/lib/dsf/accounting";
 import {accountingSourceIncomplete} from "@/lib/compta/accounting-period";
@@ -54,28 +55,34 @@ async function handle(request:Request){
   if(!prep.data)throw new DsfError("DSF_NOT_FOUND",404);
   const preparation=prep.data;
   const models=dsfModels.filter(m=>m.type===preparation.declaration_type);
+  const exerciseCalendar=storedDsfExercise(preparation.exercise,preparation.summary);
   async function latest(m:DsfModel){
    const r=await db.from("naxa_dsf_page_versions").select("revision,field_values,missing_fields,locally_reviewed").eq("pharmacie_id",pharmacy).eq("preparation_id",prepId).eq("model_version",m.version).eq("page_code",m.page).order("revision",{ascending:false}).limit(1).maybeSingle();
    if(r.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);return r.data;
   }
-  if(body.action==="models"){await guard();return reply({pharmacy,preparationId:prepId,models:models.map(({page,version,source,fields})=>({page,version,source,fieldCount:fields.length})),official:false,submissionEnabled:false})}
+  if(body.action==="models"){await guard();return reply({pharmacy,preparationId:prepId,exerciseCalendar,models:models.map(({page,version,source,fields})=>({page,version,source,fieldCount:fields.length})),official:false,submissionEnabled:false})}
   if(body.action==="export_local"){
    const pages=await Promise.all(models.map(async m=>{const r=await latest(m);return r?{page:m.page,version:m.version,revision:r.revision,locallyReviewed:r.locally_reviewed,missing:r.missing_fields,body:nestedDsfBody(r.field_values)}:null}));
-   await guard();return reply({pharmacy,preparationId:prepId,exercise:preparation.exercise,type:preparation.declaration_type,status:"LOCAL_PREPARATION_ONLY",official:false,submitted:false,complete:false,summary:preparation.summary,pages:pages.filter(Boolean),warning:"Modèles historiques partiels. Non importable ni transmissible à la DGI sans qualification."});
+   await guard();return reply({pharmacy,preparationId:prepId,exercise:preparation.exercise,exerciseCalendar,type:preparation.declaration_type,status:"LOCAL_PREPARATION_ONLY",official:false,submitted:false,complete:false,summary:preparation.summary,pages:pages.filter(Boolean),warning:"Référentiel DGI publié, couverture partielle. Non transmissible sans qualification."});
   }
   const model=getDsfModel(preparation.declaration_type,body.version,body.page),previous=await latest(model);
   const revision=previous?.revision??0;
-  if(body.action==="load_page"){await guard();return reply({pharmacy,preparationId:prepId,model,revision,values:previous?.field_values??{},missing:previous?.missing_fields??model.fields.filter(f=>f.required).map(f=>f.path),locallyReviewed:previous?.locally_reviewed??false})}
+  const automatic=dsfAutomaticFields(model,exerciseCalendar);
+  if(body.action==="load_page"){
+   const checked=dsfPageWithExercise(model,Object.fromEntries(Object.entries(previous?.field_values??{}).map(([k,v])=>[k,String(v)])),exerciseCalendar);
+   const unchanged=Object.entries(automatic).every(([k,v])=>String(previous?.field_values?.[k]??"")===v);
+   await guard();return reply({pharmacy,preparationId:prepId,model,exerciseCalendar,automaticFields:Object.keys(automatic),revision,values:checked.values,missing:checked.missing,locallyReviewed:unchanged&&(previous?.locally_reviewed??false)});
+  }
   if(body.revision!==revision)throw new DsfError("DSF_STALE_REVISION",409);
   const review=body.action==="review_page";
   if(review&&(initial!=="comptable"||body.confirm!==true||!previous))throw new DsfError("ACCESS_DENIED",403);
   const input=review?Object.fromEntries(Object.entries(previous!.field_values as Record<string,unknown>).map(([k,v])=>[k,String(v)])):body.values;
-  const checked=validateDsfPage(model,input);
+  const checked=dsfPageWithExercise(model,input,exerciseCalendar);
   if(review&&checked.missing.length)throw new DsfError("DSF_REQUIRED_FIELDS_MISSING",422);
   await guard();
   const write=await db.from("naxa_dsf_page_versions").insert({preparation_id:prepId,pharmacie_id:pharmacy,model_version:model.version,page_code:model.page,revision:revision+1,actor_id:actor,field_values:checked.values,missing_fields:checked.missing,locally_reviewed:review});
   if(write.error)throw new DsfError(write.error.code==="23505"?"DSF_STALE_REVISION":"DSF_STORAGE_NOT_READY",write.error.code==="23505"?409:503);
-  await guard();return reply({pharmacy,preparationId:prepId,model,revision:revision+1,values:checked.values,missing:checked.missing,locallyReviewed:review},201);
+  await guard();return reply({pharmacy,preparationId:prepId,model,exerciseCalendar,automaticFields:Object.keys(automatic),revision:revision+1,values:checked.values,missing:checked.missing,locallyReviewed:review},201);
  }
  const {year,type}=validateSelection(body.year,body.type);
  if(body.action==="history"){

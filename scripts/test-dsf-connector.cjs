@@ -34,3 +34,22 @@ test("DSF local revisions, review and export do not enable real DGI mutation",()
  const r=fs.readFileSync("src/app/api/v1/fiscal/dsf/route.ts","utf8");
  assert.match(r,/DSF_STALE_REVISION/);assert.match(r,/review&&checked.missing.length/);assert.match(r,/LOCAL_PREPARATION_ONLY/);assert.match(r,/official:false,submitted:false,complete:false/);assert.match(r,/initial!=="comptable"/);
 });
+
+const {dsfExercise,storedDsfExercise}=load("src/lib/dsf/exercise.ts"),{dsfAutomaticFields,dsfPageWithExercise}=load("src/lib/dsf/models.ts");
+test("DSF published schemas apply to selected years, source versions stay unchanged",()=>{
+ for(const year of [2024,2025,2026,2027,2030]){
+  const c=dsfExercise(year,[{date_debut:year+"-01-01",date_fin:year+"-12-31",statut:"cloturee"}]);
+  assert.equal(c.previousYear,year-1);assert.equal(c.previousPreviousYear,year-2);assert.equal(c.calendarVerified,true);
+  for(const model of dsfModels){const checked=dsfPageWithExercise(model,{exerciceClos:"2020-12-31",dureeMois:"99"},c);assert.equal(checked.values.exerciceClos,year+"-12-31");assert.equal(checked.values.dureeMois,12);assert([2020,2022].includes(model.version))}
+ }
+});
+test("DSF accounting calendar detects gaps, overlap, leap day and noncalendar periods",()=>{
+ const p=(a,b,statut="cloturee")=>({date_debut:a,date_fin:b,statut});
+ const ok=dsfExercise(2024,[p("2024-03-01","2024-12-31","ouverte"),p("2024-01-01","2024-02-29")]);
+ assert.equal(ok.calendarVerified,true);assert.equal(ok.periodsClosed,false);assert.equal(ok.durationMonths,12);
+ for(const periods of [[],[p("2024-01-01","2024-02-28"),p("2024-03-01","2024-12-31")],[p("2024-01-01","2024-02-29"),p("2024-02-29","2024-12-31")],[p("2024-02-30","2024-12-31")],[p("2024-07-01","2024-12-31")],[p("2023-07-01","2024-06-30")]]){
+ const c=dsfExercise(2024,periods);assert.equal(c.calendarVerified,false);assert.equal(c.closingDate,null);assert.deepEqual(dsfAutomaticFields(dsfModels[0],c),{})}
+ assert.equal(storedDsfExercise(2025,{exerciseCalendar:ok}).calendarVerified,false);
+ assert.equal(storedDsfExercise(2024,{exerciseCalendar:ok}).calendarVerified,true);
+ assert.equal(storedDsfExercise(2024,{}).calendarVerified,false);
+});
