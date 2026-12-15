@@ -52,3 +52,16 @@ test("private institutional storage derives distinct recovery keys and accepts n
  assert.equal(api.previewInstitution(b,id,raw).rows,1);
  assert.throws(()=>api.previewInstitution(c,id,raw));
 });
+
+test("catalog pagination cannot silently truncate at a provider page cap",async()=>{
+ const rows=Array.from({length:1000},(_,i)=>({id:"00000000-0000-4000-8000-"+String(i+1).padStart(12,"0"),name:"fixture",stock_quantity:2,price_fcfa:5,status:"active"}));
+ const reader=source=>async(after,limit)=>source.filter(x=>after===null||x.id>after).slice(0,Math.min(limit,73));
+ assert.equal((await api.readInstitutionCatalog("partner",reader(rows))).length,1000);
+ assert.deepEqual(await api.readInstitutionCatalog("partner",reader([])),[]);
+ await assert.rejects(api.readInstitutionCatalog("partner",reader([...rows,{...rows[0],id:"00000000-0000-4000-8000-000000001001"}])),/INSTITUTION_SCOPE_LIMIT/);
+ await assert.rejects(api.readInstitutionCatalog("partner",async()=>[rows[0]]),/INSTITUTION_CATALOG_ORDER_INVALID/);
+ await assert.rejects(api.readInstitutionCatalog("partner",async()=>[rows[1],rows[0]]),/INSTITUTION_CATALOG_ORDER_INVALID/);
+ const route=fs.readFileSync("src/app/api/v1/backup/institutional/route.ts","utf8");
+ assert.match(route,/readInstitutionCatalog\(kind,async/);
+ assert.match(route,/query\.gt\("id",after\)/);
+});
