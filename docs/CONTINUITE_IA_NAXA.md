@@ -1,5 +1,12 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Correction des preuves média et du cycle de vie de partage d’écran
+
+- SHA b5bbc455 : qualité 49478192761 9/9, Android PR 49478192844 6/6 (navigation publique partagée de nouveau verte), Alpha 49478192711 5/5, soit 20/20 hors Support. Support 49478192692 échec : Android ne retrouve pas la confirmation d'arrêt ; agent Chromium échoue sur assert audio.inbound>0 && audio.outbound>0 APRÈS que waitForFunction a observé les compteurs positifs. Campagne précédente 49477597379 : même échec UI d'arrêt, audio RTP réel 3/4 paquets, agent échoue sur assert vidéo dimensions/paquets/octets APRÈS waitForFunction. Les deux campagnes attestent demande, routage, acceptation, Realtime, offre/réponse SDP, ICE CONNECTED puis DISCONNECTED/FAILED et événements screen_share_started/screen_share_stopped ; nettoyage Replay PASS. La fermeture Chromium dans finally après assertion est une explication plausible de la rupture ICE, non une causalité démontrée.
+- Audit : double lecture asynchrone des preuves RTP sur des objets potentiellement différents ; état Compose unique rtcStatus confondait transport et partage ; stopScreenShare émettait systématiquement connected même en cas de rupture réseau et ne publiait pas le message attendu pour arrêt manuel.
+- Correctif 234429a50f41c6c4de3e27f0b5e5c88cf07d0b9d : snapshots audio/vidéo exacts renvoyés par waitForFunction via JSHandle, sans deuxième lecture ; audio exige connexion + paquets entrants/sortants, vidéo exige connexion, élément prêt, dimensions, octets, paquets et framesDecoded positifs. Android sépare confirmation du partage de l’état transport, persiste le message d’arrêt après arrêt local et audit serveur, sans réécrire artificiellement connected ; notification privée d’arrêt best-effort après audit ; conserve confirmation du raccrochage après transition serveur terminale. Trois fichiers modifiés. 
+- Aucune suppression des assertions, aucun assouplissement TURN/RTP/consentement, aucun changement IAM ou production. Nouvelle qualification requise. DRIVE-09 reste jaune sur révocation OAuth Google réelle. My NAXA reporté.
+
 ## 15/12/2026 — Correction native ciblée de la concurrence de signalisation Support
 
 - Décision utilisateur : mettre en œuvre la correction ; My NAXA reste reporté, compte Admin intact.
