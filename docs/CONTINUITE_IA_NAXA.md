@@ -1,5 +1,26 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Reclassement impératif des réserves DRIVE à la demande du propriétaire
+
+Le propriétaire demande expressément de mettre au ROUGE les points non clôturés relevant de l'exécution technique IA. Rouge = exigence bloquant la clôture, pas nécessairement échec de test. Les acquis verts restent conservés ; aucune réduction de périmètre ni modification de code pour ce reclassement. Cette matrice prévaut sur les couleurs historiques ci-dessous.
+
+| Réf | Statut | Responsabilité / reste |
+|---|---|---|
+| DRIVE-01 | 🟢 | Mutualisation LOYABLE acquise. |
+| DRIVE-02 | 🔴 | IA : généralisation et recettes multi-univers. |
+| DRIVE-03 | 🔴 | Mixte : qualification d'isolation et intégration IA ; OAuth réel dépend de DRIVE-10. |
+| DRIVE-04 | 🟢 | Chiffrement/intégrité qualifiés dans leur périmètre. |
+| DRIVE-05 | 🔴 | IA : couverture des originaux ; dépendance à la source fiscale définitive. |
+| DRIVE-06 | 🔴 | IA : couverture institutionnelle, cohérence snapshot, qualification Replay ; coffre privé et historique déjà verts. |
+| DRIVE-07 | 🔴 | IA : intégration et recettes réelles, autres registres ; laboratoire vert. |
+| DRIVE-08 | 🔴 | IA : automatisation institutionnelle et notifications, qualification de la planification. |
+| DRIVE-09 | 🔴 | IA : qualification Android et Replay du code courant ; émulateur non terminal. |
+| DRIVE-10 | 🔴 | Dépendance externe/mixte : correspondance certificat officiel et client OAuth Google, recette réelle ; configuration exacte à vérifier avant toute demande au propriétaire. |
+| DRIVE-11 | 🔴 | IA : conception et qualification d'une restauration indépendante ; disponibilité d'une destination indépendante et accès à confirmer. |
+| DRIVE-12 | 🔴 | IA : gate global non franchi, dépend également de DRIVE-10 et des sources/destinations externes. |
+
+**Bilan : 2 verts, 10 rouges, zéro jaune.** Relevé CI du code 0cd755e831f2a4b69cd5ba07aa8038d21eb2ec27 : campagne 49429362125, 9/9 jobs terminés SUCCESS (incluant laboratoire DRIVE 152150294444 et TS/lint 152150294292) ; campagne Android 49429362196, compilation et companion SUCCESS, instrumentation encore en cours. Les preuves de sous-contrats réussis ne sont pas annulées par le reclassement. Aucune action propriétaire supplémentaire confirmée à ce stade ; aucune fusion, déploiement ou migration effectués. Documentation seule, skip CI.
+
 ## 15/12/2026 — Exécution de clôture DRIVE : chaîne archive, consentement, CAS, Android
 
 - Périmètre exclusif DRIVE, PR 118. Base 25039cb0b8126eb3a5039d893aa11bd1aff86144. Dernière preuve antérieure : laboratoire 49428502865 / 152147296171 SUCCESS, compilation et companion 49428502708 SUCCESS ; TS/lint et instrumentation ont ensuite été annulés par les nouveaux commits. Ne pas assimiler ces campagnes à un vert global.
