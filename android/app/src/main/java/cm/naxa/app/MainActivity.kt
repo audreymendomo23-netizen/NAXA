@@ -428,7 +428,7 @@ private fun NaxaRoot(
                                 role = currentProfile.effectiveRole,
                                 deepLinkNotice = deepLinkNotice,
                                 onOpenNotifications = { open(NotificationsRoute) },
-                                onOpenBackup = if(currentProfile.ageVerified) { { open(BackupRoute) } } else null,
+                                onOpenBackup = if(naxaDriveProfileAccess(currentProfile)!=null) { { open(BackupRoute) } } else null,
                                 onLogout = ::logout
                             )
                         else -> NativeHome(
@@ -440,7 +440,7 @@ private fun NaxaRoot(
                             },
                             profile = profile,
                             onOpenFile = { open(PatientFileRoute(it)) },
-                            onOpenBackup = { if(currentProfile!=null) open(BackupRoute) },
+                            onOpenBackup = { if(naxaDriveProfileAccess(currentProfile)!=null) open(BackupRoute) },
                             clientHistory = clientHistory,
                             creditRepository = remember(repository) { NativePatientCreditRepository(repository) },
                             catalogue = catalogue,
@@ -505,7 +505,8 @@ private fun NaxaRoot(
                                 entry<WorkspaceRoute> {
                                     val links = availableModules(currentProfile).map { (id, label) ->
                                         WorkspaceAction(label) { open(ModuleRoute(id)) }
-                                    } + WorkspaceAction("Sauvegarde Google Drive") { open(BackupRoute) }
+                                    } + listOfNotNull(if(naxaDriveProfileAccess(currentProfile)!=null)
+                                        WorkspaceAction("Sauvegarde Google Drive") { open(BackupRoute) } else null)
                                     androidx.compose.runtime.CompositionLocalProvider(LocalModules provides links) {
                                         workspace(patientCart)
                                     }
@@ -517,7 +518,7 @@ private fun NaxaRoot(
                                 }
                                 entry<HelpRoute> { NativeHelp(::goBack) }
                                 entry<BackupRoute> {
-                                    if(currentProfile.ageVerified){
+                                    if(naxaDriveProfileAccess(currentProfile)!=null){
                                         val ops=remember(repository,currentProfile){NativeOperations(repository,currentProfile)}
                                         NaxaBackupPanel(ops,::goBack)
                                     }else TextButton(::goBack){Text("Accès restreint · Retour")}
@@ -596,7 +597,9 @@ private fun NaxaRoot(
                                 entry<StaffProfileRoute> {
                                     val ops = remember(repository,currentProfile) { NativeOperations(repository,currentProfile) }
                                     Column(Modifier.fillMaxSize()) {
-                                        TextButton({open(BackupRoute)},modifier=Modifier.fillMaxWidth()){Text("Sauvegarde Google Drive")}
+                                        if(naxaDriveProfileAccess(currentProfile)!=null){
+                                            TextButton({open(BackupRoute)},modifier=Modifier.fillMaxWidth()){Text("Sauvegarde Google Drive")}
+                                        }
                                         NativeReleaseSettingsButton()
                                         Box(Modifier.weight(1f)){ProfessionalProfile(ops,::goBack)}
                                     }
@@ -920,7 +923,9 @@ private fun NativeHome(
                     } else {
                         Text("Votre compte", style = MaterialTheme.typography.titleLarge)
                         PatientShortcuts(onOpenFile)
-                        OutlinedButton(onClick=onOpenBackup,modifier=Modifier.fillMaxWidth()){Text("Sauvegarde Google Drive")}
+                        if(naxaDriveProfileAccess(profile)!=null){
+                            OutlinedButton(onClick=onOpenBackup,modifier=Modifier.fillMaxWidth()){Text("Sauvegarde Google Drive")}
+                        }
                         AppearanceButton(expanded = true)
                         NativeNotificationSettings(fcmRegistration, profile.userId)
                         NativeReleaseSettingsButton()
