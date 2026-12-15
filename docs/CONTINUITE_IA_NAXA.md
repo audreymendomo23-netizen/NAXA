@@ -1,5 +1,11 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF DGI : checkpoint modèle emplois ressources
+
+- Branche work/naxa-fiscal-drive-closure-20261215, PR brouillon #118. Code exact modbilan, OBNL NORMAL PDA 2025 ; JSON original lu, 3 captures, fixture cfa8d62d et contrat 6d5797cc. 38 clés racine, 106 champs terminaux, 102 chemins obligatoires distincts (34 lignes × c11/c12/c13), 4 champs identité/exercice hors liste obligatoire. La capture répète les trois chemins r25e ; 105 occurrences apparentes, aucun doublon dans le JSON. DuréeMois (clé exacte dureeMois) nombre, autres valeurs chaînes. Libellés, formats et calculs non qualifiés. By Id observé, année/type dérivé du contrat commun, PUT/PATCH/DELETE et quatre erreurs confirmées.
+- Cumul : 7 fixtures (2 opérations générales + 5 pages), 140 clés racine, 333 champs terminaux, 290 obligatoires distincts par page. DSF-API-07 partielle, DSF-API-08 inconnue ; 7/8 familles principales identifiées seulement. Point autonome [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md). Prochaine collecte : exécution budgétaire, puis réconciliation de trésorerie, bilan et autres formulaires. Modèle commercial officine, HTTPS, soumission et mapping comptable restent non qualifiés. Aucun appel DGI, migration, code applicatif, fusion, déploiement ou modification caisse/DRIVE. Historique conservé.
+
+
 ## 15/12/2026 — DSF DGI : checkpoint R3
 
 - Branche work/naxa-fiscal-drive-closure-20261215, PR brouillon #118. Dix captures et fichier original fiche-r3.json ouvert et lu ; fixture 8051b002, contrat détaillé 597da03e. 30 clés racine, 115 champs terminaux, 113 chemins obligatoires (4 identité/exercice, 65 dans fiche_r1–fiche_r13, 44 dans r1–r11) ; piece et att_2 hors liste obligatoire. DureeMois (clé exacte dureeMois) numérique, autres valeurs chaînes. Mode By Id observé, année/type dérivé du contrat commun ; trois méthodes et quatre erreurs documentées. Ne pas inventer de membres, ni présumer le sens des pièces ou appliquer ce modèle OBNL aux pharmacies.
