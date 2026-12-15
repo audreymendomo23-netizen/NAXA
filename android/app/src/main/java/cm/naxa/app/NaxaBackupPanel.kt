@@ -22,6 +22,14 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
+internal class NaxaBackupAccountMismatch:IllegalStateException("Compte Google différent")
+internal suspend fun verifyNaxaBackupIdentity(expected:String,validateSession:suspend ()->Unit,readAccount:suspend ()->String):String{
+    validateSession()
+    if(readAccount()!=expected)throw NaxaBackupAccountMismatch()
+    validateSession()
+    return expected
+}
+
 // LOYABLE OwnerBackupPanel pattern, with a separate NAXA profile scope.
 // Only the caller's personal profile is currently portable, not the ledger,
 // prescriptions, recordings, organizational records or authentication state.
@@ -48,7 +56,7 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
     // Dispose old consent, previews and OAuth state on every workspace/role change.
     key(ops.profile) { NaxaPersonalBackupScreen(ops.profile.userId,back,institution={if(institutionKind!=null)showInstitution=true},institutionAvailable=institutionKind!=null,snapshot={
         validateSession()
-        ops.ownProfile()
+        ops.ownProfile().also{validateSession()}
     },addressSnapshot=if(client){{ validateSession();ops.address().also{validateSession()} }}else null,
     addressCurrent=if(client){{ validateSession();ops.backupAddressForRestore().also{validateSession()} }}else null,
     restoreAddress=if(client){{expected,archived->validateSession();ops.restoreBackupAddress(expected,archived)}}else null,
@@ -114,6 +122,10 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     catch(_:Exception){/* Local session is already closed; remote/cache failure cannot reopen it. */}
                 }
                 notice="Reconnectez Google Drive."
+            }catch(_:NaxaBackupAccountMismatch){
+                token=null;driveAccount=null;files=emptyList();preview=null;selected=null;last="";addressBefore=null
+                scheduleConsent=false
+                notice="Compte Google différent. Reconnectez le compte autorisé."
             }catch(_:NaxaBackupDriveQuota){notice="Quota Google Drive atteint. Libérez de l’espace ou réessayez plus tard."}
             catch(_:NaxaBackupDriveTemporary){notice="Google Drive temporairement indisponible. Actualisez les archives avant un nouvel envoi."}
             catch(_:Exception){notice="Opération non confirmée. Vérifiez votre connexion, votre phrase secrète ou actualisez l’aperçu."}
@@ -141,18 +153,17 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             connected(naxaBackupDriveToken(authorization.getAuthorizationResultFromIntent(requireNotNull(result.data))))
         }else notice="Autorisation annulée."
     }
-    suspend fun verifyDriveAccount(access:String){
-        live()
+    suspend fun verifyDriveAccount(access:String):String{
+        require(token==access)
         val expected=requireNotNull(driveAccount)
-        require(withContext(Dispatchers.IO){drive.account(access)}==expected) { "Compte Google différent" }
-        live()
+        return verifyNaxaBackupIdentity(expected,{live();Unit},{withContext(Dispatchers.IO){drive.account(access)}})
     }
     val saveReceipt=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")){uri->
         pending=false
         if(uri!=null)run{
             val archive=requireNotNull(preview)
-            require(receiptSnapshot!=null && token!=null)
-            live()
+            require(receiptSnapshot!=null)
+            verifyDriveAccount(requireNotNull(token))
             NaxaPersonalArchive.verifyOwner(archive,owner)
             val bytes=NaxaBackupReceipt.bytes(archive.getJSONObject("personal_receipt"))
             try{
@@ -166,8 +177,8 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
     val savePrescription=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
         pending=false
         if(uri!=null)run{
-            val archive=requireNotNull(preview);require(prescriptionSnapshot!=null&&token!=null)
-            live();NaxaPersonalArchive.verifyOwner(archive,owner)
+            val archive=requireNotNull(preview);require(prescriptionSnapshot!=null)
+            verifyDriveAccount(requireNotNull(token));NaxaPersonalArchive.verifyOwner(archive,owner)
             val bytes=NaxaBackupPrescription.bytes(archive.getJSONObject("personal_prescription"))
             try{withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).use{it.write(bytes)}};notice="Original extrait. Aucun dossier médical modifié."}
             finally{bytes.fill(0)}
@@ -314,10 +325,13 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     val prescription=if(includePrescription)requireNotNull(prescriptionSnapshot).invoke(prescriptionId.trim()) else null
                     val examFile=if(includeExamFile)requireNotNull(examFileSnapshot).invoke(examFileId.trim()) else null
                     val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(profile,owner,address,index,receipt,prescription,examFile),p)}
-                    verifyDriveAccount(access)
-                    val prepared=withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{drive.prepare(access,archive).also{pendingStore.save(it)}}}
+                    val expectedAccount=verifyDriveAccount(access)
+                    val prepared=withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{drive.prepare(access,archive).also{
+                        if(it.driveAccount!=expectedAccount)throw NaxaBackupAccountMismatch()
+                        pendingStore.save(it)
+                    }}}
                     queuedUpload=true
-                    live()
+                    verifyDriveAccount(access)
                     last=withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{drive.finish(access,prepared).also{pendingStore.clear()}}}
                     queuedUpload=false
                     files=withContext(Dispatchers.IO){drive.list(access)}
@@ -346,9 +360,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     Button(enabled=!busy&&scheduleConsent&&password.length>=12&&password==confirm,onClick={
                         val phrase=password
                         run{
-                            live()
-                            val account=withContext(Dispatchers.IO){drive.account(access)}
-                            live()
+                            val account=verifyDriveAccount(access)
                             withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{NaxaDriveSchedule.enable(context,owner,account,phrase,scheduleDays)}}
                             scheduleOn=true;notice="Planification enregistrée. Le prochain transfert nécessite une session et une autorisation encore valides."
                         }
@@ -364,6 +376,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     run{
                         preview=null;selected=null;verifyDriveAccount(access)
                         val archive=withContext(Dispatchers.IO){NaxaPersonalArchive.verifyOwner(NaxaPersonalArchive.open(drive.get(access,file.id),p),owner)}
+                        verifyDriveAccount(access)
                         preview=archive;selected=file.id
                         notice="Archive vérifiée. Aucune donnée modifiée."
                     }
@@ -414,7 +427,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     }
                     if(addressCurrent!=null && restoreAddress!=null){
                         OutlinedButton(enabled=!busy,onClick={run{
-                            addressBefore=null;live()
+                            addressBefore=null;verifyDriveAccount(access)
                             backupAddressFields(address)
                             val current=addressCurrent()
                             require(current.isNull("latitude_defaut")&&current.isNull("longitude_defaut"))
@@ -426,7 +439,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                                     Text("Adresse actuelle : "+before.optString("adresse_defaut")+" · "+before.optString("ville_defaut")+" · "+before.optString("quartier")+" · "+before.optString("repere_defaut"))
                                     Text("Adresse sauvegardée : "+address.optString("adresse_defaut")+" · "+address.optString("ville_defaut")+" · "+address.optString("quartier")+" · "+address.optString("repere_defaut"))
                                     Text("Aucune commande passée ni donnée médicale ne sera modifiée. Une adresse géocodée ou modifiée depuis l’aperçu ne peut pas être écrasée.")
-                                }},confirmButton={TextButton(onClick={addressBefore=null;run{live();restoreAddress(before,address);preview=null;selected=null;notice="Adresse restaurée après contrôle de conflit."}}){Text("Confirmer")}},
+                                }},confirmButton={TextButton(onClick={addressBefore=null;run{verifyDriveAccount(access);restoreAddress(before,address);preview=null;selected=null;notice="Adresse restaurée après contrôle de conflit."}}){Text("Confirmer")}},
                                 dismissButton={TextButton(onClick={addressBefore=null}){Text("Annuler")}})
                         }
                     }
@@ -438,7 +451,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     OutlinedButton(enabled=!busy&&first.length in 2..80&&lastName.length in 2..80,onClick={restore=true}){Text("Restaurer mon nom et prénom")}
                     if(restore)AlertDialog(onDismissRequest={restore=false},title={Text("Restaurer le nom et le prénom ?")},
                         text={Text("Prénom : "+first+"\nNom : "+lastName+"\nLes autres données ne seront pas modifiées.")},
-                        confirmButton={TextButton({restore=false;run{live();restoreNames(first,lastName);preview=null;selected=null;notice="Nom et prénom restaurés."}}){Text("Confirmer")}},
+                        confirmButton={TextButton({restore=false;run{verifyDriveAccount(access);restoreNames(first,lastName);preview=null;selected=null;notice="Nom et prénom restaurés."}}){Text("Confirmer")}},
                         dismissButton={TextButton({restore=false}){Text("Annuler")}})
                 }
             }
