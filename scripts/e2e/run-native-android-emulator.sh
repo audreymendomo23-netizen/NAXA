@@ -64,4 +64,15 @@ if [[ "$TEST_STATUS" -ne 0 || "$AGENT_STATUS" -ne 0 ]]; then
   exit 1
 fi
 
+# A skipped instrumentation is not a successful hosted test.
+python3 - <<'PY'
+import pathlib, xml.etree.ElementTree as E
+roots=[E.parse(p).getroot() for p in pathlib.Path("android/app/build/outputs/androidTest-results/connected").rglob("*.xml")]
+cases=[t for r in roots for t in r.iter("testcase")]
+expected="nativeClientCompletesAudioAndExplicitScreenShareWithSupportAgent"
+assert len(cases)==1 and cases[0].get("name")==expected
+assert all(cases[0].find(tag) is None for tag in ("failure","error","skipped"))
+print("NAXA_HOSTED_SUPPORT_ANDROID_1_PASS")
+PY
+grep -Fq 'PASS GLOBAL — audio/vidéo natifs, arrêt explicite, raccrochage, heartbeat et audit Replay.' "$AGENT_LOG"
 echo "PASS GLOBAL — application Android, agent Support, audio/vidéo et cycle de vie."

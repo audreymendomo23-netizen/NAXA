@@ -1,5 +1,11 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Clôture des cinq échecs et lancement des deux recettes hébergées
+
+- Correctif 68c202375f41785990271140b72f1fccd6b61207 : campagnes 49431154789 Android **6/6 SUCCESS** et 49431154919 qualité **9/9 SUCCESS** ; total **15/15**, zéro échec. Journaux : 152156355225 NAXA_LOCAL_ANDROID_REQUIRED_9_PASS ; 152156355594 NAXA_BULK02_TRANSPORT_4_PASS et NAXA_BULK02_EMULATOR_WIRE_PASS=22 ; 152156355365 OK (1 test) Replay authentifié ; 152156355738 NAXA_DRIVE_EXAM_METADATA_RESTORE_LAB_PASS. Les cinq anciens échecs sont clôturés sur cette révision, les deux skips intentionnels correspondent exclusivement aux recettes invitation Cloudflare et Support natif.
+- Reprise des deux recettes hébergées : pipeline Alpha existant déclenchable sur la PR propriétaire isolée, URL Worker publique, vérification HTTP 401/200 et preuve XML des six tests dont invitation réelle ; pas de déploiement. Pipeline Support Replay PR dédié repris du workflow main, mêmes fixtures/serveur Next/TURN/Chromium/Android, même nettoyage, sans publication de rapports ni permission contents write. Garde auteur OWNER, même dépôt, base main, branche isolée ; secrets Replay existants, URL épinglée. Script commun exige désormais XML unique sans skip de la recette Support et marqueur global RTP/MediaProjection/heartbeat/audit de l'agent. Les comptes Replay de recette préexistants sont utilisés comme avant ; ticket et agent temporaires ciblés nettoyés.
+- Les résultats 15/15 sont acquis pour le SHA précédent. Les deux recettes hébergées doivent produire leurs résultats terminaux sur le nouveau SHA avant clôture. DRIVE-09 passe au jaune (preuves locales, transport et Replay acquises, qualification hébergée restante) conformément au mandat précédent ; DRIVE-10 et autres réserves non résolues inchangés. 2 verts, 1 jaune, 9 rouges selon reclassement propriétaire. Aucun retrait DRIVE, aucune migration ou fusion, aucune variable nouvelle, aucune publication.
+
 ## 15/12/2026 — Correction ciblée des cinq échecs Android de qualification
 
 Mandat propriétaire : corriger exclusivement les cinq échecs du job émulateur 152150183401 (run 49429362196), actualiser la continuité. Pas de retrait DRIVE exécuté dans cette passe.
