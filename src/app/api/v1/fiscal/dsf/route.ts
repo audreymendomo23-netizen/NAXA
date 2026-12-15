@@ -2,6 +2,7 @@ import {NextResponse} from "next/server";
 import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
 import {supabaseAdmin} from "@/lib/supabase/server";
 import {DsfError,DsfTransport,validateCredentials,validateSelection} from "@/lib/dsf/transport";
+import {dsfModels,getDsfModel,validateDsfPage,nestedDsfBody,type DsfModel} from "@/lib/dsf/models";
 import {openDsf,sealDsf} from "@/lib/dsf/vault";
 import {prepareDsfAccounting} from "@/lib/dsf/accounting";
 import {accountingSourceIncomplete} from "@/lib/compta/accounting-period";
@@ -31,8 +32,11 @@ async function handle(request:Request){
   if(config.error||drafts.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);
   await guard();return reply({pharmacy,configured:!!config.data,canConfigure:initial==="promoteur",vaultReady:!!secret&&/^[a-fA-F0-9]{64}$/.test(secret),liveReadEnabled:live,remoteWritesEnabled:false,submissionEnabled:false,preparations:drafts.data});
  }
- if(Number(request.headers.get("content-length")??"0")>8192)return reply({code:"DSF_REQUEST_INVALID"},400);
- const raw=await request.text();if(raw.length>8192)return reply({code:"DSF_REQUEST_INVALID"},400);
+ if(Number(request.headers.get("content-length")??"0")>131072)return reply({code:"DSF_REQUEST_INVALID"},413);
+ const reader=request.body?.getReader();if(!reader)return reply({code:"DSF_REQUEST_INVALID"},400);
+ const decoder=new TextDecoder();let raw="",bytes=0;
+ while(true){const part=await reader.read();if(part.done)break;bytes+=part.value.byteLength;if(bytes>131072){await reader.cancel();return reply({code:"DSF_REQUEST_INVALID"},413)}raw+=decoder.decode(part.value,{stream:true})}
+ raw+=decoder.decode();
  let body:Record<string,unknown>;try{body=JSON.parse(raw);if(!body||typeof body!=="object"||Array.isArray(body))throw Error()}catch{return reply({code:"DSF_REQUEST_INVALID"},400)}
  if(body.action==="configure"||body.action==="disconnect"){
   if(initial!=="promoteur")return reply({code:"ACCESS_DENIED"},403);
@@ -42,6 +46,36 @@ async function handle(request:Request){
   return reply({pharmacy,configured:body.action==="configure"});
  }
  if(["submit","create_remote","patch_remote","delete_remote"].includes(String(body.action)))return reply({code:"DSF_REMOTE_WRITES_LOCKED"},409);
+ if(["models","load_page","save_page","review_page","export_local"].includes(String(body.action))){
+  if(typeof body.preparationId!=="string"||!uuid.test(body.preparationId))throw new DsfError("DSF_SELECTION_INVALID",400);
+  const prepId=body.preparationId;
+  const prep=await db.from("naxa_dsf_preparations").select("id,exercise,declaration_type,summary").eq("pharmacie_id",pharmacy).eq("id",prepId).maybeSingle();
+  if(prep.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);
+  if(!prep.data)throw new DsfError("DSF_NOT_FOUND",404);
+  const models=dsfModels.filter(m=>m.type===prep.data.declaration_type);
+  async function latest(m:DsfModel){
+   const r=await db.from("naxa_dsf_page_versions").select("revision,field_values,missing_fields,locally_reviewed").eq("pharmacie_id",pharmacy).eq("preparation_id",prepId).eq("model_version",m.version).eq("page_code",m.page).order("revision",{ascending:false}).limit(1).maybeSingle();
+   if(r.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);return r.data;
+  }
+  if(body.action==="models"){await guard();return reply({pharmacy,preparationId:prepId,models:models.map(({page,version,source,fields})=>({page,version,source,fieldCount:fields.length})),official:false,submissionEnabled:false})}
+  if(body.action==="export_local"){
+   const pages=await Promise.all(models.map(async m=>{const r=await latest(m);return r?{page:m.page,version:m.version,revision:r.revision,locallyReviewed:r.locally_reviewed,missing:r.missing_fields,body:nestedDsfBody(r.field_values)}:null}));
+   await guard();return reply({pharmacy,preparationId:prepId,exercise:prep.data.exercise,type:prep.data.declaration_type,status:"LOCAL_PREPARATION_ONLY",official:false,submitted:false,complete:false,summary:prep.data.summary,pages:pages.filter(Boolean),warning:"Modèles historiques partiels. Non importable ni transmissible à la DGI sans qualification."});
+  }
+  const model=getDsfModel(prep.data.declaration_type,body.version,body.page),previous=await latest(model);
+  const revision=previous?.revision??0;
+  if(body.action==="load_page"){await guard();return reply({pharmacy,preparationId:prepId,model,revision,values:previous?.field_values??{},missing:previous?.missing_fields??model.fields.filter(f=>f.required).map(f=>f.path),locallyReviewed:previous?.locally_reviewed??false})}
+  if(body.revision!==revision)throw new DsfError("DSF_STALE_REVISION",409);
+  const review=body.action==="review_page";
+  if(review&&(initial!=="comptable"||body.confirm!==true||!previous))throw new DsfError("ACCESS_DENIED",403);
+  const input=review?Object.fromEntries(Object.entries(previous!.field_values as Record<string,unknown>).map(([k,v])=>[k,String(v)])):body.values;
+  const checked=validateDsfPage(model,input);
+  if(review&&checked.missing.length)throw new DsfError("DSF_REQUIRED_FIELDS_MISSING",422);
+  await guard();
+  const write=await db.from("naxa_dsf_page_versions").insert({preparation_id:prepId,pharmacie_id:pharmacy,model_version:model.version,page_code:model.page,revision:revision+1,actor_id:actor,field_values:checked.values,missing_fields:checked.missing,locally_reviewed:review});
+  if(write.error)throw new DsfError(write.error.code==="23505"?"DSF_STALE_REVISION":"DSF_STORAGE_NOT_READY",write.error.code==="23505"?409:503);
+  await guard();return reply({pharmacy,preparationId:prepId,model,revision:revision+1,values:checked.values,missing:checked.missing,locallyReviewed:review},201);
+ }
  const {year,type}=validateSelection(body.year,body.type);
  if(body.action==="history"){
   if(!live)throw new DsfError("DSF_HTTPS_NOT_QUALIFIED",409);
@@ -52,6 +86,7 @@ async function handle(request:Request){
   await guard();const current=await db.from("naxa_dsf_credentials").select("updated_at").eq("pharmacie_id",pharmacy).maybeSingle();
   if(current.error||current.data?.updated_at!==config.data.updated_at)throw new DsfError("DSF_CONFIGURATION_CHANGED",409);
   const list=await transport.list(token,year,type);await guard();
+  const last=await db.from("naxa_dsf_credentials").select("updated_at").eq("pharmacie_id",pharmacy).maybeSingle();if(last.error||last.data?.updated_at!==config.data.updated_at)throw new DsfError("DSF_CONFIGURATION_CHANGED",409);
   return reply({pharmacy,year,type,total:list.total,returned:list.records.length,recordsSchemaQualified:false});
  }
  if(body.action!=="prepare")return reply({code:"DSF_REQUEST_INVALID"},400);

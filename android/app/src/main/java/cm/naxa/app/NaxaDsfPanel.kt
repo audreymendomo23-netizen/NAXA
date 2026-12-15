@@ -32,6 +32,7 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
     var username by remember(pharmacy, ops.profile.userId) { mutableStateOf("") }
     var password by remember(pharmacy, ops.profile.userId) { mutableStateOf("") }
     var confirmDisconnect by remember(pharmacy) { mutableStateOf(false) }
+    var selectedPreparation by remember(pharmacy) { mutableStateOf<String?>(null) }
     val http = remember { OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(40, TimeUnit.SECONDS).build() }
     suspend fun call(body: JSONObject? = null): JSONObject {
         require(pharmacy != null && isNaxaUuid(pharmacy))
@@ -119,8 +120,10 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
                 Text(draft.optString("exercise") + " · " + draft.optString("declaration_type"))
                 Text("Écritures : " + summary.optInt("entryCount") + " · Débit : " + summary.optString("totalDebitFcfa") + " FCFA")
                 Text("Non soumise · correspondance fiscale à valider")
+                TextButton(onClick = { selectedPreparation = draft.optString("id") }, enabled = !busy) { Text("Ouvrir les rubriques locales") }
             } }
         }
+        selectedPreparation?.let { id -> key(id) { NaxaDsfPageEditor(id, ops.profile.effectiveRole == "comptable", { payload -> call(payload) }, { selectedPreparation = null }) } }
         Text("Transmission, modification et suppression DGI verrouillées jusqu’à qualification.")
     }
     if (confirmDisconnect) AlertDialog(onDismissRequest = { confirmDisconnect = false }, title = { Text("Retirer les identifiants API ?") }, text = { Text("Les préparations locales restent conservées.") }, confirmButton = { TextButton(onClick = { confirmDisconnect = false; action("disconnect") }) { Text("Retirer") } }, dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Annuler") } })

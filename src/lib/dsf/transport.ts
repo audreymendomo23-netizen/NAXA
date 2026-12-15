@@ -4,7 +4,7 @@ export type DsfType="dsf"|"dsfstp"|"obnlpda";
 const origin="https://tasserver.dgi.cm/api/v1";
 export class DsfError extends Error {constructor(public readonly code:string,public readonly status:number){super(code)}}
 export function validateSelection(year:unknown,type:unknown):{year:number;type:DsfType}{
- if(typeof year!=="number"||!Number.isInteger(year)||year<2000||year>2100||!["dsf","dsfstp","obnlpda"].includes(String(type)))throw new DsfError("DSF_SELECTION_INVALID",400);
+ if(typeof year!=="number"||!Number.isInteger(year)||year<2000||year>2100||typeof type!=="string"||!["dsf","dsfstp","obnlpda"].includes(type))throw new DsfError("DSF_SELECTION_INVALID",400);
  return {year,type:type as DsfType};
 }
 export function validateCredentials(v:unknown):DsfCredentials{
