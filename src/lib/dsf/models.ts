@@ -40,5 +40,5 @@ export function dsfAutomaticFields(model:DsfModel,exercise:DsfExercise):Record<s
 export function dsfPageWithExercise(model:DsfModel,input:unknown,exercise:DsfExercise){
  if(!input||typeof input!=="object"||Array.isArray(input))throw new DsfError("DSF_PAGE_INVALID",400);
  const automatic=dsfAutomaticFields(model,exercise);
- return validateDsfPage(model,{...input,...automatic});
+ return validateDsfPage(model,{...automatic,...input});
 }

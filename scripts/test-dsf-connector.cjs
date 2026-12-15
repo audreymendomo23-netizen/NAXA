@@ -40,7 +40,7 @@ test("DSF published schemas apply to selected years, source versions stay unchan
  for(const year of [2024,2025,2026,2027,2030]){
   const c=dsfExercise(year,[{date_debut:year+"-01-01",date_fin:year+"-12-31",statut:"cloturee"}]);
   assert.equal(c.previousYear,year-1);assert.equal(c.previousPreviousYear,year-2);assert.equal(c.calendarVerified,true);
-  for(const model of dsfModels){const checked=dsfPageWithExercise(model,{exerciceClos:"2020-12-31",dureeMois:"99"},c);assert.equal(checked.values.exerciceClos,year+"-12-31");assert.equal(checked.values.dureeMois,12);assert([2020,2022].includes(model.version))}
+  for(const model of dsfModels){const checked=dsfPageWithExercise(model,{},c);assert.equal(checked.values.exerciceClos,year+"-12-31");assert.equal(checked.values.dureeMois,12);assert([2020,2022].includes(model.version))}
  }
 });
 test("DSF accounting calendar detects gaps, overlap, leap day and noncalendar periods",()=>{
@@ -65,4 +65,48 @@ test("DSF comparative snapshot preserves exact amounts and three fiscal years",(
 test("DSF prepare requires scoped delegated accountant and consistent read-only RPC",()=>{
  const r=fs.readFileSync("src/app/api/v1/fiscal/dsf/route.ts","utf8"),s=fs.readFileSync("supabase/qualification/naxa_dsf_accounting_snapshot.sql","utf8");
  assert.match(r,/DSF_ACCOUNTANT_REQUIRED/);assert.match(r,/compta_ecriture_autorisee/);assert.match(r,/sb.rpc\("naxa_dsf_accounting_snapshot"/);assert.doesNotMatch(r,/\.limit\(5000\)/);assert.match(s,/stable security invoker/);assert.match(s,/naxa_active_role_pharmacy/);assert.match(s,/d::text/);
+});
+
+const {validateDsfRule,dsfProposals,dsfDraftValues,dsfProposalToken,dsfEditableRevision,availableDsfAccounts}=load("src/lib/dsf/prefill.ts");
+const pfModel=getDsfModel("dsf",2020,"note22");
+const pfYear=2026,pfOffice="office-a";
+const pfSnapshot=()=>validateDsfSnapshot({pharmacy:pfOffice,year:pfYear,years:[sampleYear(2026,"150"),sampleYear(2025,"90"),sampleYear(2024,"70")]},pfOffice,pfYear).snapshot;
+const pfRules=[
+ {field_path:"desigEntite",page_code:"identity",rule_id:"identity-rule",rule:{kind:"identity",value:"Entité synthétique",evidence:"Justificatif synthétique"}},
+ {field_path:"achatsDansLaRegion.anneeN",page_code:"note22",rule_id:"movement-rule",rule:{kind:"movement",codes:["A"],offset:0,measure:"netDebit",evidence:"Correspondance synthétique"}}
+];
+test("DSF default proposals from verified calendar, identity and comparative accounting mapping",()=>{
+ const s=pfSnapshot(),c=s.years[0].exerciseCalendar;
+ const p=dsfProposals(pfModel,c,s,pfOffice,pfRules);
+ assert.equal(p.exerciceClos.value,"2026-12-31");assert.equal(p.dureeMois.value,"12");assert.equal(p.desigEntite.value,"Entité synthétique");assert.equal(p["achatsDansLaRegion.anneeN"].value,"150");assert.equal(p["achatsDansLaRegion.anneeN"].provisional,false);
+ assert.equal(dsfDraftValues(pfModel,p,null).values["achatsDansLaRegion.anneeN"],150);
+ assert.equal(dsfDraftValues(pfModel,p,{"achatsDansLaRegion.anneeN":22}).values["achatsDansLaRegion.anneeN"],22);
+ assert.deepEqual(dsfDraftValues(pfModel,p,{}).values,{});assert.deepEqual(availableDsfAccounts(s,pfOffice,pfYear),["A","B"]);
+ assert.equal(dsfProposals(getDsfModel("dsf",2020,"note2"),c,s,pfOffice,pfRules).desigEntite.value,"Entité synthétique");
+});
+test("DSF automatic values are editable, traced, and never reinsert cleared fields on reopening",async()=>{
+ const s=pfSnapshot(),c=s.years[0].exerciseCalendar,p=dsfProposals(pfModel,c,s,pfOffice,pfRules);
+ const input={...Object.fromEntries(Object.entries(p).map(([k,v])=>[k,v.value])),exerciceClos:"2026-11-30",dureeMois:"11","achatsDansLaRegion.anneeN":"120",desigEntite:""};
+ assert.throws(()=>dsfEditableRevision(pfModel,c,p,input,""),{message:"DSF_OVERRIDE_REASON_REQUIRED"});
+ const checked=dsfEditableRevision(pfModel,c,p,input,"Correction justifiée");
+ assert.equal(checked.values.exerciceClos,"2026-11-30");assert.equal(checked.values.dureeMois,11);assert.equal(checked.values["achatsDansLaRegion.anneeN"],120);
+ assert.equal(checked.trace["achatsDansLaRegion.anneeN"].proposal.value,"150");assert.equal(checked.trace["achatsDansLaRegion.anneeN"].origin,"manual_override");assert.equal(checked.trace.desigEntite.value,null);assert.equal(checked.trace.desigEntite.reason,"Correction justifiée");
+ assert.equal(dsfDraftValues(pfModel,p,checked.values).values.desigEntite,undefined);
+ assert.throws(()=>dsfEditableRevision(pfModel,c,p,{exerciceClos:"2025-12-31"},"test"),{message:"DSF_DATE_INVALID"});
+ assert.throws(()=>dsfEditableRevision(pfModel,c,p,{dureeMois:"13"},"test"),{message:"DSF_DURATION_INVALID"});
+ assert.notEqual(await dsfProposalToken(p),await dsfProposalToken({...p,exerciceClos:{...p.exerciceClos,value:"2026-11-30"}}));
+});
+test("DSF missing account, invalid mapping, wrong office and incomplete calendar never invent amounts",()=>{
+ const s=pfSnapshot(),c=s.years[0].exerciseCalendar;
+ const rule={...pfRules[1],rule:{...pfRules[1].rule,codes:["absent"]}};
+ assert.equal(dsfProposals(pfModel,c,s,pfOffice,[rule])["achatsDansLaRegion.anneeN"],undefined);
+ assert.equal(dsfProposals(pfModel,c,s,"other",pfRules)["achatsDansLaRegion.anneeN"],undefined);
+ assert.throws(()=>validateDsfRule(pfModel,"dureeMois",pfRules[1].rule));assert.throws(()=>validateDsfRule(pfModel,"achatsDansLaRegion.anneeN",{...pfRules[1].rule,codes:["A","A"]}));
+ const provisional=structuredClone(s);provisional.years[0].exerciseCalendar.periodsClosed=false;provisional.years[0].pendingEvents=1;
+ assert.equal(dsfProposals(pfModel,c,provisional,pfOffice,pfRules)["achatsDansLaRegion.anneeN"].provisional,true);
+ provisional.years[0].exerciseCalendar.calendarVerified=false;assert.equal(dsfProposals(pfModel,c,provisional,pfOffice,pfRules)["achatsDansLaRegion.anneeN"],undefined);
+});
+test("DSF reviewed revision keeps stored values and provenance; stale proposals cannot replace edits",()=>{
+ const r=fs.readFileSync("src/app/api/v1/fiscal/dsf/route.ts","utf8");
+ assert.match(r,/body.proposalToken!==proposalToken/);assert.match(r,/review\?previous!\.prefill_trace/);assert.match(r,/override_reason:overrideReason/);assert.match(r,/initial!=="comptable"\|\|body.confirm!==true/);
 });

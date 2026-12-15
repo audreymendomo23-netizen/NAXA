@@ -5,7 +5,7 @@ import type {DsfExercise} from "./exercise";
 type Measure="debit"|"credit"|"netDebit"|"netCredit";
 export type DsfRule={kind:"identity";value:string;evidence:string}|{kind:"movement";codes:string[];offset:number;measure:Measure;evidence:string};
 export type RuleRow={field_path:string;page_code:string;rule_id:string;rule:unknown};
-export type Proposal={value:string;source:"calendar"|"identity"|"accounting";reference:string;ruleId?:string;year?:number;codes?:string[];measure?:Measure};
+export type Proposal={value:string;source:"calendar"|"identity"|"accounting";reference:string;ruleId?:string;year?:number;codes?:string[];measure?:Measure;provisional?:boolean};
 type Proposals=Record<string,Proposal>;
 const object=(x:unknown):Record<string,unknown>|null=>x!==null&&typeof x==="object"&&!Array.isArray(x)?x as Record<string,unknown>:null;
 const fail=(code="DSF_PREFILL_RULE_INVALID")=>new DsfError(code,422);
@@ -42,9 +42,10 @@ export function dsfProposals(model:DsfModel,calendar:DsfExercise,snapshot:unknow
   let rule:DsfRule;try{rule=validateDsfRule(model,field.path,row.rule)}catch{continue}
   if(rule.kind==="identity"){out[field.path]={value:rule.value,source:"identity",reference:rule.evidence,ruleId:row.rule_id};continue}
   const year=calendar.year-rule.offset,y=years.find(x=>x.year===year);
-  // A missing account is unknown, never silently zero. Only closed, reconciled
-  // comparative movements are eligible for automatic monetary proposals.
-  if(!y||object(y.exerciseCalendar)?.periodsClosed!==true||y.pendingEvents!==0||typeof y.entryCount!=="number"||y.entryCount<=0||!Array.isArray(y.accounts))continue;
+  // A missing account is unknown, never silently zero. Open years are only
+  // provisional proposals; incomplete calendars cannot establish a full year.
+  if(!y||object(y.exerciseCalendar)?.calendarVerified!==true||typeof y.pendingEvents!=="number"||typeof y.entryCount!=="number"||y.entryCount<=0||!Array.isArray(y.accounts))continue;
+  const provisional=object(y.exerciseCalendar)?.periodsClosed!==true||y.pendingEvents!==0;
   let total=0n,valid=true;
   for(const code of rule.codes){
    const rows=y.accounts.map(object).filter(a=>a?.code===code);
@@ -53,7 +54,7 @@ export function dsfProposals(model:DsfModel,calendar:DsfExercise,snapshot:unknow
    const d=BigInt(a.debitFcfa),c=BigInt(a.creditFcfa);total+=rule.measure==="debit"?d:rule.measure==="credit"?c:rule.measure==="netDebit"?d-c:c-d;
   }
   if(!valid||total>BigInt(Number.MAX_SAFE_INTEGER)||total<BigInt(Number.MIN_SAFE_INTEGER))continue;
-  out[field.path]={value:String(total),source:"accounting",reference:rule.evidence,ruleId:row.rule_id,year,codes:rule.codes,measure:rule.measure};
+  out[field.path]={value:String(total),source:"accounting",reference:rule.evidence,ruleId:row.rule_id,year,codes:rule.codes,measure:rule.measure,provisional};
  }
  return out;
 }

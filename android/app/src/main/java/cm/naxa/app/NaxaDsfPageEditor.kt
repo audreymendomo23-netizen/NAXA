@@ -124,7 +124,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                     val proposal=proposals.optJSONObject(path)
                     val proposed=proposal?.optString("value")
                     val isOverride=proposed!=null&&values[path].orEmpty()!=proposed
-                    val source=when(proposal?.optString("source")){"calendar"->"Calendrier comptable";"identity"->"Identité validée";"accounting"->"Comptabilité";else->"Saisie manuelle"}
+                    val source=when(proposal?.optString("source")){"calendar"->"Calendrier comptable";"identity"->"Identité validée";"accounting"->if(proposal.optBoolean("provisional"))"Comptabilité provisoire" else "Comptabilité";else->"Saisie manuelle"}
                     val yearLabel=calendar?.let{c->when(path.substringAfterLast('.').lowercase()){
                         "anneen","n"->c.optInt("year").toString()
                         "anneen-1","anneenmin1","nmin1"->c.optInt("previousYear").toString()

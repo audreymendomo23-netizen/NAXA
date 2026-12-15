@@ -82,3 +82,19 @@ do $$declare s jsonb;denied boolean;begin
 end$$;
 reset role;
 select 'NAXA_DSF_COMPARATIVE_SNAPSHOT_LAB_PASS' as result;
+
+-- DSF prefill rules and immutable audit of user overrides.
+\ir ../../supabase/qualification/naxa_dsf_prefill.sql
+do $$begin
+ if has_table_privilege('anon','public.naxa_dsf_prefill_rules','select') or has_table_privilege('authenticated','public.naxa_dsf_prefill_rules','insert') or has_table_privilege('service_role','public.naxa_dsf_prefill_rules','delete') or has_table_privilege('service_role','public.naxa_dsf_page_versions','update')
+ then raise exception 'DSF_PREFILL_ACL';end if;
+end$$;
+set role service_role;
+do $$declare office uuid:='10000000-0000-4000-8000-000000000001';actor uuid:='20000000-0000-4000-8000-000000000001';prep uuid;begin
+ select id into prep from public.naxa_dsf_preparations where pharmacie_id=office and exercise=2026;
+ insert into public.naxa_dsf_prefill_rules(pharmacie_id,declaration_type,model_version,page_code,field_path,rule,validated_by) values(office,'dsf',2020,'identity','numerodIdent','{"kind":"identity","value":"SYNTHETIC","evidence":"fixture"}',actor);
+ insert into public.naxa_dsf_page_versions(preparation_id,pharmacie_id,model_version,page_code,revision,actor_id,field_values,missing_fields,prefill_trace,override_reason) values(prep,office,2020,'note2',4,actor,'{"numerodIdent":"CORRECTED"}','[]','{"numerodIdent":{"origin":"manual_override","value":"CORRECTED","proposal":{"value":"SYNTHETIC"},"reason":"fixture correction"}}','fixture correction');
+ if not exists(select 1 from public.naxa_dsf_page_versions where preparation_id=prep and revision=4 and prefill_trace#>>'{numerodIdent,proposal,value}'='SYNTHETIC' and field_values->>'numerodIdent'='CORRECTED') then raise exception 'DSF_PREFILL_TRACE';end if;
+end$$;
+reset role;
+select 'NAXA_DSF_PREFILL_OVERRIDE_LAB_PASS' as result;

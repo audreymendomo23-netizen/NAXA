@@ -2,7 +2,7 @@ import {NextResponse} from "next/server";
 import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
 import {supabaseAdmin} from "@/lib/supabase/server";
 import {DsfError,DsfTransport,validateCredentials,validateSelection} from "@/lib/dsf/transport";
-import {dsfModels,getDsfModel,validateDsfPage,nestedDsfBody,type DsfModel} from "@/lib/dsf/models";
+import {dsfModels,getDsfModel,nestedDsfBody,type DsfModel} from "@/lib/dsf/models";
 import {validateDsfRule,dsfRulePage,availableDsfAccounts,dsfProposals,dsfDraftValues,dsfProposalToken,dsfEditableRevision,type RuleRow} from "@/lib/dsf/prefill";
 import {storedDsfExercise} from "@/lib/dsf/exercise";
 import {openDsf,sealDsf} from "@/lib/dsf/vault";
@@ -98,7 +98,7 @@ async function handle(request:Request){
   if(review&&(initial!=="comptable"||body.confirm!==true||!previous))throw new DsfError("ACCESS_DENIED",403);
   if(!review&&body.proposalToken!==proposalToken)throw new DsfError("DSF_PREFILL_CHANGED",409);
   // Reviewing a saved revision never reapplies changed rules or overwrites a correction.
-  const checked=review?validateDsfPage(model,Object.fromEntries(Object.entries(previous!.field_values as Record<string,unknown>).map(([k,v])=>[k,String(v)]))):dsfEditableRevision(model,exerciseCalendar,proposals,body.values,body.overrideReason);
+  const checked=review?dsfEditableRevision(model,exerciseCalendar,{},Object.fromEntries(Object.entries(previous!.field_values as Record<string,unknown>).map(([k,v])=>[k,String(v)])),""):dsfEditableRevision(model,exerciseCalendar,proposals,body.values,body.overrideReason);
   if(review&&checked.missing.length)throw new DsfError("DSF_REQUIRED_FIELDS_MISSING",422);
   const trace=review?previous!.prefill_trace:("trace" in checked?checked.trace:{});
   const overrideReason=review?previous!.override_reason:("overrideReason" in checked?checked.overrideReason:"");
