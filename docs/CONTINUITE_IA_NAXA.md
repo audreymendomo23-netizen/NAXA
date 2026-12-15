@@ -1,5 +1,24 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Point d'arrêt de collecte : limite de pièces jointes
+
+Le propriétaire signale avoir atteint sa limite de pièces jointes et indique ne pas pouvoir transmettre de nouveaux fichiers avant 15 h (heure du Cameroun, UTC+1), le 15/12/2026. Il s'agit d'une interruption logistique de la collecte, non d'un échec API, d'une régression ou d'une autorisation d'exécution en arrière-plan. Reprendre uniquement à réception des éléments, sans supposer que le quota sera effectivement rétabli à 15 h.
+
+État figé avant interruption : commit 7e46ee23d340f1dcc396c249acae502795b24c48, branche work/naxa-fiscal-drive-closure-20261215, PR brouillon #118 non fusionnée. 20 fixtures JSON sauvegardées (2 générales + 18 pages), 1072 champs JSON et 1025 chemins obligatoires confirmés ; compte d'exploitation sur captures seules : 40 champs recensés et 38 obligatoires. Cumul : 1112 champs recensés et 1063 obligatoires, 18 formulaires au vert documentaire, 1 partiel. Notes 6, 7, 8 clôturées documentairement ; ne pas les redemander, ni recommencer les formulaires acquis.
+
+### Reprise à réception des pièces
+
+- [ ] Compte d'exploitation : fichier original obnlpdaexploi.json seulement ; code et 38 chemins obligatoires déjà documentés. Comparer les 40 champs recensés aux données originales, corriger le cumul si nécessaire, conserver le fichier et mettre au vert après vérification.
+- [ ] Note 9 : JSON original, première capture avec titre/code/méthodes, liste complète Mandatory Fields.
+- [ ] Note 10 : mêmes trois éléments.
+- [ ] Suite du menu OBNL NORMAL PDA 2025 : inventorier sans supposer le nombre total ; poursuivre en lots. Ne pas demander les captures RESPONSE/ERROR/EXAMPLE si les contrats communs sont inchangés ; relever toute divergence.
+
+Pour chaque fichier : contrôler l'intégralité, comparer avec la liste des champs obligatoires, distinguer types observés et règles inconnues, sauvegarder sans duplication et synchroniser les quatre documents (continuité DSF, continuité générale, fiscalité 360, cahier des charges). Préserver tous les historiques. Pas de nouveaux chiffres sans preuve.
+
+Réserves non levées : DSF-API-07 partielle, DSF-API-08 (soumission) inconnue, modèle commercial applicable aux officines, HTTPS, règles métier et mapping comptable réel à qualifier. Aucune déclaration réelle, appel DGI authentifié, activation de connecteur, modification applicative, fusion ou déploiement autorisé par cette interruption. Ne pas rouvrir caisse/DRIVE. Le vert documentaire ne vaut pas qualification technique.
+
+Dossier autonome de référence : [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md). Les quatre documents techniques restent synchronisés sur le dernier état chiffré.
+
 ## 15/12/2026 — DSF DGI : notes 6, 7 et 8 confirmées
 
 - Branche work/naxa-fiscal-drive-closure-20261215, PR brouillon #118. Neuf captures exploitées : note5 reconfirmée sans recomptage ; codes note6, note7, note8 et listes obligatoires complètes respectivement 63/63, 72/72, 145/145. Fixtures précédentes relues, 280 chemins confirmés ; note8 conserve l'absence de libelle pour r1 et r11. Année/type observé, By Id dérivé du contrat commun. Contrat détaillé dans [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md), commit e5b30477. Trois notes au VERT documentaire, aucun changement JSON.
