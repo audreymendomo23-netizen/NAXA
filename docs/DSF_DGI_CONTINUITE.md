@@ -67,9 +67,9 @@ Ne pas générer de champs supplémentaires ni utiliser le schéma d'une autre d
 
 Le diagramme du portail montre : début (année/type) -> ébauche (pages modifiables à répétition) -> soumission lorsque tous champs obligatoires renseignés -> soumis (non modifiable, visible dans historique) ; annulation possible au stade brouillon. Endpoint, méthode, corps, réponse et erreurs de la soumission NON FOURNIS. Ne pas les supposer. Ne pas appeler la soumission en production avant autorisation explicite du comptable et validation des prérequis.
 
-## 4. Modèles de pages récupérés : 2 exemples OBNL, zéro modèle officine validé
+## 4. Modèles de pages récupérés : 3 exemples OBNL, zéro modèle officine validé
 
-La famille DSF-API-07 demeure partielle : les deux modes d'adressage et trois méthodes sont documentés, mais la couverture des pages par modèle et exercice est ouverte. Les 7/8 familles ne sont qu'un inventaire des opérations principales, pas un taux de couverture exhaustive. Collecter les pages successivement, sans sauter les sous-familles. Pour OBNL PDA : page de garde et R1 acquises ; R2, R3, modèle emplois ressources, exécution budgétaire, réconciliation de trésorerie, bilan et autres pages non visibles à collecter. Le dénominateur total n'est pas connu. Prioriser aussi le modèle commercial applicable aux officines avant toute implémentation métier.
+La famille DSF-API-07 demeure partielle : les deux modes d'adressage et trois méthodes sont documentés, mais la couverture des pages par modèle et exercice est ouverte. Les 7/8 familles ne sont qu'un inventaire des opérations principales, pas un taux de couverture exhaustive. Collecter les pages successivement, sans sauter les sous-familles. Pour OBNL PDA : page de garde, R1 et R2 acquises ; R3, modèle emplois ressources, exécution budgétaire, réconciliation de trésorerie, bilan et autres pages non visibles à collecter. Le dénominateur total n'est pas connu. Prioriser aussi le modèle commercial applicable aux officines avant toute implémentation métier.
 
 Page de garde, DSF OBNL NORMAL – PDA 2025, declaration_page = etatsFinanciers. Exemple de route avec obnlpda. Ce formulaire pour organisme à but non lucratif n'est PAS le modèle commercial pharmacie par défaut. Récupérer DSF NORMAL / SMT selon régime et année applicable, et leurs codes exacts. Les données de l'exemple sont fictives, la date 2018-11-21 ne doit jamais servir de valeur par défaut.
 
@@ -118,6 +118,25 @@ Source additionnelle propriétaire du 15/12/2026 : Screenshot_20261215-105402.jp
 
 Mapping candidat non implémenté : identité et adresse depuis dossier fiscal validé ; exercice depuis clôture comptable ; coordonnées depuis fiche établissement ; références d'immatriculation et activité depuis pièces vérifiées ; banques depuis référentiel financier habilité ; zf_row, r2/r3/r4/r5 et autres libellés ambigus à clarifier par formulaire officiel. R1 OBNL n'est pas un contrat DSF commerciale officine.
 
+### 4.2 Fiche R2 — OBNL NORMAL PDA 2025
+
+Sources propriétaire 15/12/2026 : fiche-r2.json téléchargé depuis le portail et inspecté ; Screenshot_20261215-110408.jpg, -110418.jpg, -110427.jpg (mode année/type, corps, obligatoires, réponses et erreurs), -110434.jpg, -110447.jpg, -110451.jpg (mode By Id, mêmes éléments). Fixture [fiche-r2.obnlpda.json](dsf-dgi/fixtures/fiche-r2.obnlpda.json), copie du contenu JSON de démonstration, 22 clés racine, 44 champs terminaux, 43 obligatoires documentés ; seul piece ne figure pas dans la liste Mandatory Fields.
+
+- Code page exact : fiche-r2. Méthodes PUT/PATCH/DELETE. Exemple année/type : /api/v1/process/2019/obnlpda/fiche-r2 ; mode identifiant : /api/v1/process/:declaration_id/fiche-r2. En-têtes Authorization Bearer et Content-Type application/json ; mêmes réponses ADD_PAGE_DATA/UPDATE_PAGE_DATA/DELETE_PAGE, status OK, erreurs 404 DECLARATION_PAGE_NOT_FOUND, DECLARATION_NOT_FOUND, DECLARATION_TYPE_NOT_FOUND et 415 UNSUPPORTED_FIELDS que §3.5. Hôtes HTTP divergents inchangés ; aucun test réseau.
+- Champs obligatoires exacts (notation colon du portail) :
+
+| Groupe | Chemins | Nombre |
+|---|---|---:|
+| Identité/exercice | desigEntite, numerodIdent, exerciceClos, dureeMois | 4 |
+| Codes | zk:value, zl:value, zm:value, zn:value, zo:value, zp:value, zq:value, zr:value, zs:value | 9 |
+| Activités | val1:desDeActiv, val1:desDeActiv2, val1:chiffreDAffaire, val1:percActiviteDans ; mêmes quatre sous-clés pour val2, val3, val4, val5, val6 | 24 |
+| Divers | diverse:desDeActiv2, diverse:chiffreDAffaire, diverse:percActiviteDans | 3 |
+| Total | total:desDeActiv, total:chiffreDAffaire, total:percActiviteDans | 3 |
+| Total obligatoire | | 43 |
+| Hors liste obligatoire | piece | 1 |
+
+Types observés : dureeMois et val1–val6:percActiviteDans nombres (exemple 1234) ; diverse:percActiviteDans et total:percActiviteDans chaînes, ainsi que tous les autres champs terminaux, y compris chiffreDAffaire. Ne pas uniformiser les types sans validation officielle ; ne pas traiter 1234 comme durée/pourcentage réel. Ne pas interpréter piece comme un upload de fichier documenté. Mapping candidat non implémenté : identité depuis dossier fiscal validé, exercice depuis clôture, ventilation des activités et chiffre d'affaires depuis écritures comptables rapprochées ; codes zk à zs, libellés exacts des catégories, règles de calcul et de format, traitement des lignes inutilisées à clarifier. Ne jamais fabriquer ni compléter les données manquantes par zéro. Contrat OBNL, pas modèle commercial officine.
+
 ## 5. Ressources comptables, pièces et alternatives
 
 Le guide 2019 et le tutoriel 2022 citent saisie directe, téléversement Excel au format DGI et API. Conserver l'alternative Excel si l'API est indisponible : obtenir le modèle officiel en vigueur ; ne pas fabriquer un modèle présumé accepté. Préparer les pages depuis les données sources, compléter les champs obligatoires, vérifier et faire approuver avant soumission. Le guide mentionne attestation de visa, balances auxiliaires clients/fournisseurs, dépenses fiscales, prix de transfert, dématérialisation des titres, amortissements ; le tableau 2021 contient aussi des pièces propres à certains types (stocks, créances/dettes, journaux, etc.). Ne pas imposer toutes les annexes à toutes les officines sans vérifier formulaire, régime, exercice et règles actuelles. Les guides décrivent récupération de l'accusé de réception, export PDF (tutoriel) ou Excel (guide 2019), solde DSF et avis d'imposition depuis le portail. Aucun endpoint API de pièces jointes, PDF, accusé, solde ou paiement n'a été fourni ; ne pas les présumer. Archivage institutionnel des originaux effectivement obtenus, avec accès contrôlé et empreinte ; pas de Drive individuel salarié. Un accusé de réception DSF ne certifie pas les factures unitaires.
@@ -147,7 +166,7 @@ Ces chemins existent sur la branche actuelle, mais aucun n'est encore un connect
 |---|---|
 | Faisabilité conceptuelle par contribuable | Documentée |
 | 7 familles d'appels sur 8 | Routes/méthodes récupérées, pas testées |
-| 4 fixtures JSON | Conservées ; R1 comparée au fichier téléchargé original, identique |
+| 5 fixtures JSON | Conservées ; R2 issue du JSON téléchargé et inspecté |
 | Mode By Id de manipulation de page | Contrat relatif documenté ; hôte HTTPS non vérifié |
 | DSF normale/SMT officine, modèles JSON, champs obligatoires, types annuels | Manquants |
 | Soumission définitive | Documentation manquante |
@@ -157,4 +176,4 @@ Ces chemins existent sur la branche actuelle, mais aucun n'est encore un connect
 | Mapping comptable exact et droits/validation | À auditer |
 | Connecteur DSF dans NAXA+ | Non implémenté / non activé |
 
-Ordre de reprise : (1) poursuivre la collecte page par page dans la famille manipulation, à partir de R2 ; relever toutes les sous-familles, sans présumer leur nombre, (2) récupérer les modèles JSON du type commercial applicable et le contrat « Soumettre une déclaration », (3) vérifier HTTPS sans secret et contrat actuel, (4) auditer le mapping réel comptable et établir une matrice exhaustive champ/source/règle, (5) implémenter le connecteur désactivé par défaut puis qualifier en laboratoire après validation du périmètre de développement, (6) recette réelle contrôlée uniquement avec autorisation et données appropriées. Ne pas recommencer la collecte des six opérations déjà documentées. À chaque apport, ajouter provenance, code exact de page/type, champs, types, obligatoire, exemples, erreurs, tests et inconnues ; préserver les versions antérieures. Aucune déclaration réelle soumise à ce jour dans ce chantier.
+Ordre de reprise : (1) poursuivre la collecte page par page dans la famille manipulation, à partir de R3 ; relever toutes les sous-familles, sans présumer leur nombre, (2) récupérer les modèles JSON du type commercial applicable et le contrat « Soumettre une déclaration », (3) vérifier HTTPS sans secret et contrat actuel, (4) auditer le mapping réel comptable et établir une matrice exhaustive champ/source/règle, (5) implémenter le connecteur désactivé par défaut puis qualifier en laboratoire après validation du périmètre de développement, (6) recette réelle contrôlée uniquement avec autorisation et données appropriées. Ne pas recommencer la collecte des six opérations déjà documentées. À chaque apport, ajouter provenance, code exact de page/type, champs, types, obligatoire, exemples, erreurs, tests et inconnues ; préserver les versions antérieures. Aucune déclaration réelle soumise à ce jour dans ce chantier.
