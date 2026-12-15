@@ -1,5 +1,11 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF DGI : notes 4, 4A et 5
+
+- Branche work/naxa-fiscal-drive-closure-20261215, PR brouillon #118. Trois originaux JSON lus et cinq captures exploitées : codes note4, note4a, note5 confirmés, obligatoires respectivement 20/20, 12/12, 48/48. Fixtures be8226a2, 54279de0, c455c618. Sous-clés annee/annee1 chaînes, valeur/pourcentage nombres. Note4a : r1, r2, r5 uniquement ; ne pas inventer r3/r4. Contrat et empreintes des originaux conservés dans [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md), commit 4eebfada. Année/type observé, By Id dérivé du contrat commun ; aucun test réseau.
+- Cumul : 17 fixtures (2 générales + 15 pages), 792 champs JSON, 745 obligatoires ; compte d'exploitation JAUNE, 40 champs recensés sur captures et 38 obligatoires, original JSON manquant. Total recensé 832 champs, 783 obligatoires ; 15 formulaires au vert documentaire et un partiel. Reprise : JSON obnlpdaexploi puis notes 6, 7, 8 et suite du menu. DSF-API-07 partielle, DSF-API-08 inconnue ; modèle commercial officine, HTTPS et mapping non qualifiés. Aucun appel réel DGI, code applicatif, migration, fusion, déploiement ni modification caisse/DRIVE. Historique conservé.
+
+
 ## 15/12/2026 — DSF DGI : quatre notes confirmées, compte d'exploitation sur captures
 
 - Captures 112256, 112304, 112316, 112331, 112337, 112349, 112359 : codes note1, note2, note3a, note3b confirmés ; listes obligatoires exhaustives 4/4, 3/3, 112/112, 40/40. Les quatre notes passent au VERT documentaire. Originaux relus localement, fixtures précédentes conservées. Année/type observé, By Id dérivé du contrat commun ; aucune qualification réseau.
