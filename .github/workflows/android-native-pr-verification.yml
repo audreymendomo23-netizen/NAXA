@@ -6,6 +6,12 @@ on:
     paths:
       - "android/**"
       - ".github/workflows/android-native-build.yml"
+      - ".github/workflows/android-native-pr-verification.yml"
+      - ".github/workflows/naxa-bulk02-final-qualification.yml"
+      - ".github/workflows/naxa-bulk02-replay-integration.yml"
+      - "scripts/e2e/bulk02-*"
+      - "src/app/api/v1/**"
+      - "src/lib/**"
 
 permissions:
   contents: read
@@ -130,7 +136,34 @@ jobs:
             set -eu
             test -n "$SUPABASE_URL"
             test -n "$SUPABASE_ANON_KEY"
-            cd android && gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest
+            gradle -p android --no-daemon --stacktrace :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativeAlphaNavigationTest,cm.naxa.app.NativePatientMapRenderTest,cm.naxa.app.NativeSupportAndroidE2EInstrumentationTest,cm.naxa.app.NaxaBleRuntimeInstrumentationTest,cm.naxa.app.TicketPdfDeviceTest
+      - name: Require local Android evidence (no silent omission)
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as E
+          roots=[E.parse(p).getroot() for p in pathlib.Path("android/app/build/outputs/androidTest-results/connected").rglob("*.xml")]
+          cases=[t for r in roots for t in r.iter("testcase")]
+          required=set("pendingDriveArchiveSurvivesStoreRecreationAndKeepsOwnersIsolated publicReleaseSettingsAccessibleWithoutAccount accountRecoveryAndGuestSearch guestCanEnterPublicUniversesWithoutAccount consentRenderAndHideRealMap visibleTileGeometry androidKeystoreQueueRefusesOverflowWithoutEvictingAndResumesAfterAck measurementSyncIsPersistedWithNetworkConstraint generatesOnlyTheRequestedSheets".split())
+          dedicated={"invitationIntentFromCloudflareSurvivesGuestTransition","nativeClientCompletesAudioAndExplicitScreenShareWithSupportAgent"}
+          names={t.get("name") for t in cases}
+          assert names==required|dedicated, (sorted(required-names), sorted(names-required-dedicated))
+          assert all(t.find("failure") is None and t.find("error") is None and (t.find("skipped") is None or t.get("name") in dedicated) for t in cases), "Unexpected failure or skip"
+          print("NAXA_LOCAL_ANDROID_REQUIRED_9_PASS")
+          PY
+
+  patient-loopback:
+    uses: ./.github/workflows/naxa-bulk02-final-qualification.yml
+
+  patient-replay:
+    # Replay admin access is limited to the owner-authored same-repo qualification PR.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'work/naxa-fiscal-drive-closure-20261215' && github.event.pull_request.author_association == 'OWNER'
+    uses: ./.github/workflows/naxa-bulk02-replay-integration.yml
+    with:
+      allow_owner_qualification_pr: true
+    secrets:
+      NAXA_STORAGE_E2E_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      NAXA_STORAGE_E2E_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      NAXA_STORAGE_E2E_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
 
 
   payment-companion:
