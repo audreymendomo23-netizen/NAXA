@@ -22,7 +22,7 @@ test("institution encrypted catalog preview rejects wrong organization, operatio
  assert.throws(()=>api.previewInstitution(g,id,Buffer.from(JSON.stringify(env))));
  assert.throws(()=>api.projectInstitutionRows("partner",Array(1001).fill(row)));
 });
-test("route is disabled by default and never accepts a destination or restore mutation from the client",()=>{
+test("route is disabled by default and never accepts a destination or direct table mutation from the client",()=>{
  const route=fs.readFileSync("src/app/api/v1/backup/institutional/route.ts","utf8");
  assert.match(route,/NAXA_INSTITUTIONAL_DRIVE_ENABLED!==\"true\"/);
  assert.match(route,/authenticateSupabaseBearer/);
@@ -64,4 +64,29 @@ test("catalog pagination cannot silently truncate at a provider page cap",async(
  const route=fs.readFileSync("src/app/api/v1/backup/institutional/route.ts","utf8");
  assert.match(route,/readInstitutionCatalog\(kind,async/);
  assert.match(route,/query\.gt\("id",after\)/);
+});
+
+test("exam restore plan binds archive, actor, organization, operation and exact reviewed metadata",()=>{
+ const grant={...g,kind:"medical_exams"};
+ const row={id,name:"Old exam",category:"old",price_fcfa:400,duration_minutes:10,status:"active"};
+ const missing={...row,id:"00000000-0000-4000-8000-000000000011"};
+ const live={...row,name:"Current exam",category:"new",price_fcfa:900,duration_minutes:20};
+ const raw=api.sealInstitution(grant,id,[row,missing]);
+ const plan=api.examMetadataRestorePlan(grant,id,raw,[live]);
+ assert.deepEqual(plan.changes,[{id,expected:{name:"Current exam",category:"new"},target:{name:"Old exam",category:"old"}}]);
+ assert.equal(plan.missing,1);
+ assert.equal(plan.planSha256,api.examMetadataRestorePlan(grant,id,raw,[{...live,price_fcfa:5000}]).planSha256);
+ assert.notEqual(plan.planSha256,api.examMetadataRestorePlan(grant,id,raw,[{...live,name:"Newer exam"}]).planSha256);
+ assert.notEqual(plan.planSha256,api.examMetadataRestorePlan({...grant,actor:id},id,raw,[live]).planSha256);
+ assert.throws(()=>api.examMetadataRestorePlan({...grant,organization:actor},id,raw,[live]));
+ assert.throws(()=>api.examMetadataRestorePlan(grant,actor,raw,[live]));
+ assert.throws(()=>api.examMetadataRestorePlan(grant,id,api.sealInstitution(grant,id,[{...row,name:"X"}]),[live]));
+ assert.throws(()=>api.examMetadataRestorePlan(grant,id,api.sealInstitution(grant,id,[{...row,category:null}]),[live]));
+ assert.deepEqual(api.examMetadataRestorePlan(grant,id,raw,[row]).changes,[]);
+ const route=fs.readFileSync("src/app/api/v1/backup/institutional/route.ts","utf8");
+ assert.match(route,/verifyRestoreMembership/);
+ assert.match(route,/plan\.planSha256!==planSha256/);
+ assert.match(route,/p_changes:plan\.changes/);
+ assert.match(route,/consent!==true/);
+ assert.doesNotMatch(route,/p_changes:input/);
 });
