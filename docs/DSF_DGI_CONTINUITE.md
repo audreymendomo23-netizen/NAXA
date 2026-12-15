@@ -69,6 +69,8 @@ Le diagramme du portail montre : début (année/type) -> ébauche (pages modifia
 
 ## 4. Modèles de pages récupérés : 2 exemples OBNL, zéro modèle officine validé
 
+La famille DSF-API-07 demeure partielle : les deux modes d'adressage et trois méthodes sont documentés, mais la couverture des pages par modèle et exercice est ouverte. Les 7/8 familles ne sont qu'un inventaire des opérations principales, pas un taux de couverture exhaustive. Collecter les pages successivement, sans sauter les sous-familles. Pour OBNL PDA : page de garde et R1 acquises ; R2, R3, modèle emplois ressources, exécution budgétaire, réconciliation de trésorerie, bilan et autres pages non visibles à collecter. Le dénominateur total n'est pas connu. Prioriser aussi le modèle commercial applicable aux officines avant toute implémentation métier.
+
 Page de garde, DSF OBNL NORMAL – PDA 2025, declaration_page = etatsFinanciers. Exemple de route avec obnlpda. Ce formulaire pour organisme à but non lucratif n'est PAS le modèle commercial pharmacie par défaut. Récupérer DSF NORMAL / SMT selon régime et année applicable, et leurs codes exacts. Les données de l'exemple sont fictives, la date 2018-11-21 ne doit jamais servir de valeur par défaut.
 
 | Champ exact | Type exemple | Source candidate / prudence |
@@ -101,7 +103,7 @@ Menu OBNL visible : page de garde, fiche R1, fiche R2, fiche R3, modèle emplois
 Source additionnelle propriétaire du 15/12/2026 : Screenshot_20261215-105402.jpg (By Type/Year, début JSON), -105411.jpg (fin JSON et champs obligatoires), -105415.jpg (réponses, erreurs, exemple), -105421.jpg (By Id et début JSON), -105430.jpg (fin JSON et champs obligatoires), -105434.jpg (réponses, erreurs, exemple By Id). Les captures -105255.jpg et -105306.jpg complètent le mode By Id pour etatsFinanciers ; -094950.jpg et -094958.jpg sont les captures de garde déjà inventoriées. URL de documentation visible partiellement govin.dgi.cm/apidoc/obnlpda/fic ; ne pas compléter par supposition.
 
 - Code exact de page : fiche-r1. Même contrat PUT/PATCH/DELETE, mêmes en-têtes et réponses/erreurs que §3.5.
-- Fixture [fiche-r1.obnlpda.json](dsf-dgi/fixtures/fiche-r1.obnlpda.json), transcription manuelle de l'exemple visible, 31 clés racine, 49 valeurs terminales dont 31 chemins déclarés obligatoires. Ce n'est pas le téléchargement JSON d'origine ni un schéma exhaustif de validation côté DGI. Préserver les accents, espaces, casse et orthographe atypique (Siège social, numIdentFisc distinct de numIdentFiscal, numbero, nrepetoire, visaDexept).
+- Fixture [fiche-r1.obnlpda.json](dsf-dgi/fixtures/fiche-r1.obnlpda.json), transcription manuelle de l'exemple visible, 31 clés racine, 49 valeurs terminales dont 31 chemins déclarés obligatoires. Le fichier original fiche-r1.json téléchargé par le propriétaire et transmis ensuite a été ouvert et comparé à la fixture GitHub : contenu JSON identique (clés, valeurs, types et ordre), sans différence. Ce n'est pas un schéma exhaustif de validation côté DGI. Préserver les accents, espaces, casse et orthographe atypique (Siège social, numIdentFisc distinct de numIdentFiscal, numbero, nrepetoire, visaDexept).
 - Types observés : numDeTel nombre (1234), non et oui booléens (tous deux true dans l'exemple, ne pas en déduire une règle métier), dates exerClos et dateArreteEffectifComptes chaînes ISO illustratives, autres valeurs terminales chaînes. Les dates et sample_value ne sont pas des valeurs par défaut. Les huit lignes bancaires figurent toutes dans Mandatory Fields ; comportement si moins de huit comptes, champs vides/null et règles de validation inconnus. Ne jamais inventer de compte ni de valeur factice en production.
 
 | Groupe | Chemins obligatoires exacts | Nombre |
@@ -145,7 +147,7 @@ Ces chemins existent sur la branche actuelle, mais aucun n'est encore un connect
 |---|---|
 | Faisabilité conceptuelle par contribuable | Documentée |
 | 7 familles d'appels sur 8 | Routes/méthodes récupérées, pas testées |
-| 4 fixtures JSON | Conservées : 3 téléchargées antérieurement et 1 transcription R1 |
+| 4 fixtures JSON | Conservées ; R1 comparée au fichier téléchargé original, identique |
 | Mode By Id de manipulation de page | Contrat relatif documenté ; hôte HTTPS non vérifié |
 | DSF normale/SMT officine, modèles JSON, champs obligatoires, types annuels | Manquants |
 | Soumission définitive | Documentation manquante |
@@ -155,4 +157,4 @@ Ces chemins existent sur la branche actuelle, mais aucun n'est encore un connect
 | Mapping comptable exact et droits/validation | À auditer |
 | Connecteur DSF dans NAXA+ | Non implémenté / non activé |
 
-Ordre de reprise : (1) compléter en priorité la capture « Soumettre une déclaration », (2) récupérer les modèles JSON du type commercial applicable, (3) vérifier HTTPS sans secret et contrat actuel, (4) auditer le mapping réel comptable et établir une matrice exhaustive champ/source/règle, (5) implémenter le connecteur désactivé par défaut puis qualifier en laboratoire après validation du périmètre de développement, (6) recette réelle contrôlée uniquement avec autorisation et données appropriées. Ne pas recommencer la collecte des six opérations déjà documentées. À chaque apport, ajouter provenance, code exact de page/type, champs, types, obligatoire, exemples, erreurs, tests et inconnues ; préserver les versions antérieures. Aucune déclaration réelle soumise à ce jour dans ce chantier.
+Ordre de reprise : (1) poursuivre la collecte page par page dans la famille manipulation, à partir de R2 ; relever toutes les sous-familles, sans présumer leur nombre, (2) récupérer les modèles JSON du type commercial applicable et le contrat « Soumettre une déclaration », (3) vérifier HTTPS sans secret et contrat actuel, (4) auditer le mapping réel comptable et établir une matrice exhaustive champ/source/règle, (5) implémenter le connecteur désactivé par défaut puis qualifier en laboratoire après validation du périmètre de développement, (6) recette réelle contrôlée uniquement avec autorisation et données appropriées. Ne pas recommencer la collecte des six opérations déjà documentées. À chaque apport, ajouter provenance, code exact de page/type, champs, types, obligatoire, exemples, erreurs, tests et inconnues ; préserver les versions antérieures. Aucune déclaration réelle soumise à ce jour dans ce chantier.
