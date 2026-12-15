@@ -1,5 +1,10 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF : audit de réutilisation des sources comptables
+
+- [Audit autonome des sources comptables](dsf-dgi/AUDIT_SOURCES_COMPTABLES.md) créé, lié au [dossier DSF](DSF_DGI_CONTINUITE.md). Code relu sur e40394f8 : grand livre, plan, mappings, journal, balance, clôture, droits, ventes/dépenses/trésorerie. Export officiel bilan/résultat/TVA/paie refuse 409 source_ou_mapping_non_confirme ; limite d'export 5000 et contrôles de complétude, PDF simple 48 lignes. Ne pas contourner. Correspondances officielles compte -> ligne DSF commerciale, annexes et exhaustivité restent à qualifier. Aucun calcul fiscal inventé.
+- Collecte cumulée : 20 fixtures dont 18 pages OBNL, 1 page partielle sur captures ; 7/8 familles, manipulation partielle. Tentative d'accès web sans secrets non concluante, HTTPS et soumission toujours non confirmés. Prochain apport documentaire inchangé. Aucun changement code, production, déclaration ni secret. Pas de nouveau module.
+
 ## 15/12/2026 — DRIVE-02 : recette authentifiée Client/Caisse et preuve de navigation
 
 - Relevé GitHub du candidat politique 8be5788e94094fe3fe679095c1c1c3b049528533 : Quality 49544320155 SUCCESS, Android PR 49544320098 SUCCESS, Alpha 49544320257 SUCCESS, Support 49544320096 IN_PROGRESS au dernier relevé. Les trois campagnes terminées sont vertes ; ne pas extrapoler leur résultat aux nouveaux parcours Replay ni à OAuth officiel. Les 39 cas synthétiques documentés au checkpoint précédent restent acquis dans leur périmètre.
