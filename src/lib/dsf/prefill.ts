@@ -45,7 +45,9 @@ export function dsfProposals(model:DsfModel,calendar:DsfExercise,snapshot:unknow
   // A missing account is unknown, never silently zero. Open years are only
   // provisional proposals; incomplete calendars cannot establish a full year.
   if(!y||object(y.exerciseCalendar)?.calendarVerified!==true||typeof y.pendingEvents!=="number"||typeof y.entryCount!=="number"||y.entryCount<=0||!Array.isArray(y.accounts))continue;
-  const provisional=object(y.exerciseCalendar)?.periodsClosed!==true||y.pendingEvents!==0;
+  // The full-year ledger includes potential year-end nominal account closing
+  // entries. A closed period alone does not qualify a fiscal flow or balance.
+  const provisional=true;
   let total=0n,valid=true;
   for(const code of rule.codes){
    const rows=y.accounts.map(object).filter(a=>a?.code===code);
@@ -136,7 +138,7 @@ export function dsfEvidenceMissing(model:DsfModel,values:Record<string,string|nu
   if(f.kind!=="number"&&f.path!=="numerodIdent"&&f.path!=="desigEntite"&&f.path!=="exerciceClos")return false;
   const item=object(items[f.path]),proposal=object(item?.proposal);
   if(item?.value!==values[f.path])return true;
-  if(item.origin==="automatic"&&proposal&&proposal.provisional!==true&&String(values[f.path])===proposal.value&&typeof proposal.reference==="string"&&proposal.reference.trim())return false;
+  if(item.origin==="automatic"&&proposal&&proposal.source!=="accounting"&&proposal.provisional!==true&&String(values[f.path])===proposal.value&&typeof proposal.reference==="string"&&proposal.reference.trim())return false;
   return typeof item.documentReference!=="string"||!item.documentReference.trim()||item.documentReference.length>500;
  }).map(f=>f.path);
 }

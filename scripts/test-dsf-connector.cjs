@@ -78,7 +78,7 @@ const pfRules=[
 test("DSF default proposals from verified calendar, identity and comparative accounting mapping",()=>{
  const s=pfSnapshot(),c=s.years[0].exerciseCalendar;
  const p=dsfProposals(pfModel,c,s,pfOffice,pfRules);
- assert.equal(p.exerciceClos.value,"2026-12-31");assert.equal(p.dureeMois.value,"12");assert.equal(p.desigEntite.value,"Entité synthétique");assert.equal(p["achatsDansLaRegion.anneeN"].value,"150");assert.equal(p["achatsDansLaRegion.anneeN"].provisional,false);
+ assert.equal(p.exerciceClos.value,"2026-12-31");assert.equal(p.dureeMois.value,"12");assert.equal(p.desigEntite.value,"Entité synthétique");assert.equal(p["achatsDansLaRegion.anneeN"].value,"150");assert.equal(p["achatsDansLaRegion.anneeN"].provisional,true);
  assert.equal(dsfDraftValues(pfModel,p,null).values["achatsDansLaRegion.anneeN"],150);
  assert.equal(dsfDraftValues(pfModel,p,{"achatsDansLaRegion.anneeN":22}).values["achatsDansLaRegion.anneeN"],22);
  assert.deepEqual(dsfDraftValues(pfModel,p,{}).values,{});assert.deepEqual(availableDsfAccounts(s,pfOffice,pfYear),["A","B"]);
@@ -128,7 +128,7 @@ test("DSF coverage accounts for all 820 documented fields and never certifies mi
  assert.equal(pages.reduce((n,p)=>n+p.required,0),773);
  for(const p of pages){assert.equal(p.fieldCount,p.automatic+p.provisional+p.sourceUnavailable+p.mappingRequired+p.manual);assert.equal(p.locallyReviewed,false);}
  const p=dsfPageCoverage(pfModel,c,s,pfOffice,pfRules,null);
- assert.equal(p.fields.find(f=>f.path==="achatsDansLaRegion.anneeN").status,"automatic");
+ assert.equal(p.fields.find(f=>f.path==="achatsDansLaRegion.anneeN").status,"provisional");
  assert.equal(p.fields.find(f=>f.path==="achatsDansLaRegion.variation").status,"mapping_required");
  const saved=dsfPageCoverage(pfModel,c,s,pfOffice,pfRules,{field_values:{},locally_reviewed:true,revision:1});
  assert.equal(saved.locallyReviewed,false);assert.equal(saved.fields.find(f=>f.path==="achatsDansLaRegion.anneeN").filled,false);
@@ -212,4 +212,35 @@ test("DSF HTTP handler completes delegated accountant preparation, correction, r
  await call({action:"submit",preparationId:id},409);
  const revised=await call({...page,action:"save_page",revision:3,proposalToken:reviewed.proposalToken,values:{...values,numerodIdent:"OTHER"},documentReferences:{numerodIdent:"LAB-OTHER"}},201);assert.equal(revised.locallyReviewed,false);
  assert.equal(data.naxa_dsf_page_versions.length,4);
+});
+
+const {dsfMappingGuide,dsfMappingInventory}=load("src/lib/dsf/mapping.ts");
+test("DSF mapping inventory reconciles all 92 indexed contracts and 820 known fields",()=>{
+ const normal=dsfMappingInventory("dsf"),smt=dsfMappingInventory("dsfstp");
+ assert.equal(normal.expectedPages,68);assert.equal(smt.expectedPages,24);
+ assert.equal(normal.documentedPages,8);assert.equal(smt.documentedPages,2);
+ assert.equal(normal.missingContracts.length+smt.missingContracts.length,82);
+ assert.equal(normal.documentedFields+smt.documentedFields,820);
+ assert.equal(normal.complete,false);assert.equal(smt.official,false);
+});
+test("DSF SYSCOHADA candidates never guess totals, opaque rows, absent accounts or percentages",()=>{
+ const guide=dsfMappingGuide(pfModel,["6011","6051","6013"]);
+ assert.equal(guide.length,74);
+ assert.equal(guide.filter(x=>x.sourceKind==="syscohada_candidate").length,28);
+ assert.deepEqual(guide.find(x=>x.path==="eau.anneeN").candidateCodes,["6051"]);
+ assert.equal(guide.find(x=>x.path==="achatsGroupe.anneeN").allCodesAvailable,false);
+ assert.equal(guide.find(x=>x.path==="eau.anneeN-1").offset,1);
+ assert.equal(guide.find(x=>x.path==="eau.variation").sourceKind,"documentary");
+ assert.equal(guide.find(x=>x.path==="totalAutresAchats.anneeN").sourceKind,"documentary");
+ assert(dsfMappingGuide(getDsfModel("dsf",2020,"note82"),["6011"]).every(x=>x.sourceKind!=="syscohada_candidate"));
+});
+test("DSF closing entries cannot silently certify a zero annual movement",()=>{
+ const s=pfSnapshot(),c=s.years[0].exerciseCalendar;
+ s.years[0].accounts[0].creditFcfa="150";
+ const p=dsfProposals(pfModel,c,s,pfOffice,pfRules),key="achatsDansLaRegion.anneeN";
+ assert.equal(p[key].value,"0");assert.equal(p[key].provisional,true);
+ const values={[key]:0},trace={[key]:{origin:"automatic",value:0,proposal:{...p[key],provisional:false}}};
+ assert(dsfEvidenceMissing(pfModel,values,trace).includes(key));
+ const verified=dsfDocumentedTrace(pfModel,values,trace,{[key]:"Balance avant clôture vérifiée"});
+ assert(!dsfEvidenceMissing(pfModel,values,verified).includes(key));
 });

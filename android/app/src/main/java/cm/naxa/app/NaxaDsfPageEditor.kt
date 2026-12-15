@@ -116,6 +116,8 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
             }
             val closureEvidence=catalog?.optJSONObject("accountingClosureEvidence")
             if(closureEvidence!=null)Text(if(closureEvidence.optBoolean("attested"))"Sept contrôles de clôture comptable attestés ; vérifier les valeurs fiscales." else "Contrôles comptables annuels non attestés : "+(closureEvidence.optJSONArray("missing")?.length()?:0))
+            val inventory=catalog?.optJSONObject("mappingInventory")
+            if(inventory!=null)Text("Contrats documentés : "+inventory.optInt("documentedPages")+"/"+inventory.optInt("expectedPages")+" · "+(inventory.optJSONArray("missingContracts")?.length()?:0)+" contrats manquants")
             val progress=catalog?.optJSONObject("coverage")
             if(progress!=null){
                 Text("Couverture des rubriques documentées : "+progress.optInt("fieldCount")+" champs · "+progress.optInt("missing")+" obligatoires manquants")
@@ -150,6 +152,8 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 val start=segment*12
                 for(i in start until minOf(start+12,fields.length())){
                     val field=fields.getJSONObject(i);val path=field.getString("path")
+                    val guides=page.optJSONArray("mappingGuide")
+                    val guide=(0 until (guides?.length()?:0)).mapNotNull{guides?.optJSONObject(it)}.firstOrNull{it.optString("path")==path}
                     val proposal=proposals.optJSONObject(path)
                     val proposed=proposal?.optString("value")
                     val isOverride=proposed!=null&&values[path].orEmpty()!=proposed
@@ -162,13 +166,22 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                     }}.orEmpty()
                     OutlinedTextField(value=values[path].orEmpty(),onValueChange={if(canEdit&&it.length<=2000){values[path]=it;documentReferences.remove(path);dirty=true}},label={Text(path+(if(yearLabel.isNotBlank())" · "+yearLabel else "")+(if(field.optBoolean("required"))" *" else ""))},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Text),supportingText={Text(if(isOverride)"Modifiée · proposition : "+proposed else source)})
                     if(proposal!=null)Text(proposal.optString("reference"),style=MaterialTheme.typography.bodySmall)
+                    if(proposal==null&&guide!=null)Text(guide.optString("label"),style=MaterialTheme.typography.bodySmall)
+                    if(guide?.optString("sourceKind")=="syscohada_candidate"){
+                        val candidates=guide.optJSONArray("candidateCodes")
+                        Text("SYSCOHADA : "+(0 until (candidates?.length()?:0)).mapNotNull{candidates?.optString(it)}.joinToString(", ")+" · à confirmer",style=MaterialTheme.typography.bodySmall)
+                    }
                     val missingEvidence=page.optJSONArray("evidenceMissing")?.let{missing->(0 until missing.length()).any{missing.optString(it)==path}}==true
                     val needsEvidence=missingEvidence||(field.optString("kind")=="number"||path in setOf("numerodIdent","desigEntite","exerciceClos"))&&values[path].orEmpty().isNotBlank()&&(proposal==null||isOverride||proposal.optBoolean("provisional"))
                     if(needsEvidence||documentReferences[path].orEmpty().isNotBlank())OutlinedTextField(value=documentReferences[path].orEmpty(),onValueChange={if(canEdit&&it.length<=500){documentReferences[path]=it;dirty=true}},label={Text("Référence du justificatif (balance, annexe, pièce)")},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit)
                     if(canEdit&&isOverride)TextButton(onClick={values[path]=requireNotNull(proposed);documentReferences.remove(path);dirty=true},enabled=!busy){Text("Rétablir la proposition")}
                     if(accountant&&canEdit&&(path in setOf("desigEntite","numerodIdent")||field.optString("kind")=="number"&&path!="dureeMois")){
                         TextButton(onClick={
-                            ruleField=path;ruleValue="";ruleEvidence="";ruleOffset=0;ruleMeasure="netDebit";includeComparatives=false
+                            ruleField=path;ruleValue="";ruleEvidence="";ruleOffset=guide?.optInt("offset",0)?:0;ruleMeasure="netDebit";includeComparatives=false
+                            if(guide?.optBoolean("allCodesAvailable")==true){
+                                val candidates=guide.optJSONArray("candidateCodes")
+                                ruleValue=(0 until (candidates?.length()?:0)).mapNotNull{candidates?.optString(it)}.joinToString(", ")
+                            }
                         },enabled=!busy&&!dirty){Text("Définir la source automatique")}
                     }
                 }
@@ -196,7 +209,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 Text(field,style=MaterialTheme.typography.titleMedium)
                 if(identity)OutlinedTextField(ruleValue,{ruleValue=it},label={Text("Valeur d’identité vérifiée")},modifier=Modifier.fillMaxWidth())
                 else{
-                    Text("Associer uniquement une rubrique de mouvements comptables dont la correspondance a été vérifiée.")
+                    Text("Associer uniquement une rubrique de mouvements comptables dont la correspondance a été vérifiée. Les écritures annuelles peuvent inclure la clôture : le montant reste provisoire jusqu’au rapprochement documentaire.")
                     val comparable=Regex("^(.*)\\.(anneeN|anneeN-1|anneeNmin1|anneeNmin2|N|Nmin1|Nmin2)$",RegexOption.IGNORE_CASE).matches(field)
                     if(comparable)Row{Checkbox(checked=includeComparatives,onCheckedChange={includeComparatives=it});Text("Appliquer aussi aux années comparatives de cette ligne (remplace les règles correspondantes).",Modifier.padding(top=8.dp))}
 
