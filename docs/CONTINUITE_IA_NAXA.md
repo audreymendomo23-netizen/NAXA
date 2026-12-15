@@ -1,5 +1,13 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Décision conditionnelle propriétaire : audit du retrait DRIVE
+
+Mandat : ramener les dix rouges au jaune dans la passe ou lancer l'audit de suppression pour avancer sans ce socle. Impossible d'attester tous les passages au jaune : dépendances OAuth officiel, restauration indépendante, couverture et qualification intégrale encore non résolues. Aucune couleur modifiée artificiellement.
+
+- Relevé terminal : qualité 49429362125 9/9 SUCCESS ; Android 49429362196 2/3 SUCCESS, instrumentation FAILURE (5 échecs, 2 skips sur 16). Cause constatée : exécution indistincte des classes loopback et Replay, URL incompatible dans quatre tests et fixture de session absente dans le cinquième. Ce défaut du harnais ne sera pas corrigé par le retrait de DRIVE.
+- Audit de retrait créé dans docs/AUDIT_RETRAIT_DRIVE_NAXA.md (08b42aa74dc7f2085a477e51054e000b735bc755). Cartographie des entrées Android et Support, worker, coffre de tokens, helpers métier, API, crypto/stockage, dépendances Gradle et workflows. Recommandation : retrait réversible du périmètre de livraison, sauvegardes existantes et récupération sécurisée préservées ; ne pas supprimer stockage central, IAM, FCM, documents, reçus ni factures. Le retrait du module n'exonère pas la résilience infrastructure. Ne pas fusionner PR 118 en bloc ; isoler les modifications de livraison. Inventaire git grep complet restant avant exécution.
+- Matrice contractuelle historique conservée : 2 verts, 10 rouges. Audit de retrait documenté ; aucune suppression, désactivation réelle, migration, fusion ou production. Aucun nouveau secret. Si le retrait est retenu, qualifier les fonctionnalités restantes et consigner DRIVE hors périmètre/suspendu, pas vert. Documentation seule skip CI.
+
 ## 15/12/2026 — Reclassement impératif des réserves DRIVE à la demande du propriétaire
 
 Le propriétaire demande expressément de mettre au ROUGE les points non clôturés relevant de l'exécution technique IA. Rouge = exigence bloquant la clôture, pas nécessairement échec de test. Les acquis verts restent conservés ; aucune réduction de périmètre ni modification de code pour ce reclassement. Cette matrice prévaut sur les couleurs historiques ci-dessous.
