@@ -428,6 +428,7 @@ private fun NaxaRoot(
                                 role = currentProfile.effectiveRole,
                                 deepLinkNotice = deepLinkNotice,
                                 onOpenNotifications = { open(NotificationsRoute) },
+                                onOpenBackup = if(currentProfile.ageVerified) { { open(BackupRoute) } } else null,
                                 onLogout = ::logout
                             )
                         else -> NativeHome(
@@ -516,8 +517,10 @@ private fun NaxaRoot(
                                 }
                                 entry<HelpRoute> { NativeHelp(::goBack) }
                                 entry<BackupRoute> {
-                                    val ops=remember(repository,currentProfile){NativeOperations(repository,currentProfile)}
-                                    NaxaBackupPanel(ops,::goBack)
+                                    if(currentProfile.ageVerified){
+                                        val ops=remember(repository,currentProfile){NativeOperations(repository,currentProfile)}
+                                        NaxaBackupPanel(ops,::goBack)
+                                    }else TextButton(::goBack){Text("Accès restreint · Retour")}
                                 }
                                 entry<DisplayRoute> {
                                     Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -1669,6 +1672,7 @@ private fun UnsupportedNativeRoleScreen(
     role: String,
     deepLinkNotice: String?,
     onOpenNotifications: () -> Unit,
+    onOpenBackup: (() -> Unit)?,
     onLogout: () -> Unit
 ) {
     Column(
@@ -1687,6 +1691,12 @@ private fun UnsupportedNativeRoleScreen(
         Spacer(Modifier.height(24.dp))
         OutlinedButton(onClick = onOpenNotifications, modifier = Modifier.fillMaxWidth()) {
             Text("Ouvrir les notifications")
+        }
+        if(onOpenBackup!=null){
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick=onOpenBackup,modifier=Modifier.fillMaxWidth()){
+                Text("Sauvegarde Google Drive · Mon profil")
+            }
         }
         Spacer(Modifier.height(8.dp))
         Button(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp)) {
