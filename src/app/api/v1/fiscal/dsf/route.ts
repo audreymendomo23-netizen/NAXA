@@ -41,7 +41,7 @@ async function handle(request:Request){
  if(body.action==="configure"||body.action==="disconnect"){
   if(initial!=="promoteur")return reply({code:"ACCESS_DENIED"},403);
   await guard();
-  const result=body.action==="configure"?await db.from("naxa_dsf_credentials").upsert({pharmacie_id:pharmacy,sealed:sealDsf(pharmacy,validateCredentials(body),secret),updated_by:actor,updated_at:new Date().toISOString()},{onConflict:"pharmacie_id"}):await db.from("naxa_dsf_credentials").delete().eq("pharmacie_id",pharmacy);
+  const result=body.action==="configure"?await db.from("naxa_dsf_credentials").upsert({pharmacie_id:pharmacy,sealed:await sealDsf(pharmacy,validateCredentials(body),secret),updated_by:actor,updated_at:new Date().toISOString()},{onConflict:"pharmacie_id"}):await db.from("naxa_dsf_credentials").delete().eq("pharmacie_id",pharmacy);
   if(result.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);
   return reply({pharmacy,configured:body.action==="configure"});
  }
@@ -83,7 +83,7 @@ async function handle(request:Request){
   const config=await db.from("naxa_dsf_credentials").select("sealed,updated_at").eq("pharmacie_id",pharmacy).maybeSingle();
   if(config.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);
   if(!config.data)throw new DsfError("DSF_NOT_CONFIGURED",409);
-  await guard();const transport=new DsfTransport(),token=await transport.login(openDsf(pharmacy,config.data.sealed,secret));
+  await guard();const transport=new DsfTransport(),token=await transport.login(await openDsf(pharmacy,config.data.sealed,secret));
   await guard();const current=await db.from("naxa_dsf_credentials").select("updated_at").eq("pharmacie_id",pharmacy).maybeSingle();
   if(current.error||current.data?.updated_at!==config.data.updated_at)throw new DsfError("DSF_CONFIGURATION_CHANGED",409);
   const list=await transport.list(token,year,type);await guard();
