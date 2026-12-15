@@ -3,6 +3,8 @@ package cm.naxa.app
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -124,7 +126,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                     val proposal=proposals.optJSONObject(path)
                     val proposed=proposal?.optString("value")
                     val isOverride=proposed!=null&&values[path].orEmpty()!=proposed
-                    val source=when(proposal?.optString("source")){"calendar"->"Calendrier comptable";"identity"->"Identité validée";"accounting"->if(proposal.optBoolean("provisional"))"Comptabilité provisoire" else "Comptabilité";else->"Saisie manuelle"}
+                    val source=when(proposal?.optString("source")){"calendar"->"Calendrier comptable";"identity"->"Identité validée";"accounting"->if(proposal?.optBoolean("provisional")==true)"Comptabilité provisoire" else "Comptabilité";else->"Saisie manuelle"}
                     val yearLabel=calendar?.let{c->when(path.substringAfterLast('.').lowercase()){
                         "anneen","n"->c.optInt("year").toString()
                         "anneen-1","anneenmin1","nmin1"->c.optInt("previousYear").toString()
@@ -159,7 +161,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
         val accountCodes=catalog?.optJSONArray("accountCodes")
         val codes=(0 until (accountCodes?.length()?:0)).mapNotNull{accountCodes?.optString(it)}
         AlertDialog(onDismissRequest={ruleField=null},title={Text("Source de préremplissage")},text={
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(field,style=MaterialTheme.typography.titleMedium)
                 if(identity)OutlinedTextField(ruleValue,{ruleValue=it},label={Text("Valeur d’identité vérifiée")},modifier=Modifier.fillMaxWidth())
                 else{

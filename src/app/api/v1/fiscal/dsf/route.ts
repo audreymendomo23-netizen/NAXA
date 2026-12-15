@@ -13,8 +13,9 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function handle(request:Request){
  const auth=await authenticateSupabaseBearer(request);
  if(!auth.ok)return reply({code:auth.code},auth.status);
- const pharmacy=new URL(request.url).searchParams.get("pharmacy");
- if(!pharmacy||!uuid.test(pharmacy))return reply({code:"DSF_SELECTION_INVALID"},400);
+ const requestedPharmacy=new URL(request.url).searchParams.get("pharmacy");
+ if(!requestedPharmacy||!uuid.test(requestedPharmacy))return reply({code:"DSF_SELECTION_INVALID"},400);
+ const pharmacy:string=requestedPharmacy;
  const sb=auth.supabase,actor=auth.user.id,confirmed=!!auth.user.email_confirmed_at;
  async function role(){
   const [profile,r]=await Promise.all([sb.from("profiles").select("actif,age_verified").eq("id",actor).maybeSingle(),sb.rpc("naxa_business_function")]);
