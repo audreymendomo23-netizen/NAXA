@@ -31,10 +31,12 @@ declare
  a jsonb:='{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"live A","category":"live"},"target":{"name":"old A","category":"old"}}';
  b jsonb:='{"id":"30000000-0000-4000-8000-000000000002","expected":{"name":"stale","category":"live"},"target":{"name":"old B","category":"old"}}';
  rejected boolean;
+ failure_message text;
 begin
  rejected:=false;
- begin perform public.naxa_drive_restore_exam_service_metadata(center,jsonb_build_array(a,b)); exception when others then rejected:=sqlerrm='DRIVE_RESTORE_CONFLICT'; end;
- if not rejected or (select name from public.exam_services where id=(a->>'id')::uuid)<>'live A' then raise exception 'rollback'; end if;
+ begin perform public.naxa_drive_restore_exam_service_metadata(center,jsonb_build_array(a,b)); exception when others then failure_message:=sqlstate||': '||sqlerrm; rejected:=sqlerrm='DRIVE_RESTORE_CONFLICT'; end;
+ if not rejected then raise exception 'Expected conflict, received %',coalesce(failure_message,'no error'); end if;
+ if (select name from public.exam_services where id=(a->>'id')::uuid) is distinct from 'live A' then raise exception 'Rollback did not preserve first row'; end if;
  if public.naxa_drive_restore_exam_service_metadata(center,jsonb_build_array(a))<>1 then raise exception 'restore'; end if;
  if public.naxa_drive_restore_exam_service_metadata(center,jsonb_build_array(a))<>0 then raise exception 'retry'; end if;
  if not exists(select 1 from public.exam_services where id=(a->>'id')::uuid and name='old A' and category='old' and price_fcfa=500 and duration_minutes=10 and status='active') then raise exception 'protected fields'; end if;
