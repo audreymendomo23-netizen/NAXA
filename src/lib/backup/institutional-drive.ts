@@ -61,7 +61,7 @@ export function sealInstitution(g:InstitutionGrant,operation:string,rows:unknown
     plain.fill(0);
     return Buffer.from(JSON.stringify({format:"NAXA-INSTITUTION-1",iv:iv.toString("base64"),tag:cipher.getAuthTag().toString("base64"),ciphertext:ciphertext.toString("base64")}));
 }
-export function previewInstitution(g:InstitutionGrant,operation:string,raw:Buffer,current?:unknown[]){
+function openInstitutionRows(g:InstitutionGrant,operation:string,raw:Buffer){
     if(!validOrganizationId(operation)||raw.length>3*1024*1024)throw Error("INSTITUTION_ARCHIVE_INVALID");
     const a=JSON.parse(raw.toString("utf8"));
     if(a.format!=="NAXA-INSTITUTION-1"||Object.keys(a).sort().join(",")!=="ciphertext,format,iv,tag")throw Error("INSTITUTION_ARCHIVE_INVALID");
@@ -73,10 +73,36 @@ export function previewInstitution(g:InstitutionGrant,operation:string,raw:Buffe
     try{
         const v=JSON.parse(plain.toString("utf8"));
         if(v.format!=="NAXA-INSTITUTION-1"||v.kind!==g.kind||v.organization!==g.organization||v.operation!==operation)throw Error("INSTITUTION_ARCHIVE_INVALID");
-        const rows=projectInstitutionRows(g.kind,v.rows);
-        const diff=current===undefined?null:institutionRestoreDiff(g.kind,rows,current);
-        return {kind:g.kind,organization:g.organization,operation,rows:rows.length,sha256:createHash("sha256").update(bin(raw)).digest("hex"),restoreMode:"preview_only" as const,diff};
+        return projectInstitutionRows(g.kind,v.rows);
     }finally{plain.fill(0)}
+}
+export function previewInstitution(g:InstitutionGrant,operation:string,raw:Buffer,current?:unknown[]){
+    const rows=openInstitutionRows(g,operation,raw);
+    const diff=current===undefined?null:institutionRestoreDiff(g.kind,rows,current);
+    return {kind:g.kind,organization:g.organization,operation,rows:rows.length,sha256:createHash("sha256").update(bin(raw)).digest("hex"),restoreMode:"preview_only" as const,diff};
+}
+/** A plan is derived only from authenticated archive bytes and authorized live rows.
+ * No missing rows, financial fields or inventory movements are ever synthesized. */
+export function examMetadataRestorePlan(g:InstitutionGrant,operation:string,raw:Buffer,current:unknown[]){
+    if(g.kind!=="medical_exams"||!validOrganizationId(g.actor))throw Error("INSTITUTION_RESTORE_UNSUPPORTED");
+    const old=openInstitutionRows(g,operation,raw), now=projectInstitutionRows(g.kind,current);
+    const live=new Map(now.map(row=>[row.id,row]));
+    function metadata(row:Record<string,unknown>){
+        const {name,category}=row;
+        if(typeof name!=="string"||Array.from(name.trim()).length<2||Array.from(name.trim()).length>180||typeof category!=="string"||category.length>256)throw Error("INSTITUTION_RESTORE_METADATA_INVALID");
+        return {name,category};
+    }
+    const changes=old.flatMap(row=>{
+        const match=live.get(row.id);
+        if(!match)return [];
+        const target=metadata(row),expected=metadata(match);
+        if(JSON.stringify(target)===JSON.stringify(expected))return [];
+        return [{id:row.id as string,expected,target}];
+    }).sort((a,b)=>a.id.localeCompare(b.id));
+    if(changes.length>100)throw Error("INSTITUTION_RESTORE_SCOPE_LIMIT");
+    const archiveSha256=createHash("sha256").update(bin(raw)).digest("hex");
+    const planSha256=createHash("sha256").update(JSON.stringify(["NAXA-EXAM-METADATA-RESTORE-1",g.actor,g.organization,operation,archiveSha256,changes])).digest("hex");
+    return {archiveSha256,planSha256,changes,missing:old.filter(row=>!live.has(row.id)).length,mode:"existing_exam_metadata_only" as const};
 }
 /** Compare the authenticated current catalog. Never synthesize inventory movements. */
 export function institutionRestoreDiff(kind:OrganizationKind,archived:unknown[],current:unknown[]){
