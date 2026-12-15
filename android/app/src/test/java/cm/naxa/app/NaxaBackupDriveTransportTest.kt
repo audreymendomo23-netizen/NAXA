@@ -33,6 +33,33 @@ class NaxaBackupDriveTransportTest {
         assertTrue(runCatching{denied.list("synthetic-token")}.isFailure)
         assertEquals(1,redirects)
     }
+    @Test fun personalOperationRequiresSameGoogleAccountAndLiveSessionOnBothSides() = kotlinx.coroutines.runBlocking {
+        val calls=mutableListOf<String>()
+        val result=verifyNaxaBackupIdentity("expected",{calls.add("session")},{calls.add("account");"expected"})
+        assertEquals("expected",result)
+        assertEquals(listOf("session","account","session"),calls)
+        calls.clear()
+        val mismatch=runCatching{
+            verifyNaxaBackupIdentity("expected",{calls.add("session")},{calls.add("account");"different"})
+        }.exceptionOrNull()
+        assertTrue(mismatch is NaxaBackupAccountMismatch)
+        assertEquals(listOf("session","account"),calls)
+        calls.clear()
+        val expiredBefore=runCatching{
+            verifyNaxaBackupIdentity("expected",{calls.add("session");error("session changed")},{calls.add("account");"expected"})
+        }
+        assertTrue(expiredBefore.isFailure)
+        assertEquals(listOf("session"),calls)
+        calls.clear()
+        val changedAfter=runCatching{
+            verifyNaxaBackupIdentity("expected",{
+                if(calls.contains("account"))error("session changed")
+                calls.add("session")
+            },{calls.add("account");"expected"})
+        }
+        assertTrue(changedAfter.isFailure)
+        assertEquals(listOf("session","account"),calls)
+    }
     @Test fun wrongGoogleAccountStopsBeforeFileAccess(){
         var count=0
         val client=NaxaBackupDriveClient(owner,connection={url->
