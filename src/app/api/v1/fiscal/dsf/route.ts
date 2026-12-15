@@ -73,7 +73,7 @@ async function handle(request:Request){
    const closure=dsfLocalClosure(models,entries.flatMap(({m,row})=>row?[{page:m.page,version:m.version,revision:row.revision,locallyReviewed:row.locally_reviewed,values:row.field_values,trace:row.prefill_trace}]:[]));
    return {catalogueOnly:true,official:false,pages,closure,allKnownPagesReviewed:closure.allKnownPagesReviewed,fieldCount:pages.reduce((n,p)=>n+p.fieldCount,0),missing:pages.reduce((n,p)=>n+p.missing,0)};
   }
-  if(body.action==="models"){const progress=await coverage();await guard();return reply({pharmacy,preparationId:prepId,exerciseCalendar,accountCodes:availableDsfAccounts(preparation.accounting_snapshot,pharmacy,preparation.exercise),models:models.map(({page,version,source,fields})=>({page,version,source,fieldCount:fields.length})),coverage:progress,official:false,submissionEnabled:false})}
+  if(body.action==="models"){const progress=await coverage();await guard();return reply({pharmacy,preparationId:prepId,exerciseCalendar,accountingClosureEvidence:preparation.summary?.closureEvidence??null,accountCodes:availableDsfAccounts(preparation.accounting_snapshot,pharmacy,preparation.exercise),models:models.map(({page,version,source,fields})=>({page,version,source,fieldCount:fields.length})),coverage:progress,official:false,submissionEnabled:false})}
   if(body.action==="export_local"){
    const saved=await Promise.all(models.map(async m=>({m,row:await latest(m)})));
    const pages=saved.flatMap(({m,row:r})=>r?[{page:m.page,version:m.version,revision:r.revision,locallyReviewed:r.locally_reviewed,missing:r.missing_fields,body:nestedDsfBody(r.field_values),prefillTrace:r.prefill_trace,overrideReason:r.override_reason}]:[]);
@@ -100,7 +100,7 @@ async function handle(request:Request){
   const base={pharmacy,preparationId:prepId,model,exerciseCalendar,proposals,proposalToken};
   if(body.action==="load_page"||body.action==="save_prefill_rule"){
    const checked=dsfDraftValues(model,proposals,previous?.field_values??null);
-   await guard();return reply({...base,revision,values:checked.values,missing:checked.missing,prefillTrace:previous?.prefill_trace??{},evidenceMissing:dsfEvidenceMissing(model,checked.values,previous?.prefill_trace),overrideReason:previous?.override_reason??"",locallyReviewed:previous?.locally_reviewed??false});
+   await guard();return reply({...base,revision,values:checked.values,missing:checked.missing,prefillTrace:previous?.prefill_trace??{},evidenceMissing:dsfEvidenceMissing(model,checked.values,previous?.prefill_trace),overrideReason:previous?.override_reason??"",locallyReviewed:previous?.locally_reviewed===true&&checked.missing.length===0&&dsfEvidenceMissing(model,checked.values,previous?.prefill_trace).length===0});
   }
   await requireWrite();
   if(body.revision!==revision)throw new DsfError("DSF_STALE_REVISION",409);

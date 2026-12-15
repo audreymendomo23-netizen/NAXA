@@ -94,6 +94,8 @@ valid=(codes==["1","0"] and tests==[method,method]
        and re.search(r"^INSTRUMENTATION_CODE: -1\s*$",s,re.M)
        and not re.search(r"FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED",s))
 if not valid:
+    # Only counts and known test status codes; never print instrumentation arguments/tokens.
+    print("SUPPORT_INSTRUMENTATION_DIAGNOSTIC", {"statusCodes": codes, "testCount": len(tests), "classCount": len(classes), "expectedTest": tests==[method,method], "okMarker": bool(re.search(r"^OK \(1 test\)\s*$",s,re.M)), "failureMarker": bool(re.search(r"FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED",s))})
     print("::error::Instrumentation Support non attestée (test exact, codes ou résultat invalides).")
     sys.exit(1)
 print("NAXA_HOSTED_SUPPORT_ANDROID_1_PASS")

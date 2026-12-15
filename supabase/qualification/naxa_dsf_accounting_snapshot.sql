@@ -39,7 +39,11 @@ begin
  )
  select jsonb_build_object('pharmacy',p_pharmacie,'year',p_year,'years',jsonb_agg(jsonb_build_object(
   'year',y.y,'entryCount',coalesce(e.n,0),'invalidEntries',coalesce(e.invalid,0),'totalDebitFcfa',coalesce(e.d,0)::text,'totalCreditFcfa',coalesce(e.c,0)::text,'pendingEvents',coalesce(v.pending,0),
-  'accounts',coalesce(a.rows,'[]'::jsonb),'periods',coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'date_debut',p.date_debut,'date_fin',p.date_fin,'statut',p.statut) order by p.date_debut,p.id) from public.compta_periodes p where p.pharmacie_id=p_pharmacie and p.date_debut<=make_date(y.y,12,31) and p.date_fin>=make_date(y.y,1,1)),'[]'::jsonb)
+  'accounts',coalesce(a.rows,'[]'::jsonb),
+  'closureControls',coalesce((select jsonb_agg(jsonb_build_object('periodId',p.id,'code',c.controle_code,'status',c.statut,'reference',c.reference_preuve,'reason',c.motif,'actor',c.controle_par,'checkedAt',c.controle_le) order by p.id,c.controle_code)
+   from public.compta_periodes p join public.compta_controles_cloture c on c.periode_id=p.id and c.pharmacie_id=p.pharmacie_id
+   where p.pharmacie_id=p_pharmacie and p.date_fin=make_date(y.y,12,31) and p.date_debut>=make_date(y.y,1,1) and p.statut='cloturee'),'[]'::jsonb),
+  'periods',coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'date_debut',p.date_debut,'date_fin',p.date_fin,'statut',p.statut) order by p.date_debut,p.id) from public.compta_periodes p where p.pharmacie_id=p_pharmacie and p.date_debut<=make_date(y.y,12,31) and p.date_fin>=make_date(y.y,1,1)),'[]'::jsonb)
  ) order by y.y desc)) into result
  from years y left join entry_totals e on e.y=y.y left join accounts a on a.y=y.y left join event_totals v on v.y=y.y;
  if octet_length(result::text)>2097152 then raise exception 'DSF_SNAPSHOT_TOO_LARGE' using errcode='54000';end if;

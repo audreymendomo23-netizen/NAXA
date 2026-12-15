@@ -1,4 +1,13 @@
 
+## 15/12/2026 — DSF : raccordement des contrôles comptables et recette HTTP locale
+
+- 555713e8 : Quality 49610939753 SUCCESS (10/10 ; 813/813 tests, zéro échec) ; Android natif 49610940364 SUCCESS (6/6) ; Alpha 49610939664 SUCCESS (5/5, invitation livreur comprise) ; Support Replay 49610939545 FAILURE (0/1). Support : BUILD SUCCESSFUL, APK installés, agent prêt, aucun appel créé (SUPPORT_DIAG_NO_CALL), instrumentation non attestée. Code 137 après arrêt de l'agent par le script ; ne pas attribuer ce code à une panne Chromium/OOM. Ajout d'un diagnostic borné sans arguments ou jetons, sans modifier les critères de succès.
+- Réutilisation du registre existant compta_controles_cloture (migrations 20261025/20261026) dans le snapshot DSF candidat : sept contrôles de la période de fin d'année clôturée, avec identifiants, statut, preuve/motif, auteur et date ; lecture sous RLS, périmètre officine et période ; aucune écriture comptable. Les attestations ne fournissent pas par elles-mêmes les montants d'ouverture ni les annexes. Le tableau Android indique les contrôles manquants ; les anciens snapshots sans preuve restent non attestés.
+- Correction du statut de relecture affiché pour une ancienne révision sans justificatifs. Affichage de la référence à compléter même si une nouvelle proposition est disponible ; action d'édition soumise au droit d'écriture.
+- Recette HTTP du vrai handler avec adaptateurs d'authentification et persistance simulés : accès anonyme, inter-officines, délégation refusée/révoquée, préparation, préremplissage, refus de relecture sans preuve, concurrence/révision obsolète, relecture, export non officiel, réédition et refus de soumission. Tests SQL de lecture des contrôles et d'isolation ajoutés au laboratoire jetable. Il s'agit de tests locaux/CI, pas d'une recette Supabase Replay avec identité réelle ; attendre le résultat du nouveau SHA.
+- Mandat propriétaire : traiter DSF-01/02 avant contrat DGI. Le contrat DGI et HTTPS restent volontairement non modifiés. Mapping officiel exhaustif et montants annexes/à-nouveaux non déductibles sans preuves métier ; ne pas substituer une attestation à un montant. Aucun déploiement, migration réelle, secret ou transmission. PR #118 brouillon.
+
+
 ## 15/12/2026 — DSF : clôture contradictoire des trois blocs résiduels
 
 - Candidat 68ca0be7 : les dix jobs Quality 49609917503 ont terminé SUCCESS, dont Tests/TypeScript/lint 152776073936 et registre DSF PostgreSQL 17 152776074070. Ne pas confondre avec la qualification du nouveau candidat.

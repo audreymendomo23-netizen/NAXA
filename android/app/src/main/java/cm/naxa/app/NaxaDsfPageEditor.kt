@@ -114,6 +114,8 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 if(calendar.optBoolean("calendarVerified"))Text("Période : "+calendar.optString("openingDate")+" au "+calendar.optString("closingDate")+" · "+calendar.optInt("durationMonths")+" mois")
                 else Text("Période comptable non confirmée : dates à vérifier avant relecture.")
             }
+            val closureEvidence=catalog?.optJSONObject("accountingClosureEvidence")
+            if(closureEvidence!=null)Text(if(closureEvidence.optBoolean("attested"))"Sept contrôles de clôture comptable attestés ; vérifier les valeurs fiscales." else "Contrôles comptables annuels non attestés : "+(closureEvidence.optJSONArray("missing")?.length()?:0))
             val progress=catalog?.optJSONObject("coverage")
             if(progress!=null){
                 Text("Couverture des rubriques documentées : "+progress.optInt("fieldCount")+" champs · "+progress.optInt("missing")+" obligatoires manquants")
@@ -160,10 +162,11 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                     }}.orEmpty()
                     OutlinedTextField(value=values[path].orEmpty(),onValueChange={if(canEdit&&it.length<=2000){values[path]=it;documentReferences.remove(path);dirty=true}},label={Text(path+(if(yearLabel.isNotBlank())" · "+yearLabel else "")+(if(field.optBoolean("required"))" *" else ""))},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Text),supportingText={Text(if(isOverride)"Modifiée · proposition : "+proposed else source)})
                     if(proposal!=null)Text(proposal.optString("reference"),style=MaterialTheme.typography.bodySmall)
-                    val needsEvidence=(field.optString("kind")=="number"||path in setOf("numerodIdent","desigEntite","exerciceClos"))&&values[path].orEmpty().isNotBlank()&&(proposal==null||isOverride||proposal.optBoolean("provisional"))
+                    val missingEvidence=page.optJSONArray("evidenceMissing")?.let{missing->(0 until missing.length()).any{missing.optString(it)==path}}==true
+                    val needsEvidence=missingEvidence||(field.optString("kind")=="number"||path in setOf("numerodIdent","desigEntite","exerciceClos"))&&values[path].orEmpty().isNotBlank()&&(proposal==null||isOverride||proposal.optBoolean("provisional"))
                     if(needsEvidence||documentReferences[path].orEmpty().isNotBlank())OutlinedTextField(value=documentReferences[path].orEmpty(),onValueChange={if(canEdit&&it.length<=500){documentReferences[path]=it;dirty=true}},label={Text("Référence du justificatif (balance, annexe, pièce)")},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit)
                     if(canEdit&&isOverride)TextButton(onClick={values[path]=requireNotNull(proposed);documentReferences.remove(path);dirty=true},enabled=!busy){Text("Rétablir la proposition")}
-                    if(accountant&&(path in setOf("desigEntite","numerodIdent")||field.optString("kind")=="number"&&path!="dureeMois")){
+                    if(accountant&&canEdit&&(path in setOf("desigEntite","numerodIdent")||field.optString("kind")=="number"&&path!="dureeMois")){
                         TextButton(onClick={
                             ruleField=path;ruleValue="";ruleEvidence="";ruleOffset=0;ruleMeasure="netDebit";includeComparatives=false
                         },enabled=!busy&&!dirty){Text("Définir la source automatique")}

@@ -155,3 +155,61 @@ test("DSF local closure rejects absent and unverified pages, never claims offici
  const result=dsfLocalClosure([model],[row]);assert.equal(result.submissionEnabled,false);assert.equal(result.official,false);
  assert(result.blockers.includes("DGI_SUBMISSION_CONTRACT_UNVERIFIED"));
 });
+
+const {dsfClosureEvidence}=load("src/lib/dsf/snapshot.ts");
+test("DSF imports scoped annual accounting closure evidence without inferring opening balances",()=>{
+ const codes=["dotations","paie","tva","stock","rapprochements","regularisations","a_nouveaux"];
+ const periods=[{id:"p",date_debut:"2026-01-01",date_fin:"2026-12-31",statut:"cloturee"}];
+ const controls=codes.map(code=>({periodId:"p",code,status:"valide",reference:"LAB-"+code,reason:null,actor:"actor",checkedAt:"2027-01-01T00:00:00Z"}));
+ assert.equal(dsfClosureEvidence(controls,periods,2026).attested,true);
+ assert.deepEqual(dsfClosureEvidence(controls.slice(0,6),periods,2026).missing,["a_nouveaux"]);
+ assert.equal(dsfClosureEvidence(undefined,periods,2026).attested,false);
+ assert.throws(()=>dsfClosureEvidence([{...controls[0],periodId:"other"}],periods,2026));
+ assert.throws(()=>dsfClosureEvidence([controls[0],controls[0]],periods,2026));
+ const current={...sampleYear(2026,"150"),periods,closureControls:controls};
+ const result=validateDsfSnapshot({pharmacy:pfOffice,year:2026,years:[current,sampleYear(2025,"90"),sampleYear(2024,"70")]},pfOffice,2026);
+ assert.equal(result.summary.closureEvidence.attested,true);
+ assert(result.summary.blockers.includes("OPENING_BALANCES_AND_ANNEXES_UNVERIFIED"));
+ assert.equal(result.snapshot.years[0].closureEvidence.controls.length,7);
+});
+test("DSF HTTP handler completes delegated accountant preparation, correction, review and export; denies scope and remote writes",async()=>{
+ const office="10000000-0000-4000-8000-000000000001",other="10000000-0000-4000-8000-000000000002",id="30000000-0000-4000-8000-000000000001";
+ let delegated=true,role="comptable",authenticated=true;const data={profiles:[{id:"actor",actif:true,age_verified:true}],naxa_dsf_preparations:[],naxa_dsf_page_versions:[],naxa_dsf_prefill_rules:[]};
+ function query(table){
+  const rows=data[table];assert(rows,"unexpected table "+table);
+  let predicates=[],limit=Infinity,ordering=null,inserted=null,conflict=false;
+  const q={select(){return q},eq(k,v){predicates.push(row=>row[k]===v);return q},in(k,v){predicates.push(row=>v.includes(row[k]));return q},limit(n){limit=n;return q},order(k,o){ordering=[k,o];return q},insert(value){if(table==="naxa_dsf_preparations")value={...value,id};if(table==="naxa_dsf_page_versions"&&rows.some(x=>x.preparation_id===value.preparation_id&&x.page_code===value.page_code&&x.model_version===value.model_version&&x.revision===value.revision))conflict=true;else{rows.push(value);inserted=value}return q},
+   result(){let v=inserted?[inserted]:rows.filter(x=>predicates.every(p=>p(x)));if(ordering)v=v.slice().sort((a,b)=>(a[ordering[0]]-b[ordering[0]])*(ordering[1].ascending?1:-1));return v.slice(0,limit)},
+   async maybeSingle(){return {data:q.result()[0]??null,error:null}},async single(){return {data:q.result()[0]??null,error:null}},then(resolve,reject){return Promise.resolve({data:q.result(),error:conflict?{code:"23505"}:null}).then(resolve,reject)}};
+  return q;
+ }
+ const sb={from:query,async rpc(name,args){switch(name){case "naxa_business_function":return {data:role};case "naxa_active_role_pharmacy":return {data:office};case "compta_scope_autorise":return {data:args.p_pharmacie===office};case "compta_ecriture_autorisee":return {data:delegated&&args.p_pharmacie===office};case "naxa_dsf_accounting_snapshot":return {data:{pharmacy:office,year:2026,years:[sampleYear(2026,"150"),sampleYear(2025,"90"),sampleYear(2024,"70")]}};default:throw Error(name)}}};
+ const file="src/app/api/v1/fiscal/dsf/route.ts",api={};
+ const compiled=ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ new Function("exports","require",compiled)(api,x=>{
+  if(x==="next/server")return {NextResponse:{json:(body,opts)=>Response.json(body,opts)}};
+  if(x==="@/lib/supabase/bearer-auth")return {authenticateSupabaseBearer:async()=>authenticated?{ok:true,supabase:sb,user:{id:"actor",email_confirmed_at:"2026-01-01"}}:{ok:false,code:"UNAUTHENTICATED",status:401}};
+  if(x==="@/lib/supabase/server")return {supabaseAdmin:()=>({from:query})};
+  if(x.startsWith("@/lib/dsf/"))return load("src/"+x.slice(2)+".ts");
+  throw Error(x);
+ });
+ async function call(body,status=200,pharmacy=office){const res=await api.POST(new Request("http://test/api?pharmacy="+pharmacy,{method:"POST",body:JSON.stringify(body)}));const json=await res.json();assert.equal(res.status,status,JSON.stringify(json));return json}
+ authenticated=false;await call({action:"prepare",year:2026,type:"dsf"},401);authenticated=true;
+ await call({action:"prepare",year:2026,type:"dsf"},403,other);
+ delegated=false;await call({action:"prepare",year:2026,type:"dsf"},403);delegated=true;
+ const prep=await call({action:"prepare",year:2026,type:"dsf"},201);assert.equal(prep.id,id);
+ const page={preparationId:id,page:"note2",version:2020};
+ let loaded=await call({...page,action:"load_page"});assert.equal(loaded.values.exerciceClos,"2026-12-31");
+ const values={...Object.fromEntries(Object.entries(loaded.values).map(([k,v])=>[k,String(v)])),numerodIdent:"SYNTHETIC"};
+ let saved=await call({...page,action:"save_page",revision:0,proposalToken:loaded.proposalToken,values},201);
+ await call({...page,action:"review_page",revision:1,confirm:true},422);
+ await call({...page,action:"save_page",revision:0,proposalToken:loaded.proposalToken,values},409);
+ saved=await call({...page,action:"save_page",revision:1,proposalToken:saved.proposalToken,values,documentReferences:{numerodIdent:"LAB-IDENTITY"}},201);
+ assert.equal(saved.revision,2);assert.equal(saved.evidenceMissing.length,0);
+ delegated=false;await call({...page,action:"review_page",revision:2,confirm:true},403);delegated=true;
+ let reviewed=await call({...page,action:"review_page",revision:2,confirm:true},201);assert.equal(reviewed.locallyReviewed,true);
+ const exported=await call({preparationId:id,action:"export_local"});assert.equal(exported.official,false);assert.equal(exported.submitted,false);assert.equal(exported.closure.allKnownPagesReviewed,false);assert.equal(exported.pages[0].revision,3);
+ await call({action:"submit",preparationId:id},409);
+ const revised=await call({...page,action:"save_page",revision:3,proposalToken:reviewed.proposalToken,values:{...values,numerodIdent:"OTHER"},documentReferences:{numerodIdent:"LAB-OTHER"}},201);assert.equal(revised.locallyReviewed,false);
+ assert.equal(data.naxa_dsf_page_versions.length,4);
+});

@@ -125,6 +125,10 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
                     val row = comparative.optJSONObject(j) ?: continue
                     Text(row.optString("year") + " · Mouvements débit : " + row.optString("totalDebitFcfa") + " FCFA · " + if (row.optBoolean("periodsClosed")) "clôturé" else "à vérifier", style = MaterialTheme.typography.bodySmall)
                 }
+                val closure=summary.optJSONObject("closureEvidence")
+                if(closure!=null){
+                    Text(if(closure.optBoolean("attested"))"Contrôles comptables de fin d’exercice attestés" else "Contrôles de fin d’exercice à compléter : "+(closure.optJSONArray("missing")?.length()?:0)+"/7",style=MaterialTheme.typography.bodySmall)
+                }
                 Text("Non soumise · correspondance fiscale à valider")
                 TextButton(onClick = { selectedPreparation = draft.optString("id") }, enabled = !busy) { Text("Ouvrir les rubriques locales") }
             } }

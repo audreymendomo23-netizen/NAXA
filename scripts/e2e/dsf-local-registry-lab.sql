@@ -36,6 +36,7 @@ select 'NAXA_DSF_LOCAL_REGISTRY_LAB_PASS' as result;
 
 -- Reproduce the relevant column/role contracts on disposable PostgreSQL, no real data.
 create table public.compta_periodes(id uuid primary key,pharmacie_id uuid,date_debut date,date_fin date,statut text);
+create table public.compta_controles_cloture(pharmacie_id uuid,periode_id uuid,controle_code text,statut text,reference_preuve text,motif text,controle_par uuid,controle_le timestamptz);
 create table public.compta_ecriture(id uuid primary key,pharmacie_id uuid,date_ecriture date);
 create table public.compta_plan_comptable(id uuid primary key,pharmacie_id uuid,code text,statut text);
 create table public.compta_ligne(ecriture_id uuid,pharmacie_id uuid,compte_id uuid,debit_fcfa bigint,credit_fcfa bigint);
@@ -43,13 +44,16 @@ create table public.compta_evenement(pharmacie_id uuid,date_evenement timestampt
 create function public.naxa_active_role_pharmacy() returns uuid language sql stable as $$select nullif(current_setting('lab.office',true),'')::uuid$$;
 create function public.compta_scope_autorise(p uuid) returns boolean language sql stable as $$select p=public.naxa_active_role_pharmacy() and current_setting('lab.role',true)='comptable'$$;
 create function public.compta_ecriture_autorisee(p uuid) returns boolean language sql stable as $$select public.compta_scope_autorise(p) and current_setting('lab.write',true)='yes'$$;
-do $$declare t text;begin foreach t in array array['compta_periodes','compta_ecriture','compta_plan_comptable','compta_ligne','compta_evenement'] loop
+do $$declare t text;begin foreach t in array array['compta_periodes','compta_controles_cloture','compta_ecriture','compta_plan_comptable','compta_ligne','compta_evenement'] loop
  execute format('alter table public.%I enable row level security',t);
  execute format('grant select on public.%I to authenticated',t);
  execute format('create policy scoped on public.%I for select to authenticated using (public.compta_scope_autorise(pharmacie_id))',t);
 end loop;end$$;
 insert into public.compta_periodes values
  ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','2026-01-01','2026-12-31','cloturee');
+insert into public.compta_controles_cloture values
+ ('10000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','a_nouveaux','valide','LAB-OPENING-REFERENCE',null,'20000000-0000-4000-8000-000000000001','2027-01-01T00:00:00Z'),
+ ('10000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000001','stock','valide','OTHER-OFFICE',null,'20000000-0000-4000-8000-000000000001','2027-01-01T00:00:00Z');
 insert into public.compta_ecriture values
  ('50000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','2026-06-01'),
  ('50000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','2025-06-01'),
@@ -74,6 +78,7 @@ set lab.write='yes';
 do $$declare s jsonb;denied boolean;begin
  s:=public.naxa_dsf_accounting_snapshot('10000000-0000-4000-8000-000000000001',2026);
  if s#>>'{years,0,totalDebitFcfa}' is distinct from '9007199254740993' or s#>>'{years,0,entryCount}' is distinct from '1' or s#>>'{years,0,invalidEntries}' is distinct from '0' or s#>>'{years,1,totalDebitFcfa}' is distinct from '5' or s#>>'{years,2,entryCount}' is distinct from '0' or s#>>'{years,0,pendingEvents}' is distinct from '1' then raise exception 'DSF_SNAPSHOT_TOTALS';end if;
+ if jsonb_array_length(s#>'{years,0,closureControls}')<>1 or s#>>'{years,0,closureControls,0,reference}' is distinct from 'LAB-OPENING-REFERENCE' or jsonb_array_length(s#>'{years,1,closureControls}')<>0 then raise exception 'DSF_CLOSURE_EVIDENCE_SCOPE';end if;
  denied:=false;begin perform public.naxa_dsf_accounting_snapshot('10000000-0000-4000-8000-000000000002',2026);exception when insufficient_privilege then denied:=true;end;if not denied then raise exception 'DSF_SNAPSHOT_SCOPE';end if;
  perform set_config('lab.write','no',true);
  denied:=false;begin perform public.naxa_dsf_accounting_snapshot('10000000-0000-4000-8000-000000000001',2026);exception when insufficient_privilege then denied:=true;end;if not denied then raise exception 'DSF_SNAPSHOT_DELEGATION';end if;
