@@ -1,5 +1,5 @@
--- Qualification candidate ONLY; not a migration. A future authenticated archive
--- adapter must verify the original encrypted archive, selected fields and consent.
+-- Qualification candidate ONLY; not a migration. The HTTP archive adapter
+-- verifies the original encrypted archive and consent. Direct RPC callers still have existing RLS rights.
 -- Existing RLS remains authoritative; no service_role bypass, stock or money writes.
 begin;
 create function public.naxa_drive_restore_exam_service_metadata(p_center uuid,p_changes jsonb)
@@ -30,10 +30,10 @@ begin
      or not((item->'expected') ?& array['name','category'])
      or not((item->'target') ?& array['name','category'])
      or jsonb_typeof(item->'expected'->'name') is distinct from 'string'
-     or jsonb_typeof(item->'expected'->'category') not in ('string','null')
+     or jsonb_typeof(item->'expected'->'category') is distinct from 'string'
      or jsonb_typeof(item->'target'->'name') is distinct from 'string'
-     or jsonb_typeof(item->'target'->'category') not in ('string','null')
-     or length(btrim(item->'target'->>'name')) not between 1 and 256
+     or jsonb_typeof(item->'target'->'category') is distinct from 'string'
+     or length(btrim(item->'target'->>'name')) not between 2 and 180
      or length(coalesce(item->'target'->>'category',''))>256 then raise exception 'DRIVE_RESTORE_INVALID'; end if;
    row_id:=(item->>'id')::uuid;
    if row_id=any(seen) then raise exception 'DRIVE_RESTORE_DUPLICATE'; end if;
@@ -50,7 +50,8 @@ begin
    updated:=updated+1;
  end loop;
  if not exists(select 1 from public.exam_staff_assignments where user_id=actor and center_id=p_center and role_key='directeur' and is_active and active_role and revoked_at is null)
- or public.naxa_business_function() is distinct from 'client' then raise exception 'DRIVE_RESTORE_DENIED'; end if;
+ or public.naxa_business_function() is distinct from 'client'
+ or not exists(select 1 from public.exam_centers where id=p_center and status='active') then raise exception 'DRIVE_RESTORE_DENIED'; end if;
  return updated;
 end $restore$;
 revoke all on function public.naxa_drive_restore_exam_service_metadata(uuid,jsonb) from public,anon,service_role;
