@@ -162,6 +162,18 @@ Ces chemins existent sur la branche actuelle, mais aucun n'est encore un connect
 
 ## 8. Checkpoint de reprise à l'aveugle
 
+### Inventaire cumulatif vérifié au 15/12/2026 — OBNL NORMAL PDA 2025
+
+| Page | Clés racine | Champs terminaux | Chemins obligatoires | État documentaire |
+|---|---:|---:|---:|---|
+| etatsFinanciers | 19 | 19 | 1 | Acquis |
+| fiche-r1 | 31 | 49 | 31 | Acquis |
+| fiche-r2 | 22 | 44 | 43 | Acquis |
+| Total (occurrences par page) | 72 | 112 | 75 | 3 pages |
+
+Les fichiers originaux R1 et R2 ont été relus le 15/12/2026 : contenu JSON conforme aux fixtures GitHub (clés, valeurs, types et ordre ; le formatage peut différer). R2 : commits 2f66f987 et 89ecbe0a. Les 5 fixtures comprennent 2 exemples d'opérations générales et 3 exemples de pages. 7 familles principales identifiées sur 8 ; DSF-API-07 reste partielle, dénominateur des pages inconnu ; DSF-API-08 non documentée. Prochain apport : fiche R3, puis emplois ressources, exécution budgétaire, réconciliation de trésorerie, bilan et suite du menu. Aucun test DGI réel ni changement du périmètre de production. Les contrats commerciaux officine et HTTPS restent à vérifier.
+
+
 | Point | État documentaire / technique |
 |---|---|
 | Faisabilité conceptuelle par contribuable | Documentée |
