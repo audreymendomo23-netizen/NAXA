@@ -45,12 +45,15 @@ internal fun NaxaFiscalDashboard(ops:NativeOperations){
         if(failed){Text("Dossier indisponible ou accès non autorisé.");OutlinedButton(onClick={retry++}){Text("Réessayer")}}
         else if(result==null)LinearProgressIndicator(Modifier.fillMaxWidth())
         else{
-            val docs=requireNotNull(result).getJSONArray("documents").marketRecords()
+            val dossier=requireNotNull(result)
+            val evidence=dossier.optJSONArray("evidence")?.marketRecords().orEmpty()
+            if(!dossier.optBoolean("sourceComplete",false)) Text("Inventaire incomplet : validation fiscale impossible à ce stade.")
             listOf("niu" to "Immatriculation / NIU","registre_commerce" to "RCCM","attestation_non_redevance" to "Attestation fiscale (type à confirmer)","existence_legale" to "Existence légale","plan_localisation" to "Localisation").forEach{(kind,label)->
-                val row=docs.firstOrNull{it.optString("type_document")==kind}
+                val row=evidence.firstOrNull{it.optString("kind")==kind}
                 OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
                     Text(label,style=MaterialTheme.typography.titleMedium)
-                    Text(when(row?.optString("statut_validation")){"valide"->"Pièce validée dans le dossier administratif";"rejete"->"Pièce rejetée";"en_attente"->"Validation en attente";else->"Aucune pièce enregistrée"})
+                    Text(when(row?.optString("state")){"administrative_validated"->"Pièce validée administrativement, authenticité fiscale non vérifiée";"rejected"->"Pièce rejetée";"pending"->"Validation en attente";"missing"->"Aucune pièce enregistrée";"ambiguous"->"Plusieurs pièces contradictoires : vérification nécessaire";"incomplete_source"->"Inventaire incomplet";else->"Vérification nécessaire"})
+                    Text("Validité et authenticité fiscales non attestées",style=MaterialTheme.typography.bodySmall)
                 }}
             }
             Text("Régime, centre fiscal, dates de validité, extraction OCR et émission fiscale : qualification complémentaire requise.")
