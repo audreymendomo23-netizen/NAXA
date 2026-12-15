@@ -1,5 +1,13 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Correction native ciblée de la concurrence de signalisation Support
+
+- Décision utilisateur : mettre en œuvre la correction ; My NAXA reste reporté, compte Admin intact.
+- Conciliation précédente 19bdf1fb : état des campagnes au contrôle avant qualification du nouveau candidat : 49477597379 : 0 succès, 0 échecs, 1 actifs ; 49477597383 : 4 succès, 0 échecs, 0 actifs ; 49477597419 : 0 succès, 0 échecs, 1 actifs ; 49477597418 : 8 succès, 0 échecs, 0 actifs. Les campagnes encore actives ne sont pas déclarées vertes.
+- Défaut confirmé par lecture du code, distinct de la cause non encore prouvée de la dernière panne : chaque signal entrant SDP/ICE était traité dans une coroutine indépendante ; un candidat pouvait être ajouté à la liste après son drainage, une offre concurrente pouvait perturber les descriptions, et les acquittements Realtime pouvaient rester en attente après fermeture ou timeout.
+- Commit b5bbc455c5ca46f2c1fe05ed8e1b451d05953513 : file FIFO bornée à 128 avec consommateur unique, traitement séquentiel SDP/ICE, refus explicite de saturation sans éviction silencieuse, vérification du retour addIceCandidate, fermeture/annulation du consommateur avant libération du pair, libération des acquittements Realtime lors d'erreur/fermeture/timeout, diagnostic RTC_SETUP_FAILED et propagation correcte de l'annulation. Deux tests unitaires nouveaux vérifient ordre malgré suspension, saturation sans perte et refus après fermeture. Les protections, le transport TURN relay-only, la capture consentie et les preuves RTP/vidéo restent inchangés. Ce correctif est justifié par un défaut de concurrence démontrable, non une affirmation que celui-ci est l'origine unique de la panne.
+- Qualification à constater sur SHA b5bbc455. Aucun déploiement, aucune migration, aucune modification de DRIVE/fiscalité/identités, aucun secret nouveau. DRIVE-09 reste jaune tant que OAuth Google réel non attesté.
+
 ## 15/12/2026 — Conciliation contradictoire Support et navigation Android
 
 - SHA 763c4a6 : qualité 49474676137 9/9, Alpha 49474676075 5/5, Android PR 49474676189 5/6, Support 49474676115 échec, soit 19/21 jobs. Support : session Patient éphémère HTTP validée (SUPPORT_DISPOSABLE_CLIENT_SESSION_PASS), accès Assistance/ticket/micro franchis au vu de l'assertion ultérieure audio non connecté, nettoyage Patient et Agent PASS ; pas de preuve de création/routage/acceptation du dernier appel. Android local : guestCanEnterPublicUniversesWithoutAccount ligne 158, recherche accueil visiteur absente après clic ; même scénario Alpha isolé SUCCESS. Pas de preuve d'une régression métier générale.
