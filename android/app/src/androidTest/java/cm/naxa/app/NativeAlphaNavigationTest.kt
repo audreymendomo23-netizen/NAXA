@@ -140,14 +140,19 @@ class NativeAlphaNavigationTest {
         val device = UiDevice.getInstance(instrumentation)
         unlock(device)
         SecureTokenStore(context).clear()
+        check(context.getSharedPreferences("naxa_age_declaration", 0).edit().clear().commit())
+        check(context.getSharedPreferences("naxa_terms_continuation", 0).edit().clear().commit())
         ActivityScenario.launch(MainActivity::class.java).use {
-            device.wait(Until.hasObject(By.text("Me connecter")),30000)
+            require(device.wait(Until.hasObject(By.text("Me connecter")),30000)) { "Accueil connexion absent" }
             dismissUpdateIfPresent(device)
             fun reach(label: String): androidx.test.uiautomator.UiObject2 {
-                repeat(7) {
-                    device.findObject(By.text(label))?.let { return it }
-                    device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5,
-                        device.displayWidth / 2, device.displayHeight / 3, 25)
+                for(down in listOf(true,false)) repeat(7) {
+                    dismissUpdateIfPresent(device)
+                    device.wait(Until.findObject(By.text(label)), 1000)?.let { return it }
+                    val lower=device.displayHeight*4/5
+                    val upper=device.displayHeight/3
+                    device.swipe(device.displayWidth/2,if(down) lower else upper,
+                        device.displayWidth/2,if(down) upper else lower,25)
                     device.waitForIdle()
                 }
                 return requireNotNull(device.wait(Until.findObject(By.text(label)), 8000)) {
@@ -155,7 +160,14 @@ class NativeAlphaNavigationTest {
                 }
             }
             freshUi { reach("Continuer en visiteur").click() }
-            requireNotNull(device.wait(Until.findObject(By.textContains("Rechercher un médicament")), 15000))
+            val deadline=android.os.SystemClock.elapsedRealtime()+45000
+            var home=false
+            while(android.os.SystemClock.elapsedRealtime()<deadline && !home){
+                dismissUpdateIfPresent(device)
+                home=device.wait(Until.hasObject(By.textContains("Rechercher un médicament")),1000)
+            }
+            require(home) { "Accueil visiteur absent après transition" }
+            require(context.getSharedPreferences("naxa_terms_continuation",0).getString("version",null)==NATIVE_TERMS_VERSION)
             fun openUniverse(label:String){
                 freshUi { requireNotNull(device.wait(Until.findObject(By.desc("Ouvrir le menu")),10000)).click() }
                 freshUi { reach(label).click() }

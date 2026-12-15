@@ -114,7 +114,7 @@ async function waitCall(admin,ticketId){
  const until=Date.now()+300000;let last=null;
  while(Date.now()<until){
   const r=await admin.from("support_calls").select("id,requester_user_id,agent_user_id,status").eq("ticket_id",ticketId).order("created_at",{ascending:false}).limit(1).maybeSingle();
-  if(r.error)throw r.error;last=r.data;if(last?.status==="ringing")return last;await new Promise(resolve=>setTimeout(resolve,500));
+  if(r.error)throw r.error;last=r.data;if(last?.status==="ringing"||last?.status==="queued")return last;await new Promise(resolve=>setTimeout(resolve,500));
  }
  throw Error("L’appel Android n’est pas arrivé pour acceptation : "+JSON.stringify(last));
 }
@@ -160,12 +160,21 @@ async function runAgent(){
   await card.getByRole("link",{name:"Ouvrir le dossier"}).waitFor({timeout:20000});
   console.log("AGENT READY — ticket pris par l’Agent "+state.agent.id);
   const call=await waitCall(admin,state.ticketId);
-  assert.equal(call.requester_user_id,state.requesterId);assert.equal(call.agent_user_id,state.agent.id);
+  assert.equal(call.requester_user_id,state.requesterId);
+  if(call.status==="ringing")assert.equal(call.agent_user_id,state.agent.id);
+  else assert.equal(call.agent_user_id,null);
+  console.log("SUPPORT_CALL_ROUTED "+call.status);
   state.callId=call.id;save(state);
-  await page.getByRole("button",{name:"Accepter l’appel"}).waitFor({timeout:45000});
-  await page.getByRole("button",{name:"Accepter l’appel"}).click();
+  const accept=page.locator("article").filter({has:page.getByRole("heading",{name:state.subject,exact:true})}).getByRole("button",{name:"Accepter l’appel",exact:true});
+  await accept.waitFor({timeout:45000});
+  await accept.click();
   await page.waitForURL(u=>u.pathname==="/equipe-support/dossiers/"+state.ticketId&&u.searchParams.get("callId")===call.id,{timeout:30000});
+  const accepted=await admin.from("support_calls").select("status,agent_user_id,requester_user_id").eq("id",call.id).single();
+  if(accepted.error)throw Error("Support acceptance verification failed");
+  assert.equal(accepted.data.status,"accepted");assert.equal(accepted.data.agent_user_id,state.agent.id);assert.equal(accepted.data.requester_user_id,state.requesterId);
+  console.log("SUPPORT_CALL_ACCEPTED");
   await page.getByText("Canal sécurisé connecté",{exact:true}).waitFor({timeout:45000});
+  console.log("SUPPORT_AGENT_SECURE_CHANNEL_READY");
   const heartbeat=await waitHeartbeats(admin,call.id),audio=await proveAudio(page);
   assert.ok(audio.inbound>0&&audio.outbound>0);console.log("PASS — audio Android ↔ Agent RTP : "+JSON.stringify(audio));
   const video=await proveVideo(page);assert.ok(video.width>0&&video.height>0&&video.packets>0&&video.bytes>0);
@@ -179,6 +188,18 @@ async function runAgent(){
   assert.ok(heartbeat.requester_heartbeat_at&&heartbeat.agent_heartbeat_at);
   console.log("PASS GLOBAL — audio/vidéo natifs, arrêt explicite, raccrochage, heartbeat et audit Replay.");
  }finally{if(agentCtx)await agentCtx.close().catch(()=>{});if(browser)await browser.close().catch(()=>{});}
+}
+async function diagnose(){
+ const state=load();if(!state?.ticketId){console.log("SUPPORT_DIAG_NO_TICKET");return;}
+ const admin=adminClient(),rows=await admin.from("support_calls").select("id,status,agent_user_id,requester_user_id").eq("ticket_id",state.ticketId).eq("requester_user_id",state.requesterId);
+ if(rows.error)throw Error("Support diagnostic query failed");
+ if(!rows.data.length){console.log("SUPPORT_DIAG_NO_CALL");return;}
+ for(const row of rows.data){
+  const events=await admin.from("support_call_events").select("event_code").eq("call_id",row.id);
+  if(events.error)throw Error("Support diagnostic events unavailable");
+  const known=new Set(["call_requested","call_routed","call_accepted","call_ended","call_cancelled","call_declined","call_completed","call_failed","call_missed","screen_share_started","screen_share_stopped"]);
+  console.log("SUPPORT_DIAG "+JSON.stringify({status:row.status,assignedToFixture:row.agent_user_id===state.agent?.id,events:events.data.map(e=>e.event_code).filter(e=>known.has(e))}));
+ }
 }
 async function cleanup(){
  const state=load();if(!state){console.log("CLEANUP — aucune fixture.");return;}const admin=adminClient();
@@ -204,6 +225,6 @@ async function cleanup(){
  }
  fs.unlinkSync(STATE);console.log("CLEANUP PASS — ticket et Agent temporaire supprimés de Replay.");
 }
-const mode=process.argv[2]||"--prepare",actions={"--prepare":prepare,"--agent":runAgent,"--cleanup":cleanup};
+const mode=process.argv[2]||"--prepare",actions={"--prepare":prepare,"--agent":runAgent,"--cleanup":cleanup,"--diagnose":diagnose};
 if(!actions[mode])throw Error("Mode invalide : "+mode);
 actions[mode]().catch(e=>{console.error("NAXA NATIVE SUPPORT ANDROID E2E FAIL — "+(e.stack||e.message));process.exitCode=1;});

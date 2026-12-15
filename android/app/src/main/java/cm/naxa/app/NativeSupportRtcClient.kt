@@ -116,7 +116,10 @@ class NativeSupportRtcClient(
                     }
                     "offer" -> {
                         val sdp = signal.optString("sdp")
-                        if (sdp.isNotBlank()) handleOffer(sdp)
+                        if (sdp.isNotBlank()) {
+                            android.util.Log.i("NaxaSupportStage","SDP_OFFER_RECEIVED")
+                            handleOffer(sdp)
+                        }
                     }
                     "candidate" -> {
                         val raw = signal.optJSONObject("candidate") ?: return@launch
@@ -196,6 +199,7 @@ class NativeSupportRtcClient(
         }, answer)
         kotlinx.coroutines.withTimeout(10_000) { localSet.await() }
         channel?.broadcastSignal(JSONObject().put("kind", "answer").put("sdp", answer.description))
+        android.util.Log.i("NaxaSupportStage","SDP_ANSWER_SENT")
     }
 
     suspend fun startScreenShare(permissionData: Intent, sessionId: String) = shareMutex.withLock {
@@ -318,6 +322,7 @@ class NativeSupportRtcClient(
     private fun observer() = object : PeerConnection.Observer {
         override fun onSignalingChange(newState: PeerConnection.SignalingState) = Unit
         override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState) {
+            android.util.Log.i("NaxaSupportStage","ICE_STATE "+newState.name)
             when (newState) {
                 PeerConnection.IceConnectionState.CONNECTED,
                 PeerConnection.IceConnectionState.COMPLETED -> onStatus("connected")

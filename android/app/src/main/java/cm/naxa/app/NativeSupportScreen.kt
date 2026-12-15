@@ -120,11 +120,13 @@ internal fun NativeSupportScreen(
         callError = null
         try {
             val call = repository.requestCall(ticketId)
+            android.util.Log.i("NaxaSupportStage","CALL_REQUEST_OK "+call.status)
             currentCall = call
             lastCallMessage = null
             attemptedRtcCallId = null
             rtcStatus = "connecting"
         } catch (error: Exception) {
+            android.util.Log.i("NaxaSupportStage", "CALL_REQUEST_FAILED "+(if(error is NativeSupportApiException) error.statusCode.toString() else error.javaClass.simpleName))
             callError = error.message ?: "La demande d’appel audio n’a pas été créée."
         } finally {
             openingTicket = false
@@ -296,6 +298,7 @@ internal fun NativeSupportScreen(
                             currentCall = latest
 
                             if (latest.status == "accepted" && attemptedRtcCallId != callId) {
+                                android.util.Log.i("NaxaSupportStage","CALL_ACCEPTED")
                             attemptedRtcCallId = callId
                             try {
                                 val iceServers = repository.iceServers(callId)
@@ -321,10 +324,13 @@ internal fun NativeSupportScreen(
                                 )
                                 rtcState = rtc
                                 realtimeState = realtime
-                                rtc.prepare(callId, iceServers, realtime)
-                                realtime.connect(callId, repository.accessToken())
-                                realtime.broadcastSignal(JSONObject().put("kind", "ready"))
                                 rtcStatus = "connecting"
+                                rtc.prepare(callId, iceServers, realtime)
+                                android.util.Log.i("NaxaSupportStage","RTC_PREPARED")
+                                realtime.connect(callId, repository.accessToken())
+                                android.util.Log.i("NaxaSupportStage","REALTIME_JOINED")
+                                realtime.broadcastSignal(JSONObject().put("kind", "ready"))
+                                android.util.Log.i("NaxaSupportStage","READY_SENT")
                             } catch (error: Exception) {
                                 closeMediaSession()
                                 attemptedRtcCallId = callId

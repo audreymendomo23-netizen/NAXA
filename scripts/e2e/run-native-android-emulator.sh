@@ -54,6 +54,8 @@ TEST_STATUS=$?
 set -e
 
 if [[ "$TEST_STATUS" -ne 0 ]]; then
+  timeout 30s node scripts/e2e/naxa-support-native-android-e2e.cjs --diagnose || true
+  adb logcat -d -s NaxaSupportStage:I '*:S' || true
   kill "$AGENT_PID" 2>/dev/null || true
 fi
 
