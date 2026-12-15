@@ -186,7 +186,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                     if(canEdit&&isOverride)TextButton(onClick={values[path]=requireNotNull(proposed);documentReferences.remove(path);dirty=true},enabled=!busy){Text("Rétablir la proposition")}
                     if(accountant&&canEdit&&(path in setOf("desigEntite","numerodIdent")||guide?.optString("sourceKind")=="syscohada_candidate")){
                         TextButton(onClick={
-                            ruleField=path;ruleValue="";ruleEvidence="";ruleOffset=guide?.optInt("offset",0)?:0;ruleMeasure="netDebit";includeComparatives=false
+                            ruleField=path;ruleValue="";ruleEvidence="";ruleOffset=guide?.optInt("offset",0)?:0;ruleMeasure=guide?.optString("suggestedMeasure","netDebit")?:"netDebit";includeComparatives=false
                             if(guide?.optBoolean("allCodesAvailable")==true){
                                 val candidates=guide.optJSONArray("candidateCodes")
                                 ruleValue=(0 until (candidates?.length()?:0)).mapNotNull{candidates?.optString(it)}.joinToString(", ")
@@ -263,6 +263,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
             var proof by remember{mutableStateOf("")}
             var openingReason by remember{mutableStateOf("")}
             var verified by remember{mutableStateOf(false)}
+            var openingExcluded by remember{mutableStateOf(false)}
             val year=page.getJSONObject("exerciseCalendar").getInt("year")
             AlertDialog(onDismissRequest={balanceDialog=false},title={Text("Rapprochement de balance")},text={
                 Column(Modifier.heightIn(max=460.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -285,6 +286,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                     OutlinedTextField(bucket1,{bucket1=it},label={Text("Échéances à un an au plus")},modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
                     OutlinedTextField(bucket2,{bucket2=it},label={Text("Plus d’un an à deux ans")},modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
                     OutlinedTextField(bucket3,{bucket3=it},label={Text("Plus de deux ans")},modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                    Row{Checkbox(checked=openingExcluded,onCheckedChange={openingExcluded=it});Text("J’ai vérifié que les soldes d’ouverture ne sont pas déjà inclus dans les mouvements annuels NAXA+.",Modifier.padding(top=8.dp))}
                     Row{Checkbox(checked=verified,onCheckedChange={verified=it});Text("J’ai vérifié les libellés, les pièces, les unités et le périmètre des comptes.",Modifier.padding(top=8.dp))}
                 }
             },confirmButton={TextButton(onClick={
@@ -294,10 +296,10 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 else{
                     lines.forEach{v->accounts.put(JSONObject().put("code",v[0]).put("openingDebit",v[1]).put("openingCredit",v[2]).put("closingDebit",v[3]).put("closingCredit",v[4]))}
                     val item=JSONObject().put("row",row).put("labelKey",label).put("bindingEvidence",binding).put("documentReference",proof).put("accounts",accounts).put("previousBalance",previous).put("openingReconciliation",openingReason).put("maturities",org.json.JSONArray(listOf(bucket1,bucket2,bucket3)))
-                    val packet=JSONObject().put("year",year).put("confirmed",true).put("rows",org.json.JSONArray().put(item))
+                    val packet=JSONObject().put("year",year).put("confirmed",true).put("openingExcludedFromMovements",openingExcluded).put("rows",org.json.JSONArray().put(item))
                     balanceDialog=false;runAction("import_balance",page.getJSONObject("model"),JSONObject().put("balance",packet))
                 }
-            },enabled=verified&&row.isNotBlank()&&label.isNotBlank()&&binding.isNotBlank()&&proof.isNotBlank()&&accountLines.isNotBlank()&&listOf(previous,bucket1,bucket2,bucket3).all{it.isNotBlank()}){Text("Rapprocher et enregistrer")}},dismissButton={TextButton(onClick={balanceDialog=false}){Text("Annuler")}})
+            },enabled=verified&&openingExcluded&&row.isNotBlank()&&label.isNotBlank()&&binding.isNotBlank()&&proof.isNotBlank()&&accountLines.isNotBlank()&&listOf(previous,bucket1,bucket2,bucket3).all{it.isNotBlank()}){Text("Rapprocher et enregistrer")}},dismissButton={TextButton(onClick={balanceDialog=false}){Text("Annuler")}})
         }
     }
     if(confirmation)AlertDialog(onDismissRequest={confirmation=false},title={Text("Confirmer la relecture ?")},text={Text("Cette validation porte uniquement sur la rubrique locale. Elle ne soumet aucune déclaration et ne certifie pas sa conformité.")},confirmButton={TextButton(onClick={confirmation=false;loaded?.getJSONObject("model")?.let{runAction("review_page",it)}}){Text("Confirmer")}},dismissButton={TextButton(onClick={confirmation=false}){Text("Annuler")}})

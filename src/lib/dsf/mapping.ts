@@ -7,7 +7,8 @@ const evidence="DGI, annexe système normal, note 22 p.59 et détail compte 60 p
 const purchases:Record<string,readonly string[]>={
  achatsDansLaRegion:["6011"],achatsHorsRegions:["6012"],achatsGroupe:["6013","6014"],
  matieresConsommable:["6041"],matieresCombustibles:["6042"],produitsEntretien:["6043"],fournitureAtelier:["6044"],
- eau:["6051"],electricite:["6052"],autresEnergies:["6053"],fournituredentretien:["6054"],fournituresDeBureau:["6055"],petitMaterielEtOutillage:["6056"],achatsEtudesPrestations:["6057"]
+ eau:["6051"],electricite:["6052"],autresEnergies:["6053"],fournituredentretien:["6054"],fournituresDeBureau:["6055"],petitMaterielEtOutillage:["6056"],achatsEtudesPrestations:["6057"],
+ achatsEmballage:["608"],fraisSurAchats:["6015","6045","6085"],remiseRabaisRemisesEtRistournes:["6019","6029","6049","6059","6089"]
 };
 export function dsfMappingInventory(type:string){
  const expected=type==="dsf"?pageCodes.dsf:type==="dsfstp"?pageCodes.dsfstp:[];
@@ -51,7 +52,7 @@ export function dsfMappingGuide(model:DsfModel,available:readonly string[]){
  return model.fields.map(f=>{
   const root=f.path.split(".")[0],suffix=f.path.split(".")[1];
   const codes=dsfMovementAllowed(model,f.path)?purchases[root]:undefined;
-  if(codes)return {path:f.path,sourceKind:"syscohada_candidate",label:"Correspondance achats à confirmer",candidateCodes:[...codes],availableCodes:codes.filter(c=>available.includes(c)),allCodesAvailable:codes.every(c=>available.includes(c)),offset:suffix==="anneeN"?0:1,reference:evidence};
+  if(codes)return {path:f.path,sourceKind:"syscohada_candidate",label:"Correspondance achats à confirmer",candidateCodes:[...codes],availableCodes:codes.filter(c=>available.includes(c)),allCodesAvailable:codes.every(c=>available.includes(c)),offset:suffix==="anneeN"?0:1,suggestedMeasure:root==="remiseRabaisRemisesEtRistournes"?"netCredit":"netDebit",reference:evidence};
   if(f.path==="exerciceClos"||f.path==="dureeMois")return {path:f.path,sourceKind:"calendar",label:"Calendrier comptable"};
   if(f.path==="desigEntite"||f.path==="numerodIdent")return {path:f.path,sourceKind:"identity",label:"Identité fiscale vérifiée par le contribuable"};
   const documentary=f.kind==="number"?dsfDocumentarySource(model,f.path):null;

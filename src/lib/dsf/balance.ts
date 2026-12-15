@@ -29,7 +29,7 @@ function fields(model:DsfModel,row:string){
 }
 export function dsfBalanceImport(model:DsfModel,pharmacy:string,year:number,snapshot:unknown,input:unknown,existing:Record<string,string|number>,trace:unknown){
  const s=record(snapshot),src=record(input);
- if(!src||src.year!==year||src.confirmed!==true||!Array.isArray(src.rows)||src.rows.length<1||src.rows.length>13)throw fail();
+ if(!src||src.year!==year||src.confirmed!==true||src.openingExcludedFromMovements!==true||!Array.isArray(src.rows)||src.rows.length<1||src.rows.length>13)throw fail();
  if(!s||s.pharmacy!==pharmacy||s.year!==year||s.kind!=="annual_ledger_movements_not_opening_balances"||!Array.isArray(s.years))throw fail("DSF_BALANCE_SOURCE_UNAVAILABLE");
  const y=record(s.years.find(raw=>record(raw)?.year===year));
  if(!y||record(y.exerciseCalendar)?.calendarVerified!==true||record(y.exerciseCalendar)?.periodsClosed!==true||y.pendingEvents!==0||typeof y.entryCount!=="number"||y.entryCount<=0||!Array.isArray(y.accounts))throw fail("DSF_BALANCE_SOURCE_UNAVAILABLE");
@@ -81,9 +81,14 @@ export function dsfBalanceImport(model:DsfModel,pharmacy:string,year:number,snap
  return {values,trace:out};
 }
 export function dsfRetainBalanceTrace(current:Record<string,unknown>,previous:unknown){
- const old=record(previous)??{},out={...current};
- for(const [path,raw] of Object.entries(current)){
-  const a=record(raw),b=record(old[path]);if(a&&b&&record(b.balanceEvidence)&&a.value===b.value&&a.documentReference===b.documentReference)out[path]={...a,balanceEvidence:b.balanceEvidence};
+ const old=record(previous)??{},out={...current},groups=new Map<string,string[]>();
+ for(const [path,raw] of Object.entries(old)){
+  const b=record(record(raw)?.balanceEvidence);
+  if(b&&typeof b.row==="string"){const group=groups.get(b.row)??[];group.push(path);groups.set(b.row,group)}
+ }
+ for(const group of groups.values()){
+  if(group.length!==5||!group.every(path=>{const a=record(current[path]),b=record(old[path]);return !!a&&!!b&&a.value===b.value&&a.documentReference===b.documentReference}))continue;
+  for(const path of group){const a=record(current[path])!,b=record(old[path])!;out[path]={...a,balanceEvidence:b.balanceEvidence}}
  }
  return out;
 }

@@ -1,4 +1,10 @@
 
+### Consolidation du même lot
+- Six champs candidats supplémentaires note 22 (N/N−1) : emballages 608 ; frais sur achats 6015/6045/6085 ; remises/rabais/ristournes 6019/6029/6049/6059/6089. Codes présents dans le tableau imprimé C1/NOTE 17, détail compte 60 (PDF DGI p.37 / imprimée 32), libellés présents note 22 (PDF p.64 / imprimée 59). Total 34 candidats sur 17 lignes, pas 34 mappings officiels. Mesure net crédit proposée pour les RRR, unité/signe fiscal à confirmer par le comptable ; aucune application automatique. 
+- Import balance : confirmation supplémentaire indispensable de non-inclusion des à-nouveaux dans les mouvements annuels ; si déjà inclus ou indéterminés, rapprochement refusé, conserver parcours documentaire. Préservation de la preuve structurée par groupe complet de cinq valeurs seulement : toute modification d'une valeur ou de sa référence retire l'attestation de rapprochement structurée du groupe dans la nouvelle révision (historique inchangé). Tests contradictoires correspondants.
+- Commit intermédiaire 478ce3df créé sur la PR #118, puis ce lot de consolidation. Campagnes du dernier SHA à constater. Aucune certification d'exhaustivité ni migration/production.
+
+
 ## DSF — rapprochement opérationnel des balances auxiliaires et des échéances
 
 - Candidat b418b386 : Quality 49653070908 SUCCESS, Android natif 49653070783 SUCCESS, Support Replay 49653070860 SUCCESS. Alpha 49653070773 FAILURE : account-recovery 152930880539 puis agrégateur 152936332829 ; hors DSF, cause précise à auditer séparément.
