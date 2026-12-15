@@ -1,0 +1,93 @@
+{
+	"desigEntite": "sample_value",
+	"numerodIdent": "sample_value",
+	"r10": {
+		"c10": "sample_value",
+		"c11": "sample_value",
+		"c12": "sample_value",
+		"c13": "sample_value",
+		"c14": "sample_value",
+		"c15": "sample_value",
+		"c16": "sample_value",
+		"c17": "sample_value"
+	},
+	"r11": {
+		"c10": "sample_value",
+		"c11": "sample_value",
+		"c12": "sample_value",
+		"c13": "sample_value",
+		"c14": "sample_value",
+		"c15": "sample_value",
+		"c16": "sample_value",
+		"c17": "sample_value"
+	},
+	"r11a": {
+		"c10": "sample_value",
+		"c11": "sample_value",
+		"c12": "sample_value",
+		"c13": "sample_value",
+		"c14": "sample_value",
+		"c15": "sample_value",
+		"c16": "sample_value",
+		"c17": "sample_value"
+	},
+	"r11b": {
+		"c10": "sample_value",
+		"c11": "sample_value",
+		"c12": "sample_value",
+		"c13": "sample_value",
+		"c14": "sample_value",
+		"c15": "sample_value",
+		"c16": "sample_value",
+		"c17": "sample_value"
+	},
+	"r12": {
+		"c10": "sample_value",
+		"c11": "sample_value",
+		"c12": "sample_value",
+		"c13": "sample_value",
+		"c14": "sample_value",
+		"c15": "sample_value",
+		"c16": "sample_value",
+		"c17": "sample_value"
+	},
+	"r13": {
+		"c10": "sample_value",
+		"c11": "sample_value",
+		"c12": "sample_value",
+		"c13": "sample_value",
+		"c14": "sample_value",
+		"c15": "sample_value",
+		"c16": "sample_value",
+		"c17": "sample_value"
+	},
+	"r14": {
+		"c10": "sample_value",
+		"c11": "sample_value",
+		"c12": "sample_value",
+		"c13": "sample_value",
+		"c14": "sample_value",
+		"c15": "sample_value",
+		"c16": "sample_value",
+		"c17": "sample_value"
+	},
+	"r15": {
+		"c10": "sample_value",
+		"c11": "sample_value",
+		"c12": "sample_value",
+		"c13": "sample_value",
+		"c14": "sample_value",
+		"c15": "sample_value",
+		"c16": "sample_value",
+		"c17": "sample_value"
+	},
+	"r16": {
+		"c11": "sample_value",
+		"c12": "sample_value",
+		"c13": "sample_value",
+		"c14": "sample_value",
+		"c15": "sample_value",
+		"c16": "sample_value",
+		"c17": "sample_value"
+	}
+}
