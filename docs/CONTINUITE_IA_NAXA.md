@@ -1,5 +1,11 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF DGI : dossier autonome de collecte et reprise
+
+- Mandat propriétaire : stocker toutes les informations nécessaires à une reprise sans historique conversationnel. Point d'entrée [docs/DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md), trois JSON de démonstration sous docs/dsf-dgi/fixtures. Sources : tutoriel DGI 4 pages, guide 2019 Maathis transmis, captures portail DGI et fichiers JSON inspectés. Aucune donnée fiscale personnelle ni identifiant réel commité.
+- 7/8 familles documentées : LOGIN, création, suppression, GET global/année/type, manipulation pages par année/type. Soumission, mode By Id, DSF commerciale applicable, schémas records et HTTPS encore inconnus. Page de garde OBNL NORMAL PDA 2025 : 19 champs, numIdentFiscal obligatoire dans cet exemple, ne pas utiliser comme DSF officine. Le dossier contient contrats, erreurs, exemples, cartographie, sécurité, critères et ordre de reprise.
+- Documentation uniquement ; connecteur non implémenté, aucune soumission, aucun appel DGI réel ni secret nouveau. DSF distincte de la facturation agréée retirée ; aucun changement de périmètre DRIVE ni de Production. Poursuivre collecte depuis ce dossier, pas depuis la conversation.
+
 ## 15/12/2026 — BULK 02 : alignement DRIVE-05 sur la limite métier réellement existante
 
 - Contradiction objectivée : src/app/centre-examens/actions.ts uploadExamResultFile autorise 10*1024*1024 octets et la migration 20261111065609_exam_center_erp_foundation.sql impose 10485760 octets tant pour exam_result_files.size_bytes que pour le bucket privé exam-results. DRIVE-05 n'acceptait que 6 Mio. Cette différence relève d'une correction du contrat existant, pas d'une extension du métier.

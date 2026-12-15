@@ -1,0 +1,138 @@
+# NAXA+ — DSF DGI Cameroun : contrat API et continuité autonome
+
+Date de consolidation : 15 décembre 2026. Dépôt audreymendomo23-netizen/NAXA ; branche work/naxa-fiscal-drive-closure-20261215 ; PR brouillon #118. Point d'entrée obligatoire de reprise du chantier DSF : ce document et les fixtures du dossier dsf-dgi/fixtures suffisent à reprendre les informations collectées, sans conversation antérieure ni accès aux captures originales. Ce document est un registre vivant, pas une preuve de connexion ni de conformité officielle.
+
+## 1. Mandat, périmètre et non-régression
+
+- Un seul connecteur DSF mutualisé dans NAXA+, configurable séparément par chaque officine/contribuable. Android natif uniquement pour l'interface ; appels DGI depuis le backend existant, jamais directement depuis un APK contenant des secrets.
+- Promouvoir la réutilisation des modules existants : dossier fiscal, caisse, stock, achats, comptabilité, rapports, documents et sauvegarde institutionnelle. Ne pas reconstruire ces socles ; auditer leurs champs et leur complétude avant toute correspondance.
+- DSF = Déclaration statistique et fiscale de l'entreprise par exercice. Ne pas confondre la télédéclaration avec l'émission/certification de chaque facture de vente. La connexion au dispositif de facturation électronique agréée DGI et son homologation restent hors périmètre actuel selon la décision propriétaire du 15/12/2026. Facturation ordinaire, reçus, comptabilité et paramètres fiscaux conservés. Aucun clic fiscal additionnel à la caisse.
+- La collecte DSF est documentée ici comme chantier distinct ; aucune activation, migration réelle, homologation, déclaration soumise, écriture DGI ou modification Production n'est autorisée par cette seule collecte. Aucun impact sur les critères DRIVE déjà retenus. Pas de dépendance DSF imposée à l'encaissement, à DRIVE ni à la livraison actuelle de NAXA+.
+- Pas d'élargissement à CNPS, autres déclarations, taxation en temps réel ou autres applications de NAXA Family.
+
+## 2. Sources réellement fournies et hiérarchie
+
+A. PDF « Tutoriel de télédéclaration de la DSF (1).pdf », 4 pages, émanant du MINFI/DGI ; exemples 2022 et tableau DSF 2021. P.2 : trois modes (saisie, Excel DGI, API), profil société, pièces ; p.3 : configuration API, huit familles d'opérations, jeton temporaire, avis d'imposition ; p.4 : téléversement Excel, compléments, pièces jointes, accusé de réception et production PDF. Le guide renvoie à www.impots.cm. Il ne donne pas tous les contrats JSON détaillés.
+B. Texte Maathis transmis par le propriétaire : guide DGI du 10/09/2019, fiche annoncée mise à jour le 10/09/2026 ; tableau historique DSF 2018. URL fournie : https://app.maathis.com/droit/cameroun/autre/processus-teledeclaration-dsf-ligne-guide-pratique-lattention-contribuables-dgi. Confirme trois modes, huit familles, paramètres et pièces. La date de mise à jour de la fiche ne prouve pas celle des contrats DGI. Liens historiques cités : www.teledeclaration-dgi.cm ; http://www.impots.cm/index.php/fr/actualites/les-nouveaux-formats-de-declaration-de-statistique-fiscal-dsf. Ne pas considérer ces liens historiques comme tests de disponibilité.
+C. Captures du portail DGI fournies le 15/12/2026 : 1050322.jpeg (LOGIN), 1050324.jpeg (govin.dgi.cm/help, Configuration API, diagramme), Screenshot_20261215-094351.jpg (ADD DECLARATION), -094409.jpg (DELETE), -094415.jpg (GET ALL), -094420.jpg et -094432.jpg (GET ALL IN PARTICULAR YEAR, doublon documentaire), -094503.jpg (GET PARTICULAR IN PARTICULAR YEAR), -094950.jpg et -094958.jpg (PAGE DE GARDE, OBNL NORMAL PDA 2025, début/fin). Documentation liée depuis https://govin.dgi.cm/help. Les chemins exacts de toutes les pages de documentation ne sont pas entièrement visibles dans la barre d'adresse ; ne pas les inventer.
+D. Trois fichiers JSON téléchargés par le propriétaire, ouverts et vérifiés : login.json (2 clés, test/test), deleteDeclaration.json (1 clé id, exemple), etatsFinanciers.json (19 clés, données de démonstration). Copies textuelles dans [fixtures](dsf-dgi/fixtures/). Le dernier est renommé pour éviter toute confusion de régime ; contenu conservé. Aucune donnée réelle, identifiant de contribuable visible dans le bandeau, jeton, mot de passe réel ou capture de session authentifiée n'est commité. Les PDF et captures ne sont pas copiés ici ; leurs éléments techniques utiles sont transcrits ci-dessous.
+
+## 3. Inventaire des opérations (7/8 familles documentées, pas 87,5 % de développement)
+
+Origine affichée dans la documentation : http://tasserver.dgi.cm ; préfixe /api/v1. **HTTP non autorisé pour les identifiants, jetons ou données réelles.** HTTPS et certificat valide, absence de redirection vers HTTP, compatibilité backend Workers : NON VÉRIFIÉS. Aucun appel DGI réel effectué pendant cette collecte. Vérifier en lecture seule sans secrets avant intégration ; ne pas désactiver TLS ni contourner un certificat invalide. Les routes ci-dessous sont des contrats documentés, non des tests d'exécution.
+
+| ID | Méthode | Route relative | Paramètres / corps | État |
+|---|---|---|---|---|
+| DSF-API-01 | POST | /auth | JSON username, password | Documenté |
+| DSF-API-02 | POST | /process/:declaration_year/:declaration_type | Année et type dans URL ; pas de corps documenté | Documenté |
+| DSF-API-03 | DELETE | /process | JSON id | Documenté |
+| DSF-API-04 | GET | /process | Aucun corps | Documenté |
+| DSF-API-05 | GET | /process/:declaration_year | Année | Documenté |
+| DSF-API-06 | GET | /process/:declaration_year/:declaration_type | Année et type | Documenté |
+| DSF-API-07 | PUT / PATCH / DELETE | /process/:declaration_year/:declaration_type/:declaration_page | Corps propre à la page pour PUT/PATCH ; aucun corps pour DELETE | Documenté pour mode année/type ; mode By Id à récupérer |
+| DSF-API-08 | Inconnue | Inconnue | Soumission définitive | À collecter |
+
+### 3.1 Authentification (LOGIN)
+
+Content-Type: application/json. Corps exact de démonstration dans fixtures/login.json :
+```json
+{"username":"test","password":"test"}
+```
+Réponse illustrative : {"token":"xxx.yyy.zzz","statusCode":200}. Le jeton JWT est temporaire, durée non précisée ; en-tête Authorization: Bearer <token> à chaque appel ultérieur. Exemple d'erreur : action LOGIN, errorCode 401, message UNAUTHORIZED. Le mot de passe API dédié est différent de celui de connexion au portail, selon govin.dgi.cm/help. Ne jamais enregistrer les identifiants de démonstration comme valeurs par défaut utilisables ni demander un mot de passe fiscal dans une conversation.
+
+### 3.2 Création (ADD DECLARATION)
+
+POST /process/:declaration_year/:declaration_type. Exemple documentaire /process/2019/dsf. Types listés dans la capture : dsf, dsfBanque, dsfAssurance. Cette liste n'établit pas tous les types 2025/2026 ni leur applicabilité à une officine ; le type obnlpda apparaît dans un exemple de page distinct. Réponse : {"id":"<identifiant retourné>","action":"CREATE_DECLARATION","status":"OK"}. Erreurs : 409 RESOURCE_ALREADY_EXISTS_CONFLICT (même type et même année) ; 415 UNSUPPORTED_DECLARATION_TYPE. Ne pas recréer aveuglément après 409 ou résultat réseau ambigu ; consulter puis réconcilier l'existant dans le même compte fiscal, sans écraser.
+
+### 3.3 Suppression (DELETE DECLARATION)
+
+DELETE /process, Authorization Bearer et Content-Type application/json. Corps {"id":"5bf289ac336b3a050810692b"} : identifiant fictif d'exemple fourni (fixture). Réponse {"action":"DELETE_PROCESS","status":"OK"}. Erreur 404 RESOURCE_NOT_FOUND. Limiter à un brouillon appartenant à l'officine, après confirmation explicite et vérification de statut ; jamais une déclaration soumise. Pas d'effacement de l'historique comptable ou de preuve locale.
+
+### 3.4 Consultations (GET ALL, GET ALL IN PARTICULAR YEAR, GET PARTICULAR IN PARTICULAR YEAR)
+
+GET /process ; GET /process/2019 ; GET /process/2019/dsf (exemples de la documentation, pas année codée en dur). Les trois montrent {"total":6,"records":[{},{},{},{},{},{}]}. Les objets records ne sont pas détaillés : ne pas inventer leurs champs d'identifiant, statut, pagination ou année. Authorization Bearer ; Content-Type application/json. Le filtrage de la troisième opération porte sur l'année et le type, pas nécessairement sur un ID unique.
+
+### 3.5 Manipulation des pages (PUT, PATCH, DELETE)
+
+La capture affiche deux onglets By Type/Year et By Id. Seul By Type/Year a été fourni ; exemple exact /process/2019/obnlpda/etatsFinanciers. Le chemin By Id reste inconnu. PUT remplace toutes les données existantes ; PATCH met à jour/crée les champs indiqués sans effacer les autres ; DELETE efface toutes les données de cette page sans corps. Pour une édition ordinaire, privilégier PATCH après contrôle du statut brouillon et comparaison des données ; PUT/DELETE ne doivent pas être automatisés aveuglément. Headers Authorization: Bearer <token> et Content-Type: application/json.
+Réponse PUT/PATCH : action ADD_PAGE_DATA ou UPDATE_PAGE_DATA, status OK ; DELETE : action DELETE_PAGE, status OK.
+Erreurs documentées :
+- 404 DECLARATION_PAGE_NOT_FOUND : page absente ;
+- 404 DECLARATION_NOT_FOUND : déclaration demandée absente ;
+- 404 DECLARATION_TYPE_NOT_FOUND : type absent ;
+- 415 UNSUPPORTED_FIELDS : field1, field2,... (PUT/PATCH).
+Ne pas générer de champs supplémentaires ni utiliser le schéma d'une autre déclaration.
+
+### 3.6 Soumission
+
+Le diagramme du portail montre : début (année/type) -> ébauche (pages modifiables à répétition) -> soumission lorsque tous champs obligatoires renseignés -> soumis (non modifiable, visible dans historique) ; annulation possible au stade brouillon. Endpoint, méthode, corps, réponse et erreurs de la soumission NON FOURNIS. Ne pas les supposer. Ne pas appeler la soumission en production avant autorisation explicite du comptable et validation des prérequis.
+
+## 4. Modèles de pages récupérés : 1 exemple OBNL, zéro modèle officine validé
+
+Page de garde, DSF OBNL NORMAL – PDA 2025, declaration_page = etatsFinanciers. Exemple de route avec obnlpda. Ce formulaire pour organisme à but non lucratif n'est PAS le modèle commercial pharmacie par défaut. Récupérer DSF NORMAL / SMT selon régime et année applicable, et leurs codes exacts. Les données de l'exemple sont fictives, la date 2018-11-21 ne doit jamais servir de valeur par défaut.
+
+| Champ exact | Type exemple | Source candidate / prudence |
+|---|---|---|
+| republique | string | Métadonnée officielle du formulaire |
+| ministere | string | Métadonnée officielle du formulaire |
+| direction | string | Métadonnée officielle du formulaire |
+| centreDeDepot | string | Centre fiscal validé de l'officine |
+| exerClosLe | string | Date de clôture, format à confirmer |
+| denomSoc | string | Raison sociale validée |
+| siglUsuel | string | Sigle commercial validé |
+| addrComp | string | Adresse validée, sens exact à confirmer |
+| numIdentFiscal | string | NIU validé, seul champ explicitement obligatoire dans cet exemple |
+| ficDide | boolean | Fiche identification effectivement incluse |
+| bilan | boolean | Bilan effectivement inclus |
+| comptRes | boolean | Compte de résultat effectivement inclus |
+| tabDesFluxTreso | boolean | Flux de trésorerie effectivement inclus |
+| notAnnex | boolean | Notes annexes effectivement incluses |
+| nombreDePages | string | Décompte réel, format à confirmer |
+| nombreDexamplaire | string | Valeur exigée, format à confirmer |
+| dateDepot | string | Date réelle, ne pas anticiper une soumission |
+| nomDeAgent | string | Agent habilité réel, ne pas inventer |
+| signDeLagent | string | Signature authentique selon contrat, ne pas fabriquer |
+
+Les types ci-dessus sont uniquement ceux du JSON d'exemple. Correspondances candidates non implémentées et à valider par formulaire. Les cinq booléens true sont des valeurs de démonstration et non des déclarations de présence des annexes.
+Menu OBNL visible : page de garde, fiche R1, fiche R2, fiche R3, modèle emplois ressources, exécution budgétaire, réconciliation de trésorerie, bilan ; cette liste est partielle (menu tronqué). Ne pas confondre avec inventaire des pages de DSF normale.
+
+## 5. Ressources comptables, pièces et alternatives
+
+Le guide 2019 et le tutoriel 2022 citent saisie directe, téléversement Excel au format DGI et API. Conserver l'alternative Excel si l'API est indisponible : obtenir le modèle officiel en vigueur ; ne pas fabriquer un modèle présumé accepté. Préparer les pages depuis les données sources, compléter les champs obligatoires, vérifier et faire approuver avant soumission. Le guide mentionne attestation de visa, balances auxiliaires clients/fournisseurs, dépenses fiscales, prix de transfert, dématérialisation des titres, amortissements ; le tableau 2021 contient aussi des pièces propres à certains types (stocks, créances/dettes, journaux, etc.). Ne pas imposer toutes les annexes à toutes les officines sans vérifier formulaire, régime, exercice et règles actuelles. Les guides décrivent récupération de l'accusé de réception, export PDF (tutoriel) ou Excel (guide 2019), solde DSF et avis d'imposition depuis le portail. Aucun endpoint API de pièces jointes, PDF, accusé, solde ou paiement n'a été fourni ; ne pas les présumer. Archivage institutionnel des originaux effectivement obtenus, avec accès contrôlé et empreinte ; pas de Drive individuel salarié. Un accusé de réception DSF ne certifie pas les factures unitaires.
+
+## 6. Architecture de reprise et contrôles à appliquer (proposition, non implémentée)
+
+- Accès : promoteur paramètre et autorise l'officine ; comptable habilité prépare et valide ; soumission explicite par acteur autorisé, à confirmer selon délégation. Caisse/stock/support sans accès aux secrets ou action fiscale. Vérifier au serveur JWT NAXA+, rôle, établissement et portée à chaque opération ; refuser changement de compte, accès inter-officine et token d'une autre officine.
+- Identité API par contribuable, association NIU / officine validée (attention multisite et même contribuable, ne pas supposer un NIU distinct par site). Secrets chiffrés au repos côté serveur, clé hors base, jamais en logs, GitHub, APK ou notifications. JWT DGI à durée courte côté serveur, pas partagé entre locataires ; expiration et révocation gérées. Configuration désactivée par défaut. HTTPS strict, origine DGI fixe après vérification ; aucune URL arbitraire fournie par utilisateur.
+- Préparation de la DSF séparée de la vente : rapprochement comptable, sources versionnées, données inconnues signalées, aucune invention de NIU, taux, signature, chiffre d'affaires ou valeur fiscale ; ne pas convertir des inconnues en zéros. Respect des modèles par type/année. Prévisualisation, validation humaine et gel d'une version avant envoi ; si état réseau ambigu, réconciliation via GET avant nouvelle mutation.
+- Journal d'audit local sans données sensibles (acteur, officine, type/année, action, référence, statut et empreinte) ; état brouillon/soumis distinct de toute certification. Après soumission confirmée, lecture seule. Récupération de documents uniquement par mécanismes documentés et autorisés.
+- Test d'abord sur fixtures synthétiques et transport simulé, jamais avec les déclarations réelles du propriétaire. Vérifier 200/401/404/409/415, expiration, TLS, confusion de type/année, droits et isolation multi-officines, PATCH conservateur, PUT/DELETE bloqués hors brouillon, double clic/timeout et relecture, champs manquants, soumission verrouillée. Pas de test réel d'écriture ou de soumission sans mandat spécifique.
+
+## 7. Cartographie NAXA+ connue et points à auditer avant développement
+
+Ces chemins existent sur la branche actuelle, mais aucun n'est encore un connecteur DSF :
+- android/app/src/main/java/cm/naxa/app/NaxaFiscalDashboard.kt : tableau fiscal administratif promoteur/comptable, pas émission DGI.
+- src/app/api/v1/fiscal/dossier/route.ts : métadonnées administratives en lecture seule ; rôle promoteur/comptable et portée établissement contrôlés ; ne fournit pas la valeur NIU ni l'original à ce stade.
+- src/lib/fiscal/engine.ts : calcul de brouillons, règles validées, OCR candidats, résumé des preuves ; numberAssigned=false, dgiCertified=false.
+- supabase/qualification/naxa_fiscal_draft_registry.sql : laboratoire registre brouillons, refuse invoiceNumber/dgiAcknowledgement ; ne pas modifier pour simuler une DSF officielle.
+- docs/FISCALITE_CONFORMITE_360.md, docs/CAHIER_DES_CHARGES_COMPTE_COMPTABLE.md, docs/CAHIER_DES_CHARGES_CAISSE_CAISSIERE.md : reprendre exigences et inventaire réel des journaux, balance, bilan, résultats, stocks, fournisseurs, clients, immobilisations et trésorerie.
+- docs/runbooks/NAXA_DRIVE_SCOPE_AND_RESTORE.md : séparation sauvegarde personnelle/institutionnelle ; conserver les restrictions actuelles et la décision de retrait des factures agréées indisponibles.
+- docs/CONTINUITE_IA_NAXA.md : état CI/PR et décisions générales ; ne pas relancer les travaux verts. Candidat précédent de DRIVE-05 ef86fb3e2840cb17afd805150962215e426fdc5e, qualification distincte du présent document.
+
+## 8. Checkpoint de reprise à l'aveugle
+
+| Point | État documentaire / technique |
+|---|---|
+| Faisabilité conceptuelle par contribuable | Documentée |
+| 7 familles d'appels sur 8 | Routes/méthodes récupérées, pas testées |
+| 3 fixtures JSON | Conservées |
+| Mode By Id de manipulation de page | Manquant |
+| DSF normale/SMT officine, modèles JSON, champs obligatoires, types annuels | Manquants |
+| Soumission définitive | Documentation manquante |
+| Schéma réel des records GET, token TTL | Non précisés |
+| HTTPS/TLS et fonctionnement actuel de l'API | Non vérifiés |
+| Accusé, PDF, pièces, solde via API | Non documentés |
+| Mapping comptable exact et droits/validation | À auditer |
+| Connecteur DSF dans NAXA+ | Non implémenté / non activé |
+
+Ordre de reprise : (1) compléter en priorité la capture « Soumettre une déclaration », (2) récupérer les modèles JSON du type commercial applicable et l'onglet By Id, (3) vérifier HTTPS sans secret et contrat actuel, (4) auditer le mapping réel comptable et établir une matrice exhaustive champ/source/règle, (5) implémenter le connecteur désactivé par défaut puis qualifier en laboratoire après validation du périmètre de développement, (6) recette réelle contrôlée uniquement avec autorisation et données appropriées. Ne pas recommencer la collecte des six opérations déjà documentées. À chaque apport, ajouter provenance, code exact de page/type, champs, types, obligatoire, exemples, erreurs, tests et inconnues ; préserver les versions antérieures. Aucune déclaration réelle soumise à ce jour dans ce chantier.
