@@ -1,5 +1,12 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF DGI : checkpoint R2 et synchronisation documentaire
+
+- Reprise exclusive NAXA+ sur work/naxa-fiscal-drive-closure-20261215, PR brouillon #118 ; aucun changement applicatif ni autre chantier rouvert. R2 (fiche-r2, OBNL NORMAL PDA 2025) : six captures et JSON original, fixture 2f66f987, contrat 89ecbe0a. 22 clés racine, 44 valeurs terminales, 43 chemins obligatoires ; piece hors liste obligatoire. Deux modes d'adressage et trois méthodes documentés, erreurs 404/415 conservées. Les pourcentages val1–val6 sont numériques dans l'exemple ; diverse et total sont des chaînes. R1 et R2 originaux relus et cohérents avec les fixtures.
+- Registre cumulatif : 5 fixtures (2 opérations générales + 3 pages) ; garde 19/1, R1 49/31, R2 44/43, total 112 champs terminaux et 75 obligatoires. 7/8 familles principales identifiées ; DSF-API-07 partielle, DSF-API-08 inconnue ; ne pas confondre collecte avec développement ou validation en service. Aucun modèle commercial officine validé. Aucun appel DGI, secret, migration, fusion, déploiement ou modification caisse/DRIVE.
+- Point d'entrée autonome [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md) et [fixtures](dsf-dgi/fixtures/). Prochaine collecte : fiche R3, puis modèle emplois ressources, exécution budgétaire, réconciliation de trésorerie, bilan et autres pages du menu, autres sous-familles ; soumission et HTTPS restent à documenter/qualifier. Réutiliser le patrimoine fiscal/comptable existant après qualification du modèle applicable. Les entrées historiques ci-dessous sont conservées ; ce checkpoint les actualise.
+
+
 ## 15/12/2026 — DSF DGI : complément R1 et manipulation By Id
 
 - Reprise sur 4bab6418, branche fiscal-drive, PR #118. Capture R1 OBNL NORMAL PDA 2025 transcrite en 4e fixture : 31 clés racine, 49 valeurs terminales, 31 chemins obligatoires. Page de garde confirmée ; les deux modes année/type et identifiant de déclaration sont documentés pour la manipulation des pages. Voir [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md), commits 4eddb93b et e64b961b.
