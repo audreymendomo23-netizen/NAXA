@@ -15,7 +15,7 @@ internal object NaxaBackupPrescription {
         return parts
     }
     private fun check(bytes:ByteArray,mime:String,max:Int) {
-        require(max in MAX..(6*1024*1024))
+        require(max in MAX..NaxaBackupExamFile.MAX)
         require(bytes.size in 12..max)
         when(mime){
             "application/pdf"->{
@@ -32,7 +32,7 @@ internal object NaxaBackupPrescription {
         return JSONObject().put("prescription_id",id).put("mime",mime).put("size",bytes.size).put("sha256",sha(bytes)).put("data",Base64.getEncoder().encodeToString(bytes))
     }
     fun bytes(doc:JSONObject,max:Int=MAX):ByteArray {
-        require(max in MAX..(6*1024*1024))
+        require(max in MAX..NaxaBackupExamFile.MAX)
         require(doc.keys().asSequence().toSet()==setOf("prescription_id","mime","size","sha256","data"))
         require(isNaxaUuid(doc.getString("prescription_id")))
         val size=doc.getInt("size");require(size in 12..max)

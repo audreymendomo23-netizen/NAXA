@@ -45,7 +45,15 @@ class NativeAlphaNavigationTest {
         val scheduled=NaxaPendingBackupStore(context,owner,"scheduled")
         val otherStore=NaxaPendingBackupStore(context,other)
         try{
-            val archive=NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(org.json.JSONObject().put("id",owner),owner),"synthetic phrase 123")
+            // Exercise the actual 10 MiB published-exam ceiling through the durable encrypted queue.
+            val archive=run {
+                val pdf=ByteArray(NaxaBackupExamFile.MAX){32}
+                "%PDF-1.4\n".toByteArray().copyInto(pdf)
+                "%%EOF".toByteArray().copyInto(pdf,pdf.size-5)
+                val doc=NaxaBackupExamFile.pack(owner,owner,"application/pdf",pdf)
+                NaxaPersonalArchive.seal(NaxaPersonalArchive.snapshot(org.json.JSONObject().put("id",owner),owner,examFile=doc),"synthetic phrase 123")
+            }
+            require(archive.size>15_000_000 && archive.size<=NaxaPersonalArchive.MAX_ENVELOPE_BYTES)
             val upload=NaxaPendingUpload("fixture-account","fixture-folder","fixture-file","NAXA+-fixture.naxabackup",archive)
             manual.save(upload)
             val recovered=requireNotNull(NaxaPendingBackupStore(context,owner).load())

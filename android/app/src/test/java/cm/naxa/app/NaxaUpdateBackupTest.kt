@@ -83,7 +83,8 @@ class NaxaUpdateBackupTest {
         assertTrue(institutionLocalKey(owner,"pharmacy",owner).contains(owner))
         assertTrue(runCatching{institutionLocalKey(owner,"client",owner)}.isFailure)
     }
-    @Test fun examSixMiBBoundaryFitsExistingEncryptedEnvelopeAndPrescriptionsStayBounded(){
+    @Test fun examTenMiBBoundaryFitsEncryptedEnvelopeAndPrescriptionsStayBounded(){
+        assertEquals(10*1024*1024,NaxaBackupExamFile.MAX)
         val pdf=ByteArray(NaxaBackupExamFile.MAX){32}
         "%PDF-1.4\n".toByteArray().copyInto(pdf)
         "%%EOF".toByteArray().copyInto(pdf,pdf.size-5)
@@ -92,7 +93,9 @@ class NaxaUpdateBackupTest {
         val archive=NaxaPersonalArchive.snapshot(JSONObject().put("id",owner),owner,examFile=doc)
         val phrase="synthetic passphrase 123"
         val sealed=NaxaPersonalArchive.seal(archive,phrase)
-        assertTrue(sealed.size<=15000000)
+        assertTrue(sealed.size>15_000_000)
+        assertTrue(sealed.size<=NaxaPersonalArchive.MAX_ENVELOPE_BYTES)
+        assertTrue(((sealed.size+2)/3)*4<=NaxaPersonalArchive.MAX_QUEUE_BASE64_CHARS)
         val restored=NaxaPersonalArchive.verifyOwner(NaxaPersonalArchive.open(sealed,phrase),owner)
         assertArrayEquals(pdf,NaxaBackupExamFile.bytes(restored.getJSONObject("personal_exam_file")))
         val tooLarge=pdf.copyOf(pdf.size+1)

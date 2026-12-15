@@ -5,8 +5,8 @@ import org.json.JSONObject
 /** Strict client ownership, published state, private storage path and original bytes.
  * Reuse the existing bounded PDF/JPEG/PNG validator; never reconstruct a result. */
 internal object NaxaBackupExamFile {
-    // 6 MiB -> 8 MiB base64, within the 9 MiB plaintext and 15 MB envelope limits.
-    const val MAX=6*1024*1024
+    // Matches the exam-results bucket and exam_result_files size_bytes contract.
+    const val MAX=10*1024*1024
     fun authorize(file:JSONObject,result:JSONObject,fileId:String,owner:String):List<String>{
         require(isNaxaUuid(fileId)&&isNaxaUuid(owner))
         val center=file.getString("center_id");val resultId=file.getString("result_id")
@@ -29,9 +29,9 @@ internal object NaxaBackupExamFile {
     fun bytes(doc:JSONObject):ByteArray{
         require(doc.keys().asSequence().toSet()==setOf("file_id","result_id","mime","size","sha256","data"))
         require(isNaxaUuid(doc.getString("result_id")))
-        val copy=JSONObject(doc.toString())
-        copy.remove("result_id")
-        copy.put("prescription_id",copy.remove("file_id"))
+        val copy=JSONObject()
+        for(key in listOf("mime","size","sha256","data"))copy.put(key,doc.get(key))
+        copy.put("prescription_id",doc.getString("file_id"))
         return NaxaBackupPrescription.bytes(copy,MAX)
     }
 }
