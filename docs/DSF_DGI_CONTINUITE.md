@@ -29,7 +29,7 @@ Origine affichée dans la documentation : http://tasserver.dgi.cm ; préfixe /ap
 | DSF-API-04 | GET | /process | Aucun corps | Documenté |
 | DSF-API-05 | GET | /process/:declaration_year | Année | Documenté |
 | DSF-API-06 | GET | /process/:declaration_year/:declaration_type | Année et type | Documenté |
-| DSF-API-07 | PUT / PATCH / DELETE | /process/:declaration_year/:declaration_type/:declaration_page | Corps propre à la page pour PUT/PATCH ; aucun corps pour DELETE | Documenté pour mode année/type ; mode By Id à récupérer |
+| DSF-API-07 | PUT / PATCH / DELETE | /process/:declaration_year/:declaration_type/:declaration_page | Corps propre à la page pour PUT/PATCH ; aucun corps pour DELETE | Documenté pour mode année/type ; mode By Id documenté (voir §3.5) |
 | DSF-API-08 | Inconnue | Inconnue | Soumission définitive | À collecter |
 
 ### 3.1 Authentification (LOGIN)
@@ -54,7 +54,7 @@ GET /process ; GET /process/2019 ; GET /process/2019/dsf (exemples de la documen
 
 ### 3.5 Manipulation des pages (PUT, PATCH, DELETE)
 
-La capture affiche deux onglets By Type/Year et By Id. Seul By Type/Year a été fourni ; exemple exact /process/2019/obnlpda/etatsFinanciers. Le chemin By Id reste inconnu. PUT remplace toutes les données existantes ; PATCH met à jour/crée les champs indiqués sans effacer les autres ; DELETE efface toutes les données de cette page sans corps. Pour une édition ordinaire, privilégier PATCH après contrôle du statut brouillon et comparaison des données ; PUT/DELETE ne doivent pas être automatisés aveuglément. Headers Authorization: Bearer <token> et Content-Type: application/json.
+La capture affiche deux onglets By Type/Year et By Id. Les deux modes sont désormais documentés par captures du propriétaire : /process/:declaration_year/:declaration_type/:declaration_page et /process/:declaration_id/:declaration_page. Exemples année/type : /process/2019/obnlpda/etatsFinanciers et /process/2019/obnlpda/fiche-r1. Le mode By Id affiche http://1tasserver.dgi.cm/api/v1/process/:declaration_id/:declaration_page ; les exemples By Id montrent aussi devtest.revenuedev.org:3000. Ces hôtes divergents ne sont pas validés, ne pas les coder en dur ni y transmettre des données. L'identifiant est celui de la déclaration, pas le NIU. PUT remplace toutes les données existantes ; PATCH met à jour/crée les champs indiqués sans effacer les autres ; DELETE efface toutes les données de cette page sans corps. Pour une édition ordinaire, privilégier PATCH après contrôle du statut brouillon et comparaison des données ; PUT/DELETE ne doivent pas être automatisés aveuglément. Headers Authorization: Bearer <token> et Content-Type: application/json.
 Réponse PUT/PATCH : action ADD_PAGE_DATA ou UPDATE_PAGE_DATA, status OK ; DELETE : action DELETE_PAGE, status OK.
 Erreurs documentées :
 - 404 DECLARATION_PAGE_NOT_FOUND : page absente ;
@@ -67,7 +67,7 @@ Ne pas générer de champs supplémentaires ni utiliser le schéma d'une autre d
 
 Le diagramme du portail montre : début (année/type) -> ébauche (pages modifiables à répétition) -> soumission lorsque tous champs obligatoires renseignés -> soumis (non modifiable, visible dans historique) ; annulation possible au stade brouillon. Endpoint, méthode, corps, réponse et erreurs de la soumission NON FOURNIS. Ne pas les supposer. Ne pas appeler la soumission en production avant autorisation explicite du comptable et validation des prérequis.
 
-## 4. Modèles de pages récupérés : 1 exemple OBNL, zéro modèle officine validé
+## 4. Modèles de pages récupérés : 2 exemples OBNL, zéro modèle officine validé
 
 Page de garde, DSF OBNL NORMAL – PDA 2025, declaration_page = etatsFinanciers. Exemple de route avec obnlpda. Ce formulaire pour organisme à but non lucratif n'est PAS le modèle commercial pharmacie par défaut. Récupérer DSF NORMAL / SMT selon régime et année applicable, et leurs codes exacts. Les données de l'exemple sont fictives, la date 2018-11-21 ne doit jamais servir de valeur par défaut.
 
@@ -95,6 +95,26 @@ Page de garde, DSF OBNL NORMAL – PDA 2025, declaration_page = etatsFinanciers.
 
 Les types ci-dessus sont uniquement ceux du JSON d'exemple. Correspondances candidates non implémentées et à valider par formulaire. Les cinq booléens true sont des valeurs de démonstration et non des déclarations de présence des annexes.
 Menu OBNL visible : page de garde, fiche R1, fiche R2, fiche R3, modèle emplois ressources, exécution budgétaire, réconciliation de trésorerie, bilan ; cette liste est partielle (menu tronqué). Ne pas confondre avec inventaire des pages de DSF normale.
+
+### 4.1 Fiche R1 — OBNL NORMAL PDA 2025
+
+Source additionnelle propriétaire du 15/12/2026 : Screenshot_20261215-105402.jpg (By Type/Year, début JSON), -105411.jpg (fin JSON et champs obligatoires), -105415.jpg (réponses, erreurs, exemple), -105421.jpg (By Id et début JSON), -105430.jpg (fin JSON et champs obligatoires), -105434.jpg (réponses, erreurs, exemple By Id). Les captures -105255.jpg et -105306.jpg complètent le mode By Id pour etatsFinanciers ; -094950.jpg et -094958.jpg sont les captures de garde déjà inventoriées. URL de documentation visible partiellement govin.dgi.cm/apidoc/obnlpda/fic ; ne pas compléter par supposition.
+
+- Code exact de page : fiche-r1. Même contrat PUT/PATCH/DELETE, mêmes en-têtes et réponses/erreurs que §3.5.
+- Fixture [fiche-r1.obnlpda.json](dsf-dgi/fixtures/fiche-r1.obnlpda.json), transcription manuelle de l'exemple visible, 31 clés racine, 49 valeurs terminales dont 31 chemins déclarés obligatoires. Ce n'est pas le téléchargement JSON d'origine ni un schéma exhaustif de validation côté DGI. Préserver les accents, espaces, casse et orthographe atypique (Siège social, numIdentFisc distinct de numIdentFiscal, numbero, nrepetoire, visaDexept).
+- Types observés : numDeTel nombre (1234), non et oui booléens (tous deux true dans l'exemple, ne pas en déduire une règle métier), dates exerClos et dateArreteEffectifComptes chaînes ISO illustratives, autres valeurs terminales chaînes. Les dates et sample_value ne sont pas des valeurs par défaut. Les huit lignes bancaires figurent toutes dans Mandatory Fields ; comportement si moins de huit comptes, champs vides/null et règles de validation inconnus. Ne jamais inventer de compte ni de valeur factice en production.
+
+| Groupe | Chemins obligatoires exacts | Nombre |
+|---|---|---:|
+| Exercice | exerComptable:du, exerComptable:au | 2 |
+| Immatriculation | zd_1:greffe, zd_1:nregistre, zd_1:nrepetoire | 3 |
+| Références | ze_1:nCaisseSoc, ze_1:nCodeImport, ze_1:codActivPrincip | 3 |
+| Groupe zf | zf_row:zf_1, zf_row:zf_2 | 2 |
+| Coordonnées | zg_row:numDeTel, zg_row:email, zg_row:code, zg_row:bp, zg_row:ville | 5 |
+| Banque | r1b:banque, r1b:numbero, r2b:banque, r2b:numbero, r3b:banque, r3b:numbero, r4b:banque, r4b:numbero, r5b:banque, r5b:numbero, r6b:banque, r6b:numbero, r7b:banque, r7b:numbero, r8b:banque, r8b:numbero | 16 |
+| Total | | 31 |
+
+Mapping candidat non implémenté : identité et adresse depuis dossier fiscal validé ; exercice depuis clôture comptable ; coordonnées depuis fiche établissement ; références d'immatriculation et activité depuis pièces vérifiées ; banques depuis référentiel financier habilité ; zf_row, r2/r3/r4/r5 et autres libellés ambigus à clarifier par formulaire officiel. R1 OBNL n'est pas un contrat DSF commerciale officine.
 
 ## 5. Ressources comptables, pièces et alternatives
 
@@ -125,8 +145,8 @@ Ces chemins existent sur la branche actuelle, mais aucun n'est encore un connect
 |---|---|
 | Faisabilité conceptuelle par contribuable | Documentée |
 | 7 familles d'appels sur 8 | Routes/méthodes récupérées, pas testées |
-| 3 fixtures JSON | Conservées |
-| Mode By Id de manipulation de page | Manquant |
+| 4 fixtures JSON | Conservées : 3 téléchargées antérieurement et 1 transcription R1 |
+| Mode By Id de manipulation de page | Contrat relatif documenté ; hôte HTTPS non vérifié |
 | DSF normale/SMT officine, modèles JSON, champs obligatoires, types annuels | Manquants |
 | Soumission définitive | Documentation manquante |
 | Schéma réel des records GET, token TTL | Non précisés |
@@ -135,4 +155,4 @@ Ces chemins existent sur la branche actuelle, mais aucun n'est encore un connect
 | Mapping comptable exact et droits/validation | À auditer |
 | Connecteur DSF dans NAXA+ | Non implémenté / non activé |
 
-Ordre de reprise : (1) compléter en priorité la capture « Soumettre une déclaration », (2) récupérer les modèles JSON du type commercial applicable et l'onglet By Id, (3) vérifier HTTPS sans secret et contrat actuel, (4) auditer le mapping réel comptable et établir une matrice exhaustive champ/source/règle, (5) implémenter le connecteur désactivé par défaut puis qualifier en laboratoire après validation du périmètre de développement, (6) recette réelle contrôlée uniquement avec autorisation et données appropriées. Ne pas recommencer la collecte des six opérations déjà documentées. À chaque apport, ajouter provenance, code exact de page/type, champs, types, obligatoire, exemples, erreurs, tests et inconnues ; préserver les versions antérieures. Aucune déclaration réelle soumise à ce jour dans ce chantier.
+Ordre de reprise : (1) compléter en priorité la capture « Soumettre une déclaration », (2) récupérer les modèles JSON du type commercial applicable, (3) vérifier HTTPS sans secret et contrat actuel, (4) auditer le mapping réel comptable et établir une matrice exhaustive champ/source/règle, (5) implémenter le connecteur désactivé par défaut puis qualifier en laboratoire après validation du périmètre de développement, (6) recette réelle contrôlée uniquement avec autorisation et données appropriées. Ne pas recommencer la collecte des six opérations déjà documentées. À chaque apport, ajouter provenance, code exact de page/type, champs, types, obligatoire, exemples, erreurs, tests et inconnues ; préserver les versions antérieures. Aucune déclaration réelle soumise à ce jour dans ce chantier.
