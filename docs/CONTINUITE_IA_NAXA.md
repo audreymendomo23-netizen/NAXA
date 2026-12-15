@@ -1,5 +1,11 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF DGI : checkpoint bilan OBNL
+
+- Branche work/naxa-fiscal-drive-closure-20261215, PR brouillon #118. Code exact bilanobnl, OBNL NORMAL PDA 2025 ; JSON original lu directement, trois captures, fixture 77b2d282 et contrat 8ba36653. 23 clés racine, 80 champs terminaux et 80 obligatoires : 4 identité/exercice et 19 lignes × exer1/exer2/exer3/exer4. r16 absent du JSON et de la liste obligatoire. dureeMois numérique, autres valeurs chaînes. By Id observé, année/type dérivé du contrat commun ; PUT/PATCH/DELETE et quatre erreurs confirmées. Sens des lignes/colonnes et calculs non qualifiés.
+- Cumul : 10 fixtures (2 opérations générales + 8 pages), 203 clés racine, 553 champs terminaux, 506 obligatoires distincts par page. DSF-API-07 partielle, DSF-API-08 inconnue ; 7/8 familles principales identifiées seulement. Point autonome [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md). Prochaine collecte : compte d'exploitation, puis notes 1, 2, 3A, 3B et autres pages à inventorier. Collecte simplifiée : JSON, première capture avec code, liste Mandatory Fields complète ; RESPONSE/ERROR/EXAMPLE uniquement si différents du contrat commun. Modèle commercial officine, HTTPS, soumission et mapping comptable restent non qualifiés. Aucun appel DGI, migration, code applicatif, fusion, déploiement ou modification caisse/DRIVE. Historique conservé.
+
+
 ## 15/12/2026 — DSF DGI : checkpoint réconciliation de trésorerie
 
 - Branche work/naxa-fiscal-drive-closure-20261215, PR brouillon #118. Code exact reconcitresor, OBNL NORMAL PDA 2025 ; JSON original lu directement, trois captures, fixture 42d1543a et contrat 784661d4. 29 clés racine, 67 champs terminaux (chaînes), 65 chemins obligatoires distincts : 19 lignes × 3 colonnes c10/c11/c12 et 8 lignes × c12 uniquement. La liste DGI répète r25e:c12 (66 occurrences) ; l'ordre original c12/c10/c11 de r25e est conservé. desigEntite et numerodIdent hors liste obligatoire. By Id observé, année/type dérivé du contrat commun, PUT/PATCH/DELETE et quatre erreurs documentées. Libellés, formats et règles de calcul non qualifiés.
