@@ -244,3 +244,23 @@ test("DSF closing entries cannot silently certify a zero annual movement",()=>{
  const verified=dsfDocumentedTrace(pfModel,values,trace,{[key]:"Balance avant clôture vérifiée"});
  assert(!dsfEvidenceMissing(pfModel,values,verified).includes(key));
 });
+
+const {dsfMovementAllowed,dsfArithmeticChecks,dsfDocumentarySource}=load("src/lib/dsf/mapping.ts");
+test("DSF source semantics reject movement rules for balance, maturity, ratios and opaque rows",()=>{
+ const rule=pfRules[1].rule;
+ for(const [page,field] of [["note82","r1.anneen"],["note17","r1.anneen"],["note34","r1.n"],["c1note25","r1.anneen"],["note16BBis","actions.rendementAttendu1"],["note22","totalAchatsDeMarchandises.anneeN"],["note22","eau.variation"]]){
+  const model=getDsfModel("dsf",2020,page);
+  assert.equal(dsfMovementAllowed(model,field),false);assert.throws(()=>validateDsfRule(model,field,rule));
+ }
+ assert.equal(dsfMovementAllowed(pfModel,"eau.anneeN"),true);
+ assert.equal(dsfDocumentarySource(getDsfModel("dsf",2020,"note34"),"r1.n").unit,"thousands_fcfa_or_ratio");
+ assert.equal(dsfDocumentarySource(getDsfModel("dsf",2020,"note17"),"r1.variation").unit,"percent");
+});
+test("DSF note22 merchandise subtotal checks exact components, never substitutes missing or unsafe totals",()=>{
+ const values={"achatsDansLaRegion.anneeN":100,"achatsHorsRegions.anneeN":20,"achatsGroupe.anneeN":0,"totalAchatsDeMarchandises.anneeN":119};
+ const checks=dsfArithmeticChecks(pfModel,values);assert.equal(checks[0].expected,"120");assert.equal(checks[0].status,"mismatch");assert.equal(checks[1].status,"inputs_missing");
+ assert.equal(dsfArithmeticChecks(pfModel,{...values,"totalAchatsDeMarchandises.anneeN":120})[0].status,"matched");
+ assert.equal(dsfArithmeticChecks(pfModel,{...values,"achatsDansLaRegion.anneeN":Number.MAX_SAFE_INTEGER})[0].expected,null);
+ const missing={...values};delete missing["achatsGroupe.anneeN"];assert.equal(dsfArithmeticChecks(pfModel,missing)[0].status,"inputs_missing");
+ assert.deepEqual(dsfArithmeticChecks(getDsfModel("dsf",2020,"note17"),values),[]);
+});

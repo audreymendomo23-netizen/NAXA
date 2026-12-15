@@ -1,4 +1,5 @@
 import {DsfError} from "./transport";
+import {dsfMovementAllowed,dsfArithmeticChecks} from "./mapping";
 import {dsfAutomaticFields,validateDsfPage,type DsfModel} from "./models";
 import {validAccountingDate} from "../compta/accounting-period";
 import type {DsfExercise} from "./exercise";
@@ -19,7 +20,7 @@ export function validateDsfRule(model:DsfModel,path:unknown,input:unknown):DsfRu
   if(field.kind!=="string"||!identityFields.includes(field.path)||typeof r.value!=="string"||!r.value.trim()||r.value.length>200)throw fail();
   return {kind:"identity",value:r.value.trim(),evidence};
  }
- if(r.kind!=="movement"||field.kind!=="number"||field.path==="dureeMois"||!Array.isArray(r.codes)||!r.codes.length||r.codes.length>30||r.codes.some(c=>typeof c!=="string"||!c.trim()||c.length>32)||new Set(r.codes).size!==r.codes.length||typeof r.offset!=="number"||![0,1,2].includes(r.offset)||typeof r.measure!=="string"||!measures.includes(r.measure))throw fail();
+ if(r.kind!=="movement"||!dsfMovementAllowed(model,field.path)||field.kind!=="number"||field.path==="dureeMois"||!Array.isArray(r.codes)||!r.codes.length||r.codes.length>30||r.codes.some(c=>typeof c!=="string"||!c.trim()||c.length>32)||new Set(r.codes).size!==r.codes.length||typeof r.offset!=="number"||![0,1,2].includes(r.offset)||typeof r.measure!=="string"||!measures.includes(r.measure))throw fail();
  return {kind:"movement",codes:r.codes as string[],offset:r.offset,measure:r.measure as Measure,evidence};
 }
 export function dsfRulePage(path:string,page:string){return identityFields.includes(path)?"identity":page}
@@ -147,7 +148,8 @@ export function dsfLocalClosure(models:readonly DsfModel[],saved:readonly {page:
   const row=saved.find(x=>x.page===m.page&&x.version===m.version);
   const checked=dsfDraftValues(m,{},row?.values??{});
   const evidenceMissing=dsfEvidenceMissing(m,checked.values,row?.trace);
-  return {page:m.page,version:m.version,revision:row?.revision??0,missing:checked.missing,evidenceMissing,reviewed:!!row&&row.locallyReviewed&&checked.missing.length===0&&evidenceMissing.length===0};
+  const arithmeticChecks=dsfArithmeticChecks(m,checked.values);
+  return {page:m.page,version:m.version,revision:row?.revision??0,missing:checked.missing,evidenceMissing,arithmeticChecks,reviewed:!!row&&row.locallyReviewed&&checked.missing.length===0&&evidenceMissing.length===0&&arithmeticChecks.every(c=>c.status==="matched")};
  });
  return {catalogueOnly:true,official:false,submitted:false,submissionEnabled:false,allKnownPagesReviewed:pages.length>0&&pages.every(p=>p.reviewed),pages,blockers:["OFFICIAL_CATALOGUE_AND_MAPPING_UNVERIFIED","OPENING_BALANCES_AND_ANNEXES_UNVERIFIED","DGI_SUBMISSION_CONTRACT_UNVERIFIED",...(pages.length===0||pages.some(p=>!p.reviewed)?["LOCAL_REVIEW_INCOMPLETE"]:[])]};
 }

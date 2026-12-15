@@ -1,4 +1,13 @@
 
+## DSF — rapprochement visuel du référentiel DGI et contrôle des sources
+
+- Candidat 83d4cf93 : Quality 49651695596 SUCCESS ; autres campagnes non terminales au relevé. 
+- Annexe officielle DGI https://www.impots.cm/sites/default/files/uploads/annexe_dsf_revise_syscohada_systeme_normal.pdf vérifiée par captures des pages imprimées 21 (note 8), 31 (note 17), 32 (balance fournisseurs et compte 60), 49 (note 34), 51 (note 16B bis), 59 (note 22). Note 22 : premier sous-total achats marchandises et trois composantes confirmés visuellement. Autres parties incohérentes entre imprimé et contrat JSON (bloc ventes/matières premières, ligne fourniture d’entretien) : ne pas fabriquer une formule ni ajouter un champ API.
+- Les 28 suggestions existantes restent candidates. Le moteur limite désormais les nouvelles règles de mouvements aux 28 champs achats explicites ; anciennes règles de mouvements hors périmètre sont ignorées en proposition, sans effacer les valeurs déjà enregistrées. Notes 8/17 : source balance de clôture et échéancier, pas mouvements bruts ; note 34 : milliers de francs ou ratio selon ligne ; note 16B bis : données actuarielles ; aucune association r1/r2 inventée. Guide de source/unité/référence exporté et affiché.
+- Contrôle exact du sous-total achats de marchandises pour N et N−1, à partir des trois montants saisis. Calcul BigInt, aucun zéro pour donnée absente, pas d'arrondi implicite. Android propose de reprendre explicitement le total calculé après enregistrement ; relecture et manifeste bloqués si incohérence. Les brouillons et corrections restent libres, preuves requises. Pas de formule pour les autres sous-totaux ni pourcentages tant que divergences et précision ne sont pas résolues.
+- Tests ajoutés sur refus des sources de mouvements non adaptées, unités, sous-totaux, absence de valeur et dépassement. Nouveau SHA à qualifier. 82 contrats non disponibles, correspondance des lignes opaques, unités de transport et annexes réelles restent non qualifiées. Pas d'appel DGI, migration, fusion ou déploiement commercial.
+
+
 ## 15/12/2026 — DSF mapping fiscal : inventaire, suggestions SYSCOHADA et verrou de preuve
 
 - Relevé du candidat 7e539f88 : Quality 49644500152 SUCCESS, 815/815 ; PostgreSQL DSF 152900085388 SUCCESS ; Android Alpha 49644500285 SUCCESS ; Support Replay 49644500168 SUCCESS. Android natif 49644500193 : 5/6, échec guestCanEnterPublicUniversesWithoutAccount « Accueil visiteur absent après transition » (hors DSF). Pas de correction de navigation dans ce lot.

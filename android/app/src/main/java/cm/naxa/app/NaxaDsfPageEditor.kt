@@ -51,6 +51,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
     }
     fun failure(e:Exception){message=when(e.message){
         "DSF_STALE_REVISION"->"Cette rubrique a changé. Rechargez-la avant de modifier."
+        "DSF_TOTAL_RECONCILIATION_REQUIRED"->"Rapprochez le total des achats de marchandises avec ses trois composantes avant relecture."
         "DSF_REQUIRED_FIELDS_MISSING"->"Des champs documentés sont encore manquants."
         "DSF_DOCUMENT_EVIDENCE_REQUIRED"->"Renseignez les références justificatives des valeurs manuelles ou provisoires avant relecture."
         "DSF_EVIDENCE_INVALID"->"Référence justificative invalide."
@@ -175,7 +176,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                     val needsEvidence=missingEvidence||(field.optString("kind")=="number"||path in setOf("numerodIdent","desigEntite","exerciceClos"))&&values[path].orEmpty().isNotBlank()&&(proposal==null||isOverride||proposal.optBoolean("provisional"))
                     if(needsEvidence||documentReferences[path].orEmpty().isNotBlank())OutlinedTextField(value=documentReferences[path].orEmpty(),onValueChange={if(canEdit&&it.length<=500){documentReferences[path]=it;dirty=true}},label={Text("Référence du justificatif (balance, annexe, pièce)")},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit)
                     if(canEdit&&isOverride)TextButton(onClick={values[path]=requireNotNull(proposed);documentReferences.remove(path);dirty=true},enabled=!busy){Text("Rétablir la proposition")}
-                    if(accountant&&canEdit&&(path in setOf("desigEntite","numerodIdent")||field.optString("kind")=="number"&&path!="dureeMois")){
+                    if(accountant&&canEdit&&(path in setOf("desigEntite","numerodIdent")||guide?.optString("sourceKind")=="syscohada_candidate")){
                         TextButton(onClick={
                             ruleField=path;ruleValue="";ruleEvidence="";ruleOffset=guide?.optInt("offset",0)?:0;ruleMeasure="netDebit";includeComparatives=false
                             if(guide?.optBoolean("allCodesAvailable")==true){
@@ -194,7 +195,13 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 Button(onClick={runAction("save_page",model)},enabled=canEdit&&!busy&&(dirty||page.getInt("revision")==0)&&(!hasOverrides||overrideReason.isNotBlank())){Text("Enregistrer le brouillon")}
                 if(dirty)OutlinedButton(onClick={runAction("load_page",model)},enabled=!busy){Text("Abandonner les modifications")}
                 if((page.optJSONArray("evidenceMissing")?.length()?:0)>0)Text("Justificatifs manquants au dernier enregistrement : "+page.optJSONArray("evidenceMissing")?.length())
-                if(accountant)OutlinedButton(onClick={confirmation=true},enabled=canEdit&&!busy&&!dirty&&page.getInt("revision")>0&&(page.optJSONArray("missing")?.length()==0)&&(page.optJSONArray("evidenceMissing")?.length()==0)&&!page.optBoolean("locallyReviewed")){Text("Confirmer la relecture locale")}
+                val arithmetic=page.optJSONArray("arithmeticChecks")
+                val checks=(0 until (arithmetic?.length()?:0)).mapNotNull{arithmetic?.optJSONObject(it)}
+                for(check in checks){
+                    if(check.optString("status")!="matched")Text("Total à rapprocher : "+check.optString("target")+(if(check.isNull("expected"))" · composantes à compléter" else " · attendu : "+check.optString("expected")))
+                    if(canEdit&&!busy&&!dirty&&!check.isNull("expected")&&check.optString("status")!="matched")TextButton(onClick={val target=check.optString("target");values[target]=check.optString("expected");documentReferences.remove(target);dirty=true}){Text("Reprendre le total calculé")}
+                }
+                if(accountant)OutlinedButton(onClick={confirmation=true},enabled=canEdit&&!busy&&!dirty&&page.getInt("revision")>0&&(page.optJSONArray("missing")?.length()==0)&&(page.optJSONArray("evidenceMissing")?.length()==0)&&checks.all{it.optString("status")=="matched"}&&!page.optBoolean("locallyReviewed")){Text("Confirmer la relecture locale")}
             }
             OutlinedButton(onClick={export.launch("NAXA-DSF-preparation-locale.json")},enabled=!busy&&!dirty&&catalog!=null){Text("Exporter une copie locale")}
             TextButton(onClick=close,enabled=!busy&&!dirty){Text("Fermer")}

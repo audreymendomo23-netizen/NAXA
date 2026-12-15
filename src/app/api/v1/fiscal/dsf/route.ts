@@ -4,7 +4,7 @@ import {supabaseAdmin} from "@/lib/supabase/server";
 import {DsfError,DsfTransport,validateCredentials,validateSelection} from "@/lib/dsf/transport";
 import {dsfModels,getDsfModel,nestedDsfBody,type DsfModel} from "@/lib/dsf/models";
 import {dsfRulePage,availableDsfAccounts,dsfProposals,dsfDraftValues,dsfProposalToken,dsfEditableRevision,type RuleRow,dsfRuleBatch,dsfPageCoverage,dsfDocumentedTrace,dsfEvidenceMissing,dsfLocalClosure} from "@/lib/dsf/prefill";
-import {dsfMappingGuide,dsfMappingInventory} from "@/lib/dsf/mapping";
+import {dsfMappingGuide,dsfMappingInventory,dsfArithmeticChecks} from "@/lib/dsf/mapping";
 import {storedDsfExercise} from "@/lib/dsf/exercise";
 import {openDsf,sealDsf} from "@/lib/dsf/vault";
 import {validateDsfSnapshot} from "@/lib/dsf/snapshot";
@@ -103,7 +103,7 @@ async function handle(request:Request){
   const base={pharmacy,preparationId:prepId,model,exerciseCalendar,proposals,proposalToken,mappingGuide:dsfMappingGuide(model,accountCodes)};
   if(body.action==="load_page"||body.action==="save_prefill_rule"){
    const checked=dsfDraftValues(model,proposals,previous?.field_values??null);
-   await guard();return reply({...base,revision,values:checked.values,missing:checked.missing,prefillTrace:previous?.prefill_trace??{},evidenceMissing:dsfEvidenceMissing(model,checked.values,previous?.prefill_trace),overrideReason:previous?.override_reason??"",locallyReviewed:previous?.locally_reviewed===true&&checked.missing.length===0&&dsfEvidenceMissing(model,checked.values,previous?.prefill_trace).length===0});
+   await guard();return reply({...base,revision,values:checked.values,missing:checked.missing,prefillTrace:previous?.prefill_trace??{},evidenceMissing:dsfEvidenceMissing(model,checked.values,previous?.prefill_trace),overrideReason:previous?.override_reason??"",arithmeticChecks:dsfArithmeticChecks(model,checked.values),locallyReviewed:previous?.locally_reviewed===true&&checked.missing.length===0&&dsfEvidenceMissing(model,checked.values,previous?.prefill_trace).length===0&&dsfArithmeticChecks(model,checked.values).every(c=>c.status==="matched")});
   }
   await requireWrite();
   if(body.revision!==revision)throw new DsfError("DSF_STALE_REVISION",409);
@@ -113,13 +113,15 @@ async function handle(request:Request){
   // Reviewing a saved revision never reapplies changed rules or overwrites a correction.
   const checked=review?dsfEditableRevision(model,exerciseCalendar,{},Object.fromEntries(Object.entries(previous!.field_values as Record<string,unknown>).map(([k,v])=>[k,String(v)])),""):dsfEditableRevision(model,exerciseCalendar,proposals,body.values,body.overrideReason);
   if(review&&checked.missing.length)throw new DsfError("DSF_REQUIRED_FIELDS_MISSING",422);
+  const arithmeticChecks=dsfArithmeticChecks(model,checked.values);
+  if(review&&arithmeticChecks.some(c=>c.status!=="matched"))throw new DsfError("DSF_TOTAL_RECONCILIATION_REQUIRED",422);
   const trace=review?previous!.prefill_trace:dsfDocumentedTrace(model,checked.values,checked.trace,body.documentReferences);
   if(review&&dsfEvidenceMissing(model,checked.values,trace).length)throw new DsfError("DSF_DOCUMENT_EVIDENCE_REQUIRED",422);
   const overrideReason=review?previous!.override_reason:("overrideReason" in checked?checked.overrideReason:"");
   await requireWrite();
   const write=await db.from("naxa_dsf_page_versions").insert({preparation_id:prepId,pharmacie_id:pharmacy,model_version:model.version,page_code:model.page,revision:revision+1,actor_id:actor,field_values:checked.values,missing_fields:checked.missing,locally_reviewed:review,prefill_trace:trace,override_reason:overrideReason});
   if(write.error)throw new DsfError(write.error.code==="23505"?"DSF_STALE_REVISION":"DSF_STORAGE_NOT_READY",write.error.code==="23505"?409:503);
-  await guard();return reply({...base,revision:revision+1,values:checked.values,missing:checked.missing,prefillTrace:trace,evidenceMissing:dsfEvidenceMissing(model,checked.values,trace),overrideReason,locallyReviewed:review},201);
+  await guard();return reply({...base,revision:revision+1,values:checked.values,missing:checked.missing,prefillTrace:trace,evidenceMissing:dsfEvidenceMissing(model,checked.values,trace),arithmeticChecks,overrideReason,locallyReviewed:review},201);
 
  }
  const {year,type}=validateSelection(body.year,body.type);
