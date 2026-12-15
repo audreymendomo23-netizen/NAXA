@@ -29,35 +29,47 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
     var dirty by remember(preparationId){mutableStateOf(false)}
     var message by remember(preparationId){mutableStateOf("")}
     var confirmation by remember(preparationId){mutableStateOf(false)}
+    var overrideReason by remember(preparationId){mutableStateOf("")}
+    var ruleField by remember(preparationId){mutableStateOf<String?>(null)}
+    var ruleValue by remember(preparationId){mutableStateOf("")}
+    var ruleEvidence by remember(preparationId){mutableStateOf("")}
+    var ruleOffset by remember(preparationId){mutableIntStateOf(0)}
+    var ruleMeasure by remember(preparationId){mutableStateOf("netDebit")}
     fun request(action:String)=JSONObject().put("action",action).put("preparationId",preparationId)
     fun setPage(data:JSONObject){
         require(data.getString("preparationId")==preparationId)
         loaded=data;values.clear()
         val saved=data.optJSONObject("values")?:JSONObject()
         saved.keys().forEach{key->values[key]=saved.get(key).toString()}
-        dirty=false;segment=0
+        overrideReason=data.optString("overrideReason");dirty=false;segment=0
     }
     fun failure(e:Exception){message=when(e.message){
         "DSF_STALE_REVISION"->"Cette rubrique a changé. Rechargez-la avant de modifier."
         "DSF_REQUIRED_FIELDS_MISSING"->"Des champs documentés sont encore manquants."
+        "DSF_OVERRIDE_REASON_REQUIRED"->"Indiquez le motif des modifications apportées aux valeurs proposées."
+        "DSF_PREFILL_CHANGED"->"Les propositions ont changé. Rechargez la rubrique avant de sauvegarder."
+        "DSF_PREFILL_RULE_INVALID"->"Correspondance invalide : vérifiez les comptes, le type de calcul et la référence."
+        "DSF_DATE_INVALID"->"La date de clôture doit être une date AAAA-MM-JJ de l’exercice sélectionné."
+        "DSF_DURATION_INVALID"->"La durée doit être comprise entre 1 et 12 mois."
         "DSF_NUMBER_INVALID"->"Saisissez un nombre entier exact, sans séparateur."
         else->"Opération indisponible ou refusée. Aucune transmission DGI."
     }}
-    fun runAction(action:String,model:JSONObject?=null){
+    fun runAction(action:String,model:JSONObject?=null,extra:JSONObject?=null){
         if(busy)return
         busy=true;message=""
         scope.launch{
             try{
                 val req=request(action)
                 if(model!=null)req.put("page",model.getString("page")).put("version",model.getInt("version"))
-                if(action=="save_page"||action=="review_page"){
+                if(extra!=null)extra.keys().forEach{req.put(it,extra.get(it))}
+                if(action=="save_page"||action=="review_page"||action=="save_prefill_rule"){
                     req.put("revision",requireNotNull(loaded).getInt("revision"))
-                    if(action=="save_page")req.put("values",JSONObject().apply{values.forEach{(k,v)->put(k,v)}})
+                    if(action=="save_page")req.put("values",JSONObject().apply{values.forEach{(k,v)->put(k,v)}}).put("proposalToken",requireNotNull(loaded).getString("proposalToken")).put("overrideReason",overrideReason)
                     else req.put("confirm",true)
                 }
                 val data=call(req)
                 if(action=="models")catalog=data else setPage(data)
-                message=when(action){"save_page"->"Brouillon local enregistré.";"review_page"->"Rubrique relue localement. Déclaration non soumise.";else->""}
+                message=when(action){"save_page"->"Brouillon local enregistré.";"review_page"->"Rubrique relue localement. Déclaration non soumise.";"save_prefill_rule"->"Correspondance enregistrée. Les valeurs déjà sauvegardées sont conservées.";else->""}
             }catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}
         }
     }
@@ -79,7 +91,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Rubriques DSF locales",style=MaterialTheme.typography.titleMedium)
             if(!canEdit)Text("Lecture seule : droit d’écriture comptable non accordé.")
-            Text("Référentiel DGI publié : couverture partielle. Les dates du modèle ne limitent pas l’exercice.")
+            Text("Préremplissage par défaut. Vérifiez les propositions et modifiez-les si nécessaire. Les rubriques sans source fiable restent à compléter.")
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(message.isNotBlank())Text(message)
             val calendar=catalog?.optJSONObject("exerciseCalendar")
@@ -102,32 +114,74 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 Text(model.getString("page")+" · Révision "+page.getInt("revision"),style=MaterialTheme.typography.titleMedium)
                 Text(if(page.optBoolean("locallyReviewed")&&!dirty)"Relecture locale enregistrée" else "Brouillon local")
                 Text("Champs obligatoires manquants au dernier enregistrement : "+(page.optJSONArray("missing")?.length()?:0))
+                val proposals=page.optJSONObject("proposals")?:JSONObject()
+                val hasOverrides=proposals.keys().asSequence().any{key->values[key].orEmpty()!=proposals.getJSONObject(key).getString("value")}
+                Text(proposals.length().toString()+" proposition(s) automatique(s) · "+fields.length()+" champs")
                 val count=(fields.length()+11)/12
                 val start=segment*12
                 for(i in start until minOf(start+12,fields.length())){
                     val field=fields.getJSONObject(i);val path=field.getString("path")
-                    val auto=page.optJSONArray("automaticFields")
-                    val locked=(0 until (auto?.length()?:0)).any{auto?.optString(it)==path}
+                    val proposal=proposals.optJSONObject(path)
+                    val proposed=proposal?.optString("value")
+                    val isOverride=proposed!=null&&values[path].orEmpty()!=proposed
+                    val source=when(proposal?.optString("source")){"calendar"->"Calendrier comptable";"identity"->"Identité validée";"accounting"->"Comptabilité";else->"Saisie manuelle"}
                     val yearLabel=calendar?.let{c->when(path.substringAfterLast('.').lowercase()){
                         "anneen","n"->c.optInt("year").toString()
                         "anneen-1","anneenmin1","nmin1"->c.optInt("previousYear").toString()
                         "nmin2"->c.optInt("previousPreviousYear").toString()
                         else->""
                     }}.orEmpty()
-                    OutlinedTextField(value=values[path].orEmpty(),onValueChange={if(canEdit&&!locked&&it.length<=2000){values[path]=it;dirty=true}},label={Text(path+(if(yearLabel.isNotBlank())" · "+yearLabel else "")+(if(field.optBoolean("required"))" *" else "")+(if(locked)" · automatique" else ""))},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=locked||!canEdit,keyboardOptions=KeyboardOptions(keyboardType=if(field.optString("kind")=="number")KeyboardType.Number else KeyboardType.Text))
+                    OutlinedTextField(value=values[path].orEmpty(),onValueChange={if(canEdit&&it.length<=2000){values[path]=it;dirty=true}},label={Text(path+(if(yearLabel.isNotBlank())" · "+yearLabel else "")+(if(field.optBoolean("required"))" *" else ""))},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Text),supportingText={Text(if(isOverride)"Modifiée · proposition : "+proposed else source)})
+                    if(proposal!=null)Text(proposal.optString("reference"),style=MaterialTheme.typography.bodySmall)
+                    if(canEdit&&isOverride)TextButton(onClick={values[path]=requireNotNull(proposed);dirty=true},enabled=!busy){Text("Rétablir la proposition")}
+                    if(accountant&&(path in setOf("desigEntite","numerodIdent")||field.optString("kind")=="number"&&path!="dureeMois")){
+                        TextButton(onClick={
+                            ruleField=path;ruleValue="";ruleEvidence="";ruleOffset=0;ruleMeasure="netDebit"
+                        },enabled=!busy&&!dirty){Text("Définir la source automatique")}
+                    }
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     OutlinedButton(onClick={segment--},enabled=segment>0&&!busy){Text("Précédent")}
                     Text((segment+1).toString()+" / "+count)
                     OutlinedButton(onClick={segment++},enabled=segment+1<count&&!busy){Text("Suivant")}
                 }
-                Button(onClick={runAction("save_page",model)},enabled=canEdit&&!busy&&(dirty||page.getInt("revision")==0)){Text("Enregistrer le brouillon")}
+                if(hasOverrides||overrideReason.isNotBlank())OutlinedTextField(overrideReason,{if(canEdit&&it.length<=1000){overrideReason=it;dirty=true}},label={Text("Motif des corrections manuelles")},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit)
+                Button(onClick={runAction("save_page",model)},enabled=canEdit&&!busy&&(dirty||page.getInt("revision")==0)&&(!hasOverrides||overrideReason.isNotBlank())){Text("Enregistrer le brouillon")}
                 if(dirty)OutlinedButton(onClick={runAction("load_page",model)},enabled=!busy){Text("Abandonner les modifications")}
                 if(accountant)OutlinedButton(onClick={confirmation=true},enabled=!busy&&!dirty&&page.getInt("revision")>0&&(page.optJSONArray("missing")?.length()==0)&&!page.optBoolean("locallyReviewed")){Text("Confirmer la relecture locale")}
             }
             OutlinedButton(onClick={export.launch("NAXA-DSF-preparation-locale.json")},enabled=!busy&&!dirty&&catalog!=null){Text("Exporter une copie locale")}
             TextButton(onClick=close,enabled=!busy&&!dirty){Text("Fermer")}
         }
+    }
+    ruleField?.let{field->
+        val identity=field in setOf("desigEntite","numerodIdent")
+        val accountCodes=catalog?.optJSONArray("accountCodes")
+        val codes=(0 until (accountCodes?.length()?:0)).mapNotNull{accountCodes?.optString(it)}
+        AlertDialog(onDismissRequest={ruleField=null},title={Text("Source de préremplissage")},text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(field,style=MaterialTheme.typography.titleMedium)
+                if(identity)OutlinedTextField(ruleValue,{ruleValue=it},label={Text("Valeur d’identité vérifiée")},modifier=Modifier.fillMaxWidth())
+                else{
+                    Text("Associer uniquement une rubrique de mouvements comptables dont la correspondance a été vérifiée.")
+                    Text("Comptes disponibles : "+codes.take(30).joinToString(", ")+(if(codes.size>30)"…" else ""),style=MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(ruleValue,{ruleValue=it},label={Text("Codes comptes séparés par virgules")},modifier=Modifier.fillMaxWidth())
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(0,1,2).forEach{n->FilterChip(selected=ruleOffset==n,onClick={ruleOffset=n},label={Text(if(n==0)"N" else "N−"+n)})}}
+                    listOf("debit" to "Débit", "credit" to "Crédit", "netDebit" to "Débit − Crédit", "netCredit" to "Crédit − Débit").forEach{(value,label)->
+                        Row{RadioButton(selected=ruleMeasure==value,onClick={ruleMeasure=value});Text(label,Modifier.padding(top=12.dp))}
+                    }
+                }
+                OutlinedTextField(ruleEvidence,{if(it.length<=500)ruleEvidence=it},label={Text("Référence / justification vérifiée")},modifier=Modifier.fillMaxWidth())
+                Text("Cette règle sera réutilisée pour les prochaines préparations de ce type. Aucun montant manquant n’est remplacé par zéro.")
+            }
+        },confirmButton={TextButton(onClick={
+            val rule=JSONObject().put("evidence",ruleEvidence)
+            if(identity)rule.put("kind","identity").put("value",ruleValue)
+            else rule.put("kind","movement").put("codes",org.json.JSONArray(ruleValue.split(",").map{it.trim()}.filter{it.isNotEmpty()})).put("offset",ruleOffset).put("measure",ruleMeasure)
+            val model=loaded?.optJSONObject("model")
+            ruleField=null
+            if(model!=null)runAction("save_prefill_rule",model,JSONObject().put("field",field).put("rule",rule))
+        },enabled=ruleValue.isNotBlank()&&ruleEvidence.isNotBlank()&&!busy){Text("Valider la source")}},dismissButton={TextButton(onClick={ruleField=null}){Text("Annuler")}})
     }
     if(confirmation)AlertDialog(onDismissRequest={confirmation=false},title={Text("Confirmer la relecture ?")},text={Text("Cette validation porte uniquement sur la rubrique locale. Elle ne soumet aucune déclaration et ne certifie pas sa conformité.")},confirmButton={TextButton(onClick={confirmation=false;loaded?.getJSONObject("model")?.let{runAction("review_page",it)}}){Text("Confirmer")}},dismissButton={TextButton(onClick={confirmation=false}){Text("Annuler")}})
 }
