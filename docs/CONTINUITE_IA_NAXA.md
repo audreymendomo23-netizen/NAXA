@@ -1,5 +1,9 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF : contrôle export Android V2
+
+- [Rapport de contrôle](dsf-dgi/EXTRACTION_20261215_V2.md) : 630/631 liens, mais 565 gabarits incomplets sur 624 pages formulaire. 59 contrats analysables dont 10 sur dsf/dsfstp. V3 cible 92 liens prioritaires et impose la présence du corps réel et des champs obligatoires. Source brute et pack dérivé non importés dans le dépôt à cette passe. Soumission non trouvée, HTTPS non qualifié. Aucun changement applicatif.
+
 ## 15/12/2026 — DSF : import du lot Dsf.zip
 
 115 fichiers reçus : 34 JSON, 76 captures, 5 PDF. 30 nouveaux modèles OBNL PDA importés avec vérification de leurs blobs normalisés ; 50 fixtures cumulées. [Dossier DSF](DSF_DGI_CONTINUITE.md) et [inventaire machine](dsf-dgi/lot-20261215-1635.json) actualisés. Codes et titres vérifiés, listes obligatoires nouvelles à transcrire. Aucun contrat de soumission API, modèle commercial ni HTTPS démontré ; aucune mutation applicative ou DGI. Ne pas confondre formulaires de solde et avis émis.
