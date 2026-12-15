@@ -52,7 +52,8 @@ async function handle(request:Request){
   const prep=await db.from("naxa_dsf_preparations").select("id,exercise,declaration_type,summary").eq("pharmacie_id",pharmacy).eq("id",prepId).maybeSingle();
   if(prep.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);
   if(!prep.data)throw new DsfError("DSF_NOT_FOUND",404);
-  const models=dsfModels.filter(m=>m.type===prep.data.declaration_type);
+  const preparation=prep.data;
+  const models=dsfModels.filter(m=>m.type===preparation.declaration_type);
   async function latest(m:DsfModel){
    const r=await db.from("naxa_dsf_page_versions").select("revision,field_values,missing_fields,locally_reviewed").eq("pharmacie_id",pharmacy).eq("preparation_id",prepId).eq("model_version",m.version).eq("page_code",m.page).order("revision",{ascending:false}).limit(1).maybeSingle();
    if(r.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);return r.data;
@@ -60,9 +61,9 @@ async function handle(request:Request){
   if(body.action==="models"){await guard();return reply({pharmacy,preparationId:prepId,models:models.map(({page,version,source,fields})=>({page,version,source,fieldCount:fields.length})),official:false,submissionEnabled:false})}
   if(body.action==="export_local"){
    const pages=await Promise.all(models.map(async m=>{const r=await latest(m);return r?{page:m.page,version:m.version,revision:r.revision,locallyReviewed:r.locally_reviewed,missing:r.missing_fields,body:nestedDsfBody(r.field_values)}:null}));
-   await guard();return reply({pharmacy,preparationId:prepId,exercise:prep.data.exercise,type:prep.data.declaration_type,status:"LOCAL_PREPARATION_ONLY",official:false,submitted:false,complete:false,summary:prep.data.summary,pages:pages.filter(Boolean),warning:"Modèles historiques partiels. Non importable ni transmissible à la DGI sans qualification."});
+   await guard();return reply({pharmacy,preparationId:prepId,exercise:preparation.exercise,type:preparation.declaration_type,status:"LOCAL_PREPARATION_ONLY",official:false,submitted:false,complete:false,summary:preparation.summary,pages:pages.filter(Boolean),warning:"Modèles historiques partiels. Non importable ni transmissible à la DGI sans qualification."});
   }
-  const model=getDsfModel(prep.data.declaration_type,body.version,body.page),previous=await latest(model);
+  const model=getDsfModel(preparation.declaration_type,body.version,body.page),previous=await latest(model);
   const revision=previous?.revision??0;
   if(body.action==="load_page"){await guard();return reply({pharmacy,preparationId:prepId,model,revision,values:previous?.field_values??{},missing:previous?.missing_fields??model.fields.filter(f=>f.required).map(f=>f.path),locallyReviewed:previous?.locally_reviewed??false})}
   if(body.revision!==revision)throw new DsfError("DSF_STALE_REVISION",409);

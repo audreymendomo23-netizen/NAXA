@@ -17,3 +17,20 @@ test("DSF vault ciphertext bound to office and tamper rejected",()=>{const key="
 const data={pharmacy:"office-a",year:2026,periods:[{id:"p",date_debut:"2026-01-01",date_fin:"2026-12-31",statut:"cloturee"}],events:[],entries:[{id:"e",pharmacieId:"office-a",dateEcriture:"2026-12-15",journalCode:"J",libelle:"fixture",lignes:[{compteId:"a",libelle:"d",debitFcfa:"2000",creditFcfa:0},{compteId:"b",libelle:"c",debitFcfa:0,creditFcfa:"2000"}]}],accounts:[{id:"a",code:"A",libelle:"fixture",statut:"valide"},{id:"b",code:"B",libelle:"fixture",statut:"valide"}],complete:true};
 test("DSF reuse accounting engine without inventing official mappings",()=>{const r=prepareDsfAccounting(data);assert.equal(r.totalDebitFcfa,"2000");assert.equal(r.totalCreditFcfa,"2000");assert.equal(r.periodsClosed,true);assert.equal(r.official,false);assert.equal(r.submitted,false);assert(r.blockers.includes("OFFICIAL_MAPPING_UNVERIFIED"));assert.throws(()=>prepareDsfAccounting({...data,complete:false}));assert.throws(()=>prepareDsfAccounting({...data,pharmacy:"other"}));assert(prepareDsfAccounting({...data,periods:[],events:[{statut:"erreur"}]}).blockers.includes("ACCOUNTING_EVENTS_PENDING"))});
 test("DSF server preserves scope and remote mutation lock, SQL denies direct authenticated access",()=>{const r=fs.readFileSync("src/app/api/v1/fiscal/dsf/route.ts","utf8"),s=fs.readFileSync("supabase/qualification/naxa_dsf_registry.sql","utf8");assert.match(r,/my_pharmacies/);assert.match(r,/MANAGE_ACCOUNTING/);assert.match(r,/DSF_REMOTE_WRITES_LOCKED/);assert.doesNotMatch(r,/transport\.(create|patchPage|deleteDraft)\(/);assert.match(s,/enable row level security/g);assert.match(s,/from public,anon,authenticated,service_role/);});
+
+const {dsfModels,getDsfModel,validateDsfPage,nestedDsfBody}=load("src/lib/dsf/models.ts");
+test("DSF ten historical schemas retain exact source counts and separate type/version",()=>{
+ assert.equal(dsfModels.length,10);assert.equal(dsfModels.reduce((n,m)=>n+m.fields.length,0),820);assert.equal(dsfModels.reduce((n,m)=>n+m.fields.filter(f=>f.required).length,0),773);
+ assert.throws(()=>getDsfModel("dsf",2026,"note2"));assert.throws(()=>getDsfModel("dsfstp",2020,"note2"));assert.throws(()=>validateSelection(2026,["dsf"]));
+});
+test("DSF page editor distinguishes missing, explicit zero, invalid paths and nested serialization",()=>{
+ const m=getDsfModel("dsf",2020,"note82");const draft=validateDsfPage(m,{"r1.anneen":"0","numerodIdent":"synthetic"});
+ assert.equal(draft.values["r1.anneen"],0);assert(!draft.missing.includes("r1.anneen"));assert(draft.missing.includes("r1.anneenmin1"));
+ assert.deepEqual(nestedDsfBody(draft.values),{r1:{anneen:0},numerodIdent:"synthetic"});
+ for(const input of [{"r1.anneen":"1.2"},{"r1.anneen":"9007199254740992"},{"__proto__.evil":"x"},{"r1.anneen":0}])assert.throws(()=>validateDsfPage(m,input));
+ const complete=validateDsfPage(m,Object.fromEntries(m.fields.filter(f=>f.required).map(f=>[f.path,f.kind==="number"?"0":"synthetic"])));assert.equal(complete.missing.length,0);
+});
+test("DSF local revisions, review and export do not enable real DGI mutation",()=>{
+ const r=fs.readFileSync("src/app/api/v1/fiscal/dsf/route.ts","utf8");
+ assert.match(r,/DSF_STALE_REVISION/);assert.match(r,/review&&checked.missing.length/);assert.match(r,/LOCAL_PREPARATION_ONLY/);assert.match(r,/official:false,submitted:false,complete:false/);assert.match(r,/initial!=="comptable"/);
+});
