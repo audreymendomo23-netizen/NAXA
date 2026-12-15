@@ -1,7 +1,7 @@
 import {NextResponse} from "next/server";
 import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
 import {androidPartner} from "@/lib/supabase/android-partner";
-import {catalogSpecs,institutionGrant,validKind,validOrganizationId,validDriveFileId,institutionToken,institutionalFolder,sharedDriveRequest,institutionRead,institutionUpload,sealInstitution,previewInstitution,privateInstitutionGrant,privateInstitutionPath} from "@/lib/backup/institutional-drive";
+import {catalogSpecs,institutionGrant,validKind,validOrganizationId,validDriveFileId,institutionToken,institutionalFolder,sharedDriveRequest,institutionRead,institutionUpload,sealInstitution,previewInstitution,privateInstitutionGrant,privateInstitutionPath,readInstitutionCatalog} from "@/lib/backup/institutional-drive";
 
 import {privateInstitutionRead,privateInstitutionUpload,privateInstitutionList} from "@/lib/backup/institutional-private";
 
@@ -71,8 +71,14 @@ export async function POST(request:Request){
             return respond({fileId:ids[0],operation});
         }
         const spec=catalogSpecs[kind];
-        const {data:rows,error}=await sb.from(spec.table).select(spec.fields.join(",")).eq(spec.scope,organization).order("id").limit(1001);
-        if(error||!Array.isArray(rows)||rows.length>1000)throw Error("INSTITUTION_SCOPE_LIMIT");
+        const rows=await readInstitutionCatalog(kind,async(after,limit)=>{
+            if(!(await verifyRole()))throw Error("INSTITUTION_SCOPE_DENIED");
+            let query=sb.from(spec.table).select(spec.fields.join(",")).eq(spec.scope,organization).order("id").limit(limit);
+            if(after!==null)query=query.gt("id",after);
+            const {data,error}=await query;
+            if(error||!Array.isArray(data))throw Error("INSTITUTION_SCOPE_LIMIT");
+            return data;
+        });
         if(action==="preview"){
             const bytes=privateBackend?await privateInstitutionRead(grant,operation,fileId):await institutionRead(token,grant,fileId,operation);
             if(!bytes)return respond({code:"ARCHIVE_NOT_FOUND"},404);
@@ -83,6 +89,7 @@ export async function POST(request:Request){
         if(!(await verifyRole()))return respond({code:"ACCESS_DENIED"},403);
         const result=privateBackend?await privateInstitutionUpload(grant,operation,fileId,archive):await institutionUpload(token,grant,fileId,operation,archive);
         // Do not return any decrypted data or credentials. No restore mutation exists.
+        if(!(await verifyRole()))return respond({code:"ACCESS_DENIED"},403);
         console.info("NAXA_INSTITUTION_ARCHIVE_VERIFIED",kind,organization,operation,result.sha256);
         return respond({verified:result});
     }catch{return respond({code:"INSTITUTION_OPERATION_UNCONFIRMED"},503)}
