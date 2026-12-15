@@ -21,4 +21,23 @@ alter table public.naxa_dsf_preparations enable row level security;
 revoke all on public.naxa_dsf_credentials,public.naxa_dsf_preparations from public,anon,authenticated,service_role;
 grant select,insert,update,delete on public.naxa_dsf_credentials to service_role;
 grant select,insert on public.naxa_dsf_preparations to service_role;
+-- Immutable local page revisions. Scope cannot be changed by an insert.
+alter table public.naxa_dsf_preparations add unique(id,pharmacie_id);
+create table public.naxa_dsf_page_versions (
+ preparation_id uuid not null,
+ pharmacie_id uuid not null,
+ model_version integer not null,
+ page_code text not null check(page_code ~ '^[A-Za-z0-9_-]{1,128}),
+ revision integer not null check(revision>0),
+ actor_id uuid not null references public.profiles(id) on delete restrict,
+ field_values jsonb not null check(jsonb_typeof(field_values)='object' and octet_length(field_values::text)<=131072),
+ missing_fields jsonb not null check(jsonb_typeof(missing_fields)='array'),
+ locally_reviewed boolean not null default false check(not locally_reviewed or jsonb_array_length(missing_fields)=0),
+ created_at timestamptz not null default now(),
+ primary key(preparation_id,model_version,page_code,revision),
+ foreign key(preparation_id,pharmacie_id) references public.naxa_dsf_preparations(id,pharmacie_id) on delete restrict
+);
+alter table public.naxa_dsf_page_versions enable row level security;
+revoke all on public.naxa_dsf_page_versions from public,anon,authenticated,service_role;
+grant select,insert on public.naxa_dsf_page_versions to service_role;
 commit;
