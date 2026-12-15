@@ -1,5 +1,11 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF DGI : checkpoint notes 1, 2, 3A, 3B
+
+- Quatre JSON originaux lus en local et sauvegardés sur work/naxa-fiscal-drive-closure-20261215, PR #118 : note1 (4 champs, d7dbbe86), note2 (3, fb872035), note3a (112, 83f5bc90), note3b (40, 0e4f4027). Structures, valeurs types et empreintes locales consignées dans [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md), commit ef9b8de8. Aucun champ identité/exercice dans ces exemples. Les quatre notes restent JAUNES : codes de page exacts et Mandatory Fields non fournis, ne pas inférer les obligatoires depuis les JSON.
+- Cumul : 14 fixtures (2 opérations générales + 12 pages), 231 clés racine, 712 champs terminaux, 506 obligatoires confirmés sur 8 pages documentées ; caractère obligatoire des 159 champs des notes inconnu. DSF-API-07 partielle, DSF-API-08 inconnue. Prochains apports : compte d'exploitation (JSON + captures) et premières captures/code et liste obligatoire des quatre notes, puis suite du menu. Modèle commercial officine, HTTPS, soumission et mapping métier à qualifier. Aucun code applicatif, appel réel DGI, migration, fusion, déploiement ni modification caisse/DRIVE. Historique conservé.
+
+
 ## 15/12/2026 — DSF DGI : checkpoint bilan OBNL
 
 - Branche work/naxa-fiscal-drive-closure-20261215, PR brouillon #118. Code exact bilanobnl, OBNL NORMAL PDA 2025 ; JSON original lu directement, trois captures, fixture 77b2d282 et contrat 8ba36653. 23 clés racine, 80 champs terminaux et 80 obligatoires : 4 identité/exercice et 19 lignes × exer1/exer2/exer3/exer4. r16 absent du JSON et de la liste obligatoire. dureeMois numérique, autres valeurs chaînes. By Id observé, année/type dérivé du contrat commun ; PUT/PATCH/DELETE et quatre erreurs confirmées. Sens des lignes/colonnes et calculs non qualifiés.
