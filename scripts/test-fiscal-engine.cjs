@@ -21,3 +21,19 @@ test("fiscal dossier route retains exact scope and no source file or identity",(
  assert.match(x,/compta_scope_autorise/);assert.match(x,/my_pharmacies/);assert.match(x,/eq\("pharmacie_id",pharmacy\)/);
  assert.doesNotMatch(x,/createSignedUrl|\.download\(|\.update\(|\.insert\(/);
 });
+
+test("existing administrative evidence is not fiscal identity validation",()=>{
+ const row={id,type_document:"niu",version:1,statut_validation:"valide",recu_le:"2026-12-01",valide_le:"2026-12-02"};
+ const x=api.summarizeFiscalEvidence([row],true);
+ assert.equal(x.evidence[0].state,"administrative_validated");
+ assert.equal(x.evidence[0].officialAuthenticityVerified,false);
+ assert.equal(x.evidence[0].expiryVerified,false);
+ assert.equal(x.identityValidated,false);
+ assert.equal(x.officialFiscalCompliance,false);
+ assert.equal(x.evidence[1].state,"missing");
+ assert.equal(api.summarizeFiscalEvidence([{...row,valide_le:null}],true).evidence[0].state,"review_required");
+ assert.equal(api.summarizeFiscalEvidence([row,{...row,id:other,version:2}],true).evidence[0].state,"ambiguous");
+ assert.equal(api.summarizeFiscalEvidence([row,{...row,version:2,statut_validation:"rejete"}],true).evidence[0].state,"rejected");
+ assert.equal(api.summarizeFiscalEvidence([row,row],true).evidence[0].state,"ambiguous");
+ assert.equal(api.summarizeFiscalEvidence([row],false).evidence[0].state,"incomplete_source");
+});
