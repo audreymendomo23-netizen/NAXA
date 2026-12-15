@@ -1,0 +1,33 @@
+{
+  "desigEntite": "sample_value",
+  "numerodIdent": "sample_value",
+  "exerciceClos": "sample_value",
+  "dureeMois": 1234,
+  "creditTvaOuverture": {
+    "montants": 1234
+  },
+  "reversementTvaEffectuer": {
+    "montants": 1234
+  },
+  "tvaBrute": {
+    "montants": 1234
+  },
+  "tvaDeductible": {
+    "montants": 1234
+  },
+  "tvaNette": {
+    "montants": 1234
+  },
+  "tvaVerseAuCours": {
+    "montants": 1234
+  },
+  "remboursementDemanderSurCredit": {
+    "montants": 1234
+  },
+  "tvaNetteAPayer": {
+    "montants": 1234
+  },
+  "creditTvaNetAReporter": {
+    "montants": 1234
+  }
+}

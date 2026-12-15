@@ -1,5 +1,9 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF : import du lot Dsf.zip
+
+115 fichiers reçus : 34 JSON, 76 captures, 5 PDF. 30 nouveaux modèles OBNL PDA importés avec vérification de leurs blobs normalisés ; 50 fixtures cumulées. [Dossier DSF](DSF_DGI_CONTINUITE.md) et [inventaire machine](dsf-dgi/lot-20261215-1635.json) actualisés. Codes et titres vérifiés, listes obligatoires nouvelles à transcrire. Aucun contrat de soumission API, modèle commercial ni HTTPS démontré ; aucune mutation applicative ou DGI. Ne pas confondre formulaires de solde et avis émis.
+
 ## 15/12/2026 — DSF : audit de réutilisation des sources comptables
 
 - [Audit autonome des sources comptables](dsf-dgi/AUDIT_SOURCES_COMPTABLES.md) créé, lié au [dossier DSF](DSF_DGI_CONTINUITE.md). Code relu sur e40394f8 : grand livre, plan, mappings, journal, balance, clôture, droits, ventes/dépenses/trésorerie. Export officiel bilan/résultat/TVA/paie refuse 409 source_ou_mapping_non_confirme ; limite d'export 5000 et contrôles de complétude, PDF simple 48 lignes. Ne pas contourner. Correspondances officielles compte -> ligne DSF commerciale, annexes et exhaustivité restent à qualifier. Aucun calcul fiscal inventé.

@@ -1,0 +1,110 @@
+{
+  "desigEntite": "sample_value",
+  "numerodIdent": "sample_value",
+  "exerciceClos": "sample_value",
+  "dureeMois": 1234,
+  "v": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  },
+  "fevrier": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  },
+  "mars": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  },
+  "avril": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  },
+  "mai": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  },
+  "juin": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  },
+  "juillet": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  },
+  "aout": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  },
+  "septembre": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  },
+  "octobre": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  },
+  "novembre": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  },
+  "decembre": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  },
+  "total": {
+    "montantDuVersement": 1234,
+    "noQuittance": 1234,
+    "tvaRetenuesALaSource": 1234,
+    "total6": 1234,
+    "montantDuVersement2": 1234,
+    "referenceQuittance": 1234
+  }
+}

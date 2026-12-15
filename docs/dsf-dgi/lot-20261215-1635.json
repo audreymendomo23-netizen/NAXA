@@ -1,0 +1,342 @@
+{
+  "archive": "Dsf.zip",
+  "received": "2026-12-15 16:35 Africa/Douala",
+  "archive_files": 115,
+  "json_files": 34,
+  "screenshots": 76,
+  "pdfs": 5,
+  "duplicate_download": "cf1 (1).json = cf1.json",
+  "normalization": "JSON indentation 2 spaces and LF; all 30 new blob hashes compared against independently computed normalized source hashes. Existing three fixtures compared semantically.",
+  "pages": [
+    {
+      "page": "avis_imposition",
+      "fixture": "docs/dsf-dgi/fixtures/avis_imposition.obnlpda.json",
+      "root_keys": 35,
+      "terminal_fields": 105,
+      "normalized_source_blob_sha1": "ff903b024184c304a6b533a285f1ce38c4e5940f",
+      "header_capture": "Screenshot_20261215-161937.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "avis_imposition_new",
+      "fixture": "docs/dsf-dgi/fixtures/avis_imposition_new.obnlpda.json",
+      "root_keys": 37,
+      "terminal_fields": 143,
+      "normalized_source_blob_sha1": "e8b52b9f51b2ade14f9497d622be8854344a1104",
+      "header_capture": "Screenshot_20261215-162009.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "cf1",
+      "fixture": "docs/dsf-dgi/fixtures/cf1.obnlpda.json",
+      "root_keys": 44,
+      "terminal_fields": 54,
+      "normalized_source_blob_sha1": "809fd2b38019ee92174907d1a5648045c22b9844",
+      "header_capture": "Screenshot_20261215-161629.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "cf1Quater",
+      "fixture": "docs/dsf-dgi/fixtures/cf1Quater.obnlpda.json",
+      "root_keys": 18,
+      "terminal_fields": 83,
+      "normalized_source_blob_sha1": "043eb0617d353274108ea6040f4a5466efc40c3c",
+      "header_capture": "Screenshot_20261215-162053.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "cf1bis",
+      "fixture": "docs/dsf-dgi/fixtures/cf1bis.obnlpda.json",
+      "root_keys": 33,
+      "terminal_fields": 61,
+      "normalized_source_blob_sha1": "ca9b47a3c6dc71babd8a22dd6318a5b70d2c721c",
+      "header_capture": "Screenshot_20261215-161658.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "cf1ter",
+      "fixture": "docs/dsf-dgi/fixtures/cf1ter.obnlpda.json",
+      "root_keys": 41,
+      "terminal_fields": 79,
+      "normalized_source_blob_sha1": "bce68b32095c961959283678eba1a3aebbeb59d4",
+      "header_capture": "Screenshot_20261215-161730.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "cf2",
+      "fixture": "docs/dsf-dgi/fixtures/cf2.obnlpda.json",
+      "root_keys": 31,
+      "terminal_fields": 112,
+      "normalized_source_blob_sha1": "0377ad377dfaae70334b8732ef86e1ae4f8f2b90",
+      "header_capture": "Screenshot_20261215-161818.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "cf2Ter",
+      "fixture": "docs/dsf-dgi/fixtures/cf2Ter.obnlpda.json",
+      "root_keys": 13,
+      "terminal_fields": 13,
+      "normalized_source_blob_sha1": "7be054470b34f59678bbf4ba917a7b41f8b827ee",
+      "header_capture": "Screenshot_20261215-161923.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "cf2bis_bis",
+      "fixture": "docs/dsf-dgi/fixtures/cf2bis_bis.obnlpda.json",
+      "root_keys": 17,
+      "terminal_fields": 82,
+      "normalized_source_blob_sha1": "f53388d058e4898c43fcca79467b980dfbff0f11",
+      "header_capture": "Screenshot_20261215-161849.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "etatsFinanciers",
+      "fixture": "docs/dsf-dgi/fixtures/etatsFinanciers.obnlpda.json",
+      "root_keys": 19,
+      "terminal_fields": 19,
+      "normalized_source_blob_sha1": "992aa0f7dcfbad86339fb79c2aa950ffaba14eb1",
+      "header_capture": null,
+      "status": "existing_semantically_identical",
+      "mandatory_fields_status": "see prior dossier"
+    },
+    {
+      "page": "note10",
+      "fixture": "docs/dsf-dgi/fixtures/note10.obnlpda.json",
+      "root_keys": 9,
+      "terminal_fields": 45,
+      "normalized_source_blob_sha1": "867abb329c7be84e992716195f447c9b3c0bc02f",
+      "header_capture": "Screenshot_20261215-160814.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note11",
+      "fixture": "docs/dsf-dgi/fixtures/note11.obnlpda.json",
+      "root_keys": 18,
+      "terminal_fields": 126,
+      "normalized_source_blob_sha1": "a1dee10f57f45d8f33300ef49028baa6013bf271",
+      "header_capture": "Screenshot_20261215-160832.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note12",
+      "fixture": "docs/dsf-dgi/fixtures/note12.obnlpda.json",
+      "root_keys": 21,
+      "terminal_fields": 147,
+      "normalized_source_blob_sha1": "34f87c799755a576ec3a8c25737e403ddb9ed2fb",
+      "header_capture": "Screenshot_20261215-160904.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note13",
+      "fixture": "docs/dsf-dgi/fixtures/note13.obnlpda.json",
+      "root_keys": 11,
+      "terminal_fields": 44,
+      "normalized_source_blob_sha1": "048025fded16a83696e93d2016ea5a4855b4eed2",
+      "header_capture": "Screenshot_20261215-160938.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note14",
+      "fixture": "docs/dsf-dgi/fixtures/note14.obnlpda.json",
+      "root_keys": 9,
+      "terminal_fields": 36,
+      "normalized_source_blob_sha1": "4cc0d07e6ebb39eb1d721fbc215b8ae5f0100222",
+      "header_capture": "Screenshot_20261215-160958.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note15",
+      "fixture": "docs/dsf-dgi/fixtures/note15.obnlpda.json",
+      "root_keys": 17,
+      "terminal_fields": 68,
+      "normalized_source_blob_sha1": "28940c16998e8f48f03f5f9538f13f79d531ee65",
+      "header_capture": "Screenshot_20261215-161013.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note16",
+      "fixture": "docs/dsf-dgi/fixtures/note16.obnlpda.json",
+      "root_keys": 7,
+      "terminal_fields": 28,
+      "normalized_source_blob_sha1": "cbd3bc3824bdce6ba08532b2aba55557f96df605",
+      "header_capture": "Screenshot_20261215-161031.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note17",
+      "fixture": "docs/dsf-dgi/fixtures/note17.obnlpda.json",
+      "root_keys": 16,
+      "terminal_fields": 64,
+      "normalized_source_blob_sha1": "f349436296be100e75f9acbf8099a81f3acda4da",
+      "header_capture": "Screenshot_20261215-161046.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note18",
+      "fixture": "docs/dsf-dgi/fixtures/note18.obnlpda.json",
+      "root_keys": 7,
+      "terminal_fields": 28,
+      "normalized_source_blob_sha1": "cbd3bc3824bdce6ba08532b2aba55557f96df605",
+      "header_capture": "Screenshot_20261215-161105.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note19",
+      "fixture": "docs/dsf-dgi/fixtures/note19.obnlpda.json",
+      "root_keys": 8,
+      "terminal_fields": 32,
+      "normalized_source_blob_sha1": "91893444ae523e9bde780ccdf1bf8f88c63a2f6b",
+      "header_capture": "Screenshot_20261215-161129.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note20a",
+      "fixture": "docs/dsf-dgi/fixtures/note20a.obnlpda.json",
+      "root_keys": 9,
+      "terminal_fields": 36,
+      "normalized_source_blob_sha1": "4cc0d07e6ebb39eb1d721fbc215b8ae5f0100222",
+      "header_capture": "Screenshot_20261215-161148.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note20b",
+      "fixture": "docs/dsf-dgi/fixtures/note20b.obnlpda.json",
+      "root_keys": 15,
+      "terminal_fields": 163,
+      "normalized_source_blob_sha1": "963a7cff5e3147dc32e6cdaa5968722be9319783",
+      "header_capture": "Screenshot_20261215-161202.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note21",
+      "fixture": "docs/dsf-dgi/fixtures/note21.obnlpda.json",
+      "root_keys": 18,
+      "terminal_fields": 72,
+      "normalized_source_blob_sha1": "893f21c5865ab0124837efc378dc766b35efb4d3",
+      "header_capture": "Screenshot_20261215-161227.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note22",
+      "fixture": "docs/dsf-dgi/fixtures/note22.obnlpda.json",
+      "root_keys": 22,
+      "terminal_fields": 169,
+      "normalized_source_blob_sha1": "8442ae20624b0c0d7c598d8dc88899d7c6da2c15",
+      "header_capture": "Screenshot_20261215-161245.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note23",
+      "fixture": "docs/dsf-dgi/fixtures/note23.obnlpda.json",
+      "root_keys": 19,
+      "terminal_fields": 76,
+      "normalized_source_blob_sha1": "6d147968cc3185fcf9ce03dd12cf5175c3c9e94a",
+      "header_capture": "Screenshot_20261215-161311.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note24",
+      "fixture": "docs/dsf-dgi/fixtures/note24.obnlpda.json",
+      "root_keys": 21,
+      "terminal_fields": 166,
+      "normalized_source_blob_sha1": "b33f300641e57bab425baea4847a7508e8c972e7",
+      "header_capture": "Screenshot_20261215-161332.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note36",
+      "fixture": "docs/dsf-dgi/fixtures/note36.obnlpda.json",
+      "root_keys": 22,
+      "terminal_fields": 110,
+      "normalized_source_blob_sha1": "d83b4e596460b9acf5eb4f8fbe15c52ee5d360a3",
+      "header_capture": "Screenshot_20261215-161401.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "note7",
+      "fixture": "docs/dsf-dgi/fixtures/note7.obnlpda.json",
+      "root_keys": 18,
+      "terminal_fields": 72,
+      "normalized_source_blob_sha1": "893f21c5865ab0124837efc378dc766b35efb4d3",
+      "header_capture": "Screenshot_20261215-160707.jpg",
+      "status": "existing_semantically_identical",
+      "mandatory_fields_status": "see prior dossier"
+    },
+    {
+      "page": "note8",
+      "fixture": "docs/dsf-dgi/fixtures/note8.obnlpda.json",
+      "root_keys": 21,
+      "terminal_fields": 145,
+      "normalized_source_blob_sha1": "1956ddda564c0a524e6ad1e677979c0b643d568c",
+      "header_capture": "Screenshot_20261215-160731.jpg",
+      "status": "existing_semantically_identical",
+      "mandatory_fields_status": "see prior dossier"
+    },
+    {
+      "page": "note9",
+      "fixture": "docs/dsf-dgi/fixtures/note9.obnlpda.json",
+      "root_keys": 11,
+      "terminal_fields": 74,
+      "normalized_source_blob_sha1": "e9934a1fecf5eb98db175514e9be5fbbe77dd534",
+      "header_capture": "Screenshot_20261215-160757.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "notec1note18",
+      "fixture": "docs/dsf-dgi/fixtures/notec1note18.obnlpda.json",
+      "root_keys": 48,
+      "terminal_fields": 186,
+      "normalized_source_blob_sha1": "f8138c580796e892cfde7bcc724d76f8ee09aa9a",
+      "header_capture": "Screenshot_20261215-161435.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "notec3note18",
+      "fixture": "docs/dsf-dgi/fixtures/notec3note18.obnlpda.json",
+      "root_keys": 13,
+      "terminal_fields": 97,
+      "normalized_source_blob_sha1": "b65ba1afc1941ce41433c0f29b7dca6e805a0ff9",
+      "header_capture": "Screenshot_20261215-161539.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    },
+    {
+      "page": "obnlpdac2note18",
+      "fixture": "docs/dsf-dgi/fixtures/obnlpdac2note18.obnlpda.json",
+      "root_keys": 24,
+      "terminal_fields": 179,
+      "normalized_source_blob_sha1": "af70982ae5609a585d28217db49f19d9f3a649d6",
+      "header_capture": "Screenshot_20261215-161512.jpg",
+      "status": "new_hash_verified",
+      "mandatory_fields_status": "not exhaustively transcribed"
+    }
+  ]
+}

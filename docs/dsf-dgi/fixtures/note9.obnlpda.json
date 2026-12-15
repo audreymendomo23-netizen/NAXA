@@ -1,0 +1,98 @@
+{
+  "r2": {
+    "datedecaisse": "sample_value",
+    "mtndecaisse1": 1234,
+    "mtnconso1": 1234,
+    "solde1": 1234,
+    "mtndecaisse2": 1234,
+    "mtnconso2": 1234,
+    "solde2": 1234
+  },
+  "r3": {
+    "datedecaisse": "sample_value",
+    "mtndecaisse1": 1234,
+    "mtnconso1": 1234,
+    "solde1": 1234,
+    "mtndecaisse2": 1234,
+    "mtnconso2": 1234,
+    "solde2": 1234
+  },
+  "r4": {
+    "datedecaisse": "sample_value",
+    "mtndecaisse1": 1234,
+    "mtnconso1": 1234,
+    "solde1": 1234,
+    "mtndecaisse2": 1234,
+    "mtnconso2": 1234,
+    "solde2": 1234
+  },
+  "r5": {
+    "datedecaisse": "sample_value",
+    "mtndecaisse1": 1234,
+    "mtnconso1": 1234,
+    "solde1": 1234,
+    "mtndecaisse2": 1234,
+    "mtnconso2": 1234,
+    "solde2": 1234
+  },
+  "r6": {
+    "mtndecaisse1": 1234,
+    "mtnconso1": 1234,
+    "solde1": 1234,
+    "mtndecaisse2": 1234,
+    "mtnconso2": 1234,
+    "solde2": 1234
+  },
+  "r8": {
+    "datedecaisse": "sample_value",
+    "mtndecaisse1": 1234,
+    "mtnconso1": 1234,
+    "solde1": 1234,
+    "mtndecaisse2": 1234,
+    "mtnconso2": 1234,
+    "solde2": 1234
+  },
+  "r9": {
+    "datedecaisse": "sample_value",
+    "mtndecaisse1": 1234,
+    "mtnconso1": 1234,
+    "solde1": 1234,
+    "mtndecaisse2": 1234,
+    "mtnconso2": 1234,
+    "solde2": 1234
+  },
+  "r10": {
+    "datedecaisse": "sample_value",
+    "mtndecaisse1": 1234,
+    "mtnconso1": 1234,
+    "solde1": 1234,
+    "mtndecaisse2": 1234,
+    "mtnconso2": 1234,
+    "solde2": 1234
+  },
+  "r11": {
+    "datedecaisse": "sample_value",
+    "mtndecaisse1": 1234,
+    "mtnconso1": 1234,
+    "solde1": 1234,
+    "mtndecaisse2": 1234,
+    "mtnconso2": 1234,
+    "solde2": 1234
+  },
+  "r12": {
+    "mtndecaisse1": 1234,
+    "mtnconso1": 1234,
+    "solde1": 1234,
+    "mtndecaisse2": 1234,
+    "mtnconso2": 1234,
+    "solde2": 1234
+  },
+  "r13": {
+    "mtndecaisse1": 1234,
+    "mtnconso1": 1234,
+    "solde1": 1234,
+    "mtndecaisse2": 1234,
+    "mtnconso2": 1234,
+    "solde2": 1234
+  }
+}
