@@ -120,11 +120,16 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
             OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
                 Text(draft.optString("exercise") + " · " + draft.optString("declaration_type"))
                 Text("Écritures : " + summary.optInt("entryCount") + " · Débit : " + summary.optString("totalDebitFcfa") + " FCFA")
+                val comparative = summary.optJSONArray("comparatives")
+                if (comparative != null) for (j in 0 until comparative.length()) {
+                    val row = comparative.optJSONObject(j) ?: continue
+                    Text(row.optString("year") + " · Mouvements débit : " + row.optString("totalDebitFcfa") + " FCFA · " + if (row.optBoolean("periodsClosed")) "clôturé" else "à vérifier", style = MaterialTheme.typography.bodySmall)
+                }
                 Text("Non soumise · correspondance fiscale à valider")
                 TextButton(onClick = { selectedPreparation = draft.optString("id") }, enabled = !busy) { Text("Ouvrir les rubriques locales") }
             } }
         }
-        selectedPreparation?.let { id -> key(id) { NaxaDsfPageEditor(id, ops.profile.effectiveRole == "comptable" && state.optBoolean("canEdit"), { payload -> call(payload) }, { selectedPreparation = null }) } }
+        selectedPreparation?.let { id -> key(id) { NaxaDsfPageEditor(id, state.optBoolean("canEdit"), ops.profile.effectiveRole == "comptable" && state.optBoolean("canEdit"), { payload -> call(payload) }, { selectedPreparation = null }) } }
         Text("Transmission, modification et suppression DGI verrouillées jusqu’à qualification.")
     }
     if (confirmDisconnect) AlertDialog(onDismissRequest = { confirmDisconnect = false }, title = { Text("Retirer les identifiants API ?") }, text = { Text("Les préparations locales restent conservées.") }, confirmButton = { TextButton(onClick = { confirmDisconnect = false; action("disconnect") }) { Text("Retirer") } }, dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Annuler") } })

@@ -18,7 +18,7 @@ import org.json.JSONObject
 
 /** Local published-schema workbench. Not an official declaration or submission. */
 @Composable
-internal fun NaxaDsfPageEditor(preparationId:String, accountant:Boolean, call:suspend (JSONObject)->JSONObject, close:()->Unit) {
+internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant:Boolean, call:suspend (JSONObject)->JSONObject, close:()->Unit) {
     val scope=rememberCoroutineScope()
     val context=LocalContext.current
     var catalog by remember(preparationId){mutableStateOf<JSONObject?>(null)}
@@ -78,6 +78,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, accountant:Boolean, call:su
     OutlinedCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Rubriques DSF locales",style=MaterialTheme.typography.titleMedium)
+            if(!canEdit)Text("Lecture seule : droit d’écriture comptable non accordé.")
             Text("Référentiel DGI publié : couverture partielle. Les dates du modèle ne limitent pas l’exercice.")
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(message.isNotBlank())Text(message)
@@ -113,14 +114,14 @@ internal fun NaxaDsfPageEditor(preparationId:String, accountant:Boolean, call:su
                         "nmin2"->c.optInt("previousPreviousYear").toString()
                         else->""
                     }}.orEmpty()
-                    OutlinedTextField(value=values[path].orEmpty(),onValueChange={if(!locked&&it.length<=2000){values[path]=it;dirty=true}},label={Text(path+(if(yearLabel.isNotBlank())" · "+yearLabel else "")+(if(field.optBoolean("required"))" *" else "")+(if(locked)" · automatique" else ""))},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=locked,keyboardOptions=KeyboardOptions(keyboardType=if(field.optString("kind")=="number")KeyboardType.Number else KeyboardType.Text))
+                    OutlinedTextField(value=values[path].orEmpty(),onValueChange={if(canEdit&&!locked&&it.length<=2000){values[path]=it;dirty=true}},label={Text(path+(if(yearLabel.isNotBlank())" · "+yearLabel else "")+(if(field.optBoolean("required"))" *" else "")+(if(locked)" · automatique" else ""))},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=locked||!canEdit,keyboardOptions=KeyboardOptions(keyboardType=if(field.optString("kind")=="number")KeyboardType.Number else KeyboardType.Text))
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     OutlinedButton(onClick={segment--},enabled=segment>0&&!busy){Text("Précédent")}
                     Text((segment+1).toString()+" / "+count)
                     OutlinedButton(onClick={segment++},enabled=segment+1<count&&!busy){Text("Suivant")}
                 }
-                Button(onClick={runAction("save_page",model)},enabled=!busy&&(dirty||page.getInt("revision")==0)){Text("Enregistrer le brouillon")}
+                Button(onClick={runAction("save_page",model)},enabled=canEdit&&!busy&&(dirty||page.getInt("revision")==0)){Text("Enregistrer le brouillon")}
                 if(dirty)OutlinedButton(onClick={runAction("load_page",model)},enabled=!busy){Text("Abandonner les modifications")}
                 if(accountant)OutlinedButton(onClick={confirmation=true},enabled=!busy&&!dirty&&page.getInt("revision")>0&&(page.optJSONArray("missing")?.length()==0)&&!page.optBoolean("locallyReviewed")){Text("Confirmer la relecture locale")}
             }
