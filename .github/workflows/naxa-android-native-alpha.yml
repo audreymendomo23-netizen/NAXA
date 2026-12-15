@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      - 'scripts/e2e/run-native-alpha-emulator.sh'
       - '.github/workflows/naxa-android-native-alpha.yml'
   push:
     branches: [main]
@@ -55,12 +56,31 @@ concurrency:
 jobs:
   compile:
     if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'work/naxa-fiscal-drive-closure-20261215' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.author_association == 'OWNER')
+    name: Alpha native / ${{ matrix.scope }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: drive-isolation
+            filters: cm.naxa.app.NativeAlphaNavigationTest#pendingDriveArchiveSurvivesStoreRecreationAndKeepsOwnersIsolated
+            expected: pendingDriveArchiveSurvivesStoreRecreationAndKeepsOwnersIsolated
+          - scope: cloudflare-invitations
+            filters: cm.naxa.app.NativeAlphaNavigationTest#invitationIntentFromCloudflareSurvivesGuestTransition
+            expected: invitationIntentFromCloudflareSurvivesGuestTransition
+          - scope: account-recovery
+            filters: cm.naxa.app.NativeAlphaNavigationTest#accountRecoveryAndGuestSearch
+            expected: accountRecoveryAndGuestSearch
+          - scope: public-navigation-pdf
+            filters: cm.naxa.app.NativeAlphaNavigationTest#guestCanEnterPublicUniversesWithoutAccount,cm.naxa.app.NativeAlphaNavigationTest#publicReleaseSettingsAccessibleWithoutAccount,cm.naxa.app.TicketPdfDeviceTest
+            expected: guestCanEnterPublicUniversesWithoutAccount publicReleaseSettingsAccessibleWithoutAccount generatesOnlyTheRequestedSheets
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     env:
       SUPABASE_URL: https://example.invalid
       SUPABASE_ANON_KEY: compile-only-placeholder
       NAXA_BASE_URL: https://naxa-plus.naxa-home.workers.dev
+      ALPHA_TEST_FILTERS: ${{ matrix.filters }}
+      ALPHA_TEST_EXPECTED: ${{ matrix.expected }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -132,11 +152,28 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
           script: |
-            adb shell input keyevent KEYCODE_WAKEUP
-            adb shell wm dismiss-keyguard
-            adb shell wm size 1080x2400
-            adb shell wm density 320
-            gradle -p android --no-daemon --max-workers=2 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.TicketPdfDeviceTest,cm.naxa.app.NativeAlphaNavigationTest
-      - name: Require all six native evidence XML results
+            bash scripts/e2e/run-native-alpha-emulator.sh
+      - name: Require exact native evidence for this isolated scope
         run: |
-          python3 -c 'import pathlib,xml.etree.ElementTree as E; roots=[E.parse(p).getroot() for p in pathlib.Path("android/app/build/outputs/androidTest-results/connected").rglob("*.xml")]; expected={"generatesOnlyTheRequestedSheets","accountRecoveryAndGuestSearch","guestCanEnterPublicUniversesWithoutAccount","invitationIntentFromCloudflareSurvivesGuestTransition","publicReleaseSettingsAccessibleWithoutAccount","pendingDriveArchiveSurvivesStoreRecreationAndKeepsOwnersIsolated"}; tests=[t for r in roots for t in r.iter("testcase") if t.get("name") in expected]; assert {t.get("name") for t in tests}==expected and all(not any(t.find(x) is not None for x in ("failure","error","skipped")) for t in tests), "Expected native tests not executed successfully"; print("ANDROID_NATIVE_CGU_UNIVERSES_INVITATIONS_PASS")'
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as E
+          roots=[E.parse(p).getroot() for p in pathlib.Path("android/app/build/outputs/androidTest-results/connected").rglob("*.xml")]
+          expected=set(os.environ["ALPHA_TEST_EXPECTED"].split())
+          cases=[t for r in roots for t in r.iter("testcase")]
+          names=[t.get("name") for t in cases]
+          assert len(names)==len(expected) and set(names)==expected, (sorted(expected), names)
+          assert all(not any(t.find(x) is not None for x in ("failure","error","skipped")) for t in cases), "Expected native tests not executed successfully"
+          print("NAXA_ALPHA_SCOPE_PASS", " ".join(sorted(expected)))
+          PY
+  alpha-evidence:
+    name: Alpha native — all six required tests
+    needs: compile
+    if: always() && needs.compile.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every isolated scope to pass
+        env:
+          MATRIX_RESULT: ${{ needs.compile.result }}
+        run: |
+          test "$MATRIX_RESULT" = success
+          echo ANDROID_NATIVE_CGU_UNIVERSES_INVITATIONS_PASS
