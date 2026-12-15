@@ -36,6 +36,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
     var ruleValue by remember(preparationId){mutableStateOf("")}
     var ruleEvidence by remember(preparationId){mutableStateOf("")}
     var ruleOffset by remember(preparationId){mutableIntStateOf(0)}
+    var includeComparatives by remember(preparationId){mutableStateOf(false)}
     var ruleMeasure by remember(preparationId){mutableStateOf("netDebit")}
     fun request(action:String)=JSONObject().put("action",action).put("preparationId",preparationId)
     fun setPage(data:JSONObject){
@@ -70,7 +71,13 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                     else req.put("confirm",true)
                 }
                 val data=call(req)
-                if(action=="models")catalog=data else setPage(data)
+                if(action=="models")catalog=data else {
+                    setPage(data)
+                    if(action in setOf("save_page","review_page","save_prefill_rule")){
+                        catalog=null
+                        catalog=call(request("models"))
+                    }
+                }
                 message=when(action){"save_page"->"Brouillon local enregistré.";"review_page"->"Rubrique relue localement. Déclaration non soumise.";"save_prefill_rule"->"Correspondance enregistrée. Les valeurs déjà sauvegardées sont conservées.";else->""}
             }catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}
         }
@@ -102,12 +109,17 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 if(calendar.optBoolean("calendarVerified"))Text("Période : "+calendar.optString("openingDate")+" au "+calendar.optString("closingDate")+" · "+calendar.optInt("durationMonths")+" mois")
                 else Text("Période comptable non confirmée : dates à vérifier avant relecture.")
             }
+            val progress=catalog?.optJSONObject("coverage")
+            if(progress!=null){
+                Text("Couverture des rubriques documentées : "+progress.optInt("fieldCount")+" champs · "+progress.optInt("missing")+" obligatoires manquants")
+                Text(if(progress.optBoolean("allKnownPagesReviewed"))"Toutes les rubriques connues sont relues localement ; catalogue DGI partiel." else "Relecture du catalogue local à compléter.")
+            }
             val models=catalog?.optJSONArray("models")
             if(models==null)OutlinedButton(onClick={runAction("models")},enabled=!busy){Text("Charger les rubriques")}
             else if(models.length()==0)Text("Aucun modèle validé dans ce catalogue pour ce type.")
             else for(i in 0 until models.length()){
                 val item=models.optJSONObject(i)?:continue
-                TextButton(onClick={runAction("load_page",item)},enabled=!busy&&!dirty){Text(item.optString("page")+" · documentation "+item.optInt("version")+" · "+item.optInt("fieldCount")+" champs")}
+                TextButton(onClick={runAction("load_page",item)},enabled=!busy&&!dirty){Text(item.optString("page")+" · "+item.optInt("fieldCount")+" champs"+(progress?.optJSONArray("pages")?.optJSONObject(i)?.let{p->" · "+p.optInt("automatic")+" auto · "+p.optInt("missing")+" manquants"}?:""))}
             }
             val page=loaded
             if(page!=null){
@@ -138,7 +150,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                     if(canEdit&&isOverride)TextButton(onClick={values[path]=requireNotNull(proposed);dirty=true},enabled=!busy){Text("Rétablir la proposition")}
                     if(accountant&&(path in setOf("desigEntite","numerodIdent")||field.optString("kind")=="number"&&path!="dureeMois")){
                         TextButton(onClick={
-                            ruleField=path;ruleValue="";ruleEvidence="";ruleOffset=0;ruleMeasure="netDebit"
+                            ruleField=path;ruleValue="";ruleEvidence="";ruleOffset=0;ruleMeasure="netDebit";includeComparatives=false
                         },enabled=!busy&&!dirty){Text("Définir la source automatique")}
                     }
                 }
@@ -150,7 +162,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 if(hasOverrides||overrideReason.isNotBlank())OutlinedTextField(overrideReason,{if(canEdit&&it.length<=1000){overrideReason=it;dirty=true}},label={Text("Motif des corrections manuelles")},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit)
                 Button(onClick={runAction("save_page",model)},enabled=canEdit&&!busy&&(dirty||page.getInt("revision")==0)&&(!hasOverrides||overrideReason.isNotBlank())){Text("Enregistrer le brouillon")}
                 if(dirty)OutlinedButton(onClick={runAction("load_page",model)},enabled=!busy){Text("Abandonner les modifications")}
-                if(accountant)OutlinedButton(onClick={confirmation=true},enabled=!busy&&!dirty&&page.getInt("revision")>0&&(page.optJSONArray("missing")?.length()==0)&&!page.optBoolean("locallyReviewed")){Text("Confirmer la relecture locale")}
+                if(accountant)OutlinedButton(onClick={confirmation=true},enabled=canEdit&&!busy&&!dirty&&page.getInt("revision")>0&&(page.optJSONArray("missing")?.length()==0)&&!page.optBoolean("locallyReviewed")){Text("Confirmer la relecture locale")}
             }
             OutlinedButton(onClick={export.launch("NAXA-DSF-preparation-locale.json")},enabled=!busy&&!dirty&&catalog!=null){Text("Exporter une copie locale")}
             TextButton(onClick=close,enabled=!busy&&!dirty){Text("Fermer")}
@@ -166,6 +178,9 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 if(identity)OutlinedTextField(ruleValue,{ruleValue=it},label={Text("Valeur d’identité vérifiée")},modifier=Modifier.fillMaxWidth())
                 else{
                     Text("Associer uniquement une rubrique de mouvements comptables dont la correspondance a été vérifiée.")
+                    val comparable=Regex("^(.*)\\.(anneeN|anneeN-1|anneeNmin1|anneeNmin2|N|Nmin1|Nmin2)$",RegexOption.IGNORE_CASE).matches(field)
+                    if(comparable)Row{Checkbox(checked=includeComparatives,onCheckedChange={includeComparatives=it});Text("Appliquer aussi aux années comparatives de cette ligne (remplace les règles correspondantes).",Modifier.padding(top=8.dp))}
+
                     Text("Comptes disponibles : "+codes.take(30).joinToString(", ")+(if(codes.size>30)"…" else ""),style=MaterialTheme.typography.bodySmall)
                     OutlinedTextField(ruleValue,{ruleValue=it},label={Text("Codes comptes séparés par virgules")},modifier=Modifier.fillMaxWidth())
                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(0,1,2).forEach{n->FilterChip(selected=ruleOffset==n,onClick={ruleOffset=n},label={Text(if(n==0)"N" else "N−"+n)})}}
@@ -182,7 +197,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
             else rule.put("kind","movement").put("codes",org.json.JSONArray(ruleValue.split(",").map{it.trim()}.filter{it.isNotEmpty()})).put("offset",ruleOffset).put("measure",ruleMeasure)
             val model=loaded?.optJSONObject("model")
             ruleField=null
-            if(model!=null)runAction("save_prefill_rule",model,JSONObject().put("field",field).put("rule",rule))
+            if(model!=null)runAction("save_prefill_rule",model,JSONObject().put("field",field).put("rule",rule).put("includeComparatives",includeComparatives))
         },enabled=ruleValue.isNotBlank()&&ruleEvidence.isNotBlank()&&!busy){Text("Valider la source")}},dismissButton={TextButton(onClick={ruleField=null}){Text("Annuler")}})
     }
     if(confirmation)AlertDialog(onDismissRequest={confirmation=false},title={Text("Confirmer la relecture ?")},text={Text("Cette validation porte uniquement sur la rubrique locale. Elle ne soumet aucune déclaration et ne certifie pas sa conformité.")},confirmButton={TextButton(onClick={confirmation=false;loaded?.getJSONObject("model")?.let{runAction("review_page",it)}}){Text("Confirmer")}},dismissButton={TextButton(onClick={confirmation=false}){Text("Annuler")}})

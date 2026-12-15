@@ -3,7 +3,7 @@ import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
 import {supabaseAdmin} from "@/lib/supabase/server";
 import {DsfError,DsfTransport,validateCredentials,validateSelection} from "@/lib/dsf/transport";
 import {dsfModels,getDsfModel,nestedDsfBody,type DsfModel} from "@/lib/dsf/models";
-import {validateDsfRule,dsfRulePage,availableDsfAccounts,dsfProposals,dsfDraftValues,dsfProposalToken,dsfEditableRevision,type RuleRow} from "@/lib/dsf/prefill";
+import {dsfRulePage,availableDsfAccounts,dsfProposals,dsfDraftValues,dsfProposalToken,dsfEditableRevision,type RuleRow,dsfRuleBatch,dsfPageCoverage} from "@/lib/dsf/prefill";
 import {storedDsfExercise} from "@/lib/dsf/exercise";
 import {openDsf,sealDsf} from "@/lib/dsf/vault";
 import {validateDsfSnapshot} from "@/lib/dsf/snapshot";
@@ -62,7 +62,16 @@ async function handle(request:Request){
    const r=await db.from("naxa_dsf_page_versions").select("revision,field_values,missing_fields,locally_reviewed,prefill_trace,override_reason").eq("pharmacie_id",pharmacy).eq("preparation_id",prepId).eq("model_version",m.version).eq("page_code",m.page).order("revision",{ascending:false}).limit(1).maybeSingle();
    if(r.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);return r.data;
   }
-  if(body.action==="models"){await guard();return reply({pharmacy,preparationId:prepId,exerciseCalendar,accountCodes:availableDsfAccounts(preparation.accounting_snapshot,pharmacy,preparation.exercise),models:models.map(({page,version,source,fields})=>({page,version,source,fieldCount:fields.length})),official:false,submissionEnabled:false})}
+  async function rulesForPage(m:DsfModel){
+   const rules=await db.from("naxa_dsf_prefill_rules").select("field_path,page_code,rule_id,rule").eq("pharmacie_id",pharmacy).eq("declaration_type",preparation.declaration_type).eq("model_version",m.version).in("page_code",[m.page,"identity"]).limit(1001);
+   if(rules.error||!Array.isArray(rules.data)||rules.data.length>1000)throw new DsfError("DSF_STORAGE_NOT_READY",503);
+   return rules.data as RuleRow[];
+  }
+  async function coverage(){
+   const pages=await Promise.all(models.map(async m=>dsfPageCoverage(m,exerciseCalendar,preparation.accounting_snapshot,pharmacy,await rulesForPage(m),await latest(m))));
+   return {catalogueOnly:true,official:false,pages,allKnownPagesReviewed:pages.length>0&&pages.every(p=>p.locallyReviewed),fieldCount:pages.reduce((n,p)=>n+p.fieldCount,0),missing:pages.reduce((n,p)=>n+p.missing,0)};
+  }
+  if(body.action==="models"){const progress=await coverage();await guard();return reply({pharmacy,preparationId:prepId,exerciseCalendar,accountCodes:availableDsfAccounts(preparation.accounting_snapshot,pharmacy,preparation.exercise),models:models.map(({page,version,source,fields})=>({page,version,source,fieldCount:fields.length})),coverage:progress,official:false,submissionEnabled:false})}
   if(body.action==="export_local"){
    const pages=await Promise.all(models.map(async m=>{const r=await latest(m);return r?{page:m.page,version:m.version,revision:r.revision,locallyReviewed:r.locally_reviewed,missing:r.missing_fields,body:nestedDsfBody(r.field_values),prefillTrace:r.prefill_trace,overrideReason:r.override_reason}:null}));
    await guard();return reply({pharmacy,preparationId:prepId,exercise:preparation.exercise,exerciseCalendar,type:preparation.declaration_type,status:"LOCAL_PREPARATION_ONLY",official:false,submitted:false,complete:false,summary:preparation.summary,accountingSnapshot:preparation.accounting_snapshot,pages:pages.filter(Boolean),warning:"Référentiel DGI publié, couverture partielle. Non transmissible sans qualification."});
@@ -70,21 +79,17 @@ async function handle(request:Request){
   const model=getDsfModel(preparation.declaration_type,body.version,body.page),previous=await latest(model);
   const revision=previous?.revision??0;
   async function proposalsForPage(){
-   const rules=await db.from("naxa_dsf_prefill_rules").select("field_path,page_code,rule_id,rule").eq("pharmacie_id",pharmacy).eq("declaration_type",preparation.declaration_type).eq("model_version",model.version).in("page_code",[model.page,"identity"]).limit(1001);
-   if(rules.error||!Array.isArray(rules.data)||rules.data.length>1000)throw new DsfError("DSF_STORAGE_NOT_READY",503);
-   return dsfProposals(model,exerciseCalendar,preparation.accounting_snapshot,pharmacy,rules.data as RuleRow[]);
+   return dsfProposals(model,exerciseCalendar,preparation.accounting_snapshot,pharmacy,await rulesForPage(model));
   }
   if(body.action==="save_prefill_rule"){
    if(initial!=="comptable"||body.confirm!==true)throw new DsfError("ACCESS_DENIED",403);
    await requireWrite();
    if(body.revision!==revision)throw new DsfError("DSF_STALE_REVISION",409);
-   const rule=validateDsfRule(model,body.field,body.rule),field=String(body.field);
-   if(rule.kind==="movement"){
-    const available=new Set(availableDsfAccounts(preparation.accounting_snapshot,pharmacy,preparation.exercise));
-    if(rule.codes.some(c=>!available.has(c)))throw new DsfError("DSF_PREFILL_RULE_INVALID",422);
-   }
+   const batch=dsfRuleBatch(model,body.field,body.rule,body.includeComparatives===true);
+   const available=new Set(availableDsfAccounts(preparation.accounting_snapshot,pharmacy,preparation.exercise));
+   for(const {rule} of batch)if(rule.kind==="movement"&&rule.codes.some(c=>!available.has(c)))throw new DsfError("DSF_PREFILL_RULE_INVALID",422);
    await requireWrite();
-   const saved=await db.from("naxa_dsf_prefill_rules").upsert({pharmacie_id:pharmacy,declaration_type:preparation.declaration_type,model_version:model.version,page_code:dsfRulePage(field,model.page),field_path:field,rule_id:crypto.randomUUID(),rule,validated_by:actor,validated_at:new Date().toISOString()},{onConflict:"pharmacie_id,declaration_type,model_version,page_code,field_path"});
+   const saved=await db.from("naxa_dsf_prefill_rules").upsert(batch.map(({field,rule})=>({pharmacie_id:pharmacy,declaration_type:preparation.declaration_type,model_version:model.version,page_code:dsfRulePage(field,model.page),field_path:field,rule_id:crypto.randomUUID(),rule,validated_by:actor,validated_at:new Date().toISOString()})),{onConflict:"pharmacie_id,declaration_type,model_version,page_code,field_path"});
    if(saved.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);
   }
   const proposals=await proposalsForPage(),proposalToken=await dsfProposalToken(proposals);

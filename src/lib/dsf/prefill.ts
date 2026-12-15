@@ -81,3 +81,36 @@ export function dsfEditableRevision(model:DsfModel,calendar:DsfExercise,proposal
  }));
  return {...checked,trace,overrideReason:overrides.length?normalized:"",overrides};
 }
+
+/** Explicitly labelled annual columns only; no inferred ratio, total or balance. */
+export function dsfComparativeFields(model:DsfModel,path:string){
+ const match=/^(.*)\.(anneeN|anneeN-1|anneeNmin1|anneeNmin2|N|Nmin1|Nmin2)$/i.exec(path);
+ if(!match)return [];
+ const offset=(suffix:string)=>/^(anneen|n)$/i.test(suffix)?0:/^(anneen-1|anneenmin1|nmin1)$/i.test(suffix)?1:2;
+ return model.fields.flatMap(f=>{
+  const m=/^(.*)\.(anneeN|anneeN-1|anneeNmin1|anneeNmin2|N|Nmin1|Nmin2)$/i.exec(f.path);
+  return f.kind==="number"&&m&&m[1]===match[1]? [{path:f.path,offset:offset(m[2])}]:[];
+ });
+}
+export function dsfRuleBatch(model:DsfModel,path:unknown,input:unknown,comparative:boolean){
+ const rule=validateDsfRule(model,path,input);
+ const field=String(path);
+ if(!comparative)return [{field,rule}];
+ if(rule.kind!=="movement")throw fail();
+ const fields=dsfComparativeFields(model,field);
+ if(fields.length<2||new Set(fields.map(f=>f.offset)).size!==fields.length||fields.find(f=>f.path===field)?.offset!==rule.offset)throw fail();
+ return fields.map(f=>({field:f.path,rule:validateDsfRule(model,f.path,{...rule,offset:f.offset})}));
+}
+export function dsfPageCoverage(model:DsfModel,calendar:DsfExercise,snapshot:unknown,pharmacy:string,rules:RuleRow[],previous:{field_values:unknown;locally_reviewed:boolean;revision:number}|null){
+ const proposals=dsfProposals(model,calendar,snapshot,pharmacy,rules);
+ const checked=dsfDraftValues(model,proposals,previous?.field_values??null);
+ const fields=model.fields.map(f=>{
+  const row=rules.find(r=>r.field_path===f.path&&r.page_code===dsfRulePage(f.path,model.page));
+  let configured=false;
+  if(row)try{validateDsfRule(model,f.path,row.rule);configured=true}catch{}
+  const proposal=proposals[f.path];
+  const status=proposal?(proposal.provisional?"provisional":"automatic"):configured?"source_unavailable":f.path==="exerciceClos"||f.path==="dureeMois"?"source_unavailable":f.kind==="number"||identityFields.includes(f.path)?"mapping_required":"manual";
+  return {path:f.path,required:f.required,status,filled:Object.hasOwn(checked.values,f.path)};
+ });
+ return {page:model.page,version:model.version,fieldCount:fields.length,required:fields.filter(f=>f.required).length,missing:checked.missing.length,automatic:fields.filter(f=>f.status==="automatic").length,provisional:fields.filter(f=>f.status==="provisional").length,sourceUnavailable:fields.filter(f=>f.status==="source_unavailable").length,mappingRequired:fields.filter(f=>f.status==="mapping_required").length,manual:fields.filter(f=>f.status==="manual").length,revision:previous?.revision??0,locallyReviewed:previous?.locally_reviewed===true&&checked.missing.length===0,fields};
+}

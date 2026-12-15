@@ -1,3 +1,12 @@
+
+## 15/12/2026 — DSF : couverture exhaustive du catalogue connu et correspondances comparatives
+
+- Reprise confirmée sur 7d4b29ac : Quality 49608759226 SUCCESS ; Android 49608759298, Alpha 49608759274, Support 49608759291 en cours au relevé. PR #118 brouillon. La correction TypeScript précédente est qualifiée Quality.
+- Candidat de cette passe : inventaire dynamique champ par champ des dix modèles commerciaux connus (820 champs, 773 obligatoires), état automatique/provisoire/source indisponible/mapping à valider/saisie manuelle, valeurs réellement retenues ou proposées sur première ouverture, champs obligatoires manquants et relecture par page. Android présente le suivi des rubriques. Catalogue connu relu ne signifie jamais DSF officielle complète.
+- Extension explicite d'une règle validée aux colonnes annuelles de la même ligne, avec correspondances N/N-1/N-2 reconnues sans extrapoler les variations ou ratios. Une seule écriture de lot ; confirmation du comptable, mêmes gardes et comptes, mêmes valeurs enregistrées préservées. Le choix est explicite et peut remplacer les règles comparatives ; aucun mapping comptable réel inventé. Les champs numériques sans définition métier demeurent candidats, pas nécessairement des montants.
+- Recettes ajoutées : couverture 820/773, partition des états, correction manuelle conservée, non-certification d'une page incomplète, comparatifs de la même ligne et refus variation/décalage incohérent. Résultats CI du nouveau SHA à constater, pas de vert anticipé.
+- Réserves : correspondances effectives du plan comptable par officine et sens des rubriques, couverture officielle au-delà des dix contrats, annexes/à-nouveaux, qualification Android et Replay authentifiée, HTTPS et soumission DGI. Aucune migration, aucun appel DGI, aucune fusion ou publication. Ne pas rouvrir DRIVE/caisse dans ce lot.
+
 # NAXA — Continuité opérationnelle IA
 
 ## 15/12/2026 — DSF : préremplissage par défaut, modifications libres et validation humaine

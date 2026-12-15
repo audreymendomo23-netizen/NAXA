@@ -110,3 +110,26 @@ test("DSF reviewed revision keeps stored values and provenance; stale proposals 
  const r=fs.readFileSync("src/app/api/v1/fiscal/dsf/route.ts","utf8");
  assert.match(r,/body.proposalToken!==proposalToken/);assert.match(r,/review\?previous!\.prefill_trace/);assert.match(r,/override_reason:overrideReason/);assert.match(r,/initial!=="comptable"\|\|body.confirm!==true/);
 });
+
+const {dsfRuleBatch,dsfPageCoverage}=load("src/lib/dsf/prefill.ts");
+test("DSF comparative rule explicitly applies identical verified movement to the matching annual fields only",()=>{
+ const rule=pfRules[1].rule, batch=dsfRuleBatch(pfModel,"achatsDansLaRegion.anneeN",rule,true);
+ assert.deepEqual(batch.map(x=>[x.field,x.rule.offset]),[["achatsDansLaRegion.anneeN",0],["achatsDansLaRegion.anneeN-1",1]]);
+ assert.throws(()=>dsfRuleBatch(pfModel,"achatsDansLaRegion.variation",rule,true));
+ assert.throws(()=>dsfRuleBatch(pfModel,"achatsDansLaRegion.anneeN",{...rule,offset:1},true));
+ const s=pfSnapshot(),p=dsfProposals(pfModel,s.years[0].exerciseCalendar,s,pfOffice,batch.map(x=>({field_path:x.field,page_code:pfModel.page,rule_id:x.field,rule:x.rule})));
+ assert.equal(p["achatsDansLaRegion.anneeN"].value,"150");assert.equal(p["achatsDansLaRegion.anneeN-1"].value,"90");
+ assert.equal(p["achatsDansLaRegion.variation"],undefined);
+});
+test("DSF coverage accounts for all 820 documented fields and never certifies missing pages",()=>{
+ const s=pfSnapshot(),c=s.years[0].exerciseCalendar;
+ const pages=dsfModels.map(m=>dsfPageCoverage(m,c,s,pfOffice,[],null));
+ assert.equal(pages.reduce((n,p)=>n+p.fieldCount,0),820);
+ assert.equal(pages.reduce((n,p)=>n+p.required,0),773);
+ for(const p of pages){assert.equal(p.fieldCount,p.automatic+p.provisional+p.sourceUnavailable+p.mappingRequired+p.manual);assert.equal(p.locallyReviewed,false);}
+ const p=dsfPageCoverage(pfModel,c,s,pfOffice,pfRules,null);
+ assert.equal(p.fields.find(f=>f.path==="achatsDansLaRegion.anneeN").status,"automatic");
+ assert.equal(p.fields.find(f=>f.path==="achatsDansLaRegion.variation").status,"mapping_required");
+ const saved=dsfPageCoverage(pfModel,c,s,pfOffice,pfRules,{field_values:{},locally_reviewed:true,revision:1});
+ assert.equal(saved.locallyReviewed,false);assert.equal(saved.fields.find(f=>f.path==="achatsDansLaRegion.anneeN").filled,false);
+});
