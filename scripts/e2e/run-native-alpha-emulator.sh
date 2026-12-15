@@ -25,4 +25,32 @@ if (( status != 0 )); then
   # No screen dump, credentials or full application log: only host OOM/crash evidence.
   sudo dmesg | grep -Ei 'out of memory|oom-kill|killed process|segfault' | tail -n 30 || true
 fi
+if (( status == 0 )) && [[ "$ALPHA_TEST_EXPECTED" == pendingDriveArchiveSurvivesStoreRecreationAndKeepsOwnersIsolated ]]; then
+  # Keep the original Gradle XML untouched. Run two explicit additional tests
+  # with the built APKs and a real package uninstall/reinstall in this scope only.
+  apk=android/app/build/outputs/apk/debug/app-debug.apk
+  test_apk=android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  test -s "$apk" && test -s "$test_apk"
+  adb install -r -t "$apk"
+  adb install -r -t "$test_apk"
+  lifecycle_test() {
+    local method="$1" output
+    output="$(adb shell am instrument -w -r -e class "cm.naxa.app.NaxaDriveLifecycleInstrumentationTest#$method" cm.naxa.app.test/androidx.test.runner.AndroidJUnitRunner)"
+    printf '%s\n' "$output"
+    grep -Fxq "INSTRUMENTATION_STATUS: test=$method" <<<"$output"
+    grep -Eq '^OK \(1 test\)' <<<"$output"
+    ! grep -Eq 'FAILURES|INSTRUMENTATION_FAILED|INSTRUMENTATION_STATUS_CODE: -[12]' <<<"$output"
+  }
+  lifecycle_test seedLocalStateForReinstall
+  adb uninstall cm.naxa.app.test
+  adb uninstall cm.naxa.app
+  if adb shell pm path cm.naxa.app | grep -q '^package:'; then
+    echo "::error::App still installed; reinstall proof refused."
+    exit 1
+  fi
+  adb install -t "$apk"
+  adb install -t "$test_apk"
+  lifecycle_test freshInstallDoesNotRecoverLocalSessionOrQueue
+  echo NAXA_DRIVE_REAL_EMULATOR_REINSTALL_AND_LOCAL_LOGOUT_PASS
+fi
 exit "$status"

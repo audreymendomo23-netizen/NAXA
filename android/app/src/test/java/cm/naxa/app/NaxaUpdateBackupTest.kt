@@ -45,6 +45,17 @@ class NaxaUpdateBackupTest {
         tampered.put("ciphertext",java.util.Base64.getEncoder().encodeToString(bytes))
         assertTrue(runCatching{NaxaPersonalArchive.open(tampered.toString().toByteArray(),phrase)}.isFailure)
     }
+    @Test fun foreignApplicationAndForeignEnvelopeAreRejected(){
+        val owner="f21d9ad2-9c94-48ed-96bf-27cdb7891788"
+        val phrase="synthetic phrase 123"
+        val snapshot=NaxaPersonalArchive.snapshot(JSONObject().put("id",owner),owner)
+        val foreign=JSONObject(snapshot.toString()).put("application","LOYABLE")
+        assertTrue(runCatching{NaxaPersonalArchive.verifyOwner(foreign,owner)}.isFailure)
+        assertTrue(runCatching{NaxaPersonalArchive.seal(foreign,phrase)}.isFailure)
+        val archive=JSONObject(NaxaPersonalArchive.seal(snapshot,phrase).toString(Charsets.UTF_8))
+        archive.put("format","LOYABLE-PERSONAL-1")
+        assertTrue(runCatching{NaxaPersonalArchive.open(archive.toString().toByteArray(),phrase)}.isFailure)
+    }
     @Test fun personalAddressIsOptInAndStripsCoordinatesAndThirdPartyFields(){
         val profile=JSONObject().put("id",owner).put("first_name","Fixture")
         val address=JSONObject().put("adresse_defaut","Rue test").put("ville_defaut","Douala")

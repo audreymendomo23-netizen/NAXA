@@ -170,15 +170,40 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
         token?.let{access->
             Text("Google Drive associé pour cette session.")
             TextButton(enabled=!busy,onClick={run{
-                withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{NaxaDriveSchedule.disable(context,owner);drive.revoke(access)}}
-                authorization.clearToken(ClearTokenRequest.builder().setToken(access).build())
-                withContext(Dispatchers.IO){pendingStore.clear();NaxaDriveSchedule.disable(context,owner);NaxaPendingBackupStore(context,owner,"scheduled").clear()};queuedUpload=false;scheduleOn=false
-                token=null;files=emptyList();preview=null;selected=null;last=""
-                notice="Accès Google révoqué."
+                // Close the local grant immediately, even if the remote OAuth
+                // endpoint is unreachable. Never present remote revocation as confirmed on failure.
+                token=null;files=emptyList();preview=null;selected=null;last="";addressBefore=null
+                scheduleConsent=false
+                withContext(Dispatchers.IO){NaxaDriveSchedule.transferMutex.withLock{NaxaDriveSchedule.disable(context,owner)}}
+                scheduleOn=false
+                val revoked=try{
+                    withContext(Dispatchers.IO){drive.revoke(access)}
+                    true
+                }catch(e:CancellationException){throw e}catch(_:Exception){false}
+                val cacheCleared=try{
+                    authorization.clearToken(ClearTokenRequest.builder().setToken(access).build()).naxaBackupAwait()
+                    true
+                }catch(e:CancellationException){throw e}catch(_:Exception){false}
+                if(revoked){
+                    withContext(Dispatchers.IO){pendingStore.clear();NaxaPendingBackupStore(context,owner,"scheduled").clear()}
+                    queuedUpload=false
+                }
+                notice=when{
+                    !revoked->"Session Drive fermée et planification désactivée. Révocation Google non confirmée ; vérifiez vos accès Google. Archive locale chiffrée conservée."
+                    !cacheCleared->"Accès Google révoqué ; nettoyage du cache Google non confirmé."
+                    else->"Accès Google révoqué."
+                }
             }}){Text("Déconnecter et révoquer")}
             TextButton(enabled=!busy,onClick={
-                authorization.clearToken(ClearTokenRequest.builder().setToken(access).build())
-                token=null;files=emptyList();preview=null;selected=null;password="";confirm=""
+                token=null;files=emptyList();preview=null;selected=null;password="";confirm="";last="";addressBefore=null
+                run{
+                    try{
+                        authorization.clearToken(ClearTokenRequest.builder().setToken(access).build()).naxaBackupAwait()
+                        notice="Session Drive fermée. La planification éventuellement activée reste indépendante."
+                    }catch(e:CancellationException){throw e}catch(_:Exception){
+                        notice="Session Drive fermée localement ; nettoyage du cache Google non confirmé."
+                    }
+                }
             }){Text("Fermer la session Drive")}
             TextButton(enabled=!busy,onClick={run{live();files=withContext(Dispatchers.IO){drive.list(access)}}}){Text("Actualiser les sauvegardes")}
             if(last.isNotBlank())Text("Dernier envoi vérifié : "+last)

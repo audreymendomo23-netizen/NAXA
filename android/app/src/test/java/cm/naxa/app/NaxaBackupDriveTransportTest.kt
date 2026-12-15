@@ -68,6 +68,34 @@ class NaxaBackupDriveTransportTest {
         assertTrue(runCatching{client.finish("synthetic-token",pending.copy(archive="different bytes!!".toByteArray()))}.isFailure)
         assertEquals(1,posts)
     }
+    @Test fun revocationPostsOnlyToGoogleAndRequiresConfirmedSuccess(){
+        for(status in listOf(200,302,400,503)){
+            val output=java.io.ByteArrayOutputStream()
+            var calls=0
+            lateinit var reply:HttpURLConnection
+            val client=NaxaBackupDriveClient(owner,connection={url->
+                calls++
+                assertEquals("https://oauth2.googleapis.com/revoke",url.toString())
+                reply=object:HttpURLConnection(url){
+                    override fun connect(){}
+                    override fun disconnect(){}
+                    override fun usingProxy()=false
+                    override fun getOutputStream()=output
+                    override fun getResponseCode():Int{
+                        assertEquals("POST",requestMethod)
+                        assertFalse(instanceFollowRedirects)
+                        assertEquals("application/x-www-form-urlencoded",getRequestProperty("Content-Type"))
+                        return status
+                    }
+                }
+                reply
+            },pause={fail("Revocation must not be retried automatically")})
+            val result=runCatching{client.revoke("synthetic+token&value")}
+            assertEquals(status==200,result.isSuccess)
+            assertEquals(1,calls)
+            assertEquals("token=synthetic%2Btoken%26value",output.toString("UTF-8"))
+        }
+    }
     @Test fun expiredAndQuotaAreNotRetried(){
         for(status in listOf(401,403)){
             var count=0

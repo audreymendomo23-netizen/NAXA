@@ -19,7 +19,9 @@ adb shell settings put system system_locales en-US || true
 (cd android && gradle --no-daemon --stacktrace --init-script ../scripts/e2e/gradle-central-mirror.init.gradle :app:assembleDebug :app:assembleDebugAndroidTest)
 : > "$AGENT_LOG"
 
-node scripts/e2e/naxa-support-native-android-e2e.cjs --agent > "$AGENT_LOG" 2>&1 &
+# A stuck Chromium/Node process must not hold the shared Replay queue indefinitely.
+# The independent media/heartbeat assertions keep their original deadlines.
+timeout --signal=TERM --kill-after=20s 15m node scripts/e2e/naxa-support-native-android-e2e.cjs --agent > "$AGENT_LOG" 2>&1 &
 AGENT_PID=$!
 
 agent_ready=0
@@ -43,7 +45,7 @@ if [[ "$agent_ready" -ne 1 ]]; then
 fi
 
 set +e
-(cd android && gradle --no-daemon --stacktrace --init-script ../scripts/e2e/gradle-central-mirror.init.gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativeSupportAndroidE2EInstrumentationTest)
+(cd android && timeout --signal=TERM --kill-after=30s 12m gradle --no-daemon --max-workers=2 --stacktrace --init-script ../scripts/e2e/gradle-central-mirror.init.gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativeSupportAndroidE2EInstrumentationTest)
 TEST_STATUS=$?
 set -e
 
