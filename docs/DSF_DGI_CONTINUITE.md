@@ -67,9 +67,9 @@ Ne pas générer de champs supplémentaires ni utiliser le schéma d'une autre d
 
 Le diagramme du portail montre : début (année/type) -> ébauche (pages modifiables à répétition) -> soumission lorsque tous champs obligatoires renseignés -> soumis (non modifiable, visible dans historique) ; annulation possible au stade brouillon. Endpoint, méthode, corps, réponse et erreurs de la soumission NON FOURNIS. Ne pas les supposer. Ne pas appeler la soumission en production avant autorisation explicite du comptable et validation des prérequis.
 
-## 4. Modèles de pages récupérés : 12 exemples OBNL (8 documentés, 4 JSON seuls), zéro modèle officine validé
+## 4. Modèles de pages récupérés : 12 exemples OBNL documentés et 1 contrat sur captures seules, zéro modèle officine validé
 
-La famille DSF-API-07 demeure partielle : les deux modes d'adressage et trois méthodes sont documentés, mais la couverture des pages par modèle et exercice est ouverte. Les 7/8 familles ne sont qu'un inventaire des opérations principales, pas un taux de couverture exhaustive. Collecter les pages successivement, sans sauter les sous-familles. Pour OBNL PDA : page de garde, R1, R2, R3, modèle emplois ressources, exécution budgétaire réconciliation de trésorerie et bilan acquis ; compte d'exploitation et autres pages non visibles à collecter ; notes 1, 2, 3A, 3B reçues au format JSON, codes de page et obligatoires à confirmer. Le dénominateur total n'est pas connu. Prioriser aussi le modèle commercial applicable aux officines avant toute implémentation métier.
+La famille DSF-API-07 demeure partielle : les deux modes d'adressage et trois méthodes sont documentés, mais la couverture des pages par modèle et exercice est ouverte. Les 7/8 familles ne sont qu'un inventaire des opérations principales, pas un taux de couverture exhaustive. Collecter les pages successivement, sans sauter les sous-familles. Pour OBNL PDA : page de garde, R1, R2, R3, modèle emplois ressources, exécution budgétaire, réconciliation de trésorerie, bilan et notes 1, 2, 3A, 3B acquis ; compte d'exploitation documenté sur captures, JSON original manquant ; notes 4, 4A, 5, 6, 7, 8 et autres pages à collecter. Le dénominateur total n'est pas connu. Prioriser aussi le modèle commercial applicable aux officines avant toute implémentation métier.
 
 Page de garde, DSF OBNL NORMAL – PDA 2025, declaration_page = etatsFinanciers. Exemple de route avec obnlpda. Ce formulaire pour organisme à but non lucratif n'est PAS le modèle commercial pharmacie par défaut. Récupérer DSF NORMAL / SMT selon régime et année applicable, et leurs codes exacts. Les données de l'exemple sont fictives, la date 2018-11-21 ne doit jamais servir de valeur par défaut.
 
@@ -182,7 +182,7 @@ Sources propriétaire 15/12/2026 : Screenshot_20261215-112014.jpg (titre, code, 
 - Correspondance comptable candidate : balance de clôture et états financiers réconciliés. Sens des quatre colonnes, libellés des lignes, formats, signes, règles de calcul et traitement des cellules vides restent à qualifier par le formulaire métier. Ne pas inventer de montants ni utiliser ce modèle OBNL comme modèle commercial officine.
 - Suite du menu désormais visible : Compte d'exploitation, Note 1, Note 2, Note 3A, Note 3B ; autres pages à inventorier. Pour accélérer la collecte, conserver JSON original + première capture (titre/code/méthodes) + liste Mandatory Fields entière. Captures RESPONSE/ERROR/EXAMPLE communes non nécessaires si inchangées ; recueillir toute différence. Aucun appel DGI réel.
 
-### 4.8 Notes 1, 2, 3A et 3B — JSON originaux, qualification documentaire partielle
+### 4.8 Notes 1, 2, 3A et 3B — collecte JSON initiale (historique, complété au §4.9)
 
 Sources propriétaire 15/12/2026 : quatre fichiers téléchargés et effectivement lus depuis /mnt/data, sans captures associées. Rattachement à OBNL NORMAL PDA 2025 selon la séquence de collecte et le menu visible dans la capture bilan. Les noms de fichiers suggèrent les codes de page, mais aucun code exact, endpoint propre à ces notes, ni liste Mandatory Fields n'est confirmé par ces seuls JSON. Ne pas considérer tous les champs présents comme obligatoires. Contrat commun §3.5 à rapprocher dès réception des captures ; ne pas inventer de route.
 
@@ -201,6 +201,29 @@ Empreintes SHA-256 des fichiers locaux originaux :
 - note3b.json : ff23e9a02af89611b7ed8b5a5ff9334dbe1f4affe94058959e77fae9dd10eb7e (752 octets ; commit 0e4f4027).
 
 Les valeurs sample_value et 1234 sont des exemples uniquement. Aucun champ identité/exercice dans ces quatre JSON : ne pas l'ajouter. Les libellés métiers des lignes et les règles de calcul des montants ne sont pas établis ; les notes 3A/3B suggèrent des mouvements de valeurs brutes, mais aucun mapping comptable définitif n'est validé. Aucune mutation DGI ni activation applicative. Pour clôturer la collecte de chaque note : première capture du formulaire (code de page/méthodes) et liste obligatoire complète, ou preuve explicite d'absence de champs obligatoires.
+
+### 4.9 Confirmation des notes 1, 2, 3A, 3B et compte d'exploitation — 15/12/2026
+
+Les réserves documentaires du §4.8 sont levées pour les quatre notes grâce aux captures supplémentaires. Sources : Screenshot_20261215-112256.jpg (note1, code et liste), -112304.jpg (note2, code et liste), -112316.jpg (note3a, code), -112331.jpg et -112337.jpg (note3a, liste complète par recouvrement), -112349.jpg (note3b, code), -112359.jpg (note3b, liste). Les quatre JSON originaux relus localement ont les structures et empreintes consignées au §4.8.
+
+| Page exacte | Chemins obligatoires confirmés | Nombre |
+|---|---|---:|
+| note1 | r1 à r4 : libelle | 4 |
+| note2 | r1 à r3 : libelle | 3 |
+| note3a | r1 à r16 : brut1, aug1, aug2, aug3, dim1, dim2, brut | 112 |
+| note3b | r1 à r5 : nat, brut1, aug1, aug2, aug3, dim1, dim2, brut | 40 |
+
+Toutes les valeurs terminales de ces quatre JSON figurent dans les listes obligatoires (159/159). Mode année/type observé pour chacune, route commune /api/v1/process/:declaration_year/:declaration_type/:declaration_page ; By Id dérivé du contrat commun, non testé. PUT/PATCH/DELETE, Bearer et application/json ; réponses ADD_PAGE_DATA/UPDATE_PAGE_DATA/DELETE_PAGE, status OK. Les règles de calcul et de validation en service restent inconnues ; ne pas déduire de règle métier des exemples.
+
+#### Compte d'exploitation — obnlpdaexploi (capture seule)
+
+Sources : Screenshot_20261215-112218.jpg (titre, code exact obnlpdaexploi, mode année/type, début du corps) ; -112229.jpg (fin du corps, liste obligatoire complète, réponses). La capture -112014.jpg répète le bilan déjà acquis, sans nouveau comptage. Le JSON original obnlpdaexploi n'a pas été transmis dans ce lot et n'est pas disponible parmi les fichiers montés examinés. Aucun exemple complet inventé ni ajouté aux fixtures.
+
+- Code exact : obnlpdaexploi. Route année/type : /api/v1/process/:declaration_year/:declaration_type/obnlpdaexploi ; mode By Id dérivé du contrat commun. PUT/PATCH/DELETE, Authorization Bearer, Content-Type application/json. Réponses communes confirmées et début des erreurs 404 visible ; ne pas prétendre avoir revérifié les erreurs non visibles.
+- Liste Mandatory Fields : pour chacun des 19 objets lgn_1 à lgn_19, col_13 et col_14 (38 chemins distincts, tous explicitement listés).
+- Fin du corps visible : com1 et com2, chaînes sample_value, absents de la liste obligatoire. Les 40 champs terminaux et 21 clés racine sont ainsi recensés à partir de la liste et des extraits, mais l'exhaustivité du corps et les types des lignes intermédiaires non visibles restent à confirmer par le fichier original. Les lignes visibles utilisent des chaînes. Aucun sens métier des colonnes ni des commentaires n'est imposé.
+- Statut JAUNE : JSON original requis pour contrôle complet. Les 38 obligations sont confirmées indépendamment du JSON. Cumul distinct : 712 champs terminaux dans les 12 JSON de pages acquis ; 40 champs supplémentaires recensés sur captures (752 au total recensés). Obligatoires : 665 sur les 12 JSON documentés + 38 du compte d'exploitation = 703. 14 fixtures restent conservées (2 générales et 12 pages).
+- Suite du menu nouvellement visible sur -112349.jpg : Note 4, Note 4A, Note 5, Note 6, Note 7, Note 8 ; autres pages à inventorier sans présumer leur nombre. Priorité : JSON obnlpdaexploi puis notes 4 et suivantes (JSON + code + liste Mandatory Fields). Aucun appel réel DGI ni changement de périmètre.
 
 ## 5. Ressources comptables, pièces et alternatives
 
@@ -239,20 +262,22 @@ Ces chemins existent sur la branche actuelle, mais aucun n'est encore un connect
 | budgetaire | 11 | 73 | 71 | Acquis |
 | reconcitresor | 29 | 67 | 65 | Acquis |
 | bilanobnl | 23 | 80 | 80 | Acquis |
-| note1 (code à confirmer) | 4 | 4 | Inconnu | JSON seul |
-| note2 (code à confirmer) | 3 | 3 | Inconnu | JSON seul |
-| note3a (code à confirmer) | 16 | 112 | Inconnu | JSON seul |
-| note3b (code à confirmer) | 5 | 40 | Inconnu | JSON seul |
-| Total (occurrences par page) | 231 | 712 | 506 confirmés + inconnus | 8 documentés + 4 JSON seuls |
+| note1 | 4 | 4 | 4 | Acquis |
+| note2 | 3 | 3 | 3 | Acquis |
+| note3a | 16 | 112 | 112 | Acquis |
+| note3b | 5 | 40 | 40 | Acquis |
+| Sous-total JSON acquis | 231 | 712 | 665 | 12 documentés |
+| obnlpdaexploi (captures) | 21 recensées | 40 recensés | 38 | JSON original manquant |
+| Total recensé | 252 | 752 | 703 | 12 acquis + 1 partiel |
 
-Les fichiers originaux R1 et R2 ont été relus le 15/12/2026 : contenu JSON conforme aux fixtures GitHub (clés, valeurs, types et ordre ; le formatage peut différer). R2 : commits 2f66f987 et 89ecbe0a. R3 : original lu, fixture commit 8051b002. Modbilan : original lu, fixture cfa8d62d. Budgetaire : original lu, fixture dfc8e5f7. Reconcitresor : original lu, fixture 42d1543a. Bilanobnl : original lu, fixture 77b2d282. Les 14 fixtures comprennent 2 exemples d'opérations générales et 12 exemples de pages (8 documentées et 4 JSON seuls). 7 familles principales identifiées sur 8 ; DSF-API-07 reste partielle, dénominateur des pages inconnu ; DSF-API-08 non documentée. Prochain apport : compte d'exploitation (JSON + captures), captures de code et Mandatory Fields des notes 1, 2, 3A, 3B déjà sauvegardées, puis suite du menu. Aucun test DGI réel ni changement du périmètre de production. Les contrats commerciaux officine et HTTPS restent à vérifier.
+Les fichiers originaux R1 et R2 ont été relus le 15/12/2026 : contenu JSON conforme aux fixtures GitHub (clés, valeurs, types et ordre ; le formatage peut différer). R2 : commits 2f66f987 et 89ecbe0a. R3 : original lu, fixture commit 8051b002. Modbilan : original lu, fixture cfa8d62d. Budgetaire : original lu, fixture dfc8e5f7. Reconcitresor : original lu, fixture 42d1543a. Bilanobnl : original lu, fixture 77b2d282. Les 14 fixtures comprennent 2 exemples d'opérations générales et 12 exemples de pages documentées. Le compte d'exploitation est documenté par captures seulement, hors fixtures. 7 familles principales identifiées sur 8 ; DSF-API-07 reste partielle, dénominateur des pages inconnu ; DSF-API-08 non documentée. Prochain apport : JSON original obnlpdaexploi, puis notes 4, 4A, 5, 6, 7, 8 et suite du menu. Aucun test DGI réel ni changement du périmètre de production. Les contrats commerciaux officine et HTTPS restent à vérifier.
 
 
 | Point | État documentaire / technique |
 |---|---|
 | Faisabilité conceptuelle par contribuable | Documentée |
 | 7 familles d'appels sur 8 | Routes/méthodes récupérées, pas testées |
-| 14 fixtures JSON | Conservées ; 4 notes ajoutées depuis les originaux lus, qualification documentaire partielle |
+| 14 fixtures JSON | Conservées ; 12 pages documentées, compte d'exploitation sur captures sans JSON |
 | Mode By Id de manipulation de page | Contrat relatif documenté ; hôte HTTPS non vérifié |
 | DSF normale/SMT officine, modèles JSON, champs obligatoires, types annuels | Manquants |
 | Soumission définitive | Documentation manquante |
@@ -262,4 +287,4 @@ Les fichiers originaux R1 et R2 ont été relus le 15/12/2026 : contenu JSON con
 | Mapping comptable exact et droits/validation | À auditer |
 | Connecteur DSF dans NAXA+ | Non implémenté / non activé |
 
-Ordre de reprise : (1) poursuivre la collecte page par page dans la famille manipulation, à partir du compte d'exploitation ; relever toutes les sous-familles, sans présumer leur nombre, (2) récupérer les modèles JSON du type commercial applicable et le contrat « Soumettre une déclaration », (3) vérifier HTTPS sans secret et contrat actuel, (4) auditer le mapping réel comptable et établir une matrice exhaustive champ/source/règle, (5) implémenter le connecteur désactivé par défaut puis qualifier en laboratoire après validation du périmètre de développement, (6) recette réelle contrôlée uniquement avec autorisation et données appropriées. Ne pas recommencer la collecte des six opérations déjà documentées. À chaque apport, ajouter provenance, code exact de page/type, champs, types, obligatoire, exemples, erreurs, tests et inconnues ; préserver les versions antérieures. Aucune déclaration réelle soumise à ce jour dans ce chantier.
+Ordre de reprise : (1) poursuivre la collecte page par page dans la famille manipulation, à partir du JSON du compte d'exploitation, puis notes 4 et suivantes ; relever toutes les sous-familles, sans présumer leur nombre, (2) récupérer les modèles JSON du type commercial applicable et le contrat « Soumettre une déclaration », (3) vérifier HTTPS sans secret et contrat actuel, (4) auditer le mapping réel comptable et établir une matrice exhaustive champ/source/règle, (5) implémenter le connecteur désactivé par défaut puis qualifier en laboratoire après validation du périmètre de développement, (6) recette réelle contrôlée uniquement avec autorisation et données appropriées. Ne pas recommencer la collecte des six opérations déjà documentées. À chaque apport, ajouter provenance, code exact de page/type, champs, types, obligatoire, exemples, erreurs, tests et inconnues ; préserver les versions antérieures. Aucune déclaration réelle soumise à ce jour dans ce chantier.
