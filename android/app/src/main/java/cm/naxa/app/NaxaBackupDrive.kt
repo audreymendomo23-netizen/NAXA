@@ -27,10 +27,12 @@ internal suspend fun <T> Task<T>.naxaBackupAwait():T = suspendCancellableCorouti
         }
     }
 }
-internal fun naxaBackupDriveToken(result:AuthorizationResult):String {
-    require(!result.hasResolution() && result.grantedScopes.contains(naxaBackupDriveScope))
-    return requireNotNull(result.accessToken).also { require(it.isNotBlank()&&it.length<=8192&&!it.any{c->c.isWhitespace()}) }
+internal fun validateNaxaDriveGrant(needsResolution:Boolean,scopes:Collection<String>,accessToken:String?):String {
+    require(!needsResolution && scopes.contains(naxaBackupDriveScope)) { "Google Drive consent required" }
+    return requireNotNull(accessToken).also { require(it.isNotBlank()&&it.length<=8192&&!it.any{c->c.isWhitespace()}) }
 }
+internal fun naxaBackupDriveToken(result:AuthorizationResult):String =
+    validateNaxaDriveGrant(result.hasResolution(),result.grantedScopes,result.accessToken)
 internal data class NaxaBackupDriveFile(val id:String,val name:String,val size:Long,val created:String)
 internal class NaxaBackupDriveExpired:IllegalStateException("Google authorization expired")
 internal class NaxaBackupDriveQuota:IllegalStateException("Google Drive quota")

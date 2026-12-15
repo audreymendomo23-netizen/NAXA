@@ -96,6 +96,15 @@ class NaxaBackupDriveTransportTest {
             assertEquals("token=synthetic%2Btoken%26value",output.toString("UTF-8"))
         }
     }
+    @Test fun onlyResolvedDriveFileGrantWithValidTokenCanOpenSession(){
+        val scope=listOf(naxaBackupDriveScope)
+        assertEquals("synthetic-token",validateNaxaDriveGrant(false,scope,"synthetic-token"))
+        for(invalid in listOf(null,""," ","token with spaces","x".repeat(8193))){
+            assertTrue(runCatching{validateNaxaDriveGrant(false,scope,invalid)}.isFailure)
+        }
+        assertTrue(runCatching{validateNaxaDriveGrant(true,scope,"synthetic-token")}.isFailure)
+        assertTrue(runCatching{validateNaxaDriveGrant(false,listOf("https://www.googleapis.com/auth/drive"),"synthetic-token")}.isFailure)
+    }
     @Test fun expiredAndQuotaAreNotRetried(){
         for(status in listOf(401,403)){
             var count=0

@@ -101,8 +101,13 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             try{block()}
             catch(e:CancellationException){throw e}
             catch(e:NaxaBackupDriveExpired){
-                token?.let{authorization.clearToken(ClearTokenRequest.builder().setToken(it).build())}
-                token=null;files=emptyList();preview=null;selected=null
+                val expired=token
+                token=null;files=emptyList();preview=null;selected=null;last="";addressBefore=null
+                if(expired!=null){
+                    try{authorization.clearToken(ClearTokenRequest.builder().setToken(expired).build()).naxaBackupAwait()}
+                    catch(cancelled:CancellationException){throw cancelled}
+                    catch(_:Exception){/* Local session is already closed; remote/cache failure cannot reopen it. */}
+                }
                 notice="Reconnectez Google Drive."
             }catch(_:NaxaBackupDriveQuota){notice="Quota Google Drive atteint. Libérez de l’espace ou réessayez plus tard."}
             catch(_:NaxaBackupDriveTemporary){notice="Google Drive temporairement indisponible. Actualisez les archives avant un nouvel envoi."}
@@ -113,7 +118,13 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
     suspend fun live():JSONObject=snapshot().also{require(it.getString("id")==owner)}
     suspend fun connected(value:String){
         live()
-        files=withContext(Dispatchers.IO){drive.list(value)}
+        val loaded=withContext(Dispatchers.IO){
+            // Validate the stable Drive account ID before exposing an associated session.
+            drive.account(value)
+            drive.list(value)
+        }
+        live()
+        files=loaded
         token=value;notice="Google Drive connecté."
     }
     val consent=rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()){result->
