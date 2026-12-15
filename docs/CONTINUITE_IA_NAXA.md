@@ -1,5 +1,35 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Contre-audit de clôture DRIVE (exclusif NAXA+)
+
+**Verdict : 🟡 NON CLÔTURÉ GLOBAL. Sous-contrat atomique de restauration des métadonnées : 🟢 LABORATOIRE.** Ne pas confondre qualification synthétique et restauration métier Replay/Production.
+
+### Preuves nouvelles, écarts et corrections
+- Base 38baee3afb8bcf5aa715407666090246cdf60108, PR 118. Campagne 49427824170 : 8/9 jobs SUCCESS, dont TS/lint et registre fiscal ; job DRIVE 152144906156 FAILURE sur assertion rollback générique. Campagne Android 49427824174 : compilation et companion SUCCESS, instrumentation annulée lors de la passe corrective. Aucun changement métier fiscal.
+- 2595ffbd40a2cb2845dc3030ed3ffa0c821aa002 : distinction entre erreur SQL et rollback incorrect ; run 49428411135 / 152146824716 : erreur 22P02, invalid input syntax for type json. Cause : priorité des opérateurs d'extraction et soustraction JSONB.
+- cfff83f4acb05775716002b09ddd36e07ed8f414 : parenthèses explicites, validation types de l'état attendu et ordre de verrouillage normalisé. **Run 49428502865 / job 152147296171 SUCCESS, marqueur NAXA_DRIVE_EXAM_METADATA_RESTORE_LAB_PASS attesté dans le journal** : restauration positive, rejeu, rollback sur conflit, refus doublon, refus autre centre, contrôle de droits et protection prix/durée/statut. 8/9 jobs SUCCESS au relevé, TS/lint encore en cours ; Android 49428502708 non terminal. Aucune assertion de métier retirée.
+- Audit catalogue SQL en lecture seule Replay pwfftcsjyeibxxqhwysw : les colonnes services/centre/affectations ciblées existent ; catégorie et nom sont NOT NULL, contrainte nom trim 2–180 caractères. La RLS réelle exam_services_partner_manage exige membre partenaire owner/manager, profil actif et paiement partenaire confirmé ; aucune policy d'écriture spécifique au directeur simple. La policy de lecture publique est distincte. Le laboratoire directeur seul utilise une RLS synthétique, donc n'atteste pas ce parcours réel. Ne pas élargir les droits ni installer le candidat : raccorder au moteur métier et qualifier l'intersection des droits réels, aligner la validation de champs avec les contraintes réelles. Aucun trigger non interne trouvé sur exam_services lors du relevé.
+- Coffre Replay confirmé par lecture du catalogue storage.buckets : naxa-institutional-archives privé, plafond 3145728 octets, MIME application/json. Aucune policy spécifique à ce nom retournée par la recherche textuelle (ne prouve pas absence de règles génériques) ; recette réelle 49423984448 SUCCESS, historique et refus public/anon testés. Les deux RPC de restauration candidates (examens et brouillons fiscaux) ne sont pas installées dans Replay d'après pg_proc. Aucun accès au contenu des archives, aucune mutation de données. Le premier compte Supabase ne disposait pas du projet ; inventaire des comptes connectés puis lecture avec le compte autorisé sur Replay.
+- Périmètre indépendant : le stockage institutionnel du même projet Supabase ne couvre pas la perte de ce projet ; pas de preuve de restauration centrale indépendante. L'OAuth Google Android officiel reste lié au package/certificat NAXA+, ne pas recycler la clé de signature LOYABLE ni supprimer le gate. L'archive fiscale définitive reste indisponible ; ne pas substituer un brouillon ou reçu.
+
+### Matrice de clôture opposable (12 points)
+| Réf | Statut | Preuve et condition de sortie |
+|---|---|---|
+| DRIVE-01 | 🟢 | Moteur mutualisé LOYABLE déjà porté ; preuves antérieures conservées. |
+| DRIVE-02 | 🟡 | Qualifier chaque rôle et univers réel. |
+| DRIVE-03 | 🟡 | Isolation Replay éprouvée dans le coffre ; OAuth Google réel restant. |
+| DRIVE-04 | 🟢 | Chiffrement/intégrité, refus altération, preuve de stockage Replay antérieure. |
+| DRIVE-05 | 🟡 | Profil/adresse/index/reçu/ordonnance couverts partiellement ; originaux complémentaires, facture fiscale définitive absente. |
+| DRIVE-06 | 🟡 | Coffre privé et historique Replay verts, pagination candidate testée via qualité précédente ; activation, parcours et snapshot cohérent multi-page non qualifiés. |
+| DRIVE-07 | 🟡 | Adresse CAS Replay verte ; laboratoire restauration métadonnées exam services désormais vert ; RLS réelle, raccordement archive/consentement et autres registres restent ouverts. |
+| DRIVE-08 | 🟡 | WorkManager personnel 1/7/30 jours ; notifications d'échec OS, Google et planification institutionnelle non qualifiés. |
+| DRIVE-09 | 🟡 | Android 49423649414 6/6 antérieur ; build/companion 49427824174 verts ; instrumentation récente annulée/non terminale. |
+| DRIVE-10 | 🔴 | OAuth Android officiel et certificat non attestés. |
+| DRIVE-11 | 🟡 | Restauration indépendante centrale non attestée. |
+| DRIVE-12 | 🔴 | Gate global non franchi. |
+
+**2 verts, 8 jaunes, 2 rouges au niveau contractuel ; progrès de sous-recette DRIVE-07 prouvé.** Prochaine passe doit traiter les droits et contraintes réels de restauration sans contournement, intégration archive/consentement, puis les univers restants, automatisation et restauration indépendante. Aucun déploiement, fusion, nouvelle variable ni migration réelle. Documentation seule commit skip CI pour ne pas interrompre la campagne du SHA code courant. Pas de validation globale déclarée.
+
 ## 15/12/2026 — Passe exclusive DRIVE : correction de complétude et restauration métier ciblée
 
 - Reprise sur 010dd4385c6a203df99b88d5602f01bd3a72593d, PR 118, aucun changement métier fiscal durant cette passe. Le job fiscal commun 152141569787 a réussi (49426872913), six autres jobs réussis ; qualité TS/lint annulée par nouveaux commits, campagne Android 49426872961 annulée, aucune qualification globale déduite.
