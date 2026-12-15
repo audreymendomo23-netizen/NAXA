@@ -1,5 +1,13 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF : construction initiale bout en bout (mandat propriétaire)
+
+- Candidats dfedd105 et 219d2f92 : src/lib/dsf/transport.ts (HTTPS fixe, JWT éphémère, GET global/année/type, création/PATCH/suppression en laboratoire, délai et plafond réponse, refus redirection, erreurs 401/404/409/415). Aucun endpoint de soumission inventé. Mutations DGI interdites côté route tant que statut/identité brouillon, schémas et HTTPS ne sont pas qualifiés.
+- Coffre AES-256-GCM par officine, AAD établissement, aucun secret ou JWT DGI retourné ; clé serveur dédiée NAXA_DSF_VAULT_KEY (64 hex aléatoires, non configurée), NAXA_DSF_HTTPS_VERIFIED désactivé par défaut. Promoteur configure/retire ; comptable habilité et promoteur scoped préparent, consultation réelle seulement après qualification HTTPS. Réutilisation Bearer, my_pharmacies, compta_scope_autorise, MANAGE_ACCOUNTING. Schéma candidat supabase/qualification/naxa_dsf_registry.sql, RLS et grants service_role seulement ; aucune migration appliquée. Config et préparations persistantes après qualification du schéma.
+- Préparation depuis écritures/lignes/plan, périodes et événements existants sous JWT/RLS, count exact, refus troncature ; calculerBalance réutilisé, entiers FCFA, clôture et file en attente. Résumé local immuable, jamais état officiel ni remplissage arbitraire. Mapping des rubriques commerciales, soldes d'ouverture, annexes et extraction cohérente annuelle à terminer ; aucun rapprochement externe attesté.
+- Android NaxaDsfPanel intégré à NaxaFiscalDashboard : configuration mot de passe dédié masqué (HTTPS NAXA requis), choix exercice/code, préparation, historique local et compteur DGI si activé, verrou explicite mutations et soumission. Pas de PWA, aucun changement caisse/DRIVE/IAM.
+- Sept tests scripts/test-dsf-connector.cjs ajoutés : transport simulé, erreurs, chiffrement/isolation, garde comptable et droits statiques. Qualification terminale CI à constater, SQL laboratoire et parcours Android authentifié à ajouter. Aucun déploiement, secret créé, appel DGI réel ou déclaration fiscale. Les guides et fixtures déjà acquis restent inchangés. Ne pas confondre construction initiale et connecteur complet homologué.
+
 ## 15/12/2026 — Recentrage propriétaire : DRIVE-02, qualification Client/Caisse terminée
 
 - Décision de reprise : arrêter la collecte DGI comme chantier prioritaire ; documents et fixtures DSF conservés, sans nouveau développement DSF ni demande documentaire propriétaire. Dernier chantier applicatif actif identifié : BULK 02 DRIVE-02, preuve authentifiée Client/Caisse. Aucun changement de périmètre métier, aucun retour sur les acquis, aucune compilation supplémentaire pour confirmer une recette déjà exécutée.
