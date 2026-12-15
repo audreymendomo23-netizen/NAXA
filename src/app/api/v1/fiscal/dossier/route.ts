@@ -1,6 +1,7 @@
 import {NextResponse} from "next/server";
 import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
 import {supabaseAdmin} from "@/lib/supabase/server";
+import {summarizeFiscalEvidence} from "@/lib/fiscal/engine";
 export const dynamic="force-dynamic";
 const response=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,9 +31,10 @@ export async function GET(request:Request){
   // Existing source is admin-only by RLS. Narrow server adapter after role/scope checks;
   // no original, CNI, file path, NIU value or third-party data returned.
   const db=supabaseAdmin();
-  const {data:docs,error}=await db.from("pharmacie_documents").select("id,type_document,statut_validation,recu_le,valide_le,version").eq("pharmacie_id",pharmacy).in("type_document",["existence_legale","registre_commerce","niu","attestation_non_redevance","plan_localisation"]).order("recu_le",{ascending:false}).limit(100);
+  const {data:docs,error}=await db.from("pharmacie_documents").select("id,type_document,statut_validation,recu_le,valide_le,version").eq("pharmacie_id",pharmacy).in("type_document",["existence_legale","registre_commerce","niu","attestation_non_redevance","plan_localisation"]).order("recu_le",{ascending:false}).limit(101);
   if(error||!Array.isArray(docs))return response({code:"FISCAL_SOURCE_UNAVAILABLE"},503);
   if(!await allowed())return response({code:"ACCESS_DENIED"},403);
-  return response({pharmacy,documents:docs,mode:"existing_document_metadata",officialFiscalCompliance:false});
+  const summary=summarizeFiscalEvidence(docs,docs.length<=100);
+  return response({pharmacy,documents:docs.slice(0,100),mode:"existing_document_metadata",...summary});
  }catch{return response({code:"FISCAL_SOURCE_UNAVAILABLE"},503)}
 }
