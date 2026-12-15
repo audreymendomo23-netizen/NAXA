@@ -41,6 +41,7 @@ internal fun NaxaFiscalDashboard(ops:NativeOperations){
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Fiscalité & Conformité 360°",style=MaterialTheme.typography.headlineSmall)
+        NaxaDsfPanel(ops)
         Text("Pièces administratives déjà enregistrées. Leur statut ne constitue pas une homologation fiscale.")
         if(failed){Text("Dossier indisponible ou accès non autorisé.");OutlinedButton(onClick={retry++}){Text("Réessayer")}}
         else if(result==null)LinearProgressIndicator(Modifier.fillMaxWidth())

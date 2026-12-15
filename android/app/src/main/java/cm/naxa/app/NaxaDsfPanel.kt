@@ -1,0 +1,127 @@
+package cm.naxa.app
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+@Composable
+internal fun NaxaDsfPanel(ops: NativeOperations) {
+    val pharmacy = ops.profile.activePharmacyId
+    val scope = rememberCoroutineScope()
+    var status by remember(pharmacy, ops.profile.userId) { mutableStateOf<JSONObject?>(null) }
+    var result by remember(pharmacy, ops.profile.userId) { mutableStateOf<JSONObject?>(null) }
+    var message by remember(pharmacy, ops.profile.userId) { mutableStateOf("") }
+    var busy by remember(pharmacy, ops.profile.userId) { mutableStateOf(false) }
+    var year by remember(pharmacy) { mutableStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR).toString()) }
+    var kind by remember(pharmacy) { mutableStateOf("dsf") }
+    var username by remember(pharmacy, ops.profile.userId) { mutableStateOf("") }
+    var password by remember(pharmacy, ops.profile.userId) { mutableStateOf("") }
+    var confirmDisconnect by remember(pharmacy) { mutableStateOf(false) }
+    val http = remember { OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(40, TimeUnit.SECONDS).build() }
+    suspend fun call(body: JSONObject? = null): JSONObject {
+        require(pharmacy != null && isNaxaUuid(pharmacy))
+        val live = requireNotNull(ops.auth.restoreSession())
+        require(live.userId == ops.profile.userId && live.effectiveRole == ops.profile.effectiveRole && live.activePharmacyId == pharmacy && live.effectiveRole in setOf("promoteur", "comptable"))
+        val token = ops.auth.currentAccessToken()
+        val url = BuildConfig.NAXA_BASE_URL.trimEnd('/').toHttpUrl().newBuilder().addPathSegments("api/v1/fiscal/dsf").addQueryParameter("pharmacy", pharmacy).build()
+        require(body?.optString("action") != "configure" || url.isHttps)
+        val data = withContext(Dispatchers.IO) {
+            val req = Request.Builder().url(url).header("Authorization", "Bearer " + token).header("Cache-Control", "no-store")
+            if (body != null) req.post(body.toString().toRequestBody("application/json".toMediaType()))
+            http.newCall(req.build()).execute().use { r ->
+                val json = JSONObject(requireNotNull(r.body).string())
+                if (!r.isSuccessful) throw IllegalStateException(json.optString("code", "DSF_UNAVAILABLE"))
+                json
+            }
+        }
+        val after = requireNotNull(ops.auth.restoreSession())
+        require(after.userId == live.userId && after.effectiveRole == live.effectiveRole && after.activePharmacyId == pharmacy)
+        require(data.getString("pharmacy") == pharmacy)
+        return data
+    }
+    fun action(name: String) {
+        if (busy) return
+        busy = true; message = ""; result = null
+        scope.launch {
+            try {
+                val payload = JSONObject().put("action", name)
+                if (name == "configure") { payload.put("username", username).put("password", password); password = "" }
+                else if (name == "prepare" || name == "history") payload.put("year", requireNotNull(year.toIntOrNull())).put("type", kind)
+                result = call(payload)
+                if (name != "history") status = call()
+                message = when (name) {
+                    "configure" -> "Configuration enregistrée, connexion DGI non attestée."
+                    "disconnect" -> "Configuration supprimée."
+                    "prepare" -> "Préparation comptable enregistrée, non soumise."
+                    else -> "Consultation DGI terminée."
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { message = when(e.message) {
+                "DSF_HTTPS_NOT_QUALIFIED" -> "Connexion DGI suspendue : HTTPS à qualifier."
+                "DSF_ACCOUNTING_INCOMPLETE" -> "Sources comptables incomplètes."
+                "DSF_VAULT_NOT_CONFIGURED" -> "Coffre serveur non configuré."
+                else -> "Opération indisponible ou refusée. Vérifiez les droits et la configuration."
+            } } finally { busy = false; password = "" }
+        }
+    }
+    LaunchedEffect(pharmacy, ops.profile.userId, ops.profile.effectiveRole) {
+        busy = true
+        try { status = call() } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { message = "Module DSF non disponible sur ce serveur." }
+        finally { busy = false }
+    }
+    HorizontalDivider()
+    Text("Déclaration statistique et fiscale", style = MaterialTheme.typography.titleLarge)
+    Text("Préparation annuelle par officine. Aucune soumission automatique.")
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (message.isNotBlank()) Text(message)
+    val state = status
+    if (state != null) {
+        Text(if (state.optBoolean("configured")) "Identifiants API enregistrés" else "API non configurée")
+        if (state.optBoolean("canConfigure")) {
+            OutlinedTextField(username, { username = it }, label = { Text("Identifiant API DGI") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(password, { password = it }, label = { Text("Mot de passe API dédié") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+            Button(onClick = { action("configure") }, enabled = !busy && state.optBoolean("vaultReady") && username.isNotBlank() && password.isNotBlank()) { Text("Enregistrer la configuration") }
+            if (state.optBoolean("configured")) OutlinedButton(onClick = { confirmDisconnect = true }, enabled = !busy) { Text("Retirer la configuration") }
+        }
+        OutlinedTextField(year, { if(it.length <= 4 && it.all(Char::isDigit)) year = it }, label = { Text("Exercice") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("dsf", "dsfstp", "obnlpda").forEach { item ->
+                FilterChip(selected = kind == item, onClick = { kind = item }, label = { Text(item) }, enabled = !busy)
+            }
+        }
+        Text("Le régime et les rubriques officielles doivent être confirmés par le comptable.")
+        Button(onClick = { action("prepare") }, enabled = !busy && (year.toIntOrNull() ?: 0) in 2000..2100) { Text("Préparer depuis la comptabilité") }
+        OutlinedButton(onClick = { action("history") }, enabled = !busy && state.optBoolean("configured") && state.optBoolean("liveReadEnabled") && (year.toIntOrNull() ?: 0) in 2000..2100) { Text("Consulter les déclarations DGI") }
+        result?.takeIf { it.has("total") }?.let { Text("Déclarations DGI : " + it.optInt("total") + " (détails à qualifier)") }
+        Text("Préparations locales", style = MaterialTheme.typography.titleMedium)
+        val drafts = state.optJSONArray("preparations")
+        if (drafts == null || drafts.length() == 0) Text("Aucune préparation")
+        else for (i in 0 until drafts.length()) {
+            val draft = drafts.optJSONObject(i) ?: continue
+            val summary = draft.optJSONObject("summary") ?: continue
+            OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+                Text(draft.optString("exercise") + " · " + draft.optString("declaration_type"))
+                Text("Écritures : " + summary.optInt("entryCount") + " · Débit : " + summary.optString("totalDebitFcfa") + " FCFA")
+                Text("Non soumise · correspondance fiscale à valider")
+            } }
+        }
+        Text("Transmission, modification et suppression DGI verrouillées jusqu’à qualification.")
+    }
+    if (confirmDisconnect) AlertDialog(onDismissRequest = { confirmDisconnect = false }, title = { Text("Retirer les identifiants API ?") }, text = { Text("Les préparations locales restent conservées.") }, confirmButton = { TextButton(onClick = { confirmDisconnect = false; action("disconnect") }) { Text("Retirer") } }, dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Annuler") } })
+}
