@@ -58,7 +58,7 @@ grant execute on function public.naxa_fiscal_append_dossier(uuid,uuid,bigint,jso
 -- Existing dossier revisions must already exist. Never restore POS/accounting
 -- transactions or pretend a draft is an original fiscal invoice.
 create function public.naxa_fiscal_restore_draft_batch(p_pharmacie uuid,p_entries jsonb)
-returns jsonb language plpgsql security definer set search_path='' as $
+returns jsonb language plpgsql security definer set search_path='' as $$
 declare item jsonb; sale uuid; seen uuid[]:=array[]::uuid[]; outcome text; inserted int:=0; unchanged int:=0;
 begin
  if p_pharmacie is null or p_entries is null or jsonb_typeof(p_entries)<>'array' or octet_length(p_entries::text)>10485760 then raise exception 'FISCAL_INVALID_BATCH'; end if;
@@ -72,8 +72,8 @@ begin
      or jsonb_typeof(item->'dossierRevision') is distinct from 'number'
      or jsonb_typeof(item->'sourceSha256') is distinct from 'string'
      or jsonb_typeof(item->'draft') is distinct from 'object'
-     or coalesce(item->>'venteId','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-     or coalesce(item->>'dossierRevision','') !~ '^[1-9][0-9]{0,17} then raise exception 'FISCAL_INVALID_BATCH_ENTRY'; end if;
+     or coalesce(item->>'venteId','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+     or coalesce(item->>'dossierRevision','') !~ '^[1-9][0-9]{0,17}$' then raise exception 'FISCAL_INVALID_BATCH_ENTRY'; end if;
    sale:=(item->>'venteId')::uuid;
    if sale=any(seen) then raise exception 'FISCAL_DUPLICATE_BATCH_SALE'; end if;
    seen:=array_append(seen,sale);
@@ -83,7 +83,7 @@ begin
    else raise exception 'FISCAL_UNEXPECTED_RESTORE_RESULT'; end if;
  end loop;
  return jsonb_build_object('inserted',inserted,'unchanged',unchanged,'mode','preliminary_drafts_only','officialFiscalCompliance',false);
-end $;
+end $$;
 revoke all on function public.naxa_fiscal_restore_draft_batch(uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.naxa_fiscal_restore_draft_batch(uuid,jsonb) to service_role;
 commit;
