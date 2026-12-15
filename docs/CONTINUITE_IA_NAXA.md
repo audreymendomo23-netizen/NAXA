@@ -1,5 +1,13 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Conciliation contradictoire Support et navigation Android
+
+- SHA 763c4a6 : qualité 49474676137 9/9, Alpha 49474676075 5/5, Android PR 49474676189 5/6, Support 49474676115 échec, soit 19/21 jobs. Support : session Patient éphémère HTTP validée (SUPPORT_DISPOSABLE_CLIENT_SESSION_PASS), accès Assistance/ticket/micro franchis au vu de l'assertion ultérieure audio non connecté, nettoyage Patient et Agent PASS ; pas de preuve de création/routage/acceptation du dernier appel. Android local : guestCanEnterPublicUniversesWithoutAccount ligne 158, recherche accueil visiteur absente après clic ; même scénario Alpha isolé SUCCESS. Pas de preuve d'une régression métier générale.
+- Contradiction démontrée : RPC naxa_support_call_request autorise queued ou ringing ; ancien waitCall n'accepte que ringing. Agent navigateur sélectionnait premier bouton d'acceptation non scoped. Avant arrêt de Chromium par shell, aucun état détaillé n'était capturé. Risques de concurrence SDP/ICE à distinguer du défaut de routage, cause du dernier échec non attestée.
+- Commit 19bdf1fb3a72358fe033e8b0a62c48a8d1eac199 : harnais accepte queued (agent null) ou ringing (agent exact) puis bouton dans article du sujet unique, vérifie en base accepted + identité des deux participants. Mode diagnose lit seulement statut/codes d'événement du ticket fixture avant arrêt agent ; logcat filtré NaxaSupportStage (HTTP, demande, acceptation, préparation RTC, join, ready, offre/réponse SDP, ICE), sans jetons/SDP/ICE brut. Statut connecting posé avant préparation et non après ready, évite écrasement d'un état connecté concurrent. Aucun changement de permission, de RPC, de consentement, de seuil RTP/vidéo ni de protocole SDP. 
+- Navigation : reset des préférences âge/CGU sur scénario visiteur seulement, attente initiale explicite, défilement bidirectionnel, fermeture dialogue mise à jour pendant attente de transition 45s, vérification CGU version exacte. Assertions des univers conservées. Pas de skip supplémentaire ni régression volontaire.
+- My NAXA reste reporté, compte Admin intact. DRIVE-09 reste jaune sur OAuth réel, aucune modification de DRIVE/fiscalité ni production. Corrections candidates non qualifiées jusqu'aux preuves terminales.
+
 ## 15/12/2026 — Priorité Support audiovisuel ; raccordement My NAXA reporté sur décision utilisateur
 
 - Périmètre exclusivement NAXA+. Raccordement My NAXA ↔ NAXA+ REPORTÉ ; préserver le compte Admin actuel, ses fonctionnalités et sa connexion ; aucun changement IAM inter-applications, aucune autre application touchée.
