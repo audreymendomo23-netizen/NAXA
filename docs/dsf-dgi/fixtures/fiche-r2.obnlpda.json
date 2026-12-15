@@ -1,0 +1,80 @@
+{
+	"desigEntite": "sample_value",
+	"numerodIdent": "sample_value",
+	"exerciceClos": "sample_value",
+	"dureeMois": 1234,
+	"zk": {
+		"value": "sample_value"
+	},
+	"zl": {
+		"value": "sample_value"
+	},
+	"zm": {
+		"value": "sample_value"
+	},
+	"zn": {
+		"value": "sample_value"
+	},
+	"zo": {
+		"value": "sample_value"
+	},
+	"zp": {
+		"value": "sample_value"
+	},
+	"zq": {
+		"value": "sample_value"
+	},
+	"zr": {
+		"value": "sample_value"
+	},
+	"zs": {
+		"value": "sample_value"
+	},
+	"val1": {
+		"desDeActiv": "sample_value",
+		"desDeActiv2": "sample_value",
+		"chiffreDAffaire": "sample_value",
+		"percActiviteDans": 1234
+	},
+	"val2": {
+		"desDeActiv": "sample_value",
+		"desDeActiv2": "sample_value",
+		"chiffreDAffaire": "sample_value",
+		"percActiviteDans": 1234
+	},
+	"val3": {
+		"desDeActiv": "sample_value",
+		"desDeActiv2": "sample_value",
+		"chiffreDAffaire": "sample_value",
+		"percActiviteDans": 1234
+	},
+	"val4": {
+		"desDeActiv": "sample_value",
+		"desDeActiv2": "sample_value",
+		"chiffreDAffaire": "sample_value",
+		"percActiviteDans": 1234
+	},
+	"val5": {
+		"desDeActiv": "sample_value",
+		"desDeActiv2": "sample_value",
+		"chiffreDAffaire": "sample_value",
+		"percActiviteDans": 1234
+	},
+	"val6": {
+		"desDeActiv": "sample_value",
+		"desDeActiv2": "sample_value",
+		"chiffreDAffaire": "sample_value",
+		"percActiviteDans": 1234
+	},
+	"diverse": {
+		"desDeActiv2": "sample_value",
+		"chiffreDAffaire": "sample_value",
+		"percActiviteDans": "sample_value"
+	},
+	"total": {
+		"desDeActiv": "sample_value",
+		"chiffreDAffaire": "sample_value",
+		"percActiviteDans": "sample_value"
+	},
+	"piece": "sample_value"
+}
