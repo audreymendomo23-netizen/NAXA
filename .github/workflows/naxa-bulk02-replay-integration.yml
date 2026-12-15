@@ -32,7 +32,7 @@ jobs:
     env:
       NEXT_PUBLIC_SUPABASE_URL: https://pwfftcsjyeibxxqhwysw.supabase.co
       SUPABASE_URL: https://pwfftcsjyeibxxqhwysw.supabase.co
-      NAXA_BASE_URL: http://10.0.2.2:3000
+      NAXA_BASE_URL: http://127.0.0.1:3000
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -104,6 +104,10 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
+            set -eu
+            # Explicit emulator-to-runner tunnel; do not depend on the emulator virtual router.
+            adb reverse tcp:3000 tcp:3000
+            adb reverse --list | grep -F 'tcp:3000 tcp:3000'
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
@@ -112,6 +116,7 @@ jobs:
             adb shell 'run-as cm.naxa.app sh -c "cat > files/bulk02-replay-session.json"' < "$FIXTURE_DIR/naxa-bulk02-session.json"
             adb shell am instrument -w -e class cm.naxa.app.NativePatientReplayAuthTest cm.naxa.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$FIXTURE_DIR/bulk02-auth-test.txt"
             grep -F 'OK (1 test)' "$FIXTURE_DIR/bulk02-auth-test.txt"
+            adb reverse --remove tcp:3000
       - name: Actual cashier enrollment, consent, raw SMS pair and revocation
         if: github.ref == 'refs/heads/main'
         env:

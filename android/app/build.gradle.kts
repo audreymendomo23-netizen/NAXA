@@ -39,7 +39,7 @@ android {
         buildConfigField("String", "NAXA_BASE_URL", quoted(naxaBaseUrl))
         buildConfigField("String", "SUPABASE_URL", quoted(supabaseUrl))
         buildConfigField("String", "SUPABASE_ANON_KEY", quoted(supabaseAnonKey))
-        manifestPlaceholders["naxaAllowHttp"] = (URI(naxaBaseUrl).host == "10.0.2.2").toString()
+        manifestPlaceholders["naxaAllowHttp"] = (URI(naxaBaseUrl).host == "10.0.2.2" || naxaBaseUrl == "http://127.0.0.1:3000").toString()
         buildConfigField("String", "FIREBASE_API_KEY", quoted(firebaseApiKey))
         buildConfigField("String", "FIREBASE_APP_ID", quoted(firebaseAppId))
         buildConfigField("String", "FIREBASE_PROJECT_ID", quoted(firebaseProjectId))

@@ -18,7 +18,7 @@ import java.util.UUID
 class NativePatientReplayAuthTest {
     @Test fun realSessionAndRouteIsolation() = runBlocking {
         assertEquals("https://pwfftcsjyeibxxqhwysw.supabase.co", BuildConfig.SUPABASE_URL)
-        assertEquals("http://10.0.2.2:3000", BuildConfig.NAXA_BASE_URL)
+        assertEquals("http://127.0.0.1:3000", BuildConfig.NAXA_BASE_URL)
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val fixtureFile = File(ctx.filesDir, "bulk02-replay-session.json")
         val fixture = JSONObject(fixtureFile.readText())

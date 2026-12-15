@@ -83,6 +83,22 @@ class NaxaUpdateBackupTest {
         assertTrue(institutionLocalKey(owner,"pharmacy",owner).contains(owner))
         assertTrue(runCatching{institutionLocalKey(owner,"client",owner)}.isFailure)
     }
+    @Test fun examSixMiBBoundaryFitsExistingEncryptedEnvelopeAndPrescriptionsStayBounded(){
+        val pdf=ByteArray(NaxaBackupExamFile.MAX){32}
+        "%PDF-1.4\n".toByteArray().copyInto(pdf)
+        "%%EOF".toByteArray().copyInto(pdf,pdf.size-5)
+        assertTrue(runCatching{NaxaBackupPrescription.pack(owner,"application/pdf",pdf)}.isFailure)
+        val doc=NaxaBackupExamFile.pack(owner,owner,"application/pdf",pdf)
+        val archive=NaxaPersonalArchive.snapshot(JSONObject().put("id",owner),owner,examFile=doc)
+        val phrase="synthetic passphrase 123"
+        val sealed=NaxaPersonalArchive.seal(archive,phrase)
+        assertTrue(sealed.size<=15000000)
+        val restored=NaxaPersonalArchive.verifyOwner(NaxaPersonalArchive.open(sealed,phrase),owner)
+        assertArrayEquals(pdf,NaxaBackupExamFile.bytes(restored.getJSONObject("personal_exam_file")))
+        val tooLarge=pdf.copyOf(pdf.size+1)
+        "%%EOF".toByteArray().copyInto(tooLarge,tooLarge.size-5)
+        assertTrue(runCatching{NaxaBackupExamFile.pack(owner,owner,"application/pdf",tooLarge)}.isFailure)
+    }
     @Test fun publishedExamAttachmentRequiresExactOwnerScopeAndOriginalBytes(){
         val other="00000000-0000-4000-8000-000000000009"
         val pdf="%PDF-1.4\nfixture\n%%EOF".toByteArray()

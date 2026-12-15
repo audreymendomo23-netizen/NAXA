@@ -298,7 +298,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     Text("Inclure une pièce originale de mes résultats publiés (sensible)",Modifier.weight(1f))
                     Checkbox(checked=includeExamFile,onCheckedChange={includeExamFile=it},enabled=!busy&&!includeReceipt&&!includePrescription)
                 }
-                if(includeExamFile)OutlinedTextField(examFileId,{examFileId=it.take(36)},Modifier.fillMaxWidth(),enabled=!busy,singleLine=true,label={Text("Identifiant de la pièce (UUID), 3 Mio maximum")})
+                if(includeExamFile)OutlinedTextField(examFileId,{examFileId=it.take(36)},Modifier.fillMaxWidth(),enabled=!busy,singleLine=true,label={Text("Identifiant de la pièce (UUID), 6 Mio maximum")})
                 Text("Les pièces d’examen sont sauvegardées séparément des reçus et ordonnances pour respecter la limite chiffrée.")
             }
             OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Phrase secrète de sauvegarde")},visualTransformation=PasswordVisualTransformation())

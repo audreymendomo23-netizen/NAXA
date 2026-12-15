@@ -5,13 +5,15 @@ import org.json.JSONObject
 /** Strict client ownership, published state, private storage path and original bytes.
  * Reuse the existing bounded PDF/JPEG/PNG validator; never reconstruct a result. */
 internal object NaxaBackupExamFile {
+    // 6 MiB -> 8 MiB base64, within the 9 MiB plaintext and 15 MB envelope limits.
+    const val MAX=6*1024*1024
     fun authorize(file:JSONObject,result:JSONObject,fileId:String,owner:String):List<String>{
         require(isNaxaUuid(fileId)&&isNaxaUuid(owner))
         val center=file.getString("center_id");val resultId=file.getString("result_id")
         require(isNaxaUuid(center)&&isNaxaUuid(resultId))
         require(file.getString("id")==fileId&&result.getString("id")==resultId&&result.getString("center_id")==center)
         require(result.getString("client_id")==owner&&result.getString("status")=="published")
-        require(file.getLong("size_bytes") in 12L..NaxaBackupPrescription.MAX.toLong())
+        require(file.getLong("size_bytes") in 12L..MAX.toLong())
         require(file.getString("content_type") in setOf("application/pdf","image/jpeg","image/png"))
         val parts=file.getString("storage_path").split('/')
         require(parts.size==3&&parts[0]==center&&parts[1]==resultId)
@@ -20,7 +22,7 @@ internal object NaxaBackupExamFile {
     }
     fun pack(fileId:String,resultId:String,mime:String,bytes:ByteArray):JSONObject{
         require(isNaxaUuid(resultId))
-        val doc=NaxaBackupPrescription.pack(fileId,mime,bytes)
+        val doc=NaxaBackupPrescription.pack(fileId,mime,bytes,MAX)
         doc.remove("prescription_id")
         return doc.put("file_id",fileId).put("result_id",resultId)
     }
@@ -30,6 +32,6 @@ internal object NaxaBackupExamFile {
         val copy=JSONObject(doc.toString())
         copy.remove("result_id")
         copy.put("prescription_id",copy.remove("file_id"))
-        return NaxaBackupPrescription.bytes(copy)
+        return NaxaBackupPrescription.bytes(copy,MAX)
     }
 }
