@@ -107,7 +107,8 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
             }
         }
         Text("Le régime et les rubriques officielles doivent être confirmés par le comptable.")
-        Button(onClick = { action("prepare") }, enabled = !busy && (year.toIntOrNull() ?: 0) in 2000..2100) { Text("Préparer depuis la comptabilité") }
+        Button(onClick = { action("prepare") }, enabled = !busy && state.optBoolean("canPrepare") && (year.toIntOrNull() ?: 0) in 2000..2100) { Text("Préparer depuis la comptabilité") }
+        if (!state.optBoolean("canPrepare")) Text("Préparation réservée au comptable affecté disposant du droit d’écriture.")
         OutlinedButton(onClick = { action("history") }, enabled = !busy && state.optBoolean("configured") && state.optBoolean("liveReadEnabled") && (year.toIntOrNull() ?: 0) in 2000..2100) { Text("Consulter les déclarations DGI") }
         result?.takeIf { it.has("total") }?.let { Text("Déclarations DGI : " + it.optInt("total") + " (détails à qualifier)") }
         Text("Préparations locales", style = MaterialTheme.typography.titleMedium)
@@ -123,7 +124,7 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
                 TextButton(onClick = { selectedPreparation = draft.optString("id") }, enabled = !busy) { Text("Ouvrir les rubriques locales") }
             } }
         }
-        selectedPreparation?.let { id -> key(id) { NaxaDsfPageEditor(id, ops.profile.effectiveRole == "comptable", { payload -> call(payload) }, { selectedPreparation = null }) } }
+        selectedPreparation?.let { id -> key(id) { NaxaDsfPageEditor(id, ops.profile.effectiveRole == "comptable" && state.optBoolean("canEdit"), { payload -> call(payload) }, { selectedPreparation = null }) } }
         Text("Transmission, modification et suppression DGI verrouillées jusqu’à qualification.")
     }
     if (confirmDisconnect) AlertDialog(onDismissRequest = { confirmDisconnect = false }, title = { Text("Retirer les identifiants API ?") }, text = { Text("Les préparations locales restent conservées.") }, confirmButton = { TextButton(onClick = { confirmDisconnect = false; action("disconnect") }) { Text("Retirer") } }, dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Annuler") } })

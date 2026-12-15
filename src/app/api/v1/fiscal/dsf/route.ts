@@ -5,9 +5,7 @@ import {DsfError,DsfTransport,validateCredentials,validateSelection} from "@/lib
 import {dsfModels,getDsfModel,dsfPageWithExercise,dsfAutomaticFields,nestedDsfBody,type DsfModel} from "@/lib/dsf/models";
 import {storedDsfExercise} from "@/lib/dsf/exercise";
 import {openDsf,sealDsf} from "@/lib/dsf/vault";
-import {prepareDsfAccounting} from "@/lib/dsf/accounting";
-import {accountingSourceIncomplete} from "@/lib/compta/accounting-period";
-import type {CompteComptable,EcritureComptable} from "@/lib/compta/types";
+import {validateDsfSnapshot} from "@/lib/dsf/snapshot";
 export const dynamic="force-dynamic";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,16 +20,18 @@ async function handle(request:Request){
   if(profile.error||profile.data?.actif!==true||profile.data?.age_verified!==true||!confirmed||r.error)return null;
   if(r.data==="promoteur"){const x=await sb.rpc("my_pharmacies");return !x.error&&Array.isArray(x.data)&&x.data.includes(pharmacy)?"promoteur":null}
   if(r.data!=="comptable")return null;
-  const [active,scope,priv]=await Promise.all([sb.rpc("naxa_active_role_pharmacy"),sb.rpc("compta_scope_autorise",{p_pharmacie:pharmacy}),sb.rpc("naxa_can",{p_privilege:"MANAGE_ACCOUNTING",p_pharmacie:pharmacy,p_target:null})]);
-  return !active.error&&!scope.error&&!priv.error&&active.data===pharmacy&&scope.data===true&&priv.data===true?"comptable":null;
+  const [active,scope]=await Promise.all([sb.rpc("naxa_active_role_pharmacy"),sb.rpc("compta_scope_autorise",{p_pharmacie:pharmacy})]);
+  return !active.error&&!scope.error&&active.data===pharmacy&&scope.data===true?"comptable":null;
  }
  const initial=await role();if(!initial)return reply({code:"ACCESS_DENIED"},403);
  async function guard(){if(await role()!==initial)throw new DsfError("ACCESS_DENIED",403)}
+ async function canWrite(){const r=await sb.rpc("compta_ecriture_autorisee",{p_pharmacie:pharmacy});return !r.error&&r.data===true}
+ async function requireWrite(){await guard();if(!await canWrite())throw new DsfError("ACCESS_DENIED",403)}
  const db=supabaseAdmin(),secret=process.env.NAXA_DSF_VAULT_KEY,live=process.env.NAXA_DSF_HTTPS_VERIFIED==="true";
  if(request.method==="GET"){
   const [config,drafts]=await Promise.all([db.from("naxa_dsf_credentials").select("updated_at").eq("pharmacie_id",pharmacy).maybeSingle(),db.from("naxa_dsf_preparations").select("id,exercise,declaration_type,summary,created_at").eq("pharmacie_id",pharmacy).order("created_at",{ascending:false}).limit(20)]);
   if(config.error||drafts.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);
-  await guard();return reply({pharmacy,configured:!!config.data,canConfigure:initial==="promoteur",vaultReady:!!secret&&/^[a-fA-F0-9]{64}$/.test(secret),liveReadEnabled:live,remoteWritesEnabled:false,submissionEnabled:false,preparations:drafts.data});
+  await guard();return reply({pharmacy,configured:!!config.data,canConfigure:initial==="promoteur",canPrepare:initial==="comptable"&&await canWrite(),canEdit:await canWrite(),vaultReady:!!secret&&/^[a-fA-F0-9]{64}$/.test(secret),liveReadEnabled:live,remoteWritesEnabled:false,submissionEnabled:false,preparations:drafts.data});
  }
  if(Number(request.headers.get("content-length")??"0")>131072)return reply({code:"DSF_REQUEST_INVALID"},413);
  const reader=request.body?.getReader();if(!reader)return reply({code:"DSF_REQUEST_INVALID"},400);
@@ -50,7 +50,7 @@ async function handle(request:Request){
  if(["models","load_page","save_page","review_page","export_local"].includes(String(body.action))){
   if(typeof body.preparationId!=="string"||!uuid.test(body.preparationId))throw new DsfError("DSF_SELECTION_INVALID",400);
   const prepId=body.preparationId;
-  const prep=await db.from("naxa_dsf_preparations").select("id,exercise,declaration_type,summary").eq("pharmacie_id",pharmacy).eq("id",prepId).maybeSingle();
+  const prep=await db.from("naxa_dsf_preparations").select("id,exercise,declaration_type,summary,accounting_snapshot").eq("pharmacie_id",pharmacy).eq("id",prepId).maybeSingle();
   if(prep.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);
   if(!prep.data)throw new DsfError("DSF_NOT_FOUND",404);
   const preparation=prep.data;
@@ -63,7 +63,7 @@ async function handle(request:Request){
   if(body.action==="models"){await guard();return reply({pharmacy,preparationId:prepId,exerciseCalendar,models:models.map(({page,version,source,fields})=>({page,version,source,fieldCount:fields.length})),official:false,submissionEnabled:false})}
   if(body.action==="export_local"){
    const pages=await Promise.all(models.map(async m=>{const r=await latest(m);return r?{page:m.page,version:m.version,revision:r.revision,locallyReviewed:r.locally_reviewed,missing:r.missing_fields,body:nestedDsfBody(r.field_values)}:null}));
-   await guard();return reply({pharmacy,preparationId:prepId,exercise:preparation.exercise,exerciseCalendar,type:preparation.declaration_type,status:"LOCAL_PREPARATION_ONLY",official:false,submitted:false,complete:false,summary:preparation.summary,pages:pages.filter(Boolean),warning:"Référentiel DGI publié, couverture partielle. Non transmissible sans qualification."});
+   await guard();return reply({pharmacy,preparationId:prepId,exercise:preparation.exercise,exerciseCalendar,type:preparation.declaration_type,status:"LOCAL_PREPARATION_ONLY",official:false,submitted:false,complete:false,summary:preparation.summary,accountingSnapshot:preparation.accounting_snapshot,pages:pages.filter(Boolean),warning:"Référentiel DGI publié, couverture partielle. Non transmissible sans qualification."});
   }
   const model=getDsfModel(preparation.declaration_type,body.version,body.page),previous=await latest(model);
   const revision=previous?.revision??0;
@@ -73,13 +73,14 @@ async function handle(request:Request){
    const unchanged=Object.entries(automatic).every(([k,v])=>String(previous?.field_values?.[k]??"")===v);
    await guard();return reply({pharmacy,preparationId:prepId,model,exerciseCalendar,automaticFields:Object.keys(automatic),revision,values:checked.values,missing:checked.missing,locallyReviewed:unchanged&&(previous?.locally_reviewed??false)});
   }
+  await requireWrite();
   if(body.revision!==revision)throw new DsfError("DSF_STALE_REVISION",409);
   const review=body.action==="review_page";
   if(review&&(initial!=="comptable"||body.confirm!==true||!previous))throw new DsfError("ACCESS_DENIED",403);
   const input=review?Object.fromEntries(Object.entries(previous!.field_values as Record<string,unknown>).map(([k,v])=>[k,String(v)])):body.values;
   const checked=dsfPageWithExercise(model,input,exerciseCalendar);
   if(review&&checked.missing.length)throw new DsfError("DSF_REQUIRED_FIELDS_MISSING",422);
-  await guard();
+  await requireWrite();
   const write=await db.from("naxa_dsf_page_versions").insert({preparation_id:prepId,pharmacie_id:pharmacy,model_version:model.version,page_code:model.page,revision:revision+1,actor_id:actor,field_values:checked.values,missing_fields:checked.missing,locally_reviewed:review});
   if(write.error)throw new DsfError(write.error.code==="23505"?"DSF_STALE_REVISION":"DSF_STORAGE_NOT_READY",write.error.code==="23505"?409:503);
   await guard();return reply({pharmacy,preparationId:prepId,model,exerciseCalendar,automaticFields:Object.keys(automatic),revision:revision+1,values:checked.values,missing:checked.missing,locallyReviewed:review},201);
@@ -98,21 +99,13 @@ async function handle(request:Request){
   return reply({pharmacy,year,type,total:list.total,returned:list.records.length,recordsSchemaQualified:false});
  }
  if(body.action!=="prepare")return reply({code:"DSF_REQUEST_INVALID"},400);
- const start=year+"-01-01",end=year+"-12-31",limit=5000;
- const [periods,events,entries]=await Promise.all([
-  sb.from("compta_periodes").select("id,date_debut,date_fin,statut",{count:"exact"}).eq("pharmacie_id",pharmacy).lte("date_debut",end).gte("date_fin",start).limit(limit),
-  sb.from("compta_evenement").select("statut",{count:"exact"}).eq("pharmacie_id",pharmacy).gte("date_evenement",start+"T00:00:00+01:00").lt("date_evenement",(year+1)+"-01-01T00:00:00+01:00").limit(limit),
-  sb.from("compta_ecriture").select("id,pharmacie_id,date_ecriture,journal_code,libelle,reference_source",{count:"exact"}).eq("pharmacie_id",pharmacy).gte("date_ecriture",start).lte("date_ecriture",end).limit(limit)
- ]);
- if([periods,events,entries].some(x=>x.error||accountingSourceIncomplete(x.count,x.data?.length??0)))throw new DsfError("DSF_ACCOUNTING_INCOMPLETE",409);
- const es=entries.data??[];
- const lr=await sb.from("compta_ligne").select("ecriture_id,compte_id,libelle,debit_fcfa,credit_fcfa",{count:"exact"}).eq("pharmacie_id",pharmacy).in("ecriture_id",es.length?es.map(e=>e.id):["00000000-0000-0000-0000-000000000000"]).limit(limit);
- const ar=await sb.from("compta_plan_comptable").select("id,code,libelle,statut",{count:"exact"}).eq("pharmacie_id",pharmacy).limit(limit);
- if([lr,ar].some(x=>x.error||accountingSourceIncomplete(x.count,x.data?.length??0)))throw new DsfError("DSF_ACCOUNTING_INCOMPLETE",409);
- const mapped:EcritureComptable[]=es.map(e=>({id:e.id,pharmacieId:e.pharmacie_id,dateEcriture:e.date_ecriture,journalCode:e.journal_code,libelle:e.libelle,referenceSource:e.reference_source,lignes:(lr.data??[]).filter(l=>l.ecriture_id===e.id).map(l=>({compteId:l.compte_id,libelle:l.libelle,debitFcfa:l.debit_fcfa,creditFcfa:l.credit_fcfa}))}));
- let summary;try{summary=prepareDsfAccounting({pharmacy,year,periods:periods.data??[],events:events.data??[],entries:mapped,accounts:(ar.data??[]) as CompteComptable[],complete:true})}catch{throw new DsfError("DSF_ACCOUNTING_REVIEW_REQUIRED",409)}
- await guard();
- const saved=await db.from("naxa_dsf_preparations").insert({pharmacie_id:pharmacy,exercise:year,declaration_type:type,actor_id:actor,summary}).select("id").single();
+ if(initial!=="comptable")throw new DsfError("DSF_ACCOUNTANT_REQUIRED",403);
+ await requireWrite();
+ const source=await sb.rpc("naxa_dsf_accounting_snapshot",{p_pharmacie:pharmacy,p_year:year});
+ if(source.error)throw new DsfError(source.error.code==="42501"?"ACCESS_DENIED":source.error.code==="54000"?"DSF_ACCOUNTING_INCOMPLETE":"DSF_ACCOUNTING_SOURCE_UNAVAILABLE",source.error.code==="42501"?403:409);
+ const {summary,snapshot}=validateDsfSnapshot(source.data,pharmacy,year);
+ await requireWrite();
+ const saved=await db.from("naxa_dsf_preparations").insert({pharmacie_id:pharmacy,exercise:year,declaration_type:type,actor_id:actor,summary,accounting_snapshot:snapshot}).select("id").single();
  if(saved.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);
  return reply({pharmacy,id:saved.data.id,summary},201);
 }
