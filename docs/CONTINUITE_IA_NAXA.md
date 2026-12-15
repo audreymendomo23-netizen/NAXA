@@ -1,5 +1,11 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF DGI : complément R1 et manipulation By Id
+
+- Reprise sur 4bab6418, branche fiscal-drive, PR #118. Capture R1 OBNL NORMAL PDA 2025 transcrite en 4e fixture : 31 clés racine, 49 valeurs terminales, 31 chemins obligatoires. Page de garde confirmée ; les deux modes année/type et identifiant de déclaration sont documentés pour la manipulation des pages. Voir [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md), commits 4eddb93b et e64b961b.
+- 7/8 familles restent documentées ; soumission définitive, modèle commercial officine et HTTPS restent non qualifiés. Hôtes divergents dans les captures ; aucun appel réseau DGI, aucun secret, aucun connecteur activé, aucune modification de caisse/DRIVE/production. Ne pas utiliser le modèle OBNL pour une officine. Collecte suivante : Soumettre une déclaration puis DSF commerciale applicable.
+
+
 ## 15/12/2026 — DSF DGI : dossier autonome de collecte et reprise
 
 - Mandat propriétaire : stocker toutes les informations nécessaires à une reprise sans historique conversationnel. Point d'entrée [docs/DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md), trois JSON de démonstration sous docs/dsf-dgi/fixtures. Sources : tutoriel DGI 4 pages, guide 2019 Maathis transmis, captures portail DGI et fichiers JSON inspectés. Aucune donnée fiscale personnelle ni identifiant réel commité.
