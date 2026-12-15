@@ -1,5 +1,11 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF DGI : checkpoint R3
+
+- Branche work/naxa-fiscal-drive-closure-20261215, PR brouillon #118. Dix captures et fichier original fiche-r3.json ouvert et lu ; fixture 8051b002, contrat détaillé 597da03e. 30 clés racine, 115 champs terminaux, 113 chemins obligatoires (4 identité/exercice, 65 dans fiche_r1–fiche_r13, 44 dans r1–r11) ; piece et att_2 hors liste obligatoire. DureeMois (clé exacte dureeMois) numérique, autres valeurs chaînes. Mode By Id observé, année/type dérivé du contrat commun ; trois méthodes et quatre erreurs documentées. Ne pas inventer de membres, ni présumer le sens des pièces ou appliquer ce modèle OBNL aux pharmacies.
+- Cumul : 6 fixtures (2 opérations générales + 4 pages), 102 clés racine, 227 champs terminaux, 188 obligatoires. DSF-API-07 toujours partielle, DSF-API-08 inconnue, 7/8 familles principales identifiées et non taux exhaustif. Point autonome [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md). Reprise au modèle emplois ressources, puis exécution budgétaire, réconciliation de trésorerie, bilan et autres pages/sous-familles. Modèle commercial officine, HTTPS, soumission et mapping réel restent à qualifier. Aucun appel DGI, code applicatif, migration, fusion, déploiement, modification caisse/DRIVE. Entrées historiques conservées.
+
+
 ## 15/12/2026 — DSF DGI : checkpoint R2 et synchronisation documentaire
 
 - Reprise exclusive NAXA+ sur work/naxa-fiscal-drive-closure-20261215, PR brouillon #118 ; aucun changement applicatif ni autre chantier rouvert. R2 (fiche-r2, OBNL NORMAL PDA 2025) : six captures et JSON original, fixture 2f66f987, contrat 89ecbe0a. 22 clés racine, 44 valeurs terminales, 43 chemins obligatoires ; piece hors liste obligatoire. Deux modes d'adressage et trois méthodes documentés, erreurs 404/415 conservées. Les pourcentages val1–val6 sont numériques dans l'exemple ; diverse et total sont des chaînes. R1 et R2 originaux relus et cohérents avec les fixtures.
