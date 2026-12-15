@@ -149,11 +149,13 @@ class NativeAlphaNavigationTest {
                 reach(label).click()
             }
             openUniverse("Parapharmacie")
-            requireNotNull(device.wait(Until.findObject(By.text("Se connecter pour poursuivre")), 15000))
+            // On compact screens the call-to-action can be below the fold.
+            // Keep the exact text assertion, including after returning to the drawer.
+            reach("Se connecter pour poursuivre")
             device.pressBack()
             requireNotNull(device.wait(Until.findObject(By.desc("Ouvrir le menu")),15000))
             openUniverse("Bébé & Maman")
-            requireNotNull(device.wait(Until.findObject(By.text("Se connecter pour poursuivre")), 15000))
+            reach("Se connecter pour poursuivre")
             device.pressBack()
         }
     }
