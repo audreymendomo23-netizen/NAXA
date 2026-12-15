@@ -1,5 +1,12 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — Reprise BULK 02 DRIVE pendant l'interruption de collecte DSF
+
+- Choix de reprise : qualification ciblée DRIVE-02/03/05, sans nouvelle pièce jointe ni nouvelle extension fonctionnelle. La DSF demeure en pause logistique ; son point de reprise et les 20 fixtures ne changent pas.
+- Relevé direct GitHub Actions sur le dernier candidat applicatif ef86fb3e2840cb17afd805150962215e426fdc5e : qualité [49495839281](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49495839281) 9/9 ; Android PR [49495839333](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49495839333) 6/6 ; Alpha [49495839375](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49495839375) 5/5 ; Support [49495839331](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49495839331) 1/1. Quatre campagnes terminales SUCCESS, 21/21 jobs listés SUCCESS. Jobs Compose/tests, émulateur, Alpha drive-isolation, gate six tests, restauration métadonnées examen PostgreSQL et Support Replay réussis.
+- DRIVE-05 : candidat aligné sur 10 Mio pour les originaux d'examen qualifié par les suites hébergées ; ne pas assimiler ces preuves à un transfert OAuth Google réel ou à la qualification de chaque appareil. DRIVE-02 : couverture exhaustive rôle/univers à contrôler ; DRIVE-03 : isolation hébergée acquise mais OAuth officiel non attesté ; DRIVE-09/10 : réserves externes persistantes. Pas de vert contractuel global sur les seuls 21 jobs. Prochaine action : audit ciblé DRIVE-02 puis DRIVE-03/05 sur preuves déjà disponibles et écarts objectivés, sans relancer inutilement les campagnes vertes.
+- Aucun code applicatif modifié dans cette passe, aucune nouvelle variable, appel DGI, fusion, migration, publication ou mise en production. My NAXA demeure reporté. Point DSF conservé dans [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md).
+
 ## 15/12/2026 — Point d'arrêt de collecte : limite de pièces jointes
 
 Le propriétaire signale avoir atteint sa limite de pièces jointes et indique ne pas pouvoir transmettre de nouveaux fichiers avant 15 h (heure du Cameroun, UTC+1), le 15/12/2026. Il s'agit d'une interruption logistique de la collecte, non d'un échec API, d'une régression ou d'une autorisation d'exécution en arrière-plan. Reprendre uniquement à réception des éléments, sans supposer que le quota sera effectivement rétabli à 15 h.
