@@ -15,3 +15,12 @@ test("DSF Excel imports use private immutable storage and do not submit",()=>{
  assert.match(sql,/as restrictive for all to anon,authenticated/);assert.match(sql,/enable row level security/);assert.match(sql,/grant select,insert on public.naxa_dsf_workbook_imports,public.naxa_dsf_workbook_reviews to service_role/);
  assert.match(route,/upsert:false/);assert.match(route,/eq\("pharmacie_id",pharmacy\)/);assert.match(route,/DSF_REMOTE_WRITES_LOCKED/);assert.match(route,/compta_ecriture_autorisee/);
 });
+
+test("DSF rejects declared inflated size mismatch before parsing",async()=>{
+ const t=workbookTemplate("smt"),bytes=synthetic(t);
+ const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const e=bytes.length-22,start=d.getUint32(e+16,true);
+ // One central directory size is dishonest, while the actual compressed data is unchanged.
+ d.setUint32(start+24,1,true);
+ await assert.rejects(inspectWorkbook(bytes,t));
+});

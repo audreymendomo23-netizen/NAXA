@@ -27,7 +27,7 @@ export function checkWorkbookZip(bytes:Uint8Array){
  if(e<0||u16(e+4)!==0||u16(e+6)!==0||u16(e+8)!==u16(e+10))throw fail();
  const count=u16(e+10),start=u32(e+16),length=u32(e+12);
  if(!count||count>512||start+length!==e)throw fail();
- const names=new Set<string>(),ranges:{start:number;end:number}[]=[];let at=start,total=0;
+ const names=new Set<string>(),ranges:{start:number;end:number;data:number;size:number;compressed:number;method:number;name:string}[]=[];let at=start,total=0;
  const decoder=new TextDecoder("utf-8",{fatal:true});
  for(let i=0;i<count;i++){
   if(at+46>e||u32(at)!==0x02014b50)throw fail();
@@ -39,15 +39,35 @@ export function checkWorkbookZip(bytes:Uint8Array){
   if(local+30>start||u32(local)!==0x04034b50||u16(local+6)!==flag||u16(local+8)!==method)throw fail();
   const localNameLength=u16(local+26),localExtra=u16(local+28),data=local+30+localNameLength+localExtra;
   if(data>start||data+compressed>start||decoder.decode(bytes.subarray(local+30,local+30+localNameLength))!==name)throw fail();
-  ranges.push({start:local,end:data+compressed});at+=46+n+extra+comment;
+  ranges.push({start:local,end:data+compressed,data,size,compressed,method,name});at+=46+n+extra+comment;
  }
  if(at!==e||!names.has("[content_types].xml")||!names.has("xl/workbook.xml"))throw fail();
  ranges.sort((a,b)=>a.start-b.start);if(ranges.some((v,i)=>i>0&&v.start<ranges[i-1].end))throw fail();
- return {entryCount:count,uncompressedBytes:total};
+ return {entryCount:count,uncompressedBytes:total,entries:ranges};
+}
+async function attestInflation(bytes:Uint8Array,zip:ReturnType<typeof checkWorkbookZip>){
+ for(const entry of zip.entries){
+  const xml=/\.(xml|rels)$/i.test(entry.name),chunks:Uint8Array[]=[];
+  const source=bytes.subarray(entry.data,entry.data+entry.compressed);
+  if(entry.method===0&&source.length!==entry.size)throw fail();
+  let length=0;
+  if(entry.method===0){length=source.length;if(xml)chunks.push(source)}
+  else{
+   const reader=new Blob([new Uint8Array(source)]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+   try{for(;;){const part=await reader.read();if(part.done)break;length+=part.value.length;if(length>entry.size)throw fail();if(xml)chunks.push(part.value)}}catch{await reader.cancel().catch(()=>{});throw fail()}
+  }
+  if(length!==entry.size)throw fail();
+  if(xml){
+   const decoder=new TextDecoder("utf-8",{fatal:true});let content="";
+   try{for(const chunk of chunks)content+=decoder.decode(chunk,{stream:true});content+=decoder.decode()}catch{throw fail()}
+   if(/<!DOCTYPE|<!ENTITY/i.test(content)||(/\.rels$/i.test(entry.name)&&/TargetMode\s*=\s*["']External["']/i.test(content)))throw fail();
+  }
+ }
 }
 export async function inspectWorkbook(bytes:Uint8Array,t:WorkbookTemplate){
  const zip=checkWorkbookZip(bytes),sha256=await workbookDigest(bytes);
  if(sha256===t.sha256)throw fail("DSF_WORKBOOK_UNFILLED");
+ await attestInflation(bytes,zip);
  let book:XLSX.WorkBook;try{book=XLSX.read(bytes,{type:"array",cellFormula:true,cellHTML:false,cellText:false,cellStyles:false,sheetStubs:false,bookVBA:false})}catch{throw fail()}
  if(book.SheetNames.length!==t.sheets.length||book.SheetNames.some((n,i)=>n!==t.sheets[i]))throw fail("DSF_WORKBOOK_TEMPLATE_MISMATCH");
  let formulas=0,cachedErrors=0,cells=0;const errors:{sheet:string;cell:string}[]=[];

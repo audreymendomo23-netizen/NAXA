@@ -52,7 +52,7 @@ async function handle(request:Request){
   try{
    await guard(true);const row=await db.from("naxa_dsf_workbook_imports").insert({id,pharmacie_id:pharmacy,exercise:year,template_id:t.id,sha256:metadata.sha256,object_path:path,metadata,actor_id:actor}).select("id").single();
    if(row.error)throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
-  }catch(e){await storage.remove([path]);throw e}
+  }catch(e){/* Keep any orphan private for reconciliation; a timed-out insert may have committed. Never delete a possibly referenced immutable file. */throw e}
   await guard();return reply({pharmacy,id,metadata,official:false,submitted:false},201);
  }
  const id=q.get("id");if(!id||!uuid.test(id))throw new DsfError("DSF_SELECTION_INVALID",400);

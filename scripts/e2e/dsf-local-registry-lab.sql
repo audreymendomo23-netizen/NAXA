@@ -103,3 +103,29 @@ do $$declare office uuid:='10000000-0000-4000-8000-000000000001';actor uuid:='20
 end$$;
 reset role;
 select 'NAXA_DSF_PREFILL_OVERRIDE_LAB_PASS' as result;
+
+-- Workbook qualification on disposable PostgreSQL: simulate the storage schema/ACL.
+create schema storage;
+create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(id uuid primary key,bucket_id text);
+alter table storage.objects enable row level security;
+grant usage on schema storage to anon,authenticated,service_role;
+grant select,insert on storage.objects to authenticated;
+create policy lab_existing_permissive on storage.objects for all to authenticated using(true) with check(true);
+\ir ../../supabase/qualification/naxa_dsf_workbooks.sql
+insert into storage.objects values('70000000-0000-4000-8000-000000000001','naxa-dsf-workbooks'),('70000000-0000-4000-8000-000000000002','other');
+set role authenticated;
+do $$begin
+ if (select count(*) from storage.objects)<>1 or exists(select 1 from storage.objects where bucket_id='naxa-dsf-workbooks') or has_table_privilege('authenticated','public.naxa_dsf_workbook_imports','select') then raise exception 'DSF_EXCEL_ACL';end if;
+end$$;
+reset role;
+set role service_role;
+do $$declare office uuid:='10000000-0000-4000-8000-000000000001';other uuid:='10000000-0000-4000-8000-000000000002';actor uuid:='20000000-0000-4000-8000-000000000001';item uuid:='71000000-0000-4000-8000-000000000001';h text:=repeat('a',64);rejected boolean;
+begin
+ insert into public.naxa_dsf_workbook_imports(id,pharmacie_id,exercise,template_id,sha256,object_path,metadata,actor_id) values(item,office,2026,'smt',h,office::text||'/'||item::text||'/DSF_SMT_VEROUILLE-09-03-2021.xlsx',jsonb_build_object('sha256',h,'official',false,'submitted',false,'structureChecked',true),actor);
+ rejected:=false;begin insert into public.naxa_dsf_workbook_reviews(import_id,pharmacie_id,sha256,reviewed_by) values(item,other,h,actor);exception when foreign_key_violation then rejected:=true;end;if not rejected then raise exception 'DSF_EXCEL_SCOPE';end if;
+ insert into public.naxa_dsf_workbook_reviews(import_id,pharmacie_id,sha256,reviewed_by) values(item,office,h,actor);
+ if has_table_privilege('service_role','public.naxa_dsf_workbook_imports','update') or has_table_privilege('service_role','public.naxa_dsf_workbook_reviews','delete') then raise exception 'DSF_EXCEL_MUTABILITY';end if;
+end$$;
+reset role;
+select 'NAXA_DSF_EXCEL_PRIVATE_REGISTRY_LAB_PASS' as result;

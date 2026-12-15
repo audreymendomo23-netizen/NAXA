@@ -8,8 +8,9 @@ create table public.naxa_dsf_workbook_imports(
  id uuid primary key,pharmacie_id uuid not null references public.pharmacies(id) on delete restrict,
  exercise integer not null check(exercise between 2000 and 2100),template_id text not null check(template_id in ('normal','smt')),
  sha256 text not null check(sha256 ~ '^[0-9a-f]{64}$'),
- object_path text not null unique,metadata jsonb not null check(jsonb_typeof(metadata)='object' and octet_length(metadata::text)<=16384 and metadata->>'sha256'=sha256 and metadata->'official'='false'::jsonb and metadata->'submitted'='false'::jsonb),
+ object_path text not null unique,metadata jsonb not null check(jsonb_typeof(metadata)='object' and octet_length(metadata::text)<=16384 and metadata->>'sha256' is not distinct from sha256 and metadata->'official' is not distinct from 'false'::jsonb and metadata->'submitted' is not distinct from 'false'::jsonb and metadata->'structureChecked' is not distinct from 'true'::jsonb),
  actor_id uuid not null references public.profiles(id) on delete restrict,created_at timestamptz not null default now(),
+ check(object_path=pharmacie_id::text||'/'||id::text||'/'||case when template_id='normal' then 'DSF_Normal_VEROUILLE-09-03-2021.xlsx' else 'DSF_SMT_VEROUILLE-09-03-2021.xlsx' end),
  unique(id,pharmacie_id,sha256)
 );
 create index naxa_dsf_workbook_scope on public.naxa_dsf_workbook_imports(pharmacie_id,created_at desc);
