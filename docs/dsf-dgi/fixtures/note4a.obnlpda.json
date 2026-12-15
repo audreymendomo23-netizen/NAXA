@@ -1,0 +1,20 @@
+{
+	"r1": {
+		"annee": "sample_value",
+		"annee1": "sample_value",
+		"valeur": 1234,
+		"pourcentage": 1234
+	},
+	"r2": {
+		"annee": "sample_value",
+		"annee1": "sample_value",
+		"valeur": 1234,
+		"pourcentage": 1234
+	},
+	"r5": {
+		"annee": "sample_value",
+		"annee1": "sample_value",
+		"valeur": 1234,
+		"pourcentage": 1234
+	}
+}
