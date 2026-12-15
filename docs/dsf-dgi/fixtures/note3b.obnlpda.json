@@ -1,0 +1,52 @@
+{
+	"r1": {
+		"nat": "sample_value",
+		"brut1": 1234,
+		"aug1": 1234,
+		"aug2": 1234,
+		"aug3": 1234,
+		"dim1": 1234,
+		"dim2": 1234,
+		"brut": 1234
+	},
+	"r2": {
+		"nat": "sample_value",
+		"brut1": 1234,
+		"aug1": 1234,
+		"aug2": 1234,
+		"aug3": 1234,
+		"dim1": 1234,
+		"dim2": 1234,
+		"brut": 1234
+	},
+	"r3": {
+		"nat": "sample_value",
+		"brut1": 1234,
+		"aug1": 1234,
+		"aug2": 1234,
+		"aug3": 1234,
+		"dim1": 1234,
+		"dim2": 1234,
+		"brut": 1234
+	},
+	"r4": {
+		"nat": "sample_value",
+		"brut1": 1234,
+		"aug1": 1234,
+		"aug2": 1234,
+		"aug3": 1234,
+		"dim1": 1234,
+		"dim2": 1234,
+		"brut": 1234
+	},
+	"r5": {
+		"nat": "sample_value",
+		"brut1": 1234,
+		"aug1": 1234,
+		"aug2": 1234,
+		"aug3": 1234,
+		"dim1": 1234,
+		"dim2": 1234,
+		"brut": 1234
+	}
+}
