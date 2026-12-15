@@ -264,3 +264,28 @@ test("DSF note22 merchandise subtotal checks exact components, never substitutes
  const missing={...values};delete missing["achatsGroupe.anneeN"];assert.equal(dsfArithmeticChecks(pfModel,missing)[0].status,"inputs_missing");
  assert.deepEqual(dsfArithmeticChecks(getDsfModel("dsf",2020,"note17"),values),[]);
 });
+
+const {dsfBalanceOptions,dsfBalanceRows,dsfBalanceImport,dsfRetainBalanceTrace}=load("src/lib/dsf/balance.ts");
+test("DSF documented supplier balance reconciles actual scoped journal movements, opening, closing and maturity without overwriting",()=>{
+ const model=getDsfModel("dsf",2020,"note17"),s=pfSnapshot();
+ const row={row:"r1",labelKey:"ordinary",bindingEvidence:"LAB portal row checked",documentReference:"LAB supplier balance",previousBalance:"20",accounts:[{code:"B",openingDebit:"0",openingCredit:"20",closingDebit:"0",closingCredit:"170"}],maturities:["100","50","20"]};
+ const packet={year:2026,confirmed:true,rows:[row]};
+ assert.equal(dsfBalanceOptions(model).length,5);assert.equal(dsfBalanceRows(model).length,10);
+ const x=dsfBalanceImport(model,pfOffice,2026,s,packet,{numerodIdent:"SYNTHETIC"},{});
+ assert.equal(x.values["r1.anneen"],170);assert.equal(x.values["r1.anneenmin1"],20);assert.equal(x.values["r1.dettesaunauplus"],100);assert.equal(x.values["r1.variation"],undefined);assert.equal(x.values.numerodIdent,"SYNTHETIC");
+ assert.equal(x.trace["r1.anneen"].balanceEvidence.accounts[0].movementCredit,"150");
+ assert.throws(()=>dsfBalanceImport(model,pfOffice,2026,s,packet,{"r1.anneen":5},{}),{message:"DSF_BALANCE_EXISTING_VALUE"});
+ assert.throws(()=>dsfBalanceImport(model,pfOffice,2026,s,{...packet,rows:[{...row,maturities:["100","50","19"]}]},{},{}),{message:"DSF_BALANCE_MATURITY_MISMATCH"});
+ assert.throws(()=>dsfBalanceImport(model,pfOffice,2026,s,{...packet,rows:[{...row,accounts:[{...row.accounts[0],closingCredit:"171"}]}]},{},{}),{message:"DSF_BALANCE_RECONCILIATION"});
+ assert.throws(()=>dsfBalanceImport(model,"other",2026,s,packet,{},{}),{message:"DSF_BALANCE_SOURCE_UNAVAILABLE"});
+ assert.throws(()=>dsfBalanceImport(model,pfOffice,2026,s,{...packet,rows:[{...row,row:"r2",labelKey:"bills"}]},x.values,x.trace),{message:"DSF_BALANCE_BINDING_CONFLICT"});
+ assert.equal(dsfRetainBalanceTrace(x.trace,x.trace)["r1.anneen"].balanceEvidence.labelKey,"ordinary");
+ assert.equal(dsfRetainBalanceTrace({"r1.anneen":{value:171,documentReference:row.documentReference}},x.trace)["r1.anneen"].balanceEvidence,undefined);
+});
+test("DSF receivable balance imports debit side only with documented binding and closure",()=>{
+ const model=getDsfModel("dsf",2020,"note82"),s=pfSnapshot();
+ const row={row:"r4",labelKey:"other",bindingEvidence:"LAB portal",documentReference:"LAB schedule",previousBalance:"10",accounts:[{code:"A",openingDebit:"10",openingCredit:"0",closingDebit:"160",closingCredit:"0"}],maturities:["80","50","30"]};
+ const packet={year:2026,confirmed:true,rows:[row]};
+ const x=dsfBalanceImport(model,pfOffice,2026,s,packet,{},{});assert.equal(x.values["r4.anneen"],160);assert.equal(dsfBalanceOptions(model).length,8);
+ s.years[0].exerciseCalendar.periodsClosed=false;assert.throws(()=>dsfBalanceImport(model,pfOffice,2026,s,packet,{},{}),{message:"DSF_BALANCE_SOURCE_UNAVAILABLE"});
+});

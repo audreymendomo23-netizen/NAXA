@@ -32,6 +32,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
     var dirty by remember(preparationId){mutableStateOf(false)}
     var message by remember(preparationId){mutableStateOf("")}
     var confirmation by remember(preparationId){mutableStateOf(false)}
+    var balanceDialog by remember(preparationId){mutableStateOf(false)}
     var overrideReason by remember(preparationId){mutableStateOf("")}
     var ruleField by remember(preparationId){mutableStateOf<String?>(null)}
     var ruleValue by remember(preparationId){mutableStateOf("")}
@@ -50,6 +51,12 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
         overrideReason=data.optString("overrideReason");dirty=false;segment=0
     }
     fun failure(e:Exception){message=when(e.message){
+        "DSF_BALANCE_RECONCILIATION"->"Solde d’ouverture + mouvements ≠ solde de clôture. Vérifiez la balance."
+        "DSF_BALANCE_MATURITY_MISMATCH"->"Le total des échéances diffère du solde de clôture."
+        "DSF_BALANCE_EXISTING_VALUE"->"Une valeur enregistrée diffère. Corrigez-la explicitement avant de reprendre la balance."
+        "DSF_BALANCE_BINDING_CONFLICT"->"Ligne, catégorie ou compte déjà associé. Vérifiez les correspondances."
+        "DSF_BALANCE_SOURCE_UNAVAILABLE"->"Source comptable clôturée et complète indisponible pour ce compte."
+        "DSF_BALANCE_INVALID"->"Balance incomplète : références, année, comptes et montants exacts requis."
         "DSF_STALE_REVISION"->"Cette rubrique a changé. Rechargez-la avant de modifier."
         "DSF_TOTAL_RECONCILIATION_REQUIRED"->"Rapprochez le total des achats de marchandises avec ses trois composantes avant relecture."
         "DSF_REQUIRED_FIELDS_MISSING"->"Des champs documentés sont encore manquants."
@@ -71,20 +78,20 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 val req=request(action)
                 if(model!=null)req.put("page",model.getString("page")).put("version",model.getInt("version"))
                 if(extra!=null)extra.keys().forEach{req.put(it,extra.get(it))}
-                if(action=="save_page"||action=="review_page"||action=="save_prefill_rule"){
+                if(action=="save_page"||action=="review_page"||action=="save_prefill_rule"||action=="import_balance"){
                     req.put("revision",requireNotNull(loaded).getInt("revision"))
                     if(action=="save_page")req.put("values",JSONObject().apply{values.forEach{(k,v)->put(k,v)}}).put("proposalToken",requireNotNull(loaded).getString("proposalToken")).put("overrideReason",overrideReason).put("documentReferences",JSONObject().apply{documentReferences.forEach{(key,value)->if(values[key].orEmpty().isNotBlank()&&value.isNotBlank())put(key,value)}})
-                    else req.put("confirm",true)
+                    else {req.put("confirm",true);if(action=="import_balance")req.put("proposalToken",requireNotNull(loaded).getString("proposalToken"))}
                 }
                 val data=call(req)
                 if(action=="models")catalog=data else {
                     setPage(data)
-                    if(action in setOf("save_page","review_page","save_prefill_rule")){
+                    if(action in setOf("save_page","review_page","save_prefill_rule","import_balance")){
                         catalog=null
                         catalog=call(request("models"))
                     }
                 }
-                message=when(action){"save_page"->"Brouillon local enregistré.";"review_page"->"Rubrique relue localement. Déclaration non soumise.";"save_prefill_rule"->"Correspondance enregistrée. Les valeurs déjà sauvegardées sont conservées.";else->""}
+                message=when(action){"import_balance"->"Balance rapprochée et enregistrée dans le brouillon local. Aucune soumission.";"save_page"->"Brouillon local enregistré.";"review_page"->"Rubrique relue localement. Déclaration non soumise.";"save_prefill_rule"->"Correspondance enregistrée. Les valeurs déjà sauvegardées sont conservées.";else->""}
             }catch(e:CancellationException){throw e}catch(e:Exception){failure(e)}finally{busy=false}
         }
     }
@@ -143,6 +150,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
             if(page!=null){
                 val model=page.getJSONObject("model")
                 val fields=model.getJSONArray("fields")
+                if(accountant&&canEdit&&(page.optJSONArray("balanceOptions")?.length()?:0)>0)OutlinedButton(onClick={balanceDialog=true},enabled=!busy&&!dirty){Text("Rapprocher une balance et ses échéances")}
                 Text(model.getString("page")+" · Révision "+page.getInt("revision"),style=MaterialTheme.typography.titleMedium)
                 Text(if(page.optBoolean("locallyReviewed")&&!dirty)"Relecture locale enregistrée" else "Brouillon local")
                 Text("Champs obligatoires manquants au dernier enregistrement : "+(page.optJSONArray("missing")?.length()?:0))
@@ -238,6 +246,59 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
             ruleField=null
             if(model!=null)runAction("save_prefill_rule",model,JSONObject().put("field",field).put("rule",rule).put("includeComparatives",includeComparatives))
         },enabled=ruleValue.isNotBlank()&&ruleEvidence.isNotBlank()&&!busy){Text("Valider la source")}},dismissButton={TextButton(onClick={ruleField=null}){Text("Annuler")}})
+    }
+    if(balanceDialog){
+        val page=loaded
+        if(page!=null){
+            val options=page.optJSONArray("balanceOptions")
+            val rows=page.optJSONArray("balanceRows")
+            var row by remember{mutableStateOf("")}
+            var label by remember{mutableStateOf("")}
+            var accountLines by remember{mutableStateOf("")}
+            var previous by remember{mutableStateOf("")}
+            var bucket1 by remember{mutableStateOf("")}
+            var bucket2 by remember{mutableStateOf("")}
+            var bucket3 by remember{mutableStateOf("")}
+            var binding by remember{mutableStateOf("")}
+            var proof by remember{mutableStateOf("")}
+            var openingReason by remember{mutableStateOf("")}
+            var verified by remember{mutableStateOf(false)}
+            val year=page.getJSONObject("exerciseCalendar").getInt("year")
+            AlertDialog(onDismissRequest={balanceDialog=false},title={Text("Rapprochement de balance")},text={
+                Column(Modifier.heightIn(max=460.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    Text("Exercice "+year+" : sélectionnez la ligne JSON après vérification de son libellé dans le portail DGI. Aucun numéro de ligne n’est présumé.")
+                    for(i in 0 until (rows?.length()?:0)){
+                        val id=rows?.optString(i).orEmpty()
+                        Row{RadioButton(selected=row==id,onClick={row=id;verified=false});Text(id,Modifier.padding(top=12.dp))}
+                    }
+                    Text("Rubrique imprimée DGI")
+                    for(i in 0 until (options?.length()?:0)){
+                        val item=options?.optJSONObject(i)?:continue
+                        Row{RadioButton(selected=label==item.optString("key"),onClick={label=item.optString("key");verified=false});Text(item.optString("label"),Modifier.padding(top=12.dp))}
+                    }
+                    OutlinedTextField(binding,{if(it.length<=300){binding=it;verified=false}},label={Text("Preuve de la correspondance avec le portail")},modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(proof,{if(it.length<=300)proof=it},label={Text("Référence balance auxiliaire / échéancier")},modifier=Modifier.fillMaxWidth())
+                    Text("Une ligne par compte : code;débit ouverture;crédit ouverture;débit clôture;crédit clôture. Les mouvements viennent du journal NAXA+. Tous les montants sont en FCFA entiers.")
+                    OutlinedTextField(accountLines,{if(it.length<=6000)accountLines=it},label={Text("Comptes et soldes documentés")},modifier=Modifier.fillMaxWidth(),minLines=3)
+                    OutlinedTextField(previous,{previous=it},label={Text("Solde déclaré N−1")},modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                    OutlinedTextField(openingReason,{if(it.length<=300)openingReason=it},label={Text("Justification si N−1 diffère de l’ouverture")},modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(bucket1,{bucket1=it},label={Text("Échéances à un an au plus")},modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                    OutlinedTextField(bucket2,{bucket2=it},label={Text("Plus d’un an à deux ans")},modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                    OutlinedTextField(bucket3,{bucket3=it},label={Text("Plus de deux ans")},modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                    Row{Checkbox(checked=verified,onCheckedChange={verified=it});Text("J’ai vérifié les libellés, les pièces, les unités et le périmètre des comptes.",Modifier.padding(top=8.dp))}
+                }
+            },confirmButton={TextButton(onClick={
+                val accounts=org.json.JSONArray()
+                val lines=accountLines.lineSequence().filter{it.isNotBlank()}.map{it.split(";").map(String::trim)}.toList()
+                if(lines.isEmpty()||lines.size>30||lines.any{it.size!=5}){message="Format de compte invalide : cinq colonnes séparées par ;";balanceDialog=false}
+                else{
+                    lines.forEach{v->accounts.put(JSONObject().put("code",v[0]).put("openingDebit",v[1]).put("openingCredit",v[2]).put("closingDebit",v[3]).put("closingCredit",v[4]))}
+                    val item=JSONObject().put("row",row).put("labelKey",label).put("bindingEvidence",binding).put("documentReference",proof).put("accounts",accounts).put("previousBalance",previous).put("openingReconciliation",openingReason).put("maturities",org.json.JSONArray(listOf(bucket1,bucket2,bucket3)))
+                    val packet=JSONObject().put("year",year).put("confirmed",true).put("rows",org.json.JSONArray().put(item))
+                    balanceDialog=false;runAction("import_balance",page.getJSONObject("model"),JSONObject().put("balance",packet))
+                }
+            },enabled=verified&&row.isNotBlank()&&label.isNotBlank()&&binding.isNotBlank()&&proof.isNotBlank()&&accountLines.isNotBlank()&&listOf(previous,bucket1,bucket2,bucket3).all{it.isNotBlank()}){Text("Rapprocher et enregistrer")}},dismissButton={TextButton(onClick={balanceDialog=false}){Text("Annuler")}})
+        }
     }
     if(confirmation)AlertDialog(onDismissRequest={confirmation=false},title={Text("Confirmer la relecture ?")},text={Text("Cette validation porte uniquement sur la rubrique locale. Elle ne soumet aucune déclaration et ne certifie pas sa conformité.")},confirmButton={TextButton(onClick={confirmation=false;loaded?.getJSONObject("model")?.let{runAction("review_page",it)}}){Text("Confirmer")}},dismissButton={TextButton(onClick={confirmation=false}){Text("Annuler")}})
 }

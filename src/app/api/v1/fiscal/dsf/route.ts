@@ -4,6 +4,7 @@ import {supabaseAdmin} from "@/lib/supabase/server";
 import {DsfError,DsfTransport,validateCredentials,validateSelection} from "@/lib/dsf/transport";
 import {dsfModels,getDsfModel,nestedDsfBody,type DsfModel} from "@/lib/dsf/models";
 import {dsfRulePage,availableDsfAccounts,dsfProposals,dsfDraftValues,dsfProposalToken,dsfEditableRevision,type RuleRow,dsfRuleBatch,dsfPageCoverage,dsfDocumentedTrace,dsfEvidenceMissing,dsfLocalClosure} from "@/lib/dsf/prefill";
+import {dsfBalanceOptions,dsfBalanceRows,dsfBalanceImport,dsfRetainBalanceTrace} from "@/lib/dsf/balance";
 import {dsfMappingGuide,dsfMappingInventory,dsfArithmeticChecks} from "@/lib/dsf/mapping";
 import {storedDsfExercise} from "@/lib/dsf/exercise";
 import {openDsf,sealDsf} from "@/lib/dsf/vault";
@@ -50,7 +51,7 @@ async function handle(request:Request){
   return reply({pharmacy,configured:body.action==="configure"});
  }
  if(["submit","create_remote","patch_remote","delete_remote"].includes(String(body.action)))return reply({code:"DSF_REMOTE_WRITES_LOCKED"},409);
- if(["models","load_page","save_page","review_page","export_local","save_prefill_rule"].includes(String(body.action))){
+ if(["models","load_page","save_page","review_page","export_local","save_prefill_rule","import_balance"].includes(String(body.action))){
   if(typeof body.preparationId!=="string"||!uuid.test(body.preparationId))throw new DsfError("DSF_SELECTION_INVALID",400);
   const prepId=body.preparationId;
   const prep=await db.from("naxa_dsf_preparations").select("id,exercise,declaration_type,summary,accounting_snapshot").eq("pharmacie_id",pharmacy).eq("id",prepId).maybeSingle();
@@ -100,7 +101,7 @@ async function handle(request:Request){
    if(saved.error)throw new DsfError("DSF_STORAGE_NOT_READY",503);
   }
   const proposals=await proposalsForPage(),proposalToken=await dsfProposalToken(proposals);
-  const base={pharmacy,preparationId:prepId,model,exerciseCalendar,proposals,proposalToken,mappingGuide:dsfMappingGuide(model,accountCodes)};
+  const base={pharmacy,preparationId:prepId,model,exerciseCalendar,proposals,proposalToken,mappingGuide:dsfMappingGuide(model,accountCodes),balanceOptions:dsfBalanceOptions(model),balanceRows:dsfBalanceRows(model)};
   if(body.action==="load_page"||body.action==="save_prefill_rule"){
    const checked=dsfDraftValues(model,proposals,previous?.field_values??null);
    await guard();return reply({...base,revision,values:checked.values,missing:checked.missing,prefillTrace:previous?.prefill_trace??{},evidenceMissing:dsfEvidenceMissing(model,checked.values,previous?.prefill_trace),overrideReason:previous?.override_reason??"",arithmeticChecks:dsfArithmeticChecks(model,checked.values),locallyReviewed:previous?.locally_reviewed===true&&checked.missing.length===0&&dsfEvidenceMissing(model,checked.values,previous?.prefill_trace).length===0&&dsfArithmeticChecks(model,checked.values).every(c=>c.status==="matched")});
@@ -110,12 +111,25 @@ async function handle(request:Request){
   const review=body.action==="review_page";
   if(review&&(initial!=="comptable"||body.confirm!==true||!previous))throw new DsfError("ACCESS_DENIED",403);
   if(!review&&body.proposalToken!==proposalToken)throw new DsfError("DSF_PREFILL_CHANGED",409);
+  if(body.action==="import_balance"){
+   if(initial!=="comptable"||body.confirm!==true)throw new DsfError("ACCESS_DENIED",403);
+   const saved=dsfDraftValues(model,proposals,previous?.field_values??null);
+   // Preserve the complete saved revision, including intentionally cleared values.
+   const initialTrace=previous?.prefill_trace??dsfEditableRevision(model,exerciseCalendar,proposals,Object.fromEntries(Object.entries(saved.values).map(([key,v])=>[key,String(v)])),"").trace;
+   const imported=dsfBalanceImport(model,pharmacy,preparation.exercise,preparation.accounting_snapshot,body.balance,saved.values,initialTrace);
+   const checked=dsfDraftValues(model,{},imported.values);
+   const reason=previous?.override_reason??"";
+   await requireWrite();
+   const write=await db.from("naxa_dsf_page_versions").insert({preparation_id:prepId,pharmacie_id:pharmacy,model_version:model.version,page_code:model.page,revision:revision+1,actor_id:actor,field_values:checked.values,missing_fields:checked.missing,locally_reviewed:false,prefill_trace:imported.trace,override_reason:reason});
+   if(write.error)throw new DsfError(write.error.code==="23505"?"DSF_STALE_REVISION":"DSF_STORAGE_NOT_READY",write.error.code==="23505"?409:503);
+   await guard();return reply({...base,revision:revision+1,values:checked.values,missing:checked.missing,prefillTrace:imported.trace,evidenceMissing:dsfEvidenceMissing(model,checked.values,imported.trace),arithmeticChecks:dsfArithmeticChecks(model,checked.values),overrideReason:reason,locallyReviewed:false},201);
+  }
   // Reviewing a saved revision never reapplies changed rules or overwrites a correction.
   const checked=review?dsfEditableRevision(model,exerciseCalendar,{},Object.fromEntries(Object.entries(previous!.field_values as Record<string,unknown>).map(([k,v])=>[k,String(v)])),""):dsfEditableRevision(model,exerciseCalendar,proposals,body.values,body.overrideReason);
   if(review&&checked.missing.length)throw new DsfError("DSF_REQUIRED_FIELDS_MISSING",422);
   const arithmeticChecks=dsfArithmeticChecks(model,checked.values);
   if(review&&arithmeticChecks.some(c=>c.status!=="matched"))throw new DsfError("DSF_TOTAL_RECONCILIATION_REQUIRED",422);
-  const trace=review?previous!.prefill_trace:dsfDocumentedTrace(model,checked.values,checked.trace,body.documentReferences);
+  const trace=review?previous!.prefill_trace:dsfRetainBalanceTrace(dsfDocumentedTrace(model,checked.values,checked.trace,body.documentReferences),previous?.prefill_trace);
   if(review&&dsfEvidenceMissing(model,checked.values,trace).length)throw new DsfError("DSF_DOCUMENT_EVIDENCE_REQUIRED",422);
   const overrideReason=review?previous!.override_reason:("overrideReason" in checked?checked.overrideReason:"");
   await requireWrite();
