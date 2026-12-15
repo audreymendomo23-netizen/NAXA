@@ -1,5 +1,11 @@
 # NAXA — Continuité opérationnelle IA
 
+## 15/12/2026 — DSF DGI : quatre notes confirmées, compte d'exploitation sur captures
+
+- Captures 112256, 112304, 112316, 112331, 112337, 112349, 112359 : codes note1, note2, note3a, note3b confirmés ; listes obligatoires exhaustives 4/4, 3/3, 112/112, 40/40. Les quatre notes passent au VERT documentaire. Originaux relus localement, fixtures précédentes conservées. Année/type observé, By Id dérivé du contrat commun ; aucune qualification réseau.
+- Captures 112218 et 112229 : code obnlpdaexploi, 38 chemins obligatoires (lgn_1–lgn_19 × col_13/col_14), com1/com2 hors liste ; 40 champs recensés, JSON original absent, JAUNE. Capture 112014 est un doublon du bilan, non recomptée. Cumul : 14 fixtures (2 générales + 12 pages), 712 champs JSON et 665 obligatoires sur ces pages ; 752 champs recensés et 703 obligatoires en incluant le compte d'exploitation sur captures. Contrat détaillé commit 73e623d7, [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md). Prochaine collecte : JSON obnlpdaexploi puis notes 4, 4A, 5, 6, 7, 8 et suite du menu. DSF-API-07 partielle, DSF-API-08 inconnue, modèle commercial officine, HTTPS et mapping non qualifiés. Aucun appel réel DGI, code applicatif, migration, fusion, déploiement ou modification caisse/DRIVE. Historique conservé.
+
+
 ## 15/12/2026 — DSF DGI : checkpoint notes 1, 2, 3A, 3B
 
 - Quatre JSON originaux lus en local et sauvegardés sur work/naxa-fiscal-drive-closure-20261215, PR #118 : note1 (4 champs, d7dbbe86), note2 (3, fb872035), note3a (112, 83f5bc90), note3b (40, 0e4f4027). Structures, valeurs types et empreintes locales consignées dans [DSF_DGI_CONTINUITE.md](DSF_DGI_CONTINUITE.md), commit ef9b8de8. Aucun champ identité/exercice dans ces exemples. Les quatre notes restent JAUNES : codes de page exacts et Mandatory Fields non fournis, ne pas inférer les obligatoires depuis les JSON.
