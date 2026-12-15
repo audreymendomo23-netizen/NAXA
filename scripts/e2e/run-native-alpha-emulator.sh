@@ -13,10 +13,29 @@ adb shell wm size
 adb shell wm density
 free -m
 df -h "$PWD"
+# Observe ADB before Gradle teardown; no account data or retry of assertions.
+monitor_device() {
+  local previous="initial" current
+  while true; do
+    current="$(timeout 4s adb get-state 2>/dev/null || true)"
+    if [[ "$current" != "$previous" ]]; then
+      printf 'ALPHA_ADB_STATE %s %s\n' "$(date -u +%FT%TZ)" "${current:-missing}"
+      awk '/MemAvailable:|SwapFree:/{print}' /proc/meminfo
+      previous="$current"
+    fi
+    sleep 2
+  done
+}
+monitor_device &
+monitor_pid=$!
+trap 'kill "$monitor_pid" 2>/dev/null || true; wait "$monitor_pid" 2>/dev/null || true' EXIT
 set +e
 gradle -p android --no-daemon --max-workers=2 --stacktrace :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$ALPHA_TEST_FILTERS"
 status=$?
 set -e
+kill "$monitor_pid" 2>/dev/null || true
+wait "$monitor_pid" 2>/dev/null || true
+trap - EXIT
 if (( status != 0 )); then
   echo "::error::Native Alpha scope failed; inspect the exact XML/test and emulator state."
   adb devices -l || true

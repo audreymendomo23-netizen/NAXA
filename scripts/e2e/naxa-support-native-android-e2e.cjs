@@ -126,36 +126,43 @@ async function waitHeartbeats(admin,callId){
  }
  throw Error("Heartbeats incomplets : "+JSON.stringify(last));
 }
-// Return the exact snapshot satisfying the gate, never re-read a different
-// peer/video after waitForFunction has already observed valid media.
+const {waitForEvidence,audioValid,videoValid}=require("./naxa-media-evidence.cjs");
 async function proveAudio(page){
- const handle=await page.waitForFunction(async()=>{
-  const pc=window.__naxaE2EPeerConnections.at(-1);if(!pc||pc.connectionState!=="connected")return false;
+ return waitForEvidence(()=>page.evaluate(async()=>{
+  const pc=window.__naxaE2EPeerConnections.at(-1);if(!pc||pc.connectionState!=="connected")return null;
   const rows=Array.from((await pc.getStats()).values()),audio=s=>s.kind==="audio"||s.mediaType==="audio";
-  const inbound=rows.filter(s=>s.type==="inbound-rtp"&&audio(s)).reduce((n,s)=>n+(s.packetsReceived||0),0);
-  const outbound=rows.filter(s=>s.type==="outbound-rtp"&&audio(s)).reduce((n,s)=>n+(s.packetsSent||0),0);
-  if(pc.connectionState!=="connected"||inbound<1||outbound<1)return false;
-  return {connection:pc.connectionState,inbound,outbound};
- },null,{timeout:45000});
- try{return await handle.jsonValue();}finally{await handle.dispose();}
+  if(pc!==window.__naxaE2EPeerConnections.at(-1))return null;
+  return {connection:pc.connectionState,inbound:rows.filter(s=>s.type==="inbound-rtp"&&audio(s)).reduce((n,s)=>n+(s.packetsReceived||0),0),outbound:rows.filter(s=>s.type==="outbound-rtp"&&audio(s)).reduce((n,s)=>n+(s.packetsSent||0),0)};
+ }),audioValid,{label:"audio RTP"});
 }
 async function proveVideo(page){
  await page.getByLabel("Écran partagé par le demandeur").waitFor({state:"visible",timeout:45000});
- const handle=await page.waitForFunction(async()=>{
+ return waitForEvidence(()=>page.evaluate(async()=>{
   const v=document.querySelector('video[aria-label="Écran partagé par le demandeur"]'),pc=window.__naxaE2EPeerConnections.at(-1);
-  if(!v||!pc||pc.connectionState!=="connected"||v.readyState<2)return false;
+  if(!v||!pc||pc.connectionState!=="connected"||v.readyState<2)return null;
   const rows=Array.from((await pc.getStats()).values()).filter(s=>s.type==="inbound-rtp"&&(s.kind==="video"||s.mediaType==="video"));
-  const evidence={width:v.videoWidth,height:v.videoHeight,packets:rows.reduce((n,s)=>n+(s.packetsReceived||0),0),bytes:rows.reduce((n,s)=>n+(s.bytesReceived||0),0),frames:rows.reduce((n,s)=>n+(s.framesDecoded||0),0)};
-  if(pc.connectionState!=="connected"||!v.isConnected||v.readyState<2||evidence.width<1||evidence.height<1||evidence.packets<1||evidence.bytes<1||evidence.frames<1)return false;
-  return evidence;
- },null,{timeout:45000});
- try{return await handle.jsonValue();}finally{await handle.dispose();}
+  if(pc!==window.__naxaE2EPeerConnections.at(-1)||v!==document.querySelector('video[aria-label="Écran partagé par le demandeur"]'))return null;
+  return {connection:pc.connectionState,ready:v.isConnected&&v.readyState>=2,width:v.videoWidth,height:v.videoHeight,packets:rows.reduce((n,s)=>n+(s.packetsReceived||0),0),bytes:rows.reduce((n,s)=>n+(s.bytesReceived||0),0),frames:rows.reduce((n,s)=>n+(s.framesDecoded||0),0)};
+ }),videoValid,{label:"video RTP"});
+}
+async function mediaDiagnostic(page){
+ if(!page||page.isClosed())return;
+ let timer;
+ try{
+  const evidence=await Promise.race([page.evaluate(async()=>{
+   const pc=window.__naxaE2EPeerConnections?.at(-1);if(!pc)return {peer:false};
+   const v=document.querySelector('video[aria-label="Écran partagé par le demandeur"]');
+   const rows=Array.from((await pc.getStats()).values());
+   return {connection:pc.connectionState,ice:pc.iceConnectionState,signaling:pc.signalingState,localDescription:pc.localDescription?.type||null,remoteDescription:pc.remoteDescription?.type||null,video:v?{width:v.videoWidth,height:v.videoHeight,readyState:v.readyState}:null,rtp:rows.filter(s=>s.type==="inbound-rtp"||s.type==="outbound-rtp").map(s=>({type:s.type,kind:s.kind||s.mediaType,received:s.packetsReceived||0,sent:s.packetsSent||0,bytes:s.bytesReceived||0,frames:s.framesDecoded||0}))};
+  }),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("diagnostic timeout")),5000);})]);
+  console.log("SUPPORT_AGENT_MEDIA_DIAG "+JSON.stringify(evidence));
+ }catch{console.log("SUPPORT_AGENT_MEDIA_DIAG_UNAVAILABLE");}finally{clearTimeout(timer);}
 }
 async function runAgent(){
- const state=load();if(!state?.agent)throw Error("État de recette/Agent absent.");const admin=adminClient();let browser,agentCtx;
+ const state=load();if(!state?.agent)throw Error("État de recette/Agent absent.");const admin=adminClient();let browser,agentCtx,page;
  try{
   browser=await chromium.launch({headless:true,args:["--no-sandbox","--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--autoplay-policy=no-user-gesture-required"]});
-  const agent=await loginAgent(browser,state.agent);agentCtx=agent.context;const page=agent.page;
+  const agent=await loginAgent(browser,state.agent);agentCtx=agent.context;page=agent.page;
   const card=page.locator("article").filter({hasText:state.subject}).first();
   await card.waitFor({state:"visible",timeout:30000});await card.getByRole("button",{name:"Prendre ce dossier"}).click();
   await card.getByRole("link",{name:"Ouvrir le dossier"}).waitFor({timeout:20000});
@@ -176,9 +183,9 @@ async function runAgent(){
   console.log("SUPPORT_CALL_ACCEPTED");
   await page.getByText("Canal sécurisé connecté",{exact:true}).waitFor({timeout:45000});
   console.log("SUPPORT_AGENT_SECURE_CHANNEL_READY");
-  const heartbeat=await waitHeartbeats(admin,call.id),audio=await proveAudio(page);
-  assert.ok(audio.connection==="connected"&&audio.inbound>0&&audio.outbound>0);console.log("PASS — audio Android ↔ Agent RTP : "+JSON.stringify(audio));
-  const video=await proveVideo(page);assert.ok(video.width>0&&video.height>0&&video.packets>0&&video.bytes>0&&video.frames>0);
+  const [heartbeat,audio]=await Promise.all([waitHeartbeats(admin,call.id),proveAudio(page)]);
+  assert.ok(audioValid(audio));console.log("PASS — audio Android ↔ Agent RTP : "+JSON.stringify(audio));
+  const video=await proveVideo(page);assert.ok(videoValid(video));
   console.log("PASS — MediaProjection Android ↔ Agent : "+JSON.stringify(video));
   const until=Date.now()+45000;let status=null;
   while(Date.now()<until){const r=await admin.from("support_calls").select("status").eq("id",call.id).single();if(r.error)throw r.error;status=r.data.status;if(status==="completed")break;await new Promise(resolve=>setTimeout(resolve,500));}
@@ -188,7 +195,8 @@ async function runAgent(){
   assert.ok(events.data.some(e=>e.actor_user_id===state.requesterId&&e.event_code==="screen_share_stopped"));
   assert.ok(heartbeat.requester_heartbeat_at&&heartbeat.agent_heartbeat_at);
   console.log("PASS GLOBAL — audio/vidéo natifs, arrêt explicite, raccrochage, heartbeat et audit Replay.");
- }finally{if(agentCtx)await agentCtx.close().catch(()=>{});if(browser)await browser.close().catch(()=>{});}
+ }catch(error){await mediaDiagnostic(page);throw error;}
+ finally{if(agentCtx)await agentCtx.close().catch(()=>{});if(browser)await browser.close().catch(()=>{});}
 }
 async function diagnose(){
  const state=load();if(!state?.ticketId){console.log("SUPPORT_DIAG_NO_TICKET");return;}
