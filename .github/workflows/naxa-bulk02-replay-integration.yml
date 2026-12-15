@@ -116,6 +116,17 @@ jobs:
             adb shell 'run-as cm.naxa.app sh -c "cat > files/bulk02-replay-session.json"' < "$FIXTURE_DIR/naxa-bulk02-session.json"
             adb shell am instrument -w -e class cm.naxa.app.NativePatientReplayAuthTest cm.naxa.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$FIXTURE_DIR/bulk02-auth-test.txt"
             grep -F 'OK (1 test)' "$FIXTURE_DIR/bulk02-auth-test.txt"
+            # DRIVE-02: reuse both built APKs and the same isolated Replay tunnel.
+            # Transfer disposable credentials through stdin, never command arguments or logs.
+            adb shell 'run-as cm.naxa.app sh -c "cat > files/bulk02-drive-session.json"' < "$FIXTURE_DIR/naxa-bulk02-session.json"
+            adb logcat -c
+            adb shell am instrument -w -r -e class cm.naxa.app.NativeDrive02ReplayNavigationTest#clientAndCashierReachTheirOwnBackupScope cm.naxa.app.test/androidx.test.runner.AndroidJUnitRunner > "$FIXTURE_DIR/bulk02-drive-test.txt"
+            grep -Fx 'INSTRUMENTATION_STATUS: test=clientAndCashierReachTheirOwnBackupScope' "$FIXTURE_DIR/bulk02-drive-test.txt"
+            grep -Fx 'OK (1 test)' "$FIXTURE_DIR/bulk02-drive-test.txt"
+            if grep -Eq 'FAILURES|INSTRUMENTATION_FAILED|INSTRUMENTATION_STATUS_CODE: -[1-4]' "$FIXTURE_DIR/bulk02-drive-test.txt"; then exit 1; fi
+            adb logcat -d -s NaxaDrive02Replay:I '*:S' > "$FIXTURE_DIR/bulk02-drive-proof.txt"
+            grep -F 'DRIVE02_REAL_CLIENT_PROFILE_PASS' "$FIXTURE_DIR/bulk02-drive-proof.txt"
+            grep -F 'DRIVE02_REAL_CASHIER_PROFILE_PASS' "$FIXTURE_DIR/bulk02-drive-proof.txt"
             adb reverse --remove tcp:3000
       - name: Actual cashier enrollment, consent, raw SMS pair and revocation
         if: github.ref == 'refs/heads/main'
