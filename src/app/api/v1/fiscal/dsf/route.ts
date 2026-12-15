@@ -3,7 +3,7 @@ import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
 import {supabaseAdmin} from "@/lib/supabase/server";
 import {DsfError,DsfTransport,validateCredentials,validateSelection} from "@/lib/dsf/transport";
 import {dsfModels,getDsfModel,nestedDsfBody,type DsfModel} from "@/lib/dsf/models";
-import {dsfRulePage,availableDsfAccounts,dsfProposals,dsfDraftValues,dsfProposalToken,dsfEditableRevision,type RuleRow,dsfRuleBatch,dsfPageCoverage} from "@/lib/dsf/prefill";
+import {dsfRulePage,availableDsfAccounts,dsfProposals,dsfDraftValues,dsfProposalToken,dsfEditableRevision,type RuleRow,dsfRuleBatch,dsfPageCoverage,dsfDocumentedTrace,dsfEvidenceMissing,dsfLocalClosure} from "@/lib/dsf/prefill";
 import {storedDsfExercise} from "@/lib/dsf/exercise";
 import {openDsf,sealDsf} from "@/lib/dsf/vault";
 import {validateDsfSnapshot} from "@/lib/dsf/snapshot";
@@ -68,13 +68,17 @@ async function handle(request:Request){
    return rules.data as RuleRow[];
   }
   async function coverage(){
-   const pages=await Promise.all(models.map(async m=>dsfPageCoverage(m,exerciseCalendar,preparation.accounting_snapshot,pharmacy,await rulesForPage(m),await latest(m))));
-   return {catalogueOnly:true,official:false,pages,allKnownPagesReviewed:pages.length>0&&pages.every(p=>p.locallyReviewed),fieldCount:pages.reduce((n,p)=>n+p.fieldCount,0),missing:pages.reduce((n,p)=>n+p.missing,0)};
+   const entries=await Promise.all(models.map(async m=>({m,row:await latest(m),rules:await rulesForPage(m)})));
+   const pages=entries.map(({m,row,rules})=>dsfPageCoverage(m,exerciseCalendar,preparation.accounting_snapshot,pharmacy,rules,row));
+   const closure=dsfLocalClosure(models,entries.flatMap(({m,row})=>row?[{page:m.page,version:m.version,revision:row.revision,locallyReviewed:row.locally_reviewed,values:row.field_values,trace:row.prefill_trace}]:[]));
+   return {catalogueOnly:true,official:false,pages,closure,allKnownPagesReviewed:closure.allKnownPagesReviewed,fieldCount:pages.reduce((n,p)=>n+p.fieldCount,0),missing:pages.reduce((n,p)=>n+p.missing,0)};
   }
   if(body.action==="models"){const progress=await coverage();await guard();return reply({pharmacy,preparationId:prepId,exerciseCalendar,accountCodes:availableDsfAccounts(preparation.accounting_snapshot,pharmacy,preparation.exercise),models:models.map(({page,version,source,fields})=>({page,version,source,fieldCount:fields.length})),coverage:progress,official:false,submissionEnabled:false})}
   if(body.action==="export_local"){
-   const pages=await Promise.all(models.map(async m=>{const r=await latest(m);return r?{page:m.page,version:m.version,revision:r.revision,locallyReviewed:r.locally_reviewed,missing:r.missing_fields,body:nestedDsfBody(r.field_values),prefillTrace:r.prefill_trace,overrideReason:r.override_reason}:null}));
-   await guard();return reply({pharmacy,preparationId:prepId,exercise:preparation.exercise,exerciseCalendar,type:preparation.declaration_type,status:"LOCAL_PREPARATION_ONLY",official:false,submitted:false,complete:false,summary:preparation.summary,accountingSnapshot:preparation.accounting_snapshot,pages:pages.filter(Boolean),warning:"Référentiel DGI publié, couverture partielle. Non transmissible sans qualification."});
+   const saved=await Promise.all(models.map(async m=>({m,row:await latest(m)})));
+   const pages=saved.flatMap(({m,row:r})=>r?[{page:m.page,version:m.version,revision:r.revision,locallyReviewed:r.locally_reviewed,missing:r.missing_fields,body:nestedDsfBody(r.field_values),prefillTrace:r.prefill_trace,overrideReason:r.override_reason}]:[]);
+   const closure=dsfLocalClosure(models,saved.flatMap(({m,row})=>row?[{page:m.page,version:m.version,revision:row.revision,locallyReviewed:row.locally_reviewed,values:row.field_values,trace:row.prefill_trace}]:[]));
+   await guard();return reply({pharmacy,preparationId:prepId,exercise:preparation.exercise,exerciseCalendar,type:preparation.declaration_type,status:"LOCAL_PREPARATION_ONLY",official:false,submitted:false,complete:false,summary:preparation.summary,accountingSnapshot:preparation.accounting_snapshot,pages,closure,warning:"Référentiel DGI publié, couverture partielle. Non transmissible sans qualification."});
   }
   const model=getDsfModel(preparation.declaration_type,body.version,body.page),previous=await latest(model);
   const revision=previous?.revision??0;
@@ -96,7 +100,7 @@ async function handle(request:Request){
   const base={pharmacy,preparationId:prepId,model,exerciseCalendar,proposals,proposalToken};
   if(body.action==="load_page"||body.action==="save_prefill_rule"){
    const checked=dsfDraftValues(model,proposals,previous?.field_values??null);
-   await guard();return reply({...base,revision,values:checked.values,missing:checked.missing,prefillTrace:previous?.prefill_trace??{},overrideReason:previous?.override_reason??"",locallyReviewed:previous?.locally_reviewed??false});
+   await guard();return reply({...base,revision,values:checked.values,missing:checked.missing,prefillTrace:previous?.prefill_trace??{},evidenceMissing:dsfEvidenceMissing(model,checked.values,previous?.prefill_trace),overrideReason:previous?.override_reason??"",locallyReviewed:previous?.locally_reviewed??false});
   }
   await requireWrite();
   if(body.revision!==revision)throw new DsfError("DSF_STALE_REVISION",409);
@@ -106,12 +110,13 @@ async function handle(request:Request){
   // Reviewing a saved revision never reapplies changed rules or overwrites a correction.
   const checked=review?dsfEditableRevision(model,exerciseCalendar,{},Object.fromEntries(Object.entries(previous!.field_values as Record<string,unknown>).map(([k,v])=>[k,String(v)])),""):dsfEditableRevision(model,exerciseCalendar,proposals,body.values,body.overrideReason);
   if(review&&checked.missing.length)throw new DsfError("DSF_REQUIRED_FIELDS_MISSING",422);
-  const trace=review?previous!.prefill_trace:("trace" in checked?checked.trace:{});
+  const trace=review?previous!.prefill_trace:dsfDocumentedTrace(model,checked.values,checked.trace,body.documentReferences);
+  if(review&&dsfEvidenceMissing(model,checked.values,trace).length)throw new DsfError("DSF_DOCUMENT_EVIDENCE_REQUIRED",422);
   const overrideReason=review?previous!.override_reason:("overrideReason" in checked?checked.overrideReason:"");
   await requireWrite();
   const write=await db.from("naxa_dsf_page_versions").insert({preparation_id:prepId,pharmacie_id:pharmacy,model_version:model.version,page_code:model.page,revision:revision+1,actor_id:actor,field_values:checked.values,missing_fields:checked.missing,locally_reviewed:review,prefill_trace:trace,override_reason:overrideReason});
   if(write.error)throw new DsfError(write.error.code==="23505"?"DSF_STALE_REVISION":"DSF_STORAGE_NOT_READY",write.error.code==="23505"?409:503);
-  await guard();return reply({...base,revision:revision+1,values:checked.values,missing:checked.missing,prefillTrace:trace,overrideReason,locallyReviewed:review},201);
+  await guard();return reply({...base,revision:revision+1,values:checked.values,missing:checked.missing,prefillTrace:trace,evidenceMissing:dsfEvidenceMissing(model,checked.values,trace),overrideReason,locallyReviewed:review},201);
 
  }
  const {year,type}=validateSelection(body.year,body.type);

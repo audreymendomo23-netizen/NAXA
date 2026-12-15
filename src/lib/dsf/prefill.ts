@@ -114,3 +114,38 @@ export function dsfPageCoverage(model:DsfModel,calendar:DsfExercise,snapshot:unk
  });
  return {page:model.page,version:model.version,fieldCount:fields.length,required:fields.filter(f=>f.required).length,missing:checked.missing.length,automatic:fields.filter(f=>f.status==="automatic").length,provisional:fields.filter(f=>f.status==="provisional").length,sourceUnavailable:fields.filter(f=>f.status==="source_unavailable").length,mappingRequired:fields.filter(f=>f.status==="mapping_required").length,manual:fields.filter(f=>f.status==="manual").length,revision:previous?.revision??0,locallyReviewed:previous?.locally_reviewed===true&&checked.missing.length===0,fields};
 }
+
+/** Documentary evidence is exercise/revision-specific, never a reusable accounting rule. */
+export function dsfDocumentedTrace(model:DsfModel,values:Record<string,string|number>,trace:unknown,input:unknown){
+ const current=object(trace)??{};
+ const refs=input===undefined?{}:object(input);
+ if(!refs)throw fail("DSF_EVIDENCE_INVALID");
+ const result:Record<string,unknown>={...current};
+ for(const [path,raw] of Object.entries(refs)){
+  if(!model.fields.some(f=>f.path===path)||!Object.hasOwn(values,path)||typeof raw!=="string"||raw.length>500||!raw.trim())throw fail("DSF_EVIDENCE_INVALID");
+  const item=object(current[path]);
+  if(!item||item.value!==values[path])throw fail("DSF_EVIDENCE_INVALID");
+  result[path]={...item,documentReference:raw.trim()};
+ }
+ return result;
+}
+export function dsfEvidenceMissing(model:DsfModel,values:Record<string,string|number>,trace:unknown){
+ const items=object(trace)??{};
+ return model.fields.filter(f=>{
+  if(!Object.hasOwn(values,f.path))return false;
+  if(f.kind!=="number"&&f.path!=="numerodIdent"&&f.path!=="desigEntite"&&f.path!=="exerciceClos")return false;
+  const item=object(items[f.path]),proposal=object(item?.proposal);
+  if(item?.value!==values[f.path])return true;
+  if(item.origin==="automatic"&&proposal&&proposal.provisional!==true&&String(values[f.path])===proposal.value&&typeof proposal.reference==="string"&&proposal.reference.trim())return false;
+  return typeof item.documentReference!=="string"||!item.documentReference.trim()||item.documentReference.length>500;
+ }).map(f=>f.path);
+}
+export function dsfLocalClosure(models:readonly DsfModel[],saved:readonly {page:string;version:number;revision:number;locallyReviewed:boolean;values:Record<string,string|number>;trace:unknown}[]){
+ const pages=models.map(m=>{
+  const row=saved.find(x=>x.page===m.page&&x.version===m.version);
+  const checked=dsfDraftValues(m,{},row?.values??{});
+  const evidenceMissing=dsfEvidenceMissing(m,checked.values,row?.trace);
+  return {page:m.page,version:m.version,revision:row?.revision??0,missing:checked.missing,evidenceMissing,reviewed:!!row&&row.locallyReviewed&&checked.missing.length===0&&evidenceMissing.length===0};
+ });
+ return {catalogueOnly:true,official:false,submitted:false,submissionEnabled:false,allKnownPagesReviewed:pages.length>0&&pages.every(p=>p.reviewed),pages,blockers:["OFFICIAL_CATALOGUE_AND_MAPPING_UNVERIFIED","OPENING_BALANCES_AND_ANNEXES_UNVERIFIED","DGI_SUBMISSION_CONTRACT_UNVERIFIED",...(pages.length===0||pages.some(p=>!p.reviewed)?["LOCAL_REVIEW_INCOMPLETE"]:[])]};
+}

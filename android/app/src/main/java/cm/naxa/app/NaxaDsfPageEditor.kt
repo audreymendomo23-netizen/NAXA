@@ -26,6 +26,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
     var catalog by remember(preparationId){mutableStateOf<JSONObject?>(null)}
     var loaded by remember(preparationId){mutableStateOf<JSONObject?>(null)}
     val values=remember(preparationId){mutableStateMapOf<String,String>()}
+    val documentReferences=remember(preparationId){mutableStateMapOf<String,String>()}
     var segment by remember(preparationId){mutableIntStateOf(0)}
     var busy by remember(preparationId){mutableStateOf(false)}
     var dirty by remember(preparationId){mutableStateOf(false)}
@@ -41,14 +42,18 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
     fun request(action:String)=JSONObject().put("action",action).put("preparationId",preparationId)
     fun setPage(data:JSONObject){
         require(data.getString("preparationId")==preparationId)
-        loaded=data;values.clear()
+        loaded=data;values.clear();documentReferences.clear()
         val saved=data.optJSONObject("values")?:JSONObject()
         saved.keys().forEach{key->values[key]=saved.get(key).toString()}
+        val trace=data.optJSONObject("prefillTrace")?:JSONObject()
+        trace.keys().forEach{key->trace.optJSONObject(key)?.optString("documentReference")?.takeIf{it.isNotBlank()}?.let{documentReferences[key]=it}}
         overrideReason=data.optString("overrideReason");dirty=false;segment=0
     }
     fun failure(e:Exception){message=when(e.message){
         "DSF_STALE_REVISION"->"Cette rubrique a changé. Rechargez-la avant de modifier."
         "DSF_REQUIRED_FIELDS_MISSING"->"Des champs documentés sont encore manquants."
+        "DSF_DOCUMENT_EVIDENCE_REQUIRED"->"Renseignez les références justificatives des valeurs manuelles ou provisoires avant relecture."
+        "DSF_EVIDENCE_INVALID"->"Référence justificative invalide."
         "DSF_OVERRIDE_REASON_REQUIRED"->"Indiquez le motif des modifications apportées aux valeurs proposées."
         "DSF_PREFILL_CHANGED"->"Les propositions ont changé. Rechargez la rubrique avant de sauvegarder."
         "DSF_PREFILL_RULE_INVALID"->"Correspondance invalide : vérifiez les comptes, le type de calcul et la référence."
@@ -67,7 +72,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 if(extra!=null)extra.keys().forEach{req.put(it,extra.get(it))}
                 if(action=="save_page"||action=="review_page"||action=="save_prefill_rule"){
                     req.put("revision",requireNotNull(loaded).getInt("revision"))
-                    if(action=="save_page")req.put("values",JSONObject().apply{values.forEach{(k,v)->put(k,v)}}).put("proposalToken",requireNotNull(loaded).getString("proposalToken")).put("overrideReason",overrideReason)
+                    if(action=="save_page")req.put("values",JSONObject().apply{values.forEach{(k,v)->put(k,v)}}).put("proposalToken",requireNotNull(loaded).getString("proposalToken")).put("overrideReason",overrideReason).put("documentReferences",JSONObject().apply{documentReferences.forEach{(key,value)->if(values[key].orEmpty().isNotBlank()&&value.isNotBlank())put(key,value)}})
                     else req.put("confirm",true)
                 }
                 val data=call(req)
@@ -113,6 +118,14 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
             if(progress!=null){
                 Text("Couverture des rubriques documentées : "+progress.optInt("fieldCount")+" champs · "+progress.optInt("missing")+" obligatoires manquants")
                 Text(if(progress.optBoolean("allKnownPagesReviewed"))"Toutes les rubriques connues sont relues localement ; catalogue DGI partiel." else "Relecture du catalogue local à compléter.")
+                val closure=progress.optJSONObject("closure")
+                val checks=closure?.optJSONArray("pages")
+                if(checks!=null){
+                    var missingEvidence=0
+                    for(j in 0 until checks.length())missingEvidence+=checks.optJSONObject(j)?.optJSONArray("evidenceMissing")?.length()?:0
+                    Text("Justificatifs de valeurs à compléter : "+missingEvidence)
+                }
+                Text("Soumission DGI verrouillée : catalogue, annexes, soldes d’ouverture et contrat de transmission à qualifier.")
             }
             val models=catalog?.optJSONArray("models")
             if(models==null)OutlinedButton(onClick={runAction("models")},enabled=!busy){Text("Charger les rubriques")}
@@ -145,9 +158,11 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                         "nmin2"->c.optInt("previousPreviousYear").toString()
                         else->""
                     }}.orEmpty()
-                    OutlinedTextField(value=values[path].orEmpty(),onValueChange={if(canEdit&&it.length<=2000){values[path]=it;dirty=true}},label={Text(path+(if(yearLabel.isNotBlank())" · "+yearLabel else "")+(if(field.optBoolean("required"))" *" else ""))},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Text),supportingText={Text(if(isOverride)"Modifiée · proposition : "+proposed else source)})
+                    OutlinedTextField(value=values[path].orEmpty(),onValueChange={if(canEdit&&it.length<=2000){values[path]=it;documentReferences.remove(path);dirty=true}},label={Text(path+(if(yearLabel.isNotBlank())" · "+yearLabel else "")+(if(field.optBoolean("required"))" *" else ""))},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Text),supportingText={Text(if(isOverride)"Modifiée · proposition : "+proposed else source)})
                     if(proposal!=null)Text(proposal.optString("reference"),style=MaterialTheme.typography.bodySmall)
-                    if(canEdit&&isOverride)TextButton(onClick={values[path]=requireNotNull(proposed);dirty=true},enabled=!busy){Text("Rétablir la proposition")}
+                    val needsEvidence=(field.optString("kind")=="number"||path in setOf("numerodIdent","desigEntite","exerciceClos"))&&values[path].orEmpty().isNotBlank()&&(proposal==null||isOverride||proposal.optBoolean("provisional"))
+                    if(needsEvidence||documentReferences[path].orEmpty().isNotBlank())OutlinedTextField(value=documentReferences[path].orEmpty(),onValueChange={if(canEdit&&it.length<=500){documentReferences[path]=it;dirty=true}},label={Text("Référence du justificatif (balance, annexe, pièce)")},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit)
+                    if(canEdit&&isOverride)TextButton(onClick={values[path]=requireNotNull(proposed);documentReferences.remove(path);dirty=true},enabled=!busy){Text("Rétablir la proposition")}
                     if(accountant&&(path in setOf("desigEntite","numerodIdent")||field.optString("kind")=="number"&&path!="dureeMois")){
                         TextButton(onClick={
                             ruleField=path;ruleValue="";ruleEvidence="";ruleOffset=0;ruleMeasure="netDebit";includeComparatives=false
@@ -162,7 +177,8 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 if(hasOverrides||overrideReason.isNotBlank())OutlinedTextField(overrideReason,{if(canEdit&&it.length<=1000){overrideReason=it;dirty=true}},label={Text("Motif des corrections manuelles")},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit)
                 Button(onClick={runAction("save_page",model)},enabled=canEdit&&!busy&&(dirty||page.getInt("revision")==0)&&(!hasOverrides||overrideReason.isNotBlank())){Text("Enregistrer le brouillon")}
                 if(dirty)OutlinedButton(onClick={runAction("load_page",model)},enabled=!busy){Text("Abandonner les modifications")}
-                if(accountant)OutlinedButton(onClick={confirmation=true},enabled=canEdit&&!busy&&!dirty&&page.getInt("revision")>0&&(page.optJSONArray("missing")?.length()==0)&&!page.optBoolean("locallyReviewed")){Text("Confirmer la relecture locale")}
+                if((page.optJSONArray("evidenceMissing")?.length()?:0)>0)Text("Justificatifs manquants au dernier enregistrement : "+page.optJSONArray("evidenceMissing")?.length())
+                if(accountant)OutlinedButton(onClick={confirmation=true},enabled=canEdit&&!busy&&!dirty&&page.getInt("revision")>0&&(page.optJSONArray("missing")?.length()==0)&&(page.optJSONArray("evidenceMissing")?.length()==0)&&!page.optBoolean("locallyReviewed")){Text("Confirmer la relecture locale")}
             }
             OutlinedButton(onClick={export.launch("NAXA-DSF-preparation-locale.json")},enabled=!busy&&!dirty&&catalog!=null){Text("Exporter une copie locale")}
             TextButton(onClick=close,enabled=!busy&&!dirty){Text("Fermer")}

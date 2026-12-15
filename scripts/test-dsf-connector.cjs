@@ -133,3 +133,25 @@ test("DSF coverage accounts for all 820 documented fields and never certifies mi
  const saved=dsfPageCoverage(pfModel,c,s,pfOffice,pfRules,{field_values:{},locally_reviewed:true,revision:1});
  assert.equal(saved.locallyReviewed,false);assert.equal(saved.fields.find(f=>f.path==="achatsDansLaRegion.anneeN").filled,false);
 });
+
+const {dsfDocumentedTrace,dsfEvidenceMissing,dsfLocalClosure}=load("src/lib/dsf/prefill.ts");
+test("DSF evidence follows exact saved value and never becomes a recurring mapping",()=>{
+ const s=pfSnapshot(),c=s.years[0].exerciseCalendar,p=dsfProposals(pfModel,c,s,pfOffice,pfRules);
+ const key="achatsDansLaRegion.anneeN",checked=dsfEditableRevision(pfModel,c,p,{[key]:"42"},"Correction");
+ assert(dsfEvidenceMissing(pfModel,checked.values,checked.trace).includes(key));
+ const trace=dsfDocumentedTrace(pfModel,checked.values,checked.trace,{[key]:"Balance de clôture vérifiée, pièce synthétique"});
+ assert(!dsfEvidenceMissing(pfModel,checked.values,trace).includes(key));
+ assert(dsfEvidenceMissing(pfModel,{[key]:43},trace).includes(key));
+ assert.throws(()=>dsfDocumentedTrace(pfModel,checked.values,checked.trace,{"unknown":"x"}));
+ assert.throws(()=>dsfDocumentedTrace(pfModel,checked.values,checked.trace,{[key]:" "}));
+});
+test("DSF local closure rejects absent and unverified pages, never claims official submission",()=>{
+ const model=getDsfModel("dsf",2020,"note2");
+ const values={numerodIdent:"synthetic"},trace={numerodIdent:{origin:"manual",value:"synthetic",documentReference:"Synthetic fiscal identity document"}};
+ const row={page:model.page,version:model.version,revision:1,locallyReviewed:true,values,trace};
+ assert.equal(dsfLocalClosure([model],[row]).allKnownPagesReviewed,true);
+ assert.equal(dsfLocalClosure([model],[{...row,trace:{}}]).allKnownPagesReviewed,false);
+ assert.equal(dsfLocalClosure([model,pfModel],[row]).allKnownPagesReviewed,false);
+ const result=dsfLocalClosure([model],[row]);assert.equal(result.submissionEnabled,false);assert.equal(result.official,false);
+ assert(result.blockers.includes("DGI_SUBMISSION_CONTRACT_UNVERIFIED"));
+});
