@@ -247,7 +247,6 @@ class NativeSupportRtcClient(
                     override fun onStop() {
                         scope.launch {
                             stopScreenShare("unexpected_track_end", audit = true)
-                            onStatus("screen_stopped")
                         }
                     }
                 }
@@ -306,20 +305,20 @@ class NativeSupportRtcClient(
             val sessionId = currentShareSessionId ?: return@withLock
             val sender = negotiatedVideoSender
             currentShareSessionId = null
-            try {
-                sender?.setTrack(null, false)
-                stopCaptureResources()
-                NaxaMediaProjectionService.stopProjection(context)
-                runCatching {
-                    channel?.broadcastSignal(
-                        JSONObject().put("kind", "screen-share-stopped").put("shareSessionId", sessionId)
-                    )
-                }
-                if (audit && id != null) {
-                    repository.screenShareEvent(id, sessionId, "stopped", reason)
-                }
-            } finally {
-                onStatus("connected")
+            sender?.setTrack(null, false)
+            stopCaptureResources()
+            NaxaMediaProjectionService.stopProjection(context)
+            // Confirm the local capture lifecycle independently of ICE state.
+            // A failed notification must not falsely report audio connected.
+            if (audit && id != null) {
+                repository.screenShareEvent(id, sessionId, "stopped", reason)
+            }
+            onStatus("screen_stopped")
+            android.util.Log.i("NaxaSupportStage","SCREEN_STOP_CONFIRMED")
+            runCatching {
+                channel?.broadcastSignal(
+                    JSONObject().put("kind", "screen-share-stopped").put("shareSessionId", sessionId)
+                )
             }
         }
 

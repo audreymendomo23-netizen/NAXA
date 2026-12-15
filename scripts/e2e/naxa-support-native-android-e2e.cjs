@@ -126,29 +126,30 @@ async function waitHeartbeats(admin,callId){
  }
  throw Error("Heartbeats incomplets : "+JSON.stringify(last));
 }
+// Return the exact snapshot satisfying the gate, never re-read a different
+// peer/video after waitForFunction has already observed valid media.
 async function proveAudio(page){
- await page.waitForFunction(async()=>{
+ const handle=await page.waitForFunction(async()=>{
   const pc=window.__naxaE2EPeerConnections.at(-1);if(!pc||pc.connectionState!=="connected")return false;
   const rows=Array.from((await pc.getStats()).values()),audio=s=>s.kind==="audio"||s.mediaType==="audio";
-  return rows.some(s=>s.type==="inbound-rtp"&&audio(s)&&(s.packetsReceived||0)>0)&&rows.some(s=>s.type==="outbound-rtp"&&audio(s)&&(s.packetsSent||0)>0);
+  const inbound=rows.filter(s=>s.type==="inbound-rtp"&&audio(s)).reduce((n,s)=>n+(s.packetsReceived||0),0);
+  const outbound=rows.filter(s=>s.type==="outbound-rtp"&&audio(s)).reduce((n,s)=>n+(s.packetsSent||0),0);
+  if(pc.connectionState!=="connected"||inbound<1||outbound<1)return false;
+  return {connection:pc.connectionState,inbound,outbound};
  },null,{timeout:45000});
- return page.evaluate(async()=>{
-  const pc=window.__naxaE2EPeerConnections.at(-1),rows=Array.from((await pc.getStats()).values()),audio=s=>s.kind==="audio"||s.mediaType==="audio";
-  return {connection:pc.connectionState,inbound:rows.filter(s=>s.type==="inbound-rtp"&&audio(s)).reduce((n,s)=>n+(s.packetsReceived||0),0),outbound:rows.filter(s=>s.type==="outbound-rtp"&&audio(s)).reduce((n,s)=>n+(s.packetsSent||0),0)};
- });
+ try{return await handle.jsonValue();}finally{await handle.dispose();}
 }
 async function proveVideo(page){
  await page.getByLabel("Écran partagé par le demandeur").waitFor({state:"visible",timeout:45000});
- await page.waitForFunction(async()=>{
+ const handle=await page.waitForFunction(async()=>{
   const v=document.querySelector('video[aria-label="Écran partagé par le demandeur"]'),pc=window.__naxaE2EPeerConnections.at(-1);
-  if(!v||v.videoWidth<1||v.videoHeight<1||v.readyState<2||!pc)return false;
-  return Array.from((await pc.getStats()).values()).some(s=>s.type==="inbound-rtp"&&(s.kind==="video"||s.mediaType==="video")&&(s.packetsReceived||0)>0);
- },null,{timeout:45000});
- return page.evaluate(async()=>{
-  const v=document.querySelector('video[aria-label="Écran partagé par le demandeur"]'),pc=window.__naxaE2EPeerConnections.at(-1);
+  if(!v||!pc||pc.connectionState!=="connected"||v.readyState<2)return false;
   const rows=Array.from((await pc.getStats()).values()).filter(s=>s.type==="inbound-rtp"&&(s.kind==="video"||s.mediaType==="video"));
-  return {width:v.videoWidth,height:v.videoHeight,packets:rows.reduce((n,s)=>n+(s.packetsReceived||0),0),bytes:rows.reduce((n,s)=>n+(s.bytesReceived||0),0)};
- });
+  const evidence={width:v.videoWidth,height:v.videoHeight,packets:rows.reduce((n,s)=>n+(s.packetsReceived||0),0),bytes:rows.reduce((n,s)=>n+(s.bytesReceived||0),0),frames:rows.reduce((n,s)=>n+(s.framesDecoded||0),0)};
+  if(pc.connectionState!=="connected"||!v.isConnected||v.readyState<2||evidence.width<1||evidence.height<1||evidence.packets<1||evidence.bytes<1||evidence.frames<1)return false;
+  return evidence;
+ },null,{timeout:45000});
+ try{return await handle.jsonValue();}finally{await handle.dispose();}
 }
 async function runAgent(){
  const state=load();if(!state?.agent)throw Error("État de recette/Agent absent.");const admin=adminClient();let browser,agentCtx;
@@ -176,8 +177,8 @@ async function runAgent(){
   await page.getByText("Canal sécurisé connecté",{exact:true}).waitFor({timeout:45000});
   console.log("SUPPORT_AGENT_SECURE_CHANNEL_READY");
   const heartbeat=await waitHeartbeats(admin,call.id),audio=await proveAudio(page);
-  assert.ok(audio.inbound>0&&audio.outbound>0);console.log("PASS — audio Android ↔ Agent RTP : "+JSON.stringify(audio));
-  const video=await proveVideo(page);assert.ok(video.width>0&&video.height>0&&video.packets>0&&video.bytes>0);
+  assert.ok(audio.connection==="connected"&&audio.inbound>0&&audio.outbound>0);console.log("PASS — audio Android ↔ Agent RTP : "+JSON.stringify(audio));
+  const video=await proveVideo(page);assert.ok(video.width>0&&video.height>0&&video.packets>0&&video.bytes>0&&video.frames>0);
   console.log("PASS — MediaProjection Android ↔ Agent : "+JSON.stringify(video));
   const until=Date.now()+45000;let status=null;
   while(Date.now()<until){const r=await admin.from("support_calls").select("status").eq("id",call.id).single();if(r.error)throw r.error;status=r.data.status;if(status==="completed")break;await new Promise(resolve=>setTimeout(resolve,500));}
