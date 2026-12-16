@@ -226,3 +226,24 @@ test("DSF checks all registered formula cells against three independent syntheti
   assert.equal(tested,model.originalFormulas);
  }
 });
+
+test("DSF portal evidence never asserts official submission and rejects unrelated data",()=>{
+ const {portalFingerprint,portalStatus,matchesPortalRetry}=load("src/lib/dsf/portal.ts");
+ const workbook="a".repeat(64),digest="b".repeat(64);
+ const input={confirmed:true,receiptSha256:digest,workbookSha256:workbook,revision:0};
+ const attempt={...portalFingerprint(input,workbook),actor_id:"actor"};
+ const saved={...attempt,recorded_at:"2026-12-16"};
+ assert.equal(attempt.revision,1);
+ assert.equal(portalStatus(null).state,"NO_LOCAL_RECEIPT");
+ assert.equal(portalStatus(saved).state,"USER_REPORTED_UNVERIFIED");
+ assert.equal(portalStatus(saved).official,false);
+ assert.equal(portalStatus(saved).submitted,false);
+ assert.equal("actor_id" in portalStatus(saved),false);
+ assert(matchesPortalRetry(saved,attempt));
+ for(const change of [{revision:2},{actor_id:"other"},{receipt_sha256:workbook}]){
+  assert(!matchesPortalRetry({...saved,...change},attempt));
+ }
+ for(const change of [{revision:-1},{revision:1.25},{confirmed:false},{pdf:"file"},{workbookSha256:digest},{receiptSha256:workbook},{receiptSha256:"ABC"}]){
+  assert.throws(()=>portalFingerprint({...input,...change},workbook));
+ }
+});

@@ -114,6 +114,7 @@ grant select,insert on storage.objects to authenticated;
 create policy lab_existing_permissive on storage.objects for all to authenticated using(true) with check(true);
 \ir ../../supabase/qualification/naxa_dsf_workbooks.sql
 \ir ../../supabase/qualification/naxa_dsf_arithmetic_guard.sql
+\ir ../../supabase/qualification/naxa_dsf_portal_evidence.sql
 insert into storage.objects values('70000000-0000-4000-8000-000000000001','naxa-dsf-workbooks'),('70000000-0000-4000-8000-000000000002','other');
 set role authenticated;
 do $$begin
@@ -143,6 +144,13 @@ begin
  begin insert into public.naxa_dsf_annex_revisions values(item,office,h,4,'[]',actor,now(),false);raise exception 'SEALED';exception when serialization_failure then null;end;
  if has_table_privilege('authenticated','public.naxa_dsf_annex_revisions','select') or has_table_privilege('service_role','public.naxa_dsf_annex_revisions','update') then raise exception 'ANNEX_ACL';end if;
  if has_table_privilege('service_role','public.naxa_dsf_workbook_imports','update') or has_table_privilege('service_role','public.naxa_dsf_workbook_reviews','delete') then raise exception 'DSF_EXCEL_MUTABILITY';end if;
+ begin insert into public.naxa_dsf_portal_evidence values(bad_item,office,h,1,repeat('d',64),actor,now());raise exception 'UNREVIEWED';exception when foreign_key_violation then null;end;
+ begin insert into public.naxa_dsf_portal_evidence values(item,other,h,1,repeat('d',64),actor,now());raise exception 'CROSS';exception when foreign_key_violation then null;end;
+ begin insert into public.naxa_dsf_portal_evidence values(item,office,h,1,h,actor,now());raise exception 'WRONG_FILE';exception when check_violation then null;end;
+ insert into public.naxa_dsf_portal_evidence values(item,office,h,1,repeat('d',64),actor,now());
+ begin insert into public.naxa_dsf_portal_evidence values(item,office,h,1,repeat('b',64),actor,now());raise exception 'STALE';exception when serialization_failure then null;end;
+ insert into public.naxa_dsf_portal_evidence values(item,office,h,2,repeat('b',64),actor,now());
+ if (select count(*) from public.naxa_dsf_portal_evidence where import_id=item)<>2 or has_table_privilege('anon','public.naxa_dsf_portal_evidence','select') or has_table_privilege('authenticated','public.naxa_dsf_portal_evidence','insert') or has_table_privilege('service_role','public.naxa_dsf_portal_evidence','update') then raise exception 'EVIDENCE_ACL';end if;
 end$$;
 reset role;
 select 'NAXA_DSF_EXCEL_PRIVATE_REGISTRY_LAB_PASS' as result;

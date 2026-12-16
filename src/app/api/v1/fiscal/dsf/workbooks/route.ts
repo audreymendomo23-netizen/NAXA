@@ -1,3 +1,4 @@
+import {portalFingerprint,portalStatus,matchesPortalRetry} from "@/lib/dsf/portal";
 import {NextResponse} from "next/server";
 import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
 import {supabaseAdmin} from "@/lib/supabase/server";
@@ -62,6 +63,31 @@ async function handle(request:Request){
  if(row.error)throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);if(!row.data)throw new DsfError("DSF_NOT_FOUND",404);
  const item=row.data,t=workbookTemplate(item.template_id);
  if(item.object_path!==pharmacy+"/"+id+"/"+t.filename)throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
+ if(action==="portal_receipt"){
+  const write=request.method==="POST";
+  await guard(write);
+  const review=await db.from("naxa_dsf_workbook_reviews").select("import_id").eq("pharmacie_id",pharmacy).eq("import_id",id).eq("sha256",item.sha256).maybeSingle();
+  if(review.error)throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
+  if(!review.data)throw new DsfError("DSF_WORKBOOK_REVIEW_REQUIRED",409);
+  const latest=async()=>{
+   const result=await db.from("naxa_dsf_portal_evidence").select("revision,receipt_sha256,recorded_at,actor_id")
+    .eq("pharmacie_id",pharmacy).eq("import_id",item.id).eq("sha256",item.sha256).order("revision",{ascending:false}).limit(1).maybeSingle();
+   if(result.error)throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
+   return result.data;
+  };
+  if(write){
+   let body;
+   try{body=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await readWorkbookBody(request,1024)))}catch{throw new DsfError("DSF_RECEIPT_INVALID",422)}
+   const attempt={...portalFingerprint(body,item.sha256),actor_id:actor};
+   await guard(true);
+   const saved=await db.from("naxa_dsf_portal_evidence").insert({...attempt,pharmacie_id:pharmacy,import_id:id,sha256:item.sha256});
+   if(saved.error&&!["23505","40001"].includes(saved.error.code))throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
+   const current=await latest();await guard(true);
+   if(!matchesPortalRetry(current,attempt))throw new DsfError("DSF_PORTAL_CONFLICT",409);
+   return reply({pharmacy,id,...portalStatus(current)});
+  }
+  const current=await latest();await guard();return reply({pharmacy,id,...portalStatus(current)});
+ }
  if(request.method==="GET"&&action==="download"){
   const file=await storage.download(item.object_path);if(file.error||!file.data)throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
   const bytes=new Uint8Array(await file.data.arrayBuffer());if(await workbookDigest(bytes)!==item.sha256)throw new DsfError("DSF_WORKBOOK_INTEGRITY",409);

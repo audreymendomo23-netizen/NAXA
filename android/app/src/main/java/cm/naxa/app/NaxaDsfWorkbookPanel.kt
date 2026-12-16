@@ -54,7 +54,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean, online
         require(url.isHttps)
         val data=withContext(Dispatchers.IO){
             val b=Request.Builder().url(url).header("Authorization","Bearer "+token).header("Cache-Control","no-store")
-            if(post)b.post((bytes?:ByteArray(0)).toRequestBody((if(action=="save_annexes"||action=="review") "application/json" else DSF_XLSX).toMediaType()))
+            if(post)b.post((bytes?:ByteArray(0)).toRequestBody((if(action=="portal_receipt"||action=="save_annexes"||action=="review") "application/json" else DSF_XLSX).toMediaType()))
             http.newCall(b.build()).execute().use{response->
                 val body=requireNotNull(response.body)
                 if(!response.isSuccessful)throw IllegalStateException(runCatching{JSONObject(body.string()).optString("code")}.getOrDefault("DSF_WORKBOOK_UNAVAILABLE"))
@@ -161,6 +161,13 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean, online
                 })
             }
             TextButton(onClick={pending=Triple("download",t,id);save.launch(filename(t))},enabled=!busy&&pending==null){Text("Récupérer le fichier importé")}
+            if(review)key(id,pharmacy,ops.profile.userId,ops.profile.effectiveRole){
+                NaxaDsfPortal(row.getInt("exercise"),t.uppercase(),row.getString("sha256"),canWrite,busy||pending!=null){payload->
+                    val data=JSONObject(request("portal_receipt",id=id,bytes=payload?.toString()?.toByteArray(),post=payload!=null).toString(Charsets.UTF_8))
+                    require(data.getString("pharmacy")==pharmacy&&data.getString("id")==id)
+                    data
+                }
+            }
             val arithmetic=meta.optJSONObject("arithmetic")
             if(arithmetic==null&&!review){
                 Text("Ancien import · réimportez le classeur pour contrôler les calculs avant validation.")
@@ -210,6 +217,16 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean, online
                 }
             }
             val links=meta.optJSONObject("reconciliation")
+            ElevatedCard(modifier=Modifier.fillMaxWidth()){
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text("J’IA · Prochaine vérification",style=MaterialTheme.typography.titleSmall)
+                    Text(dsfNextReviewStep(review,meta.optInt("formulaDifferences",-1),meta.optInt("cachedErrors",-1),
+                        arithmetic?.optInt("mismatch",-1)?:-1,statements?.optInt("mismatch",-1)?:-1,
+                        links?.optInt("mismatch",-1)?:-1,arithmetic?.optInt("missing",-1)?:-1,
+                        arithmetic?.optInt("unsupported",-1)?:-1))
+                    Text("Conseil local fondé sur les contrôles du fichier",style=MaterialTheme.typography.bodySmall)
+                }
+            }
             if(links!=null){
                 val matched=links.optInt("matched")
                 val mismatch=links.optInt("mismatch")
@@ -237,7 +254,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean, online
             }else Text("Réimportez le fichier avec le modèle installé pour comparer les formules.")
         }
         OutlinedButton(onClick={
-            runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://www.impots.cm/fr/declarations-statistiques-et-fiscalesdsf")))}
+            runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(NAXA_DSF_PORTAL)))}.onFailure{message="Navigateur indisponible. Ouvrez www.impots.cm puis DSF."}
         },enabled=!busy){Text("Ouvrir le portail officiel DGI")}
         Text("Le dépôt officiel est réalisé sur le portail tant que le contrat de télétransmission NAXA+ n’est pas qualifié. Aucune soumission automatique.")
     }}
