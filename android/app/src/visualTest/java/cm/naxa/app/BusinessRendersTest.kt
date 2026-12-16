@@ -194,4 +194,84 @@ class BusinessRendersTest {
         ui.onNodeWithContentDescription("Code de vérification").assertIsEnabled()
         capture("code-correction")
     }
+
+    @Test fun searchVariants() {
+        assertTrue("Échéances de l’officine".matchesNaxaQuery("echeances  DE l'officine"))
+        assertFalse("Vente".matchesNaxaQuery("achat"))
+        assertTrue("À retirer".matchesNaxaQuery("a retirer"))
+    }
+
+    @Test fun deliveryFilters() {
+        var selected by mutableStateOf<String?>(null)
+        render { TaskFilters(listOf("En route","Livrée","Livrée"),selected) {selected=it} }
+        ui.onNodeWithText("Livrée · 2").performScrollTo().performClick().assertIsSelected()
+        capture("delivery-filter")
+        ui.runOnIdle { assertEquals("Livrée",selected) }
+        ui.onNodeWithText("Tout · 3").performScrollTo().performClick()
+        ui.runOnIdle { assertNull(selected) }
+    }
+
+    @Test fun fiscalMethods() {
+        var excel by mutableStateOf(false)
+        render { DsfMethodSwitch(excel,true) {excel=it} }
+        ui.onNodeWithText("Comptabilité").assertIsSelected()
+        capture("dsf-bookkeeping")
+        ui.onNodeWithText("Classeur Excel").performClick().assertIsSelected()
+        capture("dsf-excel")
+        ui.onNodeWithText("Comptabilité").performClick().assertIsSelected()
+    }
+
+    @Test fun incompleteDsfKeepsOriginalPage() {
+        val models=org.json.JSONArray()
+        val stats=org.json.JSONArray()
+        repeat(6) { index ->
+            models.put(org.json.JSONObject().put("page","État "+index).put("fieldCount",14))
+            stats.put(org.json.JSONObject().put("missing",if(index==5) 2 else 0))
+        }
+        var page=""
+        render { DsfPageDirectory(models,stats,true) {page=it.getString("page")} }
+        ui.onNodeWithText("Obligatoires manquants").performClick()
+        ui.onNodeWithText("État 0",substring=true).assertDoesNotExist()
+        capture("dsf-incomplete")
+        ui.onNodeWithText("État 5",substring=true).performClick()
+        ui.runOnIdle {assertEquals("État 5",page)}
+    }
+
+    @Test fun readonlyDsfDoesNotDiscardEdits() {
+        val models=org.json.JSONArray().put(org.json.JSONObject().put("page","Bilan").put("fieldCount",1))
+        render { DsfPageDirectory(models,null,false) {error("Page inaccessible")} }
+        ui.onNodeWithText("Bilan",substring=true).assertIsNotEnabled()
+    }
+
+    @Test @Config(sdk=[35],qualifiers="fr-rCM-w840dp-h700dp-normal-land-xhdpi")
+    fun tabletDetail() {
+        render { DetailFields(listOf("Référence" to "Ticket 42","Débit" to "45 000 FCFA","Origine" to "")) }
+        ui.onNodeWithText("45 000 FCFA",useUnmergedTree=true).assertIsDisplayed()
+        ui.onNodeWithText("Non renseigné",useUnmergedTree=true).assertIsDisplayed()
+        capture("tablet-detail")
+    }
+
+    @Test fun readableCompactErrors() {
+        var retries=0
+        render {
+            val density=androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                androidx.compose.ui.unit.Density(density.density,1.6f)) {
+                RecoveryNotice("Connexion interrompue. Votre saisie est conservée.") { retries++ }
+            }
+        }
+        ui.onNodeWithText("Réessayer").assertIsDisplayed().performClick()
+        ui.runOnIdle {assertEquals(1,retries)}
+        capture("large-text-recovery")
+    }
+
+    @Test fun largeChoiceKeepsIdentifier() {
+        val choices=(1..9).associate { "key-"+it to "Établissement "+it }
+        var picked by mutableStateOf("key-1")
+        render { OptionPicker(choices,picked) {picked=it} }
+        ui.onNodeWithText("Établissement 1").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("etablissement 9")
+        ui.onNodeWithText("Établissement 9").performClick()
+        ui.runOnIdle {assertEquals("key-9",picked)}
+    }
 }

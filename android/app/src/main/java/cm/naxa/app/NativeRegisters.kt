@@ -72,6 +72,7 @@ private fun JSONObject.fields(source: Register): List<Pair<String, String>> = bu
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun RegisterPage(ops: NativeOperations, source: Register, title: String, tools: @Composable () -> Unit = {}) {
     key(ops, source, title) {
@@ -135,7 +136,7 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
         val activeFilter = filter?.takeIf { wanted -> statuses.any { it.ifBlank { "Sans état" } == wanted } }
         val visible = page.filter { (_,status,fields) ->
             (activeFilter == null || status.ifBlank { "Sans état" } == activeFilter) &&
-                (query.isBlank() || fields.any { it.second.contains(query.trim(), true) })
+                (query.isBlank() || fields.any { it.second.matchesNaxaQuery(query) || it.first.matchesNaxaQuery(query) })
         }
         key(offset, detail) {
             LazyColumn(Modifier.fillMaxSize().imePadding(), state=if(detail) detailState else listState, contentPadding = PaddingValues(16.dp),
@@ -157,19 +158,17 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                     }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
-                error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+                error?.let { problem -> item {
+                    if(!detail && rows.isEmpty() && !loading && !busy) RecoveryNotice(problem) { refresh++ }
+                    else RecoveryNotice(problem)
+                } }
                 message?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
                 if (creating) {
                     item { if(source==Register.HOME_OFFERS) ServiceOfferEditor(ops,busy,::save) else ConsultationForm(ops, busy, ::save) }
                 } else if (row != null && source == Register.TILLS && ops.profile.effectiveRole == "caisse") {
                     item { CashDesk(ops, row) }
                 } else if (row != null) {
-                    items(row.fields(source)) { (label, value) ->
-                        Column {
-                            Text(label, color = NaxaMuted, style = MaterialTheme.typography.labelMedium)
-                            Text(value, style = if (value.endsWith(" FCFA")) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyLarge)
-                        }
-                    }
+                    item { DetailFields(row.fields(source)) }
                     item { RecordActions(ops, source, row, busy, ::save) }
                 } else {
                     item { tools() }
@@ -204,17 +203,19 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                     }
                     if (loading) item { NaxaLoadingRows(Modifier.fillMaxWidth()) }
                     if (rows.isNotEmpty()) item {
-                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                            leadingIcon = { Icon(Icons.Rounded.Search, null) }, label = { Text("Rechercher dans cette page") })
+                        LocalSearch("Rechercher dans cette page",query) { query=it }
+                        if(query.isNotBlank() || activeFilter!=null) ResultCount(visible.size,page.size) {
+                            query=""
+                            filter=null
+                        }
                     }
-                    if (statuses.any { it.isNotBlank() }) item {
-                        WorkDistribution(statuses,activeFilter) { filter=it }
+                    if (statuses.any { it.isNotBlank() }) stickyHeader {
+                        Surface(Modifier.fillMaxWidth(),color=NaxaBackground) {
+                            WorkDistribution(statuses,activeFilter) { filter=it }
+                        }
                     }
                     if (!loading && error == null && visible.isEmpty()) item {
-                        WorkEmpty("Aucun résultat sur cette page.")
-                        if (query.isNotBlank() || activeFilter!=null) TextButton({ query=""; filter=null }) {
-                            Text("Effacer les filtres")
-                        }
+                        WorkEmpty(if(page.isEmpty()) "Aucun enregistrement sur cette page." else "Aucun résultat sur cette page.")
                     }
                     items(visible) { (record,status,fields) ->
                         WorkRecordLine(title,fields,status) { if(!busy) { selected=record; message=null } }
@@ -248,6 +249,8 @@ private fun ConsultationForm(ops: NativeOperations, busy: Boolean, save: (suspen
             OutlinedTextField(values[index], { values[index] = it }, Modifier.fillMaxWidth(),
                 enabled = !busy, label = { Text(labels[index]) }, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
         }
+        if(step==0 && !ready) Text("Renseignez le nom du patient et le motif pour continuer.",
+            style=MaterialTheme.typography.bodySmall,color=NaxaMuted)
         if (step==0) Button({step=1},enabled=ready && !busy,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
             Text("Continuer")
         } else {

@@ -3,6 +3,9 @@ package cm.naxa.app
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,6 +22,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** Local published-schema workbench. Not an official declaration or submission. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant:Boolean, call:suspend (JSONObject)->JSONObject, close:()->Unit) {
     val scope=rememberCoroutineScope()
@@ -142,9 +146,10 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
             val models=catalog?.optJSONArray("models")
             if(models==null)OutlinedButton(onClick={runAction("models")},enabled=!busy){Text("Charger les rubriques")}
             else if(models.length()==0)Text("Aucun modèle validé dans ce catalogue pour ce type.")
-            else for(i in 0 until models.length()){
-                val item=models.optJSONObject(i)?:continue
-                TextButton(onClick={runAction("load_page",item)},enabled=!busy&&!dirty){Text(item.optString("page")+" · "+item.optInt("fieldCount")+" champs"+(progress?.optJSONArray("pages")?.optJSONObject(i)?.let{p->" · "+p.optInt("automatic")+" auto · "+p.optInt("missing")+" manquants"}?:""))}
+            else {
+                DsfPageDirectory(models,progress?.optJSONArray("pages"),!busy&&!dirty) { item ->
+                    runAction("load_page",item)
+                }
             }
             val page=loaded
             if(page!=null){
@@ -159,6 +164,21 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                 Text(proposals.length().toString()+" proposition(s) automatique(s) · "+fields.length()+" champs")
                 val count=(fields.length()+11)/12
                 val start=segment*12
+                val anchor=remember { BringIntoViewRequester() }
+                LaunchedEffect(model.optString("page"),segment) {
+                    if(count>0) anchor.bringIntoView()
+                }
+                if(count>0) Text("Champs "+(start+1)+" à "+minOf(start+12,fields.length())+" sur "+fields.length(),
+                    Modifier.bringIntoViewRequester(anchor),style=MaterialTheme.typography.titleMedium)
+                if(count>1) {
+                    val firstMissing=(0 until fields.length()).firstOrNull { position ->
+                        val spec=fields.getJSONObject(position)
+                        spec.optBoolean("required") && values[spec.getString("path")].isNullOrBlank()
+                    }
+                    if(firstMissing!=null && firstMissing/12!=segment) TextButton(
+                        {segment=firstMissing/12},enabled=!busy
+                    ) { Text("Aller au premier champ obligatoire vide") }
+                }
                 for(i in start until minOf(start+12,fields.length())){
                     val field=fields.getJSONObject(i);val path=field.getString("path")
                     val guides=page.optJSONArray("mappingGuide")
@@ -194,14 +214,24 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                         },enabled=!busy&&!dirty){Text("Définir la source automatique")}
                     }
                 }
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                if(count>1) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     OutlinedButton(onClick={segment--},enabled=segment>0&&!busy){Text("Précédent")}
                     Text((segment+1).toString()+" / "+count)
                     OutlinedButton(onClick={segment++},enabled=segment+1<count&&!busy){Text("Suivant")}
                 }
                 if(hasOverrides||overrideReason.isNotBlank())OutlinedTextField(overrideReason,{if(canEdit&&it.length<=1000){overrideReason=it;dirty=true}},label={Text("Motif des corrections manuelles")},modifier=Modifier.fillMaxWidth(),enabled=!busy,readOnly=!canEdit)
                 Button(onClick={runAction("save_page",model)},enabled=canEdit&&!busy&&(dirty||page.getInt("revision")==0)&&(!hasOverrides||overrideReason.isNotBlank())){Text("Enregistrer le brouillon")}
-                if(dirty)OutlinedButton(onClick={runAction("load_page",model)},enabled=!busy){Text("Abandonner les modifications")}
+                if(dirty) {
+                    var discard by remember { mutableStateOf(false) }
+                    OutlinedButton(onClick={discard=true},enabled=!busy){Text("Abandonner les modifications")}
+                    if(discard) AlertDialog(onDismissRequest={discard=false},
+                        title={Text("Revenir au dernier enregistrement ?")},
+                        text={Text("Les corrections non enregistrées de cette rubrique seront perdues.")},
+                        confirmButton={TextButton({discard=false;runAction("load_page",model)},enabled=!busy) {
+                            Text("Abandonner",color=MaterialTheme.colorScheme.error)
+                        }},
+                        dismissButton={TextButton({discard=false}){Text("Continuer la saisie")}})
+                }
                 if((page.optJSONArray("evidenceMissing")?.length()?:0)>0)Text("Justificatifs manquants au dernier enregistrement : "+page.optJSONArray("evidenceMissing")?.length())
                 val arithmetic=page.optJSONArray("arithmeticChecks")
                 val checks=(0 until (arithmetic?.length()?:0)).mapNotNull{arithmetic?.optJSONObject(it)}
@@ -303,4 +333,33 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
         }
     }
     if(confirmation)AlertDialog(onDismissRequest={confirmation=false},title={Text("Confirmer la relecture ?")},text={Text("Cette validation porte uniquement sur la rubrique locale. Elle ne soumet aucune déclaration et ne certifie pas sa conformité.")},confirmButton={TextButton(onClick={confirmation=false;loaded?.getJSONObject("model")?.let{runAction("review_page",it)}}){Text("Confirmer")}},dismissButton={TextButton(onClick={confirmation=false}){Text("Annuler")}})
+}
+
+@Composable
+internal fun DsfPageDirectory(models:org.json.JSONArray,coverage:org.json.JSONArray?,enabled:Boolean,
+                              open:(JSONObject)->Unit) {
+    var query by remember { mutableStateOf("") }
+    var incomplete by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
+    val pages=(0 until models.length()).filter { index ->
+        val item=models.optJSONObject(index) ?: return@filter false
+        val missing=coverage?.optJSONObject(index)?.optInt("missing",-1) ?: -1
+        item.optString("page").matchesNaxaQuery(query) && (!incomplete || missing>0)
+    }
+    if(models.length()>4) LocalSearch("Rechercher une rubrique",query) { query=it; expanded=false }
+    if(coverage!=null) FilterChip(incomplete,{incomplete=!incomplete;expanded=false},
+        label={Text("Obligatoires manquants")})
+    if(query.isNotBlank() || incomplete) ResultCount(pages.size,models.length()) { query="";incomplete=false }
+    if(pages.isEmpty()) Text("Aucune rubrique pour ce filtre.",color=NaxaMuted)
+    for(i in if(expanded) pages else pages.take(4)) {
+        val item=models.getJSONObject(i)
+        val stats=coverage?.optJSONObject(i)
+        TextButton(onClick={expanded=false;open(item)},enabled=enabled) {
+            Text(item.optString("page")+" · "+item.optInt("fieldCount")+" champs"+
+                (stats?.let { p->" · "+p.optInt("automatic")+" auto · "+p.optInt("missing")+" manquants" } ?: ""))
+        }
+    }
+    if(pages.size>4) TextButton({expanded=!expanded}) {
+        Text(if(expanded) "Réduire les rubriques" else "Voir les "+pages.size+" rubriques")
+    }
 }

@@ -1,5 +1,9 @@
 package cm.naxa.app
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -80,7 +84,9 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
             } } finally { busy = false; password = "" }
         }
     }
-    LaunchedEffect(pharmacy, ops.profile.userId, ops.profile.effectiveRole) {
+    var retry by remember(pharmacy,ops.profile.userId) { mutableIntStateOf(0) }
+    LaunchedEffect(pharmacy, ops.profile.userId, ops.profile.effectiveRole,retry) {
+        message=""
         busy = true
         try { status = call() } catch (e: CancellationException) { throw e }
         catch (_: Exception) { message = "Module DSF non disponible sur ce serveur." }
@@ -90,9 +96,18 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
     Text("Déclaration statistique et fiscale", style = MaterialTheme.typography.titleLarge)
     Text("Préparation annuelle par officine. Aucune soumission automatique.")
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (message.isNotBlank()) Text(message)
     val state = status
+    if (message.isNotBlank()) {
+        if(state==null && !busy) RecoveryNotice(message) { retry++ } else Text(message)
+    }
+    var excel by remember(pharmacy,ops.profile.userId) { mutableStateOf(false) }
+    val showExcel = excel || (state==null && !busy)
+    if(state!=null) DsfMethodSwitch(showExcel,!busy) { next ->
+        if(excel!=next) { excel=next; password="" }
+    }
     if (state != null) {
+        // Keep the active editor mounted when consulting the alternate method.
+        Column(dsfPane(!showExcel), verticalArrangement=Arrangement.spacedBy(12.dp)) {
         var details by remember{mutableStateOf(false)}
         OutlinedCard(Modifier.fillMaxWidth()){
             Column(Modifier.padding(12.dp)){
@@ -107,16 +122,25 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
                 }
             }
         }
+        var setup by remember(pharmacy,ops.profile.userId) { mutableStateOf(false) }
         if (state.optBoolean("canConfigure")) {
+            OutlinedButton(onClick={setup=!setup; password=""},enabled=!busy) {
+                Text(if(setup) "Fermer les paramètres DGI" else "Paramètres de connexion DGI")
+            }
+        }
+        if (state.optBoolean("canConfigure") && setup) {
             OutlinedTextField(username, { username = it }, label = { Text("Identifiant API DGI") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(password, { password = it }, label = { Text("Mot de passe API dédié") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
             Button(onClick = { action("configure") }, enabled = !busy && state.optBoolean("vaultReady") && username.isNotBlank() && password.isNotBlank()) { Text("Enregistrer la configuration") }
             if (state.optBoolean("configured")) OutlinedButton(onClick = { confirmDisconnect = true }, enabled = !busy) { Text("Retirer la configuration") }
         }
-        OutlinedTextField(year, { if(it.length <= 4 && it.all(Char::isDigit)) year = it }, label = { Text("Exercice") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Préparer l’exercice",style=MaterialTheme.typography.titleMedium)
+        OutlinedTextField(year, { if(it.length <= 4 && it.all(Char::isDigit)) {year = it;result=null} },enabled=!busy, label = { Text("Exercice") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+        if(year.length==4 && (year.toIntOrNull() ?: 0) !in 2000..2100)
+            Text("Choisissez un exercice entre 2000 et 2100.",color=MaterialTheme.colorScheme.error)
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("dsf", "dsfstp", "obnlpda").forEach { item ->
-                FilterChip(selected = kind == item, onClick = { kind = item }, label = { Text(item) }, enabled = !busy)
+                FilterChip(selected = kind == item, onClick = { kind = item;result=null }, label = { Text(item.uppercase()) }, enabled = !busy)
             }
         }
         Text("Le régime et les rubriques officielles doivent être confirmés par le comptable.")
@@ -131,8 +155,9 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
             val draft = drafts.optJSONObject(i) ?: continue
             val summary = draft.optJSONObject("summary") ?: continue
             OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
-                Text(draft.optString("exercise") + " · " + draft.optString("declaration_type"))
-                Text("Écritures : " + summary.optInt("entryCount") + " · Débit : " + summary.optString("totalDebitFcfa") + " FCFA")
+                Text(draft.optString("exercise") + " · " + draft.optString("declaration_type").uppercase(),style=MaterialTheme.typography.titleMedium)
+                DetailFields(listOf("Écritures" to summary.valueOfField("entryCount"),
+                    "Débit" to summary.valueOfField("totalDebitFcfa").takeIf { it.isNotBlank() }?.let { "$it FCFA" }.orEmpty()))
                 val comparative = summary.optJSONArray("comparatives")
                 if (comparative != null) for (j in 0 until comparative.length()) {
                     val row = comparative.optJSONObject(j) ?: continue
@@ -143,14 +168,33 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
                     Text(if(closure.optBoolean("attested"))"Contrôles comptables de fin d’exercice attestés" else "Contrôles de fin d’exercice à compléter : "+(closure.optJSONArray("missing")?.length()?:0)+"/7",style=MaterialTheme.typography.bodySmall)
                 }
                 Text("Non soumise · correspondance fiscale à valider")
-                TextButton(onClick = { selectedPreparation = draft.optString("id") }, enabled = !busy) { Text("Ouvrir les rubriques locales") }
+                TextButton(onClick = { selectedPreparation = draft.optString("id") }, enabled = !busy && selectedPreparation==null) { Text(if(selectedPreparation==draft.optString("id")) "Rubriques ouvertes" else "Ouvrir les rubriques locales") }
             } }
         }
         selectedPreparation?.let { id -> key(id) { NaxaDsfPageEditor(id, state.optBoolean("canEdit"), ops.profile.effectiveRole == "comptable" && state.optBoolean("canEdit"), { payload -> call(payload) }, { selectedPreparation = null }) } }
         Text("Transmission, modification et suppression DGI verrouillées jusqu’à qualification.")
+        }
     }
     key(pharmacy, ops.profile.userId, ops.profile.effectiveRole) {
-        NaxaDsfWorkbookPanel(ops, state?.optBoolean("canPrepare")==true, state!=null)
+        Column(dsfPane(showExcel)) {
+            NaxaDsfWorkbookPanel(ops, state?.optBoolean("canPrepare")==true, state!=null)
+        }
     }
     if (confirmDisconnect) AlertDialog(onDismissRequest = { confirmDisconnect = false }, title = { Text("Retirer les identifiants API ?") }, text = { Text("Les préparations locales restent conservées.") }, confirmButton = { TextButton(onClick = { confirmDisconnect = false; action("disconnect") }) { Text("Retirer") } }, dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Annuler") } })
+}
+
+private fun dsfPane(visible:Boolean):Modifier = if(visible) Modifier.fillMaxWidth()
+    else Modifier.height(0.dp).clipToBounds().clearAndSetSemantics {}
+
+@Composable
+internal fun DsfMethodSwitch(excel:Boolean,enabled:Boolean,select:(Boolean)->Unit) {
+    Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            FilterChip(!excel,{select(false)},label={Text("Comptabilité")},enabled=enabled)
+            FilterChip(excel,{select(true)},label={Text("Classeur Excel")},enabled=enabled)
+        }
+        Text(if(excel) "Téléchargez un modèle, remplissez-le et importez-le pour relecture."
+             else "Partez des écritures de l’officine et vérifiez chaque rubrique avant validation.",
+             style=MaterialTheme.typography.bodyMedium,color=NaxaMuted)
+    }
 }

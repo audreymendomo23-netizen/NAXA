@@ -44,6 +44,13 @@ internal fun CareForm(offer: JSONObject, busy: Boolean, send: (String,String,Str
                 OutlinedTextField(phone,{ phone=it.take(40) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Téléphone") },
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone))
                 OutlinedTextField(note,{ note=it.take(500) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Précisions facultatives") })
+                val remaining=when {
+                    area.trim().length<2 -> "Précisez le quartier ou la zone."
+                    address.trim().length<5 -> "Précisez l’adresse de l’intervention."
+                    phone.trim().length<7 -> "Complétez le numéro de téléphone."
+                    else -> null
+                }
+                if(remaining!=null) Text(remaining,style=MaterialTheme.typography.bodyMedium,color=NaxaMuted)
                 Text("Le professionnel confirmera l’horaire. Aucun paiement en ligne.")
                 Spacer(Modifier.height(8.dp))
             }
@@ -86,13 +93,7 @@ internal fun CareActions(ops: NativeOperations, row: JSONObject, busy: Boolean, 
 
 @Composable
 internal fun Choice(options: Map<String,String>, current: String, select: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { open = true }) { Text(options.getValue(current)) }
-        DropdownMenu(expanded = open,onDismissRequest = { open = false }) {
-            options.forEach { (key,label) -> DropdownMenuItem(text = { Text(label) },onClick = { select(key); open = false }) }
-        }
-    }
+    OptionPicker(options,current,select)
 }
 
 @Composable

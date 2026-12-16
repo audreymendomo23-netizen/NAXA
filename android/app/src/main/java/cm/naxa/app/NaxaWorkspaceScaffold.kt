@@ -94,15 +94,32 @@ internal fun NaxaWorkspaceScaffold(
                     var filter by remember { mutableStateOf("") }
                     val focus=LocalFocusManager.current
                     LaunchedEffect(drawer.isOpen) { if(!drawer.isOpen) { filter=""; focus.clearFocus() } }
-                    fun matches(label:String) = label.contains(filter.trim(), ignoreCase=true)
-                    if (secondary.size+actions.size>5) {
+                    fun matches(label:String) = label.matchesNaxaQuery(filter)
+                    if (secondary.size+actions.size+menuActions.size>5) {
                         OutlinedTextField(filter,{filter=it.take(80)},Modifier.fillMaxWidth().padding(bottom=12.dp),
                             label={ Text("Trouver un service") },singleLine=true,shape=MaterialTheme.shapes.extraLarge,
                             keyboardActions=KeyboardActions(onDone={focus.clearFocus()}),
                             leadingIcon={Icon(Icons.Rounded.Search,null)},
                             trailingIcon={if(filter.isNotEmpty()) IconButton({filter=""}) {Icon(Icons.Rounded.Close,"Effacer")}})
                     }
-                    if(secondary.none {matches(it.label)} && actions.none {matches(it.label)} && !matches("Centre d’aide"))
+                    // Search also reaches primary destinations and overflow actions.
+                    val extraActions = menuActions.filter { candidate ->
+                        actions.none { it.label==candidate.label } && destinations.none { it.label==candidate.label }
+                    }
+                    if(filter.isNotBlank()) {
+                        primary.forEachIndexed { index,destination ->
+                            if(matches(destination.label)) NavigationDrawerItem(
+                                label={ Text(destination.label) },selected=selected==index,
+                                icon={ Icon(destination.icon(index==selected),null) },
+                                onClick={ select(index);scope.launch {drawer.close()} })
+                        }
+                        extraActions.filter {matches(it.label)}.forEach { action ->
+                            NavigationDrawerItem(label={Text(action.label)},selected=false,
+                                onClick={scope.launch {drawer.close();action.onClick()}})
+                        }
+                    }
+                    if(destinations.none {matches(it.label)} && extraActions.none {matches(it.label)} &&
+                        actions.none {matches(it.label)} && !matches("Centre d’aide"))
                         WorkEmpty("Aucun service trouvé")
                     secondary.forEachIndexed { offset, destination ->
                         if(!matches(destination.label)) return@forEachIndexed

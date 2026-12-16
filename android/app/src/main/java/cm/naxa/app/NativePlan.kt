@@ -238,6 +238,16 @@ private fun PlanForm(section: String, accounts: Map<String,String>, row: JSONObj
             OutlinedTextField(from,{ from=it.take(10) },label={ Text("Début · AAAA-MM-JJ") })
             OutlinedTextField(until,{ until=it.take(10) },label={ Text("Fin · AAAA-MM-JJ") })
         }
+        if(section!="comptes" && !validPlanDates(section,from,until)) {
+            Text(when {
+                section!="mappings" && from.isBlank() -> "Indiquez la date de début."
+                section=="periodes" && until.isBlank() -> "Indiquez la date de fin de période."
+                else -> "Vérifiez les dates et leur ordre au format AAAA-MM-JJ."
+            },style=MaterialTheme.typography.bodySmall,color=NaxaMuted)
+        }
+        if(section=="journaux" && code.isNotBlank() && !validJournalCode(code))
+            Text("Le code accepte les lettres sans accent, les chiffres, le tiret et le tiret bas.",
+                color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
         Button(enabled=validPlanDates(section,from,until) && when(section) {
             "comptes" -> code.isNotBlank() && title.isNotBlank()
             "journaux" -> validJournalCode(code) && (event in events || event=="vente_annulee")

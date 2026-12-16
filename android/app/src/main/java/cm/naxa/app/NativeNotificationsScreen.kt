@@ -57,7 +57,11 @@ internal fun NativeNotificationsScreen(
     var reportId by remember { mutableStateOf<String?>(null) }
     reportId?.let { id -> NativeServiceReportDialog(repository,id) { reportId=null } }
     val unread=messages.filter { it.readAt==null }
-    val visible=if(unreadOnly) unread else messages
+    var query by remember(currentUserId) { mutableStateOf("") }
+    val filtered=if(unreadOnly) unread else messages
+    val visible=if(query.isBlank()) filtered else filtered.filter {
+        it.title.matchesNaxaQuery(query) || it.body.matchesNaxaQuery(query)
+    }
 
     suspend fun refresh() {
         loading = true
@@ -71,7 +75,7 @@ internal fun NativeNotificationsScreen(
     Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=18.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Retour") }
-            Text("Notifications",style=MaterialTheme.typography.titleLarge)
+            Text("Notifications",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
             if (push != null) IconButton({ settings=true }) {
                 Icon(Icons.Rounded.Settings,"Régler les notifications")
             }
@@ -81,7 +85,8 @@ internal fun NativeNotificationsScreen(
         }
         if (loading && messages.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let {
-            Text(it,Modifier.semantics{liveRegion=LiveRegionMode.Polite},color=MaterialTheme.colorScheme.error)
+            if(!loading && marking==null && !attendanceBusy) RecoveryNotice(it) { scope.launch { refresh() } }
+            else RecoveryNotice(it)
         }
         LazyColumn(contentPadding=PaddingValues(bottom=24.dp)) {
             attendance?.let { state -> item {
@@ -105,7 +110,13 @@ internal fun NativeNotificationsScreen(
                     }
                 }
             } }
-            if (messages.isNotEmpty()) item { ReadingSummary(messages.size-unread.size,messages.size) }
+            if (messages.isNotEmpty()) item {
+                ReadingSummary(messages.size-unread.size,messages.size)
+                if(messages.size>4 || query.isNotEmpty()) {
+                    LocalSearch("Rechercher une notification",query) { query=it }
+                    if(query.isNotBlank()) ResultCount(visible.size,messages.size) { query="";unreadOnly=false }
+                }
+            }
             item {
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     FilterChip(!unreadOnly,{unreadOnly=false},label={Text("Toutes")})
@@ -114,6 +125,9 @@ internal fun NativeNotificationsScreen(
                 }
             }
             if (loading && messages.isEmpty()) item { NaxaLoadingRows() }
+            else if(visible.isEmpty() && error==null && query.isNotBlank() && messages.isNotEmpty()) item {
+                WorkEmpty("Aucun message pour cette recherche.")
+            }
             else if (visible.isEmpty() && error==null) item {
                 AccountBanner(R.drawable.naxa_alerts,if (unreadOnly) "Tout est lu" else "Aucune notification")
                 if(unreadOnly) TextButton({ unreadOnly=false }) { Text("Voir tous les messages") }

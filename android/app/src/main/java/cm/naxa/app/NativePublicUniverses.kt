@@ -131,7 +131,7 @@ internal fun NativePublicUniversePage(market: Market?, back: () -> Unit, signIn:
             LaunchedEffect(query, market) { list.scrollToItem(0) }
             val visible = remember(rows,query) {
                 rows.orEmpty().filter { row ->
-                    listOf("name","category","partner_name","city").joinToString(" ") { row.optString(it) }.contains(query.trim(),true)
+                    listOf("name","category","partner_name","city").joinToString(" ") { row.optString(it) }.matchesNaxaQuery(query)
                 }
             }
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Rechercher") },

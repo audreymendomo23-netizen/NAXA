@@ -27,7 +27,7 @@ internal fun NativeHelp(close: () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf("") }
     val visible = questions.filter {
         (topic.isBlank() || topic == it.getString("topic")) &&
-            (it.getString("question")+" "+it.getString("answer")).contains(query.trim(),true)
+            (it.getString("question")+" "+it.getString("answer")).matchesNaxaQuery(query)
     }
     androidx.activity.compose.BackHandler(onBack = close)
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp),
