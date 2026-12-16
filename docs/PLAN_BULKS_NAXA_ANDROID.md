@@ -24,7 +24,7 @@ Au 16 décembre, le contrôle des classeurs et la relecture de 61 feuilles Norma
 
 ### Limites conservées
 
-La préparation de la DSF reste distincte de l’émission de factures agréées. FISCAL-04, l’émission officielle liée à FISCAL-05/06/07, l’archivage des originaux fiscaux non produits, FISCAL-13 et l’homologation de FISCAL-14 restent hors du périmètre de livraison convenu le 15 décembre. DSF-03 demeure verrouillé jusqu’à qualification du contrat de transmission. Aucun numéro officiel ou accusé DGI ne peut être simulé. L’acceptation des modèles de 2021 pour l’exercice choisi reste à confirmer. Ce plan n’autorise aucune publication ni migration réelle.
+La préparation de la DSF reste distincte de l’émission de factures agréées. FISCAL-04, l’émission officielle liée à FISCAL-05/06/07, l’archivage des originaux fiscaux non produits, FISCAL-13 et l’homologation de FISCAL-14 restent hors du périmètre de livraison convenu le 15 décembre. Le 16 décembre, le propriétaire a autorisé le déverrouillage technique de DSF-03 dès qualification du contrat, des droits, des modèles et de la gestion des accusés. Cette autorisation ne dispense pas le comptable habilité de valider explicitement chaque déclaration. Aucun numéro officiel ou accusé DGI ne peut être simulé. L’acceptation des modèles de 2021 pour l’exercice choisi reste à confirmer. La qualification sur Replay inclut la migration additive DSF du 16 décembre. Aucun déploiement ni aucune migration de production dans cette passe.
 
 ## Référence UI/UX en vigueur pour les quatre bulks
 
