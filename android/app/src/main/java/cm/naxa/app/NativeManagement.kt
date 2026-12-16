@@ -42,7 +42,7 @@ internal fun NetworkReport(ops: NativeOperations) {
             }
         }
         val report = data
-        if (failed) Text("Indicateurs indisponibles. Sélectionnez une période pour réessayer.")
+        if (failed) RecoveryNotice("Indicateurs indisponibles pour cette période.") { version++ }
         else if (report == null) LinearProgressIndicator()
         else {
             val metrics = listOf(
@@ -51,7 +51,9 @@ internal fun NetworkReport(ops: NativeOperations) {
                 "Officines actives" to (report.optJSONObject("pharmacies")?.optLong("actives", -1) ?: -1L),
                 "Ruptures" to (report.optJSONObject("stock")?.optLong("ruptures", -1) ?: -1L)
             )
-            metrics.chunked(2).forEach { pair ->
+            val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380 ||
+                androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.18f
+            metrics.chunked(if(compact) 1 else 2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { (label, count) ->
                         val highlight = label == "Ruptures" && count > 0
@@ -90,23 +92,28 @@ internal fun PromoterContracts(ops: NativeOperations) {
     }
     fun late(row: JSONObject) = row.optString("statut") == "impaye" || row.optInt("jours_restants", 0) < 0
     val contracts = rows.orEmpty()
+    val visible=contracts.filter { (!dueOnly || late(it)) && it.optString("promoteur_nom").matchesNaxaQuery(filter) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Conventions et échéances", style = MaterialTheme.typography.headlineSmall)
-            OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), label = { Text("Promoteur") })
+            LocalSearch("Promoteur",filter) { filter=it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(dueOnly, { dueOnly = !dueOnly }, { Text("En retard · " + contracts.count(::late)) })
                 TextButton({ reload++ }) { Text("Actualiser") }
             }
-            if (failed) Text("Accès aux conventions indisponible.")
+            if (failed) RecoveryNotice("Accès aux conventions indisponible.") { reload++ }
             else if (rows == null) LinearProgressIndicator()
             else if (contracts.isEmpty()) Text("Aucune convention disponible.")
         }
-        items(contracts.filter { (!dueOnly || late(it)) && it.optString("promoteur_nom").contains(filter.trim(), true) }) { row ->
+        if(contracts.isNotEmpty() && (dueOnly || filter.isNotBlank())) item {
+            ResultCount(visible.size,contracts.size) { filter="";dueOnly=false }
+            if(visible.isEmpty()) WorkEmpty("Aucune convention pour ces filtres.")
+        }
+        items(visible) { row ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(row.optString("promoteur_nom", "Promoteur"), fontWeight = FontWeight.Bold)
-                    Text("Pharmacies · " + row.optInt("pharmacies_count"))
+                    Text("Pharmacies · " + row.valueOfField("pharmacies_count").ifBlank { "—" })
                     Text("Échéance · " + row.optString("echeance", "À définir"))
                     if (!row.isNull("montant_mensuel")) Text(amount(row.getLong("montant_mensuel")) + " / mois")
                     Text(if (!row.optBoolean("promoteur_actif")) "Inactif" else if (late(row)) "À régulariser" else row.optString("statut", "À configurer"),

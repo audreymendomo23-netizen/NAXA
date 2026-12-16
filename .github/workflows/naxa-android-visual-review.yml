@@ -36,6 +36,7 @@ jobs:
           cd android
           gradle --no-daemon --max-workers=2 -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug
           cd ..
+          python3 docs/android-design/catalogue.py /tmp/naxa-register --registry-only
           python3 docs/android-design/verify_routes.py /tmp/verified-routes.csv android/app/build/outputs/apk/debug/app-debug.apk
       - name: Collect isolated guest captures
         if: success() || failure()

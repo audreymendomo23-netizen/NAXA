@@ -58,6 +58,7 @@ internal fun NativeClientHistoryScreen(
     var error by remember(clientId) { mutableStateOf<String?>(null) }
     var showPurchases by rememberSaveable(clientId) { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
+    var search by remember(clientId,showPurchases) { mutableStateOf("") }
     var orderLimit by rememberSaveable(clientId) { mutableIntStateOf(6) }
     var paidLimit by rememberSaveable(clientId) { mutableIntStateOf(8) }
 
@@ -87,23 +88,30 @@ internal fun NativeClientHistoryScreen(
             NaxaLoadingRows(label="Recherche de vos opérations")
         } else if (error != null) {
             Spacer(Modifier.height(12.dp))
-            Text(error!!, color = MaterialTheme.colorScheme.error)
-            TextButton({retry++}) {Text("Réessayer")}
+            RecoveryNotice(error!!) { retry++ }
         } else {
             val data = snapshot ?: ClientHistorySnapshot(emptyList(), emptyList(), false)
             if (!showPurchases) {
-                val visible = data.reservations.take(orderLimit)
+                val matching=data.reservations.filter { order ->
+                    search.isBlank() || listOf(order.pharmacy,shortId(order.id),order.paymentReference.orEmpty(),
+                        statusLabel(order.orderStatus ?: order.status),formatDate(order.createdAt)).any { it.matchesNaxaQuery(search) }
+                }
+                if(data.reservations.size>1 || search.isNotBlank()) {
+                    LocalSearch("Pharmacie, référence, date ou statut",search) { search=it;orderLimit=6 }
+                    if(search.isNotBlank()) ResultCount(matching.size,data.reservations.size) { search="" }
+                }
+                val visible = matching.take(orderLimit)
                 if (visible.isEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    Text("Aucune commande ou réservation enregistrée.", color = NaxaMuted, fontSize = 13.sp)
+                    Text(if(search.isNotBlank()) "Aucun résultat pour cette recherche." else "Aucune commande ou réservation enregistrée.", color = NaxaMuted, fontSize = 13.sp)
                 }
                 visible.forEach { order ->
                     key(order.id) {
                         ReservationHistoryCard(order, if (order.mode == "commande") ({ onOpenOrder(order.id) }) else null)
                     }
                 }
-                if (data.reservations.size > visible.size) {
-                    TextButton({orderLimit+=6}) { Text("Voir les commandes précédentes · ${visible.size}/${data.reservations.size}") }
+                if (matching.size > visible.size) {
+                    TextButton({orderLimit+=6}) { Text("Voir les commandes précédentes · ${visible.size}/${matching.size}") }
                 }
             } else if (data.purchasesUnavailable) {
                 Spacer(Modifier.height(12.dp))
@@ -113,14 +121,22 @@ internal fun NativeClientHistoryScreen(
                 )
             } else {
                 val paid = data.purchases.filter { it.status == "payee" || it.status == "retiree" }
-                val visible = paid.take(paidLimit)
+                val matching=paid.filter { entry ->
+                    search.isBlank() || listOfNotNull(entry.medicine,entry.pharmacy,entry.dosage,entry.form,
+                        entry.paymentReference,formatDate(entry.purchasedAt ?: entry.createdAt)).any { it.matchesNaxaQuery(search) }
+                }
+                if(paid.size>1 || search.isNotBlank()) {
+                    LocalSearch("Produit, pharmacie, date ou référence",search) { search=it;paidLimit=8 }
+                    if(search.isNotBlank()) ResultCount(matching.size,paid.size) { search="" }
+                }
+                val visible = matching.take(paidLimit)
                 if (visible.isEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    Text("Aucun achat payé ou retiré n'est enregistré.", color = NaxaMuted, fontSize = 13.sp)
+                    Text(if(search.isNotBlank()) "Aucun achat pour cette recherche." else "Aucun achat payé ou retiré n'est enregistré.", color = NaxaMuted, fontSize = 13.sp)
                 }
                 visible.forEach { PurchaseHistoryCard(it) }
-                if (paid.size > visible.size) {
-                    TextButton({paidLimit+=8}) { Text("Voir les achats précédents · ${visible.size}/${paid.size}") }
+                if (matching.size > visible.size) {
+                    TextButton({paidLimit+=8}) { Text("Voir les achats précédents · ${visible.size}/${matching.size}") }
                 }
             }
         }

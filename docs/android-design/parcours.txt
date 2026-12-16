@@ -166,4 +166,5 @@
 /suivi/professionnel|Consulter mes suivis|Patients|Autorisations|Activité
 /suivi/professionnel/patients|Rechercher un patient|Dossier|Accès|Dernière mesure
 /univers-reservation/[id]|Ouvrir ma réservation|Partenaire|Retrait|Échéance
-/verification-age|Confirmer ma majorité|Âge|Consentement|Quitter
+/verification-age|Consulter les conditions|Connexion|Conditions générales d’utilisation|Retour au formulaire
+/notifications/rapport-service/[id]|Consulter le rapport de service|Indicateurs|Confirmation de lecture|Analyse

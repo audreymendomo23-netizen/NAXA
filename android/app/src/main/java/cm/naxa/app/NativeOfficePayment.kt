@@ -144,6 +144,9 @@ private fun OfficePaymentForm(ops:NativeOperations) {
                 OutlinedTextField(reference,{reference=it.take(160)},enabled=!busy,label={Text("Référence de transaction")})
                 OutlinedTextField(date,{date=it.take(16)},enabled=!busy,label={Text("JJ/MM/AAAA HH:MM · Douala")})
                 val paid=appointmentInstant(date)
+                if(phone.isNotEmpty() && phone.length<8) Text("Complétez le numéro payeur.",color=NaxaMuted)
+                if(reference.isNotEmpty() && reference.trim().length<5) Text("La référence doit comporter au moins cinq caractères.",color=NaxaMuted)
+                if(date.isNotBlank() && date.length<16) Text("Complétez la date et l’heure de Douala.",color=NaxaMuted)
                 if (date.length==16 && !validOfficePaidAt(paid,Instant.now()))
                     Text("Indiquez l’heure réelle du paiement effectué dans les dernières 24 heures.",color=MaterialTheme.colorScheme.error)
                 Button(enabled=!busy && validOfficePaidAt(paid,Instant.now()) && reference.trim().length>=5 && phone.length in 8..15,onClick={ submit {

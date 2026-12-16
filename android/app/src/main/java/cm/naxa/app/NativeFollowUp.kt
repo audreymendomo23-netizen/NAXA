@@ -92,8 +92,9 @@ internal fun FollowUpPage(ops: NativeOperations, back: ()->Unit) = key(ops) {
                             Text("Patients suivis",style=MaterialTheme.typography.headlineMedium)
                             Text("${patients.patients.size} dossiers partagés",color=NaxaMuted)
                             var search by remember { mutableStateOf("") }
-                            OutlinedTextField(search,{search=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Rechercher par identifiant")})
-                            val visible=patients.patients.filter { it.contains(search.trim(),true) }
+                            LocalSearch("Rechercher par identifiant",search) { search=it }
+                            val visible=patients.patients.filter { it.matchesNaxaQuery(search) || patientLabel(it).matchesNaxaQuery(search) }
+                            if(search.isNotBlank()) ResultCount(visible.size,patients.patients.size) { search="" }
                             if (visible.isEmpty()) Text("Aucun patient partagé pour cette recherche.")
                             visible.forEach { uid ->
                                 Surface(onClick={patient=uid; notice=""},modifier=Modifier.fillMaxWidth().heightIn(min=56.dp),shape=MaterialTheme.shapes.medium,color=NaxaCard) {

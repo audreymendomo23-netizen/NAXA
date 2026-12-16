@@ -50,7 +50,7 @@ def verify():
         web.add(source)
         android.add(target)
         rows.append([route,str(target.relative_to(Path.cwd())),variant,line.split('|')[3].strip(),'Non certifiée'])
-    if web!=actual or len(web)!=169: raise ValueError(('Périmètre modifié',actual-web))
+    if web!=actual or len(web)!=170: raise ValueError(('Périmètre modifié',actual-web))
     print(len(routes),'routes distinctes,',len(android),'sources Kotlin,',dict(Counter(row[2] for row in rows)))
     if len(sys.argv)>2:
         sources=compiled_sources(sys.argv[2])

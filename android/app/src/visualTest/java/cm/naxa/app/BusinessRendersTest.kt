@@ -274,4 +274,16 @@ class BusinessRendersTest {
         ui.onNodeWithText("Établissement 9").performClick()
         ui.runOnIdle {assertEquals("key-9",picked)}
     }
+
+    @Test fun reportSeparatesAbsentAndZero() {
+        val report=org.json.JSONObject().put("pharmacie","Officine de test").put("personnel","Agent de test")
+            .put("phase","opening").put("source_kind","caisse")
+            .put("metrics",org.json.JSONObject().put("references_en_ecart",0).put("references_comptees",42)
+                .put("fond_initial_fcfa",org.json.JSONObject.NULL))
+        render { ServiceReportSummary(report) }
+        ui.onNodeWithText("0",useUnmergedTree=true).assertExists()
+        ui.onNodeWithText("42",useUnmergedTree=true).assertExists()
+        ui.onNodeWithText("Fond initial (FCFA)",useUnmergedTree=true).assertDoesNotExist()
+        capture("service-report")
+    }
 }

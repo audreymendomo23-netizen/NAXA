@@ -117,14 +117,39 @@ private fun GovernanceList(ops: NativeOperations, section: GovernanceSection, ba
         }
         Text(section.title, style = MaterialTheme.typography.titleLarge)
         if (busy && data==null) NaxaLoadingRows(label="Chargement") else if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+        if (error.isNotEmpty()) {
+            if(data==null && !busy) RecoveryNotice(error) { revision++ }
+            else RecoveryNotice(error)
+        }
         if (message.isNotEmpty()) Text(message, color = NaxaGreen)
         val result = data ?: return@Column
+        var query by remember(section,ops) { mutableStateOf("") }
+        val listed=result.rows.withIndex().filter { (_,row) ->
+            if(query.isBlank()) true else when(section) {
+                GovernanceSection.RECALLS -> row.line("produit_nom","numero_lot","reference_avis","statut").matchesNaxaQuery(query)
+                GovernanceSection.AGREEMENTS -> (row.nested("partners").line("name","city")+" "+
+                    row.nested("profiles").line("first_name","last_name","username")).matchesNaxaQuery(query)
+                GovernanceSection.PARTNERS -> (row.nested("partners").line("name","city")+" "+
+                    row.line("universe_slug","dossier_status")).matchesNaxaQuery(query)
+                GovernanceSection.CUMUL -> row.line("target_display_name","destination_role_code","status").matchesNaxaQuery(query)
+                else -> true
+            }
+        }
         if (result.officesUnavailable) Text("Pharmacies indisponibles.",color = MaterialTheme.colorScheme.error)
         if (result.validityUnavailable) Text("Échéances indisponibles.",color = MaterialTheme.colorScheme.error)
         key(revision) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if(section !in listOf(GovernanceSection.ALERTS,GovernanceSection.SETTINGS) &&
+                    (result.rows.size>4 || query.isNotEmpty())) item {
+                    LocalSearch(when(section) {
+                        GovernanceSection.RECALLS -> "Produit, lot ou avis"
+                        GovernanceSection.CUMUL -> "Nom ou fonction"
+                        else -> "Nom ou ville"
+                    },query) { query=it }
+                    if(query.isNotBlank()) ResultCount(listed.size,result.rows.size) { query="" }
+                    if(listed.isEmpty() && result.rows.isNotEmpty()) WorkEmpty("Aucun dossier pour cette recherche.")
+                }
                 when(section) {
                     GovernanceSection.SETTINGS -> item { Settings(ops.profile.userId) }
                     GovernanceSection.ALERTS -> {
@@ -148,7 +173,7 @@ private fun GovernanceList(ops: NativeOperations, section: GovernanceSection, ba
                         item { RecallForm(ops,busy,submit) }
                         item { Text("Historique et accusés de réception", style = MaterialTheme.typography.titleMedium) }
                         val targets = result.related.groupBy { it.valueOfField("avis_id") }
-                        items(result.rows) { notice ->
+                        items(listed,key={"recall-"+it.index}) { (_,notice) ->
                             val recipients = targets[notice.valueOfField("id")].orEmpty()
                             Panel(notice.field("produit_nom") + " · lot " + notice.field("numero_lot")) {
                                 Text(notice.line("reference_avis","created_at","statut"))
@@ -164,13 +189,13 @@ private fun GovernanceList(ops: NativeOperations, section: GovernanceSection, ba
                     }
                     GovernanceSection.AGREEMENTS -> {
                         item { TemplateForm(ops,result.related.firstOrNull(),busy,submit) }
-                        items(result.rows) { row -> ReviewAgreement(ops,row,busy,submit) }
+                        items(listed,key={"agreement-"+it.index}) { (_,row) -> ReviewAgreement(ops,row,busy,submit) }
                     }
-                    GovernanceSection.PARTNERS -> items(result.rows) { row -> Partner(ops,row,busy,submit) }
+                    GovernanceSection.PARTNERS -> items(listed,key={"partner-"+it.index}) { (_,row) -> Partner(ops,row,busy,submit) }
                     GovernanceSection.CUMUL -> {
                         item { Text("Les accords des organisations ne remplacent pas les habilitations professionnelles.") }
                         val approvals = result.related.groupBy { it.valueOfField("request_id") }
-                        items(result.rows) { row -> Cumul(ops,row,approvals[row.valueOfField("id")].orEmpty(),busy,submit) }
+                        items(listed,key={"request-"+it.index}) { (_,row) -> Cumul(ops,row,approvals[row.valueOfField("id")].orEmpty(),busy,submit) }
                     }
                 }
                 if (section !in listOf(GovernanceSection.ALERTS,GovernanceSection.SETTINGS) && result.rows.isEmpty())

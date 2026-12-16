@@ -135,7 +135,7 @@ private fun FeeReview(row:JSONObject,busy:Boolean,ops:NativeOperations,submit:(s
 private fun FeeForm(row:JSONObject,busy:Boolean,ops:NativeOperations,submit:(suspend ()->Unit)->Unit) {
     val amount=row.optLong("monthly_fee_fcfa")
     val sub=row.optJSONObject("subscription")
-    Text("$amount FCFA / mois",style=MaterialTheme.typography.titleLarge)
+    Text(if(row.isNull("monthly_fee_fcfa")) "Montant à confirmer" else "$amount FCFA / mois",style=MaterialTheme.typography.titleLarge)
     Text("Échéance · "+sub?.valueOfField("due_date").orEmpty())
     val history=row.optJSONArray("payments")?.marketRecords().orEmpty()
     val channels=row.optJSONArray("destinations")?.marketRecords().orEmpty().filter { row.canSubmitFee(amount,it.optString("canal")) }
@@ -153,6 +153,9 @@ private fun FeeForm(row:JSONObject,busy:Boolean,ops:NativeOperations,submit:(sus
         OutlinedTextField(reference,{reference=it.take(160)},label={Text("Référence")},enabled=!busy)
         OutlinedTextField(date,{date=it.take(16)},label={Text("JJ/MM/AAAA HH:MM · Douala")},enabled=!busy)
         val at=appointmentInstant(date)
+        if(payer.isNotEmpty() && payer.trim().length<3) Text("Précisez le compte payeur.",color=NaxaMuted)
+        if(reference.isNotEmpty() && reference.trim().length<5) Text("La référence doit comporter au moins cinq caractères.",color=NaxaMuted)
+        if(date.isNotEmpty() && at==null) Text("Vérifiez la date et l’heure de Douala.",color=NaxaMuted)
         Button(enabled=!busy && payer.trim().length>=3 && reference.trim().length>=5 && at!=null,onClick={
             submit { ops.submitSubscription(amount,mode,payer,reference,requireNotNull(at)) }
         }) { Text("Déclarer le règlement") }

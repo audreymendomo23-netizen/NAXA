@@ -326,8 +326,15 @@ private fun StaffWorkspace(ops: NativeOperations?, back: () -> Unit) {
                             calls.forEach { Text(it.getJSONObject("ticket").getString("sujet")) }
                         }
                         Text(if (admin) "Messagerie" else "Mes dossiers", style = MaterialTheme.typography.titleLarge)
+                        var ticketSearch by remember { mutableStateOf("") }
+                        val matchingTickets=rows.filter { it.summary().matchesNaxaQuery(ticketSearch) }
+                        if(rows.size>4 || ticketSearch.isNotEmpty()) {
+                            LocalSearch("Référence, sujet ou statut",ticketSearch) { ticketSearch=it }
+                            if(ticketSearch.isNotBlank()) ResultCount(matchingTickets.size,rows.size) { ticketSearch="" }
+                        }
                         if (rows.isEmpty() && !busy) Text("Aucun dossier.")
-                        rows.forEach { item ->
+                        else if(matchingTickets.isEmpty() && !busy) WorkEmpty("Aucun dossier pour cette recherche.")
+                        matchingTickets.forEach { item ->
                             HorizontalDivider()
                             TextButton({ run { load(StaffView.THREAD,item) } },Modifier.fillMaxWidth(),enabled=!busy) {
                                 Text(item.summary(),Modifier.weight(1f),color=NaxaInk)
