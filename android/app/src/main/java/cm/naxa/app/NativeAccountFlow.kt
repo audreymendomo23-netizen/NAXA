@@ -202,6 +202,7 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
                     AccountStep.CODE -> {
                         Text("Saisissez les six chiffres reçus par e-mail.")
                         AccountOtp(code,busy,error!=null) { code=it;error=null }
+                        if (busy && code.length == 6) VerificationOrbit()
                         Button({
                             runStep {
                                 val field = "email"

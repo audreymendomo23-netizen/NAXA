@@ -73,8 +73,18 @@ private fun FiscalWorkspace(ops:NativeOperations){
             val dossier=requireNotNull(result)
             val evidence=dossier.optJSONArray("evidence")?.marketRecords().orEmpty()
             val reviewed=evidence.count{it.optString("state")=="administrative_validated"}
-            Text("$reviewed sur 5 pièces validées administrativement",style=MaterialTheme.typography.titleMedium)
-            LinearProgressIndicator(progress={reviewed/5f},modifier=Modifier.fillMaxWidth())
+            Surface(Modifier.fillMaxWidth(), shape=MaterialTheme.shapes.large,
+                color=MaterialTheme.colorScheme.primaryContainer) {
+                Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Text("$reviewed sur 5 pièces validées administrativement",style=MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                        repeat(5) { index ->
+                            Surface(Modifier.weight(1f).height(8.dp),shape=MaterialTheme.shapes.small,
+                                color=if(index<reviewed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant) {}
+                        }
+                    }
+                }
+            }
             if(!dossier.optBoolean("sourceComplete",false)) Text("Inventaire incomplet : validation fiscale impossible à ce stade.")
             listOf("niu" to "Immatriculation / NIU","registre_commerce" to "RCCM","attestation_non_redevance" to "Attestation fiscale (type à confirmer)","existence_legale" to "Existence légale","plan_localisation" to "Localisation").forEach{(kind,label)->
                 val row=evidence.firstOrNull{it.optString("kind")==kind}

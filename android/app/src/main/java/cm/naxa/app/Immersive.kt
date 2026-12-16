@@ -3,6 +3,7 @@ package cm.naxa.app
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
@@ -71,6 +72,7 @@ internal object NaxaPalette {
                     },contentScale=ContentScale.Crop)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                     0f to Color(0xAA001C10),.36f to Color.Transparent,.65f to Color.Transparent,1f to base)))
+                EntryWave(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp),base)
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(20.dp,12.dp),
                     horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
                     NaxaBrandWordmark()
@@ -164,6 +166,121 @@ internal object NaxaPalette {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EntryWave(modifier: Modifier, base: Color) {
+    val wave = remember { Animatable(if (android.animation.ValueAnimator.areAnimatorsEnabled()) 0f else 1f) }
+    LaunchedEffect(Unit) { if (wave.value < 1f) wave.animateTo(1f, tween(620)) }
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val t = wave.value
+        fun crest(offset: Float, color: Color) {
+            drawPath(Path().apply {
+                moveTo(0f, h)
+                lineTo(0f, h * (.68f - offset))
+                cubicTo(.35f*w, h*(1.25f-t-offset), .68f*w, h*(t-.3f-offset), w, h*(.38f-offset))
+                lineTo(w,h)
+                close()
+            }, color)
+        }
+        crest(.1f, NaxaPalette.leaf)
+        crest(0f, base)
+    }
+}
+
+@Composable
+internal fun UniverseBoard(onPharmacy: () -> Unit, onMarket: (Market) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    fun choose(market: Market?) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (market == null) onPharmacy() else onMarket(market)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(onClick = { choose(null) }, shape = RoundedCornerShape(24.dp),
+            color = NaxaPalette.forest, contentColor = Color.White) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Rounded.LocalPharmacy,null,Modifier.size(32.dp), tint = NaxaPalette.sun)
+                Column(Modifier.weight(1f)) {
+                    Text("Pharmacie", style = MaterialTheme.typography.titleLarge)
+                    Text("Médicaments et pharmacies", style = MaterialTheme.typography.bodyMedium)
+                }
+                Icon(Icons.Rounded.ChevronRight,null)
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = when {
+                maxWidth < 300.dp || LocalDensity.current.fontScale > 1.45f -> 1
+                maxWidth >= 680.dp -> 4
+                else -> 2
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                publicMarketUniverses.chunked(columns).forEach { group ->
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        group.forEach { market ->
+                            val (icon, accent) = when (market) {
+                                Market.PARA -> Icons.Rounded.Spa to NaxaPalette.leaf
+                                Market.BABY -> Icons.Rounded.ChildCare to NaxaPalette.waiting
+                                Market.EXAMS -> Icons.Rounded.Science to NaxaPalette.info
+                                else -> Icons.Rounded.Home to NaxaPalette.transit
+                            }
+                            Surface(onClick = { choose(market) }, modifier = Modifier.weight(1f).fillMaxHeight(),
+                                shape = RoundedCornerShape(22.dp), color = NaxaCard) {
+                                Column(Modifier.padding(14.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Icon(icon,null,Modifier.background(accent.copy(alpha=.17f),CircleShape).padding(8.dp),tint=NaxaInk)
+                                        Icon(Icons.Rounded.ChevronRight,null,tint=NaxaMuted)
+                                    }
+                                    Text(market.label,style=MaterialTheme.typography.titleMedium,color=NaxaInk)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun VerificationOrbit() {
+    val orbit = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) orbit.animateTo(450f,tween(840))
+    }
+    val tint = NaxaGreen
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        Canvas(Modifier.size(28.dp).graphicsLayer { rotationZ=orbit.value }) {
+            repeat(6) { i ->
+                val angle = Math.PI*i/3
+                val radius = size.minDimension*(.37f-.12f*orbit.value/450f)
+                drawCircle(tint.copy(alpha=.35f+i*.13f),size.minDimension*.074f,
+                    androidx.compose.ui.geometry.Offset(center.x+radius*kotlin.math.cos(angle).toFloat(),
+                        center.y+radius*kotlin.math.sin(angle).toFloat()))
+            }
+        }
+        Text("Vérification en cours…", style=MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+internal fun CartRemovalButton(label: String, enabled: Boolean, requestConfirmation: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val squeeze by animateFloatAsState(if (pressed) .74f else 1f,tween(140),label="Retrait")
+    IconButton(onClick=requestConfirmation,enabled=enabled,interactionSource=source) {
+        val colors = MaterialTheme.colorScheme
+        Box(Modifier.graphicsLayer { scaleX=squeeze; scaleY=squeeze }
+            .background(if(enabled) colors.errorContainer else colors.surfaceContainerHigh,CircleShape)
+            .padding(horizontal=11.dp,vertical=7.dp)) {
+            Icon(Icons.Rounded.DeleteOutline,label,Modifier.size(20.dp),
+                tint=if(enabled) colors.onErrorContainer else colors.onSurfaceVariant)
         }
     }
 }

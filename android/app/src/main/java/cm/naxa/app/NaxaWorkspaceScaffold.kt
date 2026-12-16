@@ -265,7 +265,11 @@ internal fun NaxaActionTile(
             }.padding(horizontal=16.dp,vertical=12.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment=Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null, tint = NaxaGreen)
+            Surface(shape = RoundedCornerShape(15.dp),
+                color = if (highlighted) NaxaPalette.sun else MaterialTheme.colorScheme.primaryContainer) {
+                Icon(icon, contentDescription = null, modifier = Modifier.padding(9.dp),
+                    tint = if (highlighted) NaxaPalette.ink else NaxaGreen)
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = NaxaInk)
                 if(subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = NaxaMuted)

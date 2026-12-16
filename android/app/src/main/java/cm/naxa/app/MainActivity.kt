@@ -861,17 +861,7 @@ private fun NativeHome(
                         }
                     }
                     Text("Nos univers",style=MaterialTheme.typography.titleLarge)
-                    NaxaActionTile("Pharmacie", "Médicaments et pharmacies", Icons.Rounded.LocalPharmacy,
-                        Modifier.fillMaxWidth(), onClick = { selected=1; showBar=true })
-                    publicMarketUniverses.forEach { market ->
-                        val icon = when(market) {
-                            Market.PARA -> Icons.Rounded.Spa
-                            Market.BABY -> Icons.Rounded.ChildCare
-                            Market.EXAMS -> Icons.Rounded.Science
-                            else -> Icons.Rounded.Home
-                        }
-                        NaxaActionTile(market.label, "", icon, Modifier.fillMaxWidth(), onClick = { onMarket(market) })
-                    }
+                    UniverseBoard(onPharmacy = { selected=1; showBar=true }, onMarket = { onMarket(it) })
                     PharmaciesScreen(pharmacies)
                     NaxaActionTile("Dispositifs connectés", "Associer un dispositif Bluetooth.", Icons.Rounded.MonitorHeart,
                         Modifier.fillMaxWidth(), onClick = onOpenSuiviBluetooth)
