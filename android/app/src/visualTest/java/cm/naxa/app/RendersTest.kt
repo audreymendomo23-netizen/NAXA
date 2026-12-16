@@ -43,8 +43,7 @@ class RendersTest {
   compose.waitForIdle()
   compose.onNodeWithText("Me connecter").assertExists()
   compose.mainClock.autoAdvance=false
-  sample(6)
-  sample(14)
+  sample(20)
   shot("login")
   compose.mainClock.autoAdvance=true
   compose.onNodeWithText("Continuer en visiteur").performScrollTo()
@@ -90,7 +89,7 @@ class RendersTest {
   shot("signup")
  }
  @Test fun reset(){
-  compose.onNodeWithText("Mot de passe oublié").performClick()
+  compose.onNodeWithText("Mot de passe oublié").performScrollTo().performClick()
   shot("reset")
  }
  @Test fun dark(){

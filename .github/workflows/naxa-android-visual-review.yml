@@ -1,7 +1,7 @@
 name: NAXA Android visual review
 on:
-  push:
-    branches: ["work/naxa-fiscal-drive-closure-20261215"]
+  pull_request:
+    branches: [main]
     paths:
       - "android/app/src/visualTest/**"
       - ".github/workflows/naxa-android-visual-review.yml"
@@ -9,6 +9,7 @@ permissions:
   contents: read
 jobs:
   renders:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'work/naxa-fiscal-drive-closure-20261215'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
