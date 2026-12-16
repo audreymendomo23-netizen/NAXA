@@ -1,3 +1,7 @@
+## 16/12/2026 — Plan actif NAXA+ Android
+
+[Plan des quatre bulks et références UI/UX](PLAN_BULKS_NAXA_ANDROID.md). La fiscalité est intégrée à A (IAM et archives), B (notifications et reprise), C (comptabilité, DSF, annexes et J’IA) et D (parcours Android, qualification et production). Le prompt maître de refonte reste prioritaire sur tous les écrans. Neuf vidéos de FAMILLE-NAXA/VIDEOS sont indexées dans le plan. My NAXA reste reporté. Cette décision d’organisation conserve les preuves et réserves précédentes, sans activation DGI ni déploiement.
+
 ## 16/12/2026 — NAXA+ Android · DSF Excel et relecture des annexes
 
 PR #118, code dbfc6c6b puis 0dbaa45ac110ed688d94f7f9edd43c0ee70caa5c. Sur abf05fb6 le test 310 passait déjà. TS2339 sur la confirmation du courriel bloquait trois campagnes. La route classeurs capture maintenant la confirmation après authentification et recontrôle les droits de l’officine. La première recette SQL a détecté un délimiteur de fonction invalide, corrigé dans 0dbaa45a.

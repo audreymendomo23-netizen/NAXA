@@ -1,5 +1,7 @@
 # NAXA+ — DSF DGI Cameroun : contrat API et continuité autonome
 
+**16/12/2026 · Pilotage actif.** Voir le [plan des bulks A à D](PLAN_BULKS_NAXA_ANDROID.md) pour les droits, la reprise, les calculs, les annexes et la relecture Android. Les entrées datées ci-dessous conservent l’historique. DSF-03 reste verrouillé.
+
 ## 15/12/2026 — Point d'arrêt de collecte : limite de pièces jointes
 
 Le propriétaire signale avoir atteint sa limite de pièces jointes et indique ne pas pouvoir transmettre de nouveaux fichiers avant 15 h (heure du Cameroun, UTC+1), le 15/12/2026. Il s'agit d'une interruption logistique de la collecte, non d'un échec API, d'une régression ou d'une autorisation d'exécution en arrière-plan. Reprendre uniquement à réception des éléments, sans supposer que le quota sera effectivement rétabli à 15 h.

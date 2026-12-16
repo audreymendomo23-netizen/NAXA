@@ -1,5 +1,7 @@
 # NAXA+ Android • atelier de qualification
 
+**Référence en vigueur au 16/12/2026.** Le prompt maître de refonte NAXA+ Android s’applique à tous les bulks, fiscalité comprise. Consulter le [plan et l’index des neuf vidéos de FAMILLE-NAXA](../PLAN_BULKS_NAXA_ANDROID.md) avant la conception et la comparaison des rendus.
+
 À la racine du dépôt, exécuter `python docs/android-design/catalogue.py /tmp/naxa-atlas`. Ouvrir index.html pour parcourir les intentions et leurs variantes. Le CSV distingue les références de parité et les états à qualifier. Les vues d’étude utilisent des compositions partagées. L’absence de données ne doit pas devenir une valeur zéro.
 
 ## Reproduire les rendus
