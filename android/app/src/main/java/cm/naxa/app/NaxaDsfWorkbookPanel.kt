@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 private const val DSF_XLSX="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 private const val DSF_MAX_XLSX=6*1024*1024
 @Composable
-internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
+internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean, online:Boolean) {
     val pharmacy=ops.profile.activePharmacyId
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
@@ -125,22 +125,25 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
             }catch(e:CancellationException){throw e}catch(e:Exception){fail(e)}finally{busy=false}}
         }
     }
-    LaunchedEffect(pharmacy,ops.profile.userId){busy=true;try{refresh()}catch(e:CancellationException){throw e}catch(e:Exception){fail(e)}finally{busy=false}}
+    LaunchedEffect(pharmacy,ops.profile.userId,online){
+        if(!online){status=null;busy=false;return@LaunchedEffect}
+        busy=true;try{refresh()}catch(e:CancellationException){throw e}catch(e:Exception){fail(e)}finally{busy=false}}
     OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        if(!online)Text("Les modèles vierges restent disponibles hors connexion. L’import et la relecture nécessitent le serveur.")
         Text("Préparation libre avec Excel",style=MaterialTheme.typography.titleMedium)
         Text("Télécharger le modèle DGI, le remplir hors application, réimporter le fichier et relire. Parcours indépendant du préremplissage comptable.")
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             listOf("normal" to "Normal","smt" to "SMT").forEach{(id,label)->FilterChip(selected=template==id,onClick={template=id},label={Text(label)},enabled=!busy&&pending==null)}
         }
         Text(if(template=="normal")"74 feuilles · modèle du 09/03/2021" else "28 feuilles · modèle du 09/03/2021")
-        OutlinedTextField(year,{if(it.length<=4&&it.all(Char::isDigit))year=it},label={Text("Exercice fiscal")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(year,{if(it.length<=4&&it.all(Char::isDigit))year=it},enabled=!busy&&pending==null,label={Text("Exercice fiscal")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
         OutlinedButton(onClick={pending=Triple("template",template,"");save.launch(filename(template))},enabled=!busy&&pending==null){Text("Enregistrer le modèle Excel intégré")}
         if(canWrite){
             Button(onClick={confirmImport=true},enabled=!busy&&pending==null&&(year.toIntOrNull()?:0) in 2000..2100){Text("Importer ma DSF remplie")}
         }
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(message.isNotBlank())Text(message)
-        val imports=status?.optJSONArray("imports")
+        val imports=if(online)status?.optJSONArray("imports") else null
         if(imports!=null)for(i in 0 until imports.length()){
             val row=imports.optJSONObject(i)?:continue;val id=row.optString("id");val t=row.optString("template_id");val meta=row.optJSONObject("metadata")?:continue
             val review=row.optJSONArray("naxa_dsf_workbook_reviews")?.length()?.let{it>0}?: (row.optJSONObject("naxa_dsf_workbook_reviews")!=null)
@@ -158,6 +161,26 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
                 })
             }
             TextButton(onClick={pending=Triple("download",t,id);save.launch(filename(t))},enabled=!busy&&pending==null){Text("Récupérer le fichier importé")}
+            val statements=meta.optJSONObject("statementChecks")
+            statements?.optJSONArray("rows")?.let{checks->
+                Text("Cohérence des états",style=MaterialTheme.typography.titleMedium)
+                for(pos in 0 until checks.length()){
+                    val check=checks.getJSONObject(pos)
+                    val title=if(check.getString("kind")=="balance")"Actif / passif" else "Résultat au bilan / compte de résultat"
+                    val statusText=when(check.optString("state")){
+                        "matched"->"Concordant"
+                        "mismatch"->"Écart"
+                        else->"À vérifier manuellement"
+                    }
+                    Text(title+" · "+check.getString("period")+" · "+statusText,
+                        color=when(check.optString("state")){
+                            "matched"->MaterialTheme.colorScheme.primary
+                            "mismatch"->MaterialTheme.colorScheme.error
+                            else->MaterialTheme.colorScheme.onSurfaceVariant
+                        })
+                    if(check.optString("state")!="matched")Text(check.getString("from")+" ↔ "+check.getString("to"),style=MaterialTheme.typography.bodySmall)
+                }
+            }
             val links=meta.optJSONObject("reconciliation")
             if(links!=null){
                 val matched=links.optInt("matched")
@@ -175,7 +198,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
                     }
                 }
             }
-            if(meta.optBoolean("compared")&&links!=null){
+            if(meta.optBoolean("compared")&&links!=null&&statements!=null){
                 Text("Écarts de formules : "+meta.optInt("formulaDifferences"))
                 key(id){NaxaAnnexReview(id,meta,canWrite&&!review,busy,
                     { action,payload ->
@@ -190,7 +213,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
         },enabled=!busy){Text("Ouvrir le portail officiel DGI")}
         Text("Le dépôt officiel est réalisé sur le portail tant que le contrat de télétransmission NAXA+ n’est pas qualifié. Aucune soumission automatique.")
     }}
-    if(confirmImport)AlertDialog(onDismissRequest={confirmImport=false},title={Text("Importer le fichier rempli ?")},text={Text("Confirmez le régime, l’exercice et l’officine. Le modèle vierge intégré sera installé sur le serveur si nécessaire. Utilisez un modèle accepté par la DGI, conservez les feuilles et les formules, recalculez dans Excel et enregistrez sous son nom d’origine.")},confirmButton={TextButton(onClick={confirmImport=false;pending=Triple("upload",template,year);picker.launch(arrayOf(DSF_XLSX))}){Text("Choisir le fichier")}},dismissButton={TextButton(onClick={confirmImport=false}){Text("Annuler")}})
+    if(confirmImport)AlertDialog(onDismissRequest={confirmImport=false},title={Text("Importer le fichier rempli ?")},text={Text("Confirmez le régime ${template.uppercase()}, l’exercice $year et l’officine active. Le modèle vierge intégré sera installé sur le serveur si nécessaire. Utilisez un modèle accepté par la DGI, conservez les feuilles et les formules, recalculez dans Excel et enregistrez sous son nom d’origine.")},confirmButton={TextButton(onClick={confirmImport=false;pending=Triple("upload",template,year);picker.launch(arrayOf(DSF_XLSX))}){Text("Choisir le fichier")}},dismissButton={TextButton(onClick={confirmImport=false}){Text("Annuler")}})
 }
 
 @Composable
@@ -202,6 +225,15 @@ private fun NaxaAnnexReview(
     var names by remember(id){mutableStateOf(emptyList<String>())}
     val decisions=remember(id){mutableStateMapOf<String,String>()}
     val evidence=remember(id){mutableStateMapOf<String,String>()}
+    val annex=remember(id){mutableStateMapOf<String,String>()}
+    val ledger=remember(id){mutableStateMapOf<String,String>()}
+    fun started(name:String)=!annex[name].isNullOrEmpty()||!ledger[name].isNullOrEmpty()
+    fun amount(value:String?)=value?.toLongOrNull()?.takeIf{it.toString()==value&&it in -999999999999999L..999999999999999L}
+    fun delta(name:String):Long?{
+        val a=amount(annex[name])?:return null
+        val b=amount(ledger[name])?:return null
+        return a-b
+    }
     var revision by remember(id){mutableIntStateOf(0)}
     var index by remember(id){mutableIntStateOf(0)}
     var sealedReview by remember(id){mutableStateOf(false)}
@@ -214,7 +246,7 @@ private fun NaxaAnnexReview(
         val rows=meta.getJSONArray("sheets")
         (0 until rows.length()).map{rows.getJSONObject(it)}.associateBy{it.getString("name")}
     }
-    fun valid(name:String)=decisions.containsKey(name)&&evidence[name].orEmpty().trim().length>=3
+    fun valid(name:String)=decisions.containsKey(name)&&evidence[name].orEmpty().trim().length>=3&&(!started(name)||(decisions[name]=="applicable"&&delta(name)!=null))
     fun execute(action:String){
         working=true
         notice=""
@@ -228,11 +260,17 @@ private fun NaxaAnnexReview(
                     require(list.isNotEmpty()&&list.all{stats.containsKey(it)})
                     decisions.clear()
                     evidence.clear()
+                    annex.clear()
+                    ledger.clear()
                     for(i in 0 until saved.length()){
                         val row=saved.getJSONObject(i)
                         val key=row.getString("name")
                         decisions[key]=row.getString("decision")
                         evidence[key]=row.getString("evidence")
+                        row.optJSONObject("amounts")?.let{pair->
+                            annex[key]=pair.getString("annex")
+                            ledger[key]=pair.getString("ledger")
+                        }
                     }
                     revision=data.getInt("revision")
                     sealedReview=data.getBoolean("sealed")
@@ -242,7 +280,9 @@ private fun NaxaAnnexReview(
                 }else{
                     val rows=org.json.JSONArray()
                     names.filter{valid(it)}.forEach{
-                        rows.put(JSONObject().put("name",it).put("decision",decisions[it]).put("evidence",evidence[it].orEmpty().trim()))
+                        val record=JSONObject().put("name",it).put("decision",decisions[it]).put("evidence",evidence[it].orEmpty().trim())
+                        if(started(it))record.put("amounts",JSONObject().put("annex",annex[it]).put("ledger",ledger[it]))
+                        rows.put(record)
                     }
                     val data=call(action,JSONObject().put("revision",revision).put("decisions",rows))
                     revision=data.getInt("revision")
@@ -270,12 +310,29 @@ private fun NaxaAnnexReview(
         Text("Une feuille inchangée ne prouve ni un solde nul ni une dispense.")
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
             listOf("applicable" to "Applicable","excluded" to "Non applicable").forEach{(code,title)->
-                FilterChip(selected=decisions[name]==code,onClick={decisions[name]=code;dirty=true;notice=""},enabled=editable,label={Text(title)})
+                FilterChip(selected=decisions[name]==code,onClick={decisions[name]=code;dirty=true;notice=""},enabled=editable&&(code!="excluded"||!started(name)),label={Text(title)})
             }
         }
         OutlinedTextField(value=evidence[name].orEmpty(),onValueChange={if(it.length<=300&&it.none{c->c<' '}){evidence[name]=it;dirty=true;notice=""}},
             label={Text(if(decisions[name]=="excluded")"Motif et référence de dispense" else "Référence du justificatif")},
             modifier=Modifier.fillMaxWidth(),readOnly=!editable,singleLine=true)
+        if(decisions[name]=="applicable"){
+            Text("Contrôle facultatif en FCFA · indiquez les rubriques comparées dans la référence. Le fichier Excel reste inchangé.",style=MaterialTheme.typography.bodySmall)
+            listOf("Montant de l’annexe" to annex,"Montant comptable" to ledger).forEach{(label,values)->
+                OutlinedTextField(value=values[name].orEmpty(),onValueChange={raw->
+                    if(raw.length<=16&&raw.removePrefix("-").all{it in '0'..'9'}){values[name]=raw;dirty=true;notice=""}
+                },readOnly=!editable,singleLine=true,label={Text(label)},modifier=Modifier.fillMaxWidth())
+            }
+            if(started(name)){
+                val value=delta(name)
+                Text(when(value){null->"Saisir deux entiers de 15 chiffres maximum, ou effacer les deux champs."
+                    0L->"Montants concordants"
+                    else->"Écart de $value FCFA · à corriger avant validation"},
+                    color=if(value==0L)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            }
+        }
+        val gap=names.indexOfFirst{started(it)&&delta(it)!=0L}
+        if(gap>=0)TextButton(onClick={index=gap},enabled=available){Text("Premier écart à traiter")}
         Row{
             TextButton(onClick={index--},enabled=available&&index>0){Text("Précédente")}
             TextButton(onClick={index++},enabled=available&&index<names.lastIndex){Text("Suivante")}
@@ -286,9 +343,9 @@ private fun NaxaAnnexReview(
             val partial=names.any{(decisions.containsKey(it)||!evidence[it].isNullOrBlank())&&!valid(it)}
             if(partial)Text("Pour enregistrer, complétez le choix et sa justification (3 caractères minimum) sur chaque feuille commencée.")
             OutlinedButton(onClick={execute("save_annexes")},enabled=editable&&dirty&&!partial){Text("Enregistrer le brouillon")}
-            val clean=meta.optJSONObject("reconciliation")?.optInt("mismatch",-1)==0&&meta.optInt("cachedErrors",-1)==0&&meta.optInt("formulaDifferences",-1)==0
+            val clean=meta.optJSONObject("statementChecks")?.optInt("mismatch",-1)==0&&meta.optJSONObject("reconciliation")?.optInt("mismatch",-1)==0&&meta.optInt("cachedErrors",-1)==0&&meta.optInt("formulaDifferences",-1)==0
             if(!clean)Text("Corrigez les erreurs, les écarts de rapprochement ou les formules et importez une nouvelle version.")
-            Button(onClick={confirm=true},enabled=editable&&clean&&count==names.size){Text("Valider la relecture locale")}
+            Button(onClick={confirm=true},enabled=editable&&clean&&gap<0&&count==names.size){Text("Valider la relecture locale")}
         }
         TextButton(onClick={if(dirty)discard=true else execute("annexes")},enabled=available){Text("Recharger la dernière révision")}
         if(dirty)Text("Modifications non enregistrées. Sauvegardez avant de quitter.")
@@ -297,6 +354,6 @@ private fun NaxaAnnexReview(
     if(notice.isNotBlank())Text(notice)
     if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("Abandonner les corrections non enregistrées ?")},confirmButton={TextButton(onClick={discard=false;execute("annexes")}){Text("Recharger")}},dismissButton={TextButton(onClick={discard=false}){Text("Annuler")}})
     if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Figer la relecture locale ?")},
-        text={Text("J’ai vérifié l’identité, l’exercice, la version du modèle, le recalcul Excel et le rapprochement des annexes avec les états financiers. Une correction exigera un nouvel import. Aucune transmission à la DGI.")},
+        text={Text("J’ai vérifié l’identité, l’exercice, la version du modèle, le recalcul Excel, les contrôles manuels signalés et le rapprochement des annexes avec les états financiers. Une correction exigera un nouvel import. Aucune transmission à la DGI.")},
         confirmButton={TextButton(onClick={confirm=false;execute("review")}){Text("Confirmer")}},dismissButton={TextButton(onClick={confirm=false}){Text("Annuler")}})
 }

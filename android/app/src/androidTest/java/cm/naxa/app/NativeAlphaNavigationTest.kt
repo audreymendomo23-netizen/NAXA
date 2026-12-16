@@ -37,6 +37,27 @@ class NativeAlphaNavigationTest {
         }
         return action()
     }
+    private fun scrollLogin(device:UiDevice,down:Boolean){
+        val region=freshUi{device.findObject(By.scrollable(true))?.visibleBounds}
+        if(region!=null&&region.height()>device.displayHeight/4){
+            val x=region.left+region.width()/4
+            val upper=region.top+region.height()/5
+            val lower=region.bottom-region.height()/5
+            device.swipe(x,if(down)lower else upper,x,if(down)upper else lower,30)
+        }else{
+            val lower=device.displayHeight*4/5
+            val upper=device.displayHeight/3
+            device.swipe(device.displayWidth/2,if(down)lower else upper,device.displayWidth/2,if(down)upper else lower,25)
+        }
+        device.waitForIdle()
+    }
+    private fun loginState(device:UiDevice):String{
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.packageName
+        return "foreground="+(device.currentPackageName==app)+
+            " heading="+device.hasObject(By.text("Me connecter"))+
+            " scroll="+device.hasObject(By.scrollable(true))+
+            " update="+device.hasObject(By.textContains("Nouvelle version"))
+    }
     @Test fun pendingDriveArchiveSurvivesStoreRecreationAndKeepsOwnersIsolated(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val owner=java.util.UUID.randomUUID().toString()
@@ -94,24 +115,25 @@ class NativeAlphaNavigationTest {
         instrumentation.targetContext.getSharedPreferences("naxa_age_declaration", 0).edit().clear().commit()
         instrumentation.targetContext.getSharedPreferences("naxa_terms_continuation", 0).edit().clear().commit()
         fun visible(label: String): androidx.test.uiautomator.UiObject2 {
+            val target=By.textContains(label)
+            // An asynchronous update can cover the screen after the first lookup.
+            for(down in listOf(true,false))repeat(7){
+                dismissUpdateIfPresent(device)
+                device.wait(Until.findObject(target),1200)?.let{return it}
+                scrollLogin(device,down)
+            }
             dismissUpdateIfPresent(device)
-            device.wait(Until.findObject(By.textContains(label)), 5000)?.let { return it }
-            // Account and legal sheets may exceed compact viewport height.
-            // Search without changing the expectation or creating any real account.
-            repeat(4) {
-                device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5,
-                    device.displayWidth / 2, device.displayHeight / 3, 25)
-                device.wait(Until.findObject(By.textContains(label)), 1500)?.let { return it }
-            }
-            repeat(4) {
-                device.swipe(device.displayWidth / 2, device.displayHeight / 3,
-                    device.displayWidth / 2, device.displayHeight * 4 / 5, 25)
-                device.wait(Until.findObject(By.textContains(label)), 1500)?.let { return it }
-            }
-            throw AssertionError("Écran attendu introuvable pour $label")
+            return device.wait(Until.findObject(target),3000)
+                ?:throw AssertionError("Écran attendu introuvable pour $label "+loginState(device))
         }
         ActivityScenario.launch(MainActivity::class.java).use {
-            device.wait(Until.hasObject(By.text("Me connecter")),30000)
+            val start=android.os.SystemClock.elapsedRealtime()
+            var ready=false
+            while(!ready&&android.os.SystemClock.elapsedRealtime()-start<45000){
+                dismissUpdateIfPresent(device)
+                ready=device.wait(Until.hasObject(By.text("Me connecter")),1000)
+            }
+            require(ready){"Accueil connexion absent avant contrôle des CGU "+loginState(device)}
             dismissUpdateIfPresent(device)
             val noticeBounds = freshUi { visible("En continuant, j'accepte les").visibleBounds }
             val signInBounds = freshUi { visible("Se connecter").visibleBounds }
@@ -220,9 +242,7 @@ class NativeAlphaNavigationTest {
                         if (device.hasObject(By.text("Me connecter")) ||
                             device.hasObject(By.text("Se connecter")) ||
                             device.hasObject(By.text("Continuer avec Google"))) {
-                            device.swipe(device.displayWidth / 2, device.displayHeight * 4 / 5,
-                                device.displayWidth / 2, device.displayHeight / 3, 25)
-                            device.waitForIdle()
+                            scrollLogin(device,true)
                         }
                     }
                     // A compact screen may hide the login title after scrolling.
@@ -232,14 +252,10 @@ class NativeAlphaNavigationTest {
                         repeat(5) {
                             dismissUpdateIfPresent(device)
                             device.wait(Until.findObject(By.text(label)), 1_500)?.let { return it }
-                            val lower = device.displayHeight * 4 / 5
-                            val upper = device.displayHeight / 3
-                            device.swipe(device.displayWidth / 2, if (direction) lower else upper,
-                                device.displayWidth / 2, if (direction) upper else lower, 25)
-                            device.waitForIdle()
+                            scrollLogin(device,direction)
                         }
                     }
-                    throw AssertionError("Action de connexion introuvable: $label ($kind)")
+                    throw AssertionError("Action de connexion introuvable: $label ($kind) "+loginState(device))
                 }
                 freshUi { loginControl("Continuer en visiteur").click() }
                 val notice = "Connectez-vous avec l’adresse destinataire pour ouvrir votre invitation."

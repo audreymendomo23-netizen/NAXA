@@ -96,7 +96,7 @@ export async function inspectWorkbook(bytes:Uint8Array,t:WorkbookTemplate,origin
  // Structural screening is not recalculation, malware certification or DGI acceptance.
  if(baseline&&!sheets.some(s=>s.changes>0))throw fail("DSF_WORKBOOK_UNFILLED");
  const reconciliation=baseline?reconcileLinks(baseline,book,t):null;
- return {reconciliation,sheets,compared:!!baseline,formulaDifferences:sheets.reduce((n,s)=>n+s.formulaDifferences,0),sha256,bytes:bytes.length,sheetCount:book.SheetNames.length,formulas,cachedErrors,errors,formulaCountDiffers:formulas!==t.originalFormulas,entryCount:zip.entryCount,structureChecked:true,official:false,submitted:false};
+ return {statementChecks:baseline?checkStatements(book,t):null,reconciliation,sheets,compared:!!baseline,formulaDifferences:sheets.reduce((n,s)=>n+s.formulaDifferences,0),sha256,bytes:bytes.length,sheetCount:book.SheetNames.length,formulas,cachedErrors,errors,formulaCountDiffers:formulas!==t.originalFormulas,entryCount:zip.entryCount,structureChecked:true,official:false,submitted:false};
 }
 
 export function annexSheets(t:WorkbookTemplate){
@@ -110,7 +110,14 @@ export function validateAnnexes(t:WorkbookTemplate,input:unknown,complete:boolea
      !["applicable","excluded"].includes(raw.decision)||typeof raw.evidence!=="string"||
      raw.evidence.trim().length<3||raw.evidence.length>300||Array.from(raw.evidence as string).some(c=>c.charCodeAt(0)<32))throw fail("DSF_ANNEX_INVALID");
   seen.add(raw.name);
-  return {name:raw.name as string,decision:raw.decision as string,evidence:raw.evidence.trim() as string};
+  const decision={name:raw.name as string,decision:raw.decision as string,evidence:raw.evidence.trim() as string};
+  if(raw.amounts===undefined)return decision;
+  const pair=raw.amounts;
+  const amount=(v:unknown):v is string=>typeof v==="string"&&/^(?:0|-?[1-9][0-9]{0,14})$/.test(v);
+  if(decision.decision!=="applicable"||!pair||!amount(pair.annex)||!amount(pair.ledger))throw fail("DSF_ANNEX_INVALID");
+  const difference=(BigInt(pair.annex)-BigInt(pair.ledger)).toString();
+  if(complete&&difference!=="0")throw fail("DSF_ANNEX_MISMATCH");
+  return {...decision,amounts:{annex:pair.annex as string,ledger:pair.ledger as string,difference}};
  });
  if(complete&&seen.size!==allowed.size)throw fail("DSF_ANNEX_INCOMPLETE");
  return result;
@@ -141,4 +148,21 @@ export function reconcileLinks(template:XLSX.WorkBook,book:XLSX.WorkBook,t:Workb
  }
  issues.sort((a,b)=>Number(b.state==="mismatch")-Number(a.state==="mismatch"));
  return {matched,missing,mismatch,issues:issues.slice(0,10)};
+}
+
+// Address pairs are scoped to the two SHA-256-pinned layouts dated 09/03/2021.
+// A missing or non-integral cached value cannot attest equality.
+export function checkStatements(book:XLSX.WorkBook,t:WorkbookTemplate){
+ const normal=t.id==="normal";
+ const balance=normal?"BILAN PAYSAGE":"MOD BILAN",result=normal?"COMPTE DE RESULTAT":balance;
+ const pairs=normal?
+  [["balance","N","F40","K40"],["balance","N-1","G40","L40"],["result","N","K19","E52"],["result","N-1","L19","F52"]]:
+  [["balance","N","E16","J16"],["balance","N-1","F16","K16"],["result","N","J12","E42"],["result","N-1","K12","F42"]];
+ const rows=pairs.map(([kind,period,left,right])=>{
+  const other=kind==="balance"?balance:result;
+  const a=book.Sheets[balance]?.[left],b=book.Sheets[other]?.[right];
+  const state=a?.t!=="n"||b?.t!=="n"||!Number.isSafeInteger(a.v)||!Number.isSafeInteger(b.v)?"unverified":a.v===b.v?"matched":"mismatch";
+  return {kind,period,from:balance+"!"+left,to:other+"!"+right,state};
+ });
+ return {rows,mismatch:rows.filter(r=>r.state==="mismatch").length,missing:rows.filter(r=>r.state==="unverified").length};
 }

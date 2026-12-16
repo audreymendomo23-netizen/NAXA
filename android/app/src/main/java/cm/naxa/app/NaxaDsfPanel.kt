@@ -147,8 +147,10 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
             } }
         }
         selectedPreparation?.let { id -> key(id) { NaxaDsfPageEditor(id, state.optBoolean("canEdit"), ops.profile.effectiveRole == "comptable" && state.optBoolean("canEdit"), { payload -> call(payload) }, { selectedPreparation = null }) } }
-        key(pharmacy, ops.profile.userId, ops.profile.effectiveRole) { NaxaDsfWorkbookPanel(ops, state.optBoolean("canPrepare")) }
         Text("Transmission, modification et suppression DGI verrouillées jusqu’à qualification.")
+    }
+    key(pharmacy, ops.profile.userId, ops.profile.effectiveRole) {
+        NaxaDsfWorkbookPanel(ops, state?.optBoolean("canPrepare")==true, state!=null)
     }
     if (confirmDisconnect) AlertDialog(onDismissRequest = { confirmDisconnect = false }, title = { Text("Retirer les identifiants API ?") }, text = { Text("Les préparations locales restent conservées.") }, confirmButton = { TextButton(onClick = { confirmDisconnect = false; action("disconnect") }) { Text("Retirer") } }, dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Annuler") } })
 }

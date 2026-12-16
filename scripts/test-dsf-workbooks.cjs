@@ -87,3 +87,43 @@ test("DSF direct link reconciliation separates explicit zero, blank, edited form
  copy.Sheets["BILAN PAYSAGE"].K12.f="1+1";
  assert.equal(run().missing,1);
 });
+
+test("DSF comparative statement totals require numbers on both sides, including explicit zero",()=>{
+ const {checkStatements}=load("src/lib/dsf/workbook.ts");
+ for(const t of Object.values(workbookTemplates)){
+  const book={Sheets:Object.fromEntries(t.sheets.map(x=>[x,{}]))};
+  const checks=()=>checkStatements(book,t);
+  assert.equal(checks().missing,4);
+  const paths=t.id==="normal"?[["BILAN PAYSAGE","F40 K40 G40 L40 K19 L19"],["COMPTE DE RESULTAT","E52 F52"]]:[["MOD BILAN","E16 J16 F16 K16 J12 E42 K12 F42"]];
+  for(const [sheet,cells] of paths)for(const address of cells.split(" "))book.Sheets[sheet][address]={t:"n",v:0};
+  assert.equal(checks().missing,0);
+  assert.equal(checks().mismatch,0);
+  for(const row of checks().rows){
+   const [sheet,address]=row.to.split("!");
+   book.Sheets[sheet][address]={t:"n",v:-123};
+   assert.equal(checks().mismatch,1);
+   book.Sheets[sheet][address]={t:"s",v:"0"};
+   assert.equal(checks().missing,1);
+   book.Sheets[sheet][address]={t:"n",v:0};
+  }
+ }
+});
+
+test("DSF manual checks retain discrepancies on drafts, recalculate and block sealing",()=>{
+ const {annexSheets,validateAnnexes}=load("src/lib/dsf/workbook.ts");
+ for(const t of Object.values(workbookTemplates)){
+  const rows=annexSheets(t).map(name=>({name,decision:"applicable",evidence:"Balance 2026"}));
+  rows[0].amounts={annex:"-125",ledger:"0",difference:"0"};
+  assert.equal(validateAnnexes(t,rows,false)[0].amounts.difference,"-125");
+  assert.throws(()=>validateAnnexes(t,rows,true),{message:"DSF_ANNEX_MISMATCH"});
+  rows[0].amounts.ledger="-125";
+  assert.equal(validateAnnexes(t,rows,true)[0].amounts.difference,"0");
+  rows[0].decision="excluded";
+  assert.throws(()=>validateAnnexes(t,rows,false));
+  rows[0].decision="applicable";
+  for(const v of [null,"",0,"1.3","1e6","001","-0","1234567890123456"]){
+   rows[0].amounts.ledger=v;
+   assert.throws(()=>validateAnnexes(t,rows,false));
+  }
+ }
+});
