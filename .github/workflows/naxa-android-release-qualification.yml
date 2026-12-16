@@ -53,6 +53,14 @@ jobs:
               const code = stage === "oauth" ? detail?.error : detail?.error?.status;
               const allowlist = stage === "oauth" ? knownOAuthErrors : knownGoogleStatuses;
               console.log("FCM_DIAGNOSTIC_CODE=" + (allowlist.has(code) ? code : "not_classified"));
+              if (stage === "oauth" && code === "invalid_grant") {
+                const detailText = typeof detail?.error_description === "string" ? detail.error_description : "";
+                const family = /invalid jwt signature/i.test(detailText) ? "signature_rejected" :
+                  /short-lived token|reasonable timeframe|clock.*skew/i.test(detailText) ? "timestamp_rejected" :
+                  /account.*(not found|disabled|deleted)|not a valid email|invalid email or user id/i.test(detailText) ? "account_unavailable" :
+                  /account.*(key|signature)|service account key/i.test(detailText) ? "service_account_key" : "unclassified";
+                console.log("FCM_DIAGNOSTIC_OAUTH_FAMILY=" + family);
+              }
             }
             return response;
           };
