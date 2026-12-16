@@ -1,3 +1,11 @@
+## 16 décembre 2026 · Refonte immersive de NAXA+ Android
+
+[Candidat 19094033](https://github.com/audreymendomo23-netizen/NAXA/commit/1909403309b69e1f98c7a265df08654a0d68268e) sur la [PR de qualification 118](https://github.com/audreymendomo23-netizen/NAXA/pull/118). **23 contrôles automatisés sur 23 réussis après relances. Revue visuelle intégrale ouverte.** Aucun déploiement ni changement de signature ou de télétransmission.
+
+Les 10 contrôles qualité incluent 837 tests de contrat réussis. Les 6 contrôles Android, les 5 contrôles Alpha, le support Android avec Chromium et la suite visuelle ont abouti. Les 16 scénarios de rendu produisent 126 captures, dont plusieurs instants des mêmes gestes. [Revue des neuf vidéos, résultats, conditions et réserves](android-design/REVUE_IMMERSIVE_20261216.md).
+
+Reprendre sur ce candidat. Conserver l’accueil compact, la recherche isolée du tiroir, le Centre d’aide unique, la vague mise en cache, les univers publics, la qualification OTP, les vues de stock et d’administration, les montants légendés et la carte de 300 dp agrandissable. Poursuivre la comparaison par rôle et sous-vue, notamment sur les écrans métier authentifiés et fiscaux. Les 169 correspondances historiques et les 22 sous-vues ne sont pas toutes qualifiées visuellement. Le texte original complet des 22 sections du prompt reste à rapprocher de la synthèse du dépôt.
+
 ## 16 décembre 2026 · Firebase Android : configuration et réception validées
 
 **🟢 Configuration Firebase validée sur GitHub Actions.** Le [job 153535242608](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49405912316/job/153535242608) a réussi à 16 h 14, heure de Douala, avec `FCM_CONFIG=ready` et `NAXA_PUBLIC_RELEASE_FCM_VALIDATE_ONLY_PASS`. Ce résultat remplace le précédent échec OAuth : Google a accepté le compte de service et l’API Firebase a validé la demande en mode `validate_only`. Aucun push envoyé.
