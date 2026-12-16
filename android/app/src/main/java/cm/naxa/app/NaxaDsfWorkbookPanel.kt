@@ -127,7 +127,15 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
             Text(row.optString("exercise")+" · "+t.uppercase()+" · "+if(review)"Relu localement" else "À relire")
             Text("Feuilles : "+meta.optInt("sheetCount")+" · erreurs Excel enregistrées : "+meta.optInt("cachedErrors"))
             if(meta.optBoolean("formulaCountDiffers"))Text("Nombre de formules différent du modèle : vérifier manuellement.")
-            Text("Contrôle de structure seulement, pas de recalcul Excel ni de certification fiscale.")
+            Text("Comparaison sans recalcul Excel ni certification fiscale.")
+            val errors=meta.optJSONArray("errors")
+            if(errors!=null&&errors.length()>0){
+                Text("Erreurs à vérifier (30 premières au maximum)")
+                Text((0 until errors.length()).joinToString(" · "){pos->
+                    val err=errors.getJSONObject(pos)
+                    err.getString("sheet").trim()+"!"+err.getString("cell")
+                })
+            }
             TextButton(onClick={pending=Triple("download",t,id);save.launch(filename(t))},enabled=!busy&&pending==null){Text("Récupérer le fichier importé")}
             if(meta.optBoolean("compared")){
                 Text("Écarts de formules : "+meta.optInt("formulaDifferences"))
@@ -234,7 +242,7 @@ private fun NaxaAnnexReview(
             TextButton(onClick={index--},enabled=available&&index>0){Text("Précédente")}
             TextButton(onClick={index++},enabled=available&&index<names.lastIndex){Text("Suivante")}
         }
-        val incomplete=names.indexOfFirst{!valid(it)}
+        val incomplete=names.indexOfFirst{(decisions.containsKey(it)||!evidence[it].isNullOrBlank())&&!valid(it)}.takeIf{it>=0}?:names.indexOfFirst{!valid(it)}
         if(incomplete>=0)TextButton(onClick={index=incomplete},enabled=available){Text("Première annexe à compléter")}
         if(writable&&!sealedReview){
             val partial=names.any{(decisions.containsKey(it)||!evidence[it].isNullOrBlank())&&!valid(it)}

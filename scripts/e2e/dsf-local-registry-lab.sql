@@ -127,7 +127,7 @@ begin
  insert into public.naxa_dsf_annex_revisions values(item,office,h,1,'[]',actor,now(),false);
  begin insert into public.naxa_dsf_annex_revisions values(item,office,h,1,'[]',actor,now(),false);raise exception 'STALE';exception when serialization_failure then null;end;
  begin insert into public.naxa_dsf_annex_revisions values(item,office,h,2,'[]',actor,now(),true);raise exception 'INCOMPLETE';exception when check_violation then null;end;
- insert into public.naxa_dsf_annex_revisions values(item,office,h,2,(select jsonb_agg(jsonb_build_object('name','T'||n,'decision','applicable','evidence','LAB')) from generate_series(1,17) n),actor,now(),true);
+ insert into public.naxa_dsf_annex_revisions values(item,office,h,2,(select jsonb_agg(jsonb_build_object('name',n,'decision','applicable','evidence','LAB')) from unnest(array['NOTE 1','NOTE 2','NOTE 3','NOTE 4','NOTE 5','NOTE 6','T1 IMMOBILISATIONS','T1 BIS AMORTISSEMENT','T1 TER AMORTISSEMENT (ARD)','T2 CESSION ET IMMOBILISATION','T3 IMMO FINANCIERE','T4 EXTRAIT BALANCE FOURNISSEURS','T5','T6','T7','T8','T9']) n),actor,now(),true);
  if not exists(select 1 from public.naxa_dsf_workbook_reviews where import_id=item) then raise exception 'NO_REVIEW';end if;
  begin insert into public.naxa_dsf_annex_revisions values(item,office,h,3,'[]',actor,now(),false);raise exception 'SEALED';exception when serialization_failure then null;end;
  if has_table_privilege('authenticated','public.naxa_dsf_annex_revisions','select') or has_table_privilege('service_role','public.naxa_dsf_annex_revisions','update') then raise exception 'ANNEX_ACL';end if;

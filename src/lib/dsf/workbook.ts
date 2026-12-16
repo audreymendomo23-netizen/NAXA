@@ -107,7 +107,7 @@ export function validateAnnexes(t:WorkbookTemplate,input:unknown,complete:boolea
  const result=input.map(raw=>{
   if(!raw||typeof raw.name!=="string"||!allowed.has(raw.name)||seen.has(raw.name)||
      !["applicable","excluded"].includes(raw.decision)||typeof raw.evidence!=="string"||
-     raw.evidence.trim().length<3||raw.evidence.length>300||/[\x00-\x1f]/.test(raw.evidence))throw fail("DSF_ANNEX_INVALID");
+     raw.evidence.trim().length<3||raw.evidence.length>300||Array.from(raw.evidence as string).some(c=>c.charCodeAt(0)<32))throw fail("DSF_ANNEX_INVALID");
   seen.add(raw.name);
   return {name:raw.name as string,decision:raw.decision as string,evidence:raw.evidence.trim() as string};
  });
