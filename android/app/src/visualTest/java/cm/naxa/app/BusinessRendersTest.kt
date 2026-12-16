@@ -145,4 +145,35 @@ class BusinessRendersTest {
         ui.onNodeWithText("Tout est lu",useUnmergedTree=true).assertExists()
         capture("read")
     }
+
+    @Test fun administrativeIndicators() {
+        render {
+            FinanceTotals("Pharmacies hors démonstration","28","12 quartiers déclarés")
+            NetworkAlerts("—","3")
+        }
+        ui.onNodeWithText("—",useUnmergedTree=true).assertExists()
+        ui.onNodeWithText("Pharmacies indisponibles",useUnmergedTree=true).assertExists()
+        capture("admin-alerts")
+    }
+
+    @Test fun offerWithoutPrice() {
+        val row = org.json.JSONObject().put("name","Examen de test").put("city","Douala")
+        render { PublicOfferSummary(row) }
+        ui.onNodeWithText("Tarif à confirmer").assertIsDisplayed()
+        ui.onNodeWithText("0 FCFA").assertDoesNotExist()
+        capture("offer-no-price")
+    }
+
+    @Test fun registerAmountSource() {
+        var opened=false
+        render {
+            WorkHeadline("Ventes","Officine de test")
+            WorkRecordLine("Vente",listOf("Référence" to "Ticket 27","Total net" to "12 500 FCFA"),"Payée") { opened=true }
+        }
+        ui.onNodeWithText("Total net",useUnmergedTree=true).assertExists()
+        ui.onNodeWithText("12 500 FCFA",useUnmergedTree=true).assertExists()
+        capture("register")
+        ui.onNodeWithText("Ticket 27").performClick()
+        ui.runOnIdle { assertTrue(opened) }
+    }
 }

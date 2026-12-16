@@ -87,6 +87,7 @@ internal object NaxaPalette {
 }
 
 @Composable internal fun SearchScene(offset:()->Int={0},onSearch:()->Unit) {
+    val short = LocalConfiguration.current.screenHeightDp < 700
     val motion=android.animation.ValueAnimator.areAnimatorsEnabled()
     val haptic=LocalHapticFeedback.current
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))) {
@@ -100,9 +101,9 @@ internal object NaxaPalette {
         },contentScale=ContentScale.Crop)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
             Color(0x1502190D),Color(0xEF021E12)))))
-        Column(Modifier.fillMaxWidth().heightIn(min=(LocalConfiguration.current.screenHeightDp*.32f).coerceIn(212f,330f).dp)
+        Column(Modifier.fillMaxWidth().heightIn(min=(LocalConfiguration.current.screenHeightDp * (if(short) .26f else .29f)).coerceIn(158f,306f).dp)
             .padding(18.dp),verticalArrangement=Arrangement.Bottom) {
-            Text("Votre pharmacie",style=MaterialTheme.typography.headlineLarge,color=Color.White,
+            Text("Votre pharmacie",style=if(short) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,color=Color.White,
                 modifier=Modifier.semantics { heading() })
             Spacer(Modifier.height(16.dp))
             Surface(onClick={haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);onSearch()},
@@ -124,9 +125,18 @@ internal object NaxaPalette {
     Surface(onClick=action,modifier=modifier,shape=RoundedCornerShape(24.dp),
         color=if(emphasis)palette.primary else palette.surfaceContainer,
         contentColor=if(emphasis)palette.onPrimary else palette.onSurface) {
-        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-            Icon(icon,null,Modifier.size(30.dp),tint=if(emphasis)palette.onPrimary else palette.primary)
-            Text(title,style=MaterialTheme.typography.titleMedium)
+        val tint=if(emphasis) palette.onPrimary else palette.primary
+        if (LocalDensity.current.fontScale <= 1.12f && LocalConfiguration.current.screenWidthDp >= 350) {
+            Row(Modifier.heightIn(min=62.dp).padding(horizontal=14.dp,vertical=10.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Icon(icon,null,Modifier.size(24.dp),tint=tint)
+                Text(title,style=MaterialTheme.typography.titleMedium)
+            }
+        } else {
+            Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Icon(icon,null,Modifier.size(24.dp),tint=tint)
+                Text(title,style=MaterialTheme.typography.titleMedium)
+            }
         }
     }
 }
@@ -199,7 +209,7 @@ internal fun UniverseBoard(onPharmacy: () -> Unit, onMarket: (Market) -> Unit) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         if (market == null) onPharmacy() else onMarket(market)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.testTag("universe_board"),verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(onClick = { choose(null) }, shape = RoundedCornerShape(24.dp),
             color = NaxaPalette.forest, contentColor = Color.White) {
             Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
@@ -214,7 +224,7 @@ internal fun UniverseBoard(onPharmacy: () -> Unit, onMarket: (Market) -> Unit) {
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = when {
-                maxWidth < 300.dp || LocalDensity.current.fontScale > 1.45f -> 1
+                maxWidth < 278.dp || LocalDensity.current.fontScale > 1.35f -> 1
                 maxWidth >= 680.dp -> 4
                 else -> 2
             }

@@ -27,10 +27,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
         with:
           gradle-version: "8.11.1"
-      - name: Render guest and login on API 35
+      - name: Render access and isolated business screens on API 35
         working-directory: android
         run: |
-          gradle --no-daemon --max-workers=2 -PNAXA_PARALLEL_ALPHA=true -PNAXA_VISUAL_TESTS=true :app:testDebugUnitTest --tests 'cm.naxa.app.RendersTest'
+          gradle --no-daemon --max-workers=2 -PNAXA_PARALLEL_ALPHA=true -PNAXA_VISUAL_TESTS=true :app:testDebugUnitTest --tests 'cm.naxa.app.RendersTest' --tests 'cm.naxa.app.BusinessRendersTest'
       - name: Collect isolated guest captures
         if: success() || failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

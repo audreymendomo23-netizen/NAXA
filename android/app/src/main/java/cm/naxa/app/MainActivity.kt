@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.core.content.ContextCompat
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -1328,7 +1329,7 @@ private fun CatalogueScreen(
         OutlinedTextField(
             value = query,
             onValueChange = { query = it; error = null },
-            modifier = Modifier.fillMaxWidth().onFocusChanged { editing = it.isFocused },
+            modifier = Modifier.fillMaxWidth().testTag("catalogue_query").onFocusChanged { editing = it.isFocused },
             label = { Text("Nom ou substance") },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = {

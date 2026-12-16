@@ -131,7 +131,8 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          # Keep API 35 and software GLES. Avoid the Vulkan backend when rendering Compose in the headless runner.
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           script: |
             set -eu
             test -n "$SUPABASE_URL"

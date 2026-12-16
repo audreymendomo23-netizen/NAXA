@@ -56,7 +56,7 @@ class RendersTest {
   compose.waitForIdle()
   shot("guest")
   compose.onNodeWithText("Nos univers").performScrollTo()
-  compose.onNodeWithText("Pharmacie").performScrollTo()
+  compose.onNodeWithTag("universe_board").performScrollTo()
   shot("universes")
   compose.onNodeWithText("Rechercher un médicament").performScrollTo()
   compose.mainClock.autoAdvance=false
@@ -66,10 +66,10 @@ class RendersTest {
   shot("search")
   compose.onNodeWithText("Rechercher").assertIsNotEnabled()
   compose.mainClock.autoAdvance=false
-  compose.onNode(hasSetTextAction()).performClick()
+  compose.onNodeWithTag("catalogue_query").performClick()
   sample(10)
   compose.mainClock.autoAdvance=true
-  compose.onNode(hasSetTextAction()).performTextInput("pa")
+  compose.onNodeWithTag("catalogue_query").performTextInput("pa")
   compose.onNodeWithText("Rechercher").assertIsEnabled()
   shot("query")
   compose.onNodeWithText("Achats").performClick()
@@ -99,7 +99,7 @@ class RendersTest {
   shot("dark-login")
   compose.onNodeWithText("Continuer en visiteur").performScrollTo().performClick()
   shot("dark-guest")
-  compose.onNodeWithText("Pharmacie").performScrollTo()
+  compose.onNodeWithTag("universe_board").performScrollTo()
   shot("dark-universes")
  }
  @Test @Config(sdk=[35],qualifiers="fr-rCM-w840dp-h700dp-normal-land-xhdpi")

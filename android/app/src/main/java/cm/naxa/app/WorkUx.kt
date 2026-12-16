@@ -109,7 +109,8 @@ internal fun WorkStockOverview(labels:List<String>,selected:String?,choose:(Stri
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().background(NaxaCard,MaterialTheme.shapes.large).padding(16.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(20.dp)) {
-            Box(Modifier.size(84.dp),contentAlignment=Alignment.Center) {
+            val largeType = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+            if (!largeType && labels.size < 10000) Box(Modifier.size(84.dp),contentAlignment=Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     val width = 9.dp.toPx()
                     val pos = Offset(width/2,width/2)
@@ -124,7 +125,8 @@ internal fun WorkStockOverview(labels:List<String>,selected:String?,choose:(Stri
                 Text(labels.size.toString(),style=MaterialTheme.typography.titleLarge)
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text("Sur cette page",style=MaterialTheme.typography.labelLarge,color=NaxaMuted)
+                Text(if(largeType || labels.size>=10000) "Sur cette page · "+labels.size else "Sur cette page",
+                    style=MaterialTheme.typography.labelLarge,color=NaxaMuted)
                 counts.forEach { (status,count) ->
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.size(8.dp).background(distributionColor(status),CircleShape))
@@ -165,11 +167,20 @@ internal fun WorkRecordLine(title:String,fields:List<Pair<String,String>>,status
         }
         if (secondary.isNotBlank()) Text(secondary,style=MaterialTheme.typography.bodyMedium,color=NaxaMuted,
             maxLines=2,overflow=TextOverflow.Ellipsis)
-        if (status.isNotBlank()) Row(verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(distributionColor(status),CircleShape))
-            Text(status,style=MaterialTheme.typography.labelLarge,modifier=Modifier.padding(start=8.dp))
+        if (status.isNotBlank()) {
+            val accent = distributionColor(status)
+            Row(Modifier.background(accent.copy(alpha=.13f),CircleShape).padding(horizontal=12.dp,vertical=6.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(8.dp).background(accent,CircleShape))
+                Text(status,style=MaterialTheme.typography.labelLarge,color=NaxaInk)
+            }
         }
-        if (amount!=null) Text(amount.second,style=MaterialTheme.typography.titleLarge)
+        if (amount!=null) {
+            Column(Modifier.semantics(mergeDescendants=true) {}) {
+                Text(amount.first,style=MaterialTheme.typography.labelMedium,color=NaxaMuted)
+                Text(amount.second,style=MaterialTheme.typography.titleLarge)
+            }
+        }
     }
     HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
 }

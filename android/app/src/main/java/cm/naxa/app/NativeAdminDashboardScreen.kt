@@ -131,8 +131,7 @@ internal fun NativeAdminDashboardScreen(
                     "${summary.neighborhoodsCovered ?: "—"} quartiers déclarés")
                 FinanceStockPulse(summary)
                 Text("Alertes réseau · ${summary.alertsTotal ?: "—"}",style=MaterialTheme.typography.titleLarge)
-                FinanceRow("Échéances promoteurs", summary.promoterAlerts?.toString() ?: "—","Impayés ou échéances dépassées")
-                FinanceRow("Pharmacies indisponibles", summary.inactivePharmacies?.toString() ?: "—","Inactives ou masquées")
+                NetworkAlerts(summary.promoterAlerts?.toString() ?: "—", summary.inactivePharmacies?.toString() ?: "—")
                 Text(
                     text = "Dernières actions administratives",
                     color = NaxaInk,
