@@ -31,6 +31,8 @@ jobs:
           const reason = fcmConfigurationReason();
           console.log("FCM_CONFIG=" + reason);
           if (reason !== "ready" || !process.env.FIREBASE_PROJECT_ID) process.exit(1);
+          const credential = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON.trim().replace(/^\uFEFF/, ""));
+          console.log("FCM_DIAGNOSTIC_DEFAULT_ADMIN_MATCH=" + (credential.client_email === "firebase-adminsdk-fbsvc@naxatechnologie.iam.gserviceaccount.com"));
           const fetchOriginal = globalThis.fetch;
           let stage = "before_oauth";
           const knownGoogleStatuses = new Set(["INVALID_ARGUMENT","UNAUTHENTICATED","PERMISSION_DENIED","NOT_FOUND","RESOURCE_EXHAUSTED","FAILED_PRECONDITION","INTERNAL","UNAVAILABLE"]);
@@ -57,7 +59,10 @@ jobs:
                 const detailText = typeof detail?.error_description === "string" ? detail.error_description : "";
                 const family = /invalid jwt signature/i.test(detailText) ? "signature_rejected" :
                   /short-lived token|reasonable timeframe|clock.*skew/i.test(detailText) ? "timestamp_rejected" :
-                  /account.*(not found|disabled|deleted)|not a valid email|invalid email or user id/i.test(detailText) ? "account_unavailable" :
+                  /account.*disabled/i.test(detailText) ? "account_disabled" :
+                  /account.*deleted/i.test(detailText) ? "account_deleted" :
+                  /account.*not found/i.test(detailText) ? "account_not_found" :
+                  /not a valid email|invalid email or user id/i.test(detailText) ? "account_identity_invalid" : "unclassified";
                   /account.*(key|signature)|service account key/i.test(detailText) ? "service_account_key" : "unclassified";
                 console.log("FCM_DIAGNOSTIC_OAUTH_FAMILY=" + family);
               }
