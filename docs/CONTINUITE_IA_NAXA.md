@@ -1,8 +1,8 @@
-## 16 décembre 2026 · Firebase Android : configuration validée
+## 16 décembre 2026 · Firebase Android : configuration et réception validées
 
 **🟢 Configuration Firebase validée sur GitHub Actions.** Le [job 153535242608](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49405912316/job/153535242608) a réussi à 16 h 14, heure de Douala, avec `FCM_CONFIG=ready` et `NAXA_PUBLIC_RELEASE_FCM_VALIDATE_ONLY_PASS`. Ce résultat remplace le précédent échec OAuth : Google a accepté le compte de service et l’API Firebase a validé la demande en mode `validate_only`. Aucun push envoyé.
 
-**Réception Android : reportée au test final sur téléphone physique, sans bloquer les autres travaux.** Aucun appareil de test n’est disponible à cette étape. Une fois l’APK installé et les notifications autorisées, cibler uniquement le téléphone de test, vérifier l’affichage de la notification et consigner le résultat. Aucune diffusion générale. La signature commerciale APK reste un chantier indépendant.
+**🟢 Réception Firebase sur téléphone physique : réussite confirmée par Mayak.** Le 16 décembre 2026 à 16 h 22 (Douala), Mayak a indiqué que le test sur son téléphone passait. Le résultat est consigné comme un essai manuel rapporté par le propriétaire, distinct du contrôle CI sans envoi. Aucun détail de l’appareil, de la version APK ni du type de notification n’a été fourni. Ce test ne valide ni une diffusion générale, ni la signature commerciale de l’APK, ni la télétransmission DSF.
 
 ## 16 décembre 2026 · DSF, restauration institutionnelle et aide locale
 
