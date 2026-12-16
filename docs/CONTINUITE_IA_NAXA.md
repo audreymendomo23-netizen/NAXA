@@ -113,7 +113,7 @@ Le cahier [Fiscalité & Conformité 360°](FISCALITE_CONFORMITE_360.md) est vali
 | Facture fiscale originale | 🔴 | Aucun contrat fiscal identifié dans le schéma Replay audité ; source canonique à identifier et qualifier. |
 | Restauration transactionnelle institutionnelle | 🟡 | Comparaison et aperçu construits, écritures atomiques métier non implémentées. |
 | IAM — qualité/contrats SQL | 🟢 | Laboratoires qualité 49419729932. |
-| IAM — révocation famille B00 | 🔴 | 49403733985, descendant accepté après rejeu ; dépendance de configuration/fournisseur Replay, ne pas affaiblir la recette. |
+| IAM — révocation famille B00 | 🔴 | 153220292219, paramètres vérifiés conformes, descendant accepté avant nettoyage. Diagnostic fournisseur ouvert. |
 | IAM — généralisation activation professionnelle | 🟡 | Pilotes et rattachements construits, qualification intégrale multi-univers restante. |
 | UPDATE — contrat / ledger / laboratoire de signature | 🟢 | Laboratoire synthétique 49405912316 SUCCESS, ledger 49419729932 SUCCESS. |
 | UPDATE — signature APK officielle | 🔴 | 49405912316 official signer gate FAILURE, configuration propriétaire non attestée. |
@@ -215,6 +215,18 @@ Le cahier [Fiscalité & Conformité 360°](FISCALITE_CONFORMITE_360.md) est vali
 - Nouveau contrôle direct de 49405462188 job 152066503075 : compilation Android, tests unitaires, assemblage APK debug et instrumentation APK, contrats natifs, vérification origine publique/Auth et existence APK local SUCCESS ; instrumentation Android 15 encore non exécutée au relevé (installation runtime en cours). Ce SHA inclut le consentement universel et le test UI supplémentaire. Aucune preuve de signature officielle déduite d'un build debug.
 - **Verdict UPDATE : JAUNE NON LIVRÉ.** Consentement public/guest et déduplication construits, qualification automatisée en cours. Ledger transactionnel vert sur le SHA qualifié, preuve FCM fournisseur et signature officielle rouges faute de configuration, disponibilité réelle de l'APK non démontrée. Réception physique seule non bloquante. Vérifier les nouveaux runs, corriger toute régression, renseigner les éléments de signature existants et preuve provider, puis qualifier l'hébergement et la diffusion selon la procédure. Ne pas déclarer de vert global par anticipation.
 
+
+## 16/12/2026 — IAM B00 sur naxa-ci-replay-2 · écart fournisseur ouvert
+
+Le tableau de bord Authentication → Sessions confirme la détection et la révocation activées, avec un intervalle de 10 secondes. L’accès administrateur pour vérifier ces deux réglages est résolu. Aucun changement de configuration, aucune écriture en production.
+
+[Contrôle isolé du 16 décembre, 06 h 49 UTC](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49403733985/job/153220292219) · 15/15 tests de contrat réussis. Pendant la campagne, une lecture agrégée limitée au compte synthétique a montré deux sessions, quatre enregistrements de renouvellement et aucun compteur de session renseigné. La session indépendante et la déconnexion globale passent. Après nettoyage, zéro compte de test IAM restant.
+
+**Demande au support Supabase préparée, non envoyée**
+
+Sur naxa-ci-replay-2, le 16 décembre 2026 entre 06:49:36 et 06:49:56 UTC, le contrôle de révocation sur une identité synthétique isolée a constaté le refus de l’ancien jeton (HTTP 400, refresh_token_already_used) mais le renouvellement de la même session a ensuite réussi (HTTP 200) avant nettoyage. Les deux exceptions décrites dans la [documentation des sessions](https://supabase.com/docs/guides/auth/sessions) ne semblent pas s’appliquer. Pouvez-vous vérifier la configuration effective du service Auth, sa version et la persistance de la révocation pour cette période, puis indiquer la correction prise en charge ?
+
+Conserver le critère de refus avant nettoyage et relancer la même campagne après correction. La déconnexion globale ne valide pas cette exigence.
 
 ## 14/12/2026 — Passe exclusive IAM B00/R04/R05 : correction de configuration Replay autorisée
 
