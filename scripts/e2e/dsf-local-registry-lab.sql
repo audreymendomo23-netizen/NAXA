@@ -122,9 +122,15 @@ reset role;
 set role service_role;
 do $$declare office uuid:='10000000-0000-4000-8000-000000000001';other uuid:='10000000-0000-4000-8000-000000000002';actor uuid:='20000000-0000-4000-8000-000000000001';item uuid:='71000000-0000-4000-8000-000000000001';h text:=repeat('a',64);rejected boolean;
 begin
- insert into public.naxa_dsf_workbook_imports(id,pharmacie_id,exercise,template_id,sha256,object_path,metadata,actor_id) values(item,office,2026,'smt',h,office::text||'/'||item::text||'/DSF_SMT_VEROUILLE-09-03-2021.xlsx',jsonb_build_object('sha256',h,'official',false,'submitted',false,'structureChecked',true),actor);
- rejected:=false;begin insert into public.naxa_dsf_workbook_reviews(import_id,pharmacie_id,sha256,reviewed_by) values(item,other,h,actor);exception when foreign_key_violation then rejected:=true;end;if not rejected then raise exception 'DSF_EXCEL_SCOPE';end if;
- insert into public.naxa_dsf_workbook_reviews(import_id,pharmacie_id,sha256,reviewed_by) values(item,office,h,actor);
+ insert into public.naxa_dsf_workbook_imports(id,pharmacie_id,exercise,template_id,sha256,object_path,metadata,actor_id) values(item,office,2026,'smt',h,office::text||'/'||item::text||'/DSF_SMT_VEROUILLE-09-03-2021.xlsx',jsonb_build_object('sha256',h,'official',false,'submitted',false,'structureChecked',true,'compared',true,'formulaDifferences',0,'cachedErrors',0),actor);
+ rejected:=false;begin insert into public.naxa_dsf_annex_revisions(import_id,pharmacie_id,sha256,actor_id,revision,decisions) values(item,other,h,actor,1,'[]');exception when foreign_key_violation then rejected:=true;end;if not rejected then raise exception 'DSF_EXCEL_SCOPE';end if;
+ insert into public.naxa_dsf_annex_revisions values(item,office,h,1,'[]',actor,now(),false);
+ begin insert into public.naxa_dsf_annex_revisions values(item,office,h,1,'[]',actor,now(),false);raise exception 'STALE';exception when serialization_failure then null;end;
+ begin insert into public.naxa_dsf_annex_revisions values(item,office,h,2,'[]',actor,now(),true);raise exception 'INCOMPLETE';exception when check_violation then null;end;
+ insert into public.naxa_dsf_annex_revisions values(item,office,h,2,(select jsonb_agg(jsonb_build_object('name','T'||n,'decision','applicable','evidence','LAB')) from generate_series(1,17) n),actor,now(),true);
+ if not exists(select 1 from public.naxa_dsf_workbook_reviews where import_id=item) then raise exception 'NO_REVIEW';end if;
+ begin insert into public.naxa_dsf_annex_revisions values(item,office,h,3,'[]',actor,now(),false);raise exception 'SEALED';exception when serialization_failure then null;end;
+ if has_table_privilege('authenticated','public.naxa_dsf_annex_revisions','select') or has_table_privilege('service_role','public.naxa_dsf_annex_revisions','update') then raise exception 'ANNEX_ACL';end if;
  if has_table_privilege('service_role','public.naxa_dsf_workbook_imports','update') or has_table_privilege('service_role','public.naxa_dsf_workbook_reviews','delete') then raise exception 'DSF_EXCEL_MUTABILITY';end if;
 end$$;
 reset role;

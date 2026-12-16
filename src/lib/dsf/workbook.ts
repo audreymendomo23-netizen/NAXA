@@ -64,18 +64,53 @@ async function attestInflation(bytes:Uint8Array,zip:ReturnType<typeof checkWorkb
   }
  }
 }
-export async function inspectWorkbook(bytes:Uint8Array,t:WorkbookTemplate){
+export async function inspectWorkbook(bytes:Uint8Array,t:WorkbookTemplate,original?:Uint8Array){
  const zip=checkWorkbookZip(bytes),sha256=await workbookDigest(bytes);
  if(sha256===t.sha256)throw fail("DSF_WORKBOOK_UNFILLED");
  await attestInflation(bytes,zip);
  let book:XLSX.WorkBook;try{book=XLSX.read(bytes,{type:"array",cellFormula:true,cellHTML:false,cellText:false,cellStyles:false,sheetStubs:false,bookVBA:false})}catch{throw fail()}
  if(book.SheetNames.length!==t.sheets.length||book.SheetNames.some((n,i)=>n!==t.sheets[i]))throw fail("DSF_WORKBOOK_TEMPLATE_MISMATCH");
+ const baseline=original?XLSX.read(await verifyOriginal(original,t),{type:"array",cellFormula:true,cellHTML:false,cellText:false,cellStyles:false,sheetStubs:false,bookVBA:false}):null;
+ const sheets:{name:string;changes:number;formulaDifferences:number;errors:number}[]=[];
  let formulas=0,cachedErrors=0,cells=0;const errors:{sheet:string;cell:string}[]=[];
  for(const name of book.SheetNames){const sheet=book.Sheets[name];if(!sheet)throw fail();
+  const before=baseline?.Sheets[name];
+  if(baseline&&!before)throw fail("DSF_TEMPLATE_INVALID");
+  const stat={name,changes:0,formulaDifferences:0,errors:0};
+  sheets.push(stat);
+  if(before)for(const key of Object.keys(before)){
+   if(key.startsWith("!")||sheet[key])continue;
+   if(before[key].f!=null||before[key].F!=null)stat.formulaDifferences++;
+   else if(before[key].v!=null)stat.changes++;
+  }
   for(const [address,raw] of Object.entries(sheet)){if(address.startsWith("!"))continue;if(++cells>1000000)throw fail();
-   const c=raw as XLSX.CellObject;if(c.f)formulas++;if(c.t==="e"){cachedErrors++;if(errors.length<30)errors.push({sheet:name,cell:address})}
+   const c=raw as XLSX.CellObject;if(c.f)formulas++;
+   if(before){
+    const ref=before[address] as XLSX.CellObject|undefined;
+    if(c.f!==ref?.f||c.F!==ref?.F)stat.formulaDifferences++;
+    else if(c.f==null&&c.F==null&&(c.v!==ref?.v||c.t!==ref?.t))stat.changes++;
+   }
+   if(c.t==="e"){stat.errors++;cachedErrors++;if(errors.length<30)errors.push({sheet:name,cell:address})}
   }
  }
  // Structural screening is not recalculation, malware certification or DGI acceptance.
- return {sha256,bytes:bytes.length,sheetCount:book.SheetNames.length,formulas,cachedErrors,errors,formulaCountDiffers:formulas!==t.originalFormulas,entryCount:zip.entryCount,structureChecked:true,official:false,submitted:false};
+ if(baseline&&!sheets.some(s=>s.changes>0))throw fail("DSF_WORKBOOK_UNFILLED");
+ return {sheets,compared:!!baseline,formulaDifferences:sheets.reduce((n,s)=>n+s.formulaDifferences,0),sha256,bytes:bytes.length,sheetCount:book.SheetNames.length,formulas,cachedErrors,errors,formulaCountDiffers:formulas!==t.originalFormulas,entryCount:zip.entryCount,structureChecked:true,official:false,submitted:false};
+}
+
+export function annexSheets(t:WorkbookTemplate){
+ return t.sheets.slice(t.id==="normal"?12:10).filter(name=>name!=="ANNEXES"&&name!=="AUTRES ANNEXES FISCA");
+}
+export function validateAnnexes(t:WorkbookTemplate,input:unknown,complete:boolean){
+ if(!Array.isArray(input))throw fail("DSF_ANNEX_INVALID");
+ const allowed=new Set<string>(annexSheets(t)),seen=new Set<string>();
+ const result=input.map(raw=>{
+  if(!raw||typeof raw.name!=="string"||!allowed.has(raw.name)||seen.has(raw.name)||
+     !["applicable","excluded"].includes(raw.decision)||typeof raw.evidence!=="string"||
+     raw.evidence.trim().length<3||raw.evidence.length>300||/[\x00-\x1f]/.test(raw.evidence))throw fail("DSF_ANNEX_INVALID");
+  seen.add(raw.name);
+  return {name:raw.name as string,decision:raw.decision as string,evidence:raw.evidence.trim() as string};
+ });
+ if(complete&&seen.size!==allowed.size)throw fail("DSF_ANNEX_INCOMPLETE");
+ return result;
 }

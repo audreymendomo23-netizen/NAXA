@@ -24,3 +24,38 @@ test("DSF rejects declared inflated size mismatch before parsing",async()=>{
  d.setUint32(start+24,1,true);
  await assert.rejects(inspectWorkbook(bytes,t));
 });
+
+test("DSF annex decisions preserve exact names and reject gaps, duplicates and unknown sheets",()=>{
+ const {annexSheets,validateAnnexes}=load("src/lib/dsf/workbook.ts");
+ for(const t of Object.values(workbookTemplates)){
+  const names=annexSheets(t);
+  assert.equal(names.length,t.id==="normal"?61:17);
+  const rows=names.map((name,i)=>({name,decision:i%2?"applicable":"excluded",evidence:"LAB-1"}));
+  assert.deepEqual(validateAnnexes(t,rows,true),rows);
+  assert.equal(validateAnnexes(t,rows.slice(1),false).length,rows.length-1);
+  assert.throws(()=>validateAnnexes(t,rows.slice(1),true));
+  for(const extra of [rows[0],{...rows[0],name:"ENTETE"},{...rows[0],evidence:"  "},{...rows[0],decision:"auto"}]){
+   assert.throws(()=>validateAnnexes(t,[...rows.slice(1),extra,rows[0]],false));
+  }
+  assert.throws(()=>validateAnnexes(t,[{...rows[0],evidence:"  "}],false));
+  assert.throws(()=>validateAnnexes(t,[{...rows[0],decision:"auto"}],false));
+ }
+});
+test("DSF compares formula text and address even at equal counts and ignores recalculated caches",async()=>{
+ const {workbookDigest}=load("src/lib/dsf/workbook.ts");
+ const fixture=(formula,value,cache=2)=>{
+  const book=XLSX.utils.book_new();
+  workbookTemplates.smt.sheets.forEach((name,i)=>{
+   const sheet=XLSX.utils.aoa_to_sheet([[i===10?value:i,cache]]);
+   sheet.B1.f=formula;
+   XLSX.utils.book_append_sheet(book,sheet,name);
+  });
+  return new Uint8Array(XLSX.write(book,{type:"array",bookType:"xlsx",compression:true}));
+ };
+ const original=fixture("1+1",10),t={...workbookTemplates.smt,bytes:original.length,sha256:await workbookDigest(original),originalFormulas:28};
+ const manual=await inspectWorkbook(fixture("1+1",0),t,original);
+ assert.equal(manual.sheets[10].changes,1);assert.equal(manual.formulaDifferences,0);
+ const changed=await inspectWorkbook(fixture("2+0",0),t,original);
+ assert.equal(changed.formulaCountDiffers,false);assert.equal(changed.formulaDifferences,28);
+ await assert.rejects(inspectWorkbook(fixture("1+1",10,3),t,original),{message:"DSF_WORKBOOK_UNFILLED"});
+});

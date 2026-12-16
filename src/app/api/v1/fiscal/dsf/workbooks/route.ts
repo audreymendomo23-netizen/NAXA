@@ -2,7 +2,7 @@ import {NextResponse} from "next/server";
 import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
 import {supabaseAdmin} from "@/lib/supabase/server";
 import {DsfError} from "@/lib/dsf/transport";
-import {workbookTemplates,workbookTemplate,workbookMime,readWorkbookBody,verifyOriginal,inspectWorkbook,workbookDigest} from "@/lib/dsf/workbook";
+import {annexSheets,validateAnnexes,workbookTemplates,workbookTemplate,workbookMime,readWorkbookBody,verifyOriginal,inspectWorkbook,workbookDigest} from "@/lib/dsf/workbook";
 export const dynamic="force-dynamic";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -12,10 +12,10 @@ async function handle(request:Request){
  const auth=await authenticateSupabaseBearer(request);if(!auth.ok)return reply({code:auth.code},auth.status);
  const q=new URL(request.url).searchParams,pharmacy=q.get("pharmacy"),action=q.get("action")??"list";
  if(!pharmacy||!uuid.test(pharmacy))return reply({code:"DSF_SELECTION_INVALID"},400);
- const sb=auth.supabase,actor=auth.user.id;
+ const sb=auth.supabase,actor=auth.user.id,confirmed=!!auth.user.email_confirmed_at;
  async function role(){
   const [profile,r]=await Promise.all([sb.from("profiles").select("actif,age_verified").eq("id",actor).maybeSingle(),sb.rpc("naxa_business_function")]);
-  if(profile.error||profile.data?.actif!==true||profile.data?.age_verified!==true||!auth.user.email_confirmed_at||r.error)return null;
+  if(profile.error||profile.data?.actif!==true||profile.data?.age_verified!==true||!confirmed||r.error)return null;
   if(r.data==="promoteur"){const x=await sb.rpc("my_pharmacies");return !x.error&&Array.isArray(x.data)&&x.data.includes(pharmacy)?"promoteur":null}
   if(r.data!=="comptable")return null;
   const [a,b]=await Promise.all([sb.rpc("naxa_active_role_pharmacy"),sb.rpc("compta_scope_autorise",{p_pharmacie:pharmacy})]);return !a.error&&!b.error&&a.data===pharmacy&&b.data===true?"comptable":null;
@@ -46,7 +46,9 @@ async function handle(request:Request){
   await guard(true);
   const t=workbookTemplate(q.get("template")),year=Number(q.get("year"));
   if(!Number.isInteger(year)||year<2000||year>2100||q.get("confirm")!=="true")throw new DsfError("DSF_SELECTION_INVALID",400);
-  const bytes=await readWorkbookBody(request),metadata=await inspectWorkbook(bytes,t);
+  const original=await storage.download(templatePath(t));
+  if(original.error||!original.data)throw new DsfError("DSF_TEMPLATE_NOT_INSTALLED",409);
+  const bytes=await readWorkbookBody(request),metadata=await inspectWorkbook(bytes,t,new Uint8Array(await original.data.arrayBuffer()));
   const id=crypto.randomUUID(),path=pharmacy+"/"+id+"/"+t.filename;
   await guard(true);const saved=await storage.upload(path,bytes,{contentType:workbookMime,upsert:false});if(saved.error)throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
   try{
@@ -65,12 +67,31 @@ async function handle(request:Request){
   const bytes=new Uint8Array(await file.data.arrayBuffer());if(await workbookDigest(bytes)!==item.sha256)throw new DsfError("DSF_WORKBOOK_INTEGRITY",409);
   await guard();return download(bytes,t.filename);
  }
- if(request.method==="POST"&&action==="review"){
+ if(request.method==="GET"&&action==="annexes"){
+  const latest=await db.from("naxa_dsf_annex_revisions").select("revision,decisions,sealed").eq("pharmacie_id",pharmacy).eq("import_id",id).order("revision",{ascending:false}).limit(1).maybeSingle();
+  if(latest.error)throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
+  await guard();return reply({pharmacy,id,names:annexSheets(t),revision:latest.data?.revision??0,decisions:latest.data?.decisions??[],sealed:latest.data?.sealed??false});
+ }
+ if(request.method==="POST"&&(action==="review"||action==="save_annexes")){
+  await guard(true);
+  const sealed=action==="review";
+  let body;
+  try{body=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await readWorkbookBody(request,98304)))}catch{throw new DsfError("DSF_ANNEX_INVALID",422)}
+  if(!Number.isSafeInteger(body?.revision)||body.revision<0||body.revision>=2147483647||q.get("confirm")!=="true")throw new DsfError("DSF_ANNEX_INVALID",422);
+  const decisions=validateAnnexes(t,body.decisions,sealed);
+  if(sealed){
+   if(item.metadata?.compared!==true||item.metadata?.formulaDifferences!==0)throw new DsfError("DSF_WORKBOOK_REVIEW_REQUIRED",422);
   await guard(true);if(q.get("confirm")!=="true"||item.metadata?.structureChecked!==true||item.metadata?.cachedErrors!==0)throw new DsfError("DSF_WORKBOOK_REVIEW_REQUIRED",422);
   const file=await storage.download(item.object_path);if(file.error||!file.data||await workbookDigest(new Uint8Array(await file.data.arrayBuffer()))!==item.sha256)throw new DsfError("DSF_WORKBOOK_INTEGRITY",409);
-  await guard(true);const reviewed=await db.from("naxa_dsf_workbook_reviews").insert({import_id:id,pharmacie_id:pharmacy,sha256:item.sha256,reviewed_by:actor});
-  if(reviewed.error&&reviewed.error.code!=="23505")throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
-  await guard();return reply({pharmacy,id,locallyReviewed:true,official:false,submitted:false});
+  }
+  await guard(true);
+  const revision=body.revision+1;
+  const saved=await db.from("naxa_dsf_annex_revisions").insert({import_id:id,pharmacie_id:pharmacy,sha256:item.sha256,revision,decisions,sealed,actor_id:actor});
+  if(saved.error){
+   if(["23505","40001"].includes(saved.error.code))throw new DsfError("DSF_ANNEX_CONFLICT",409);
+   throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
+  }
+  await guard();return reply({pharmacy,id,revision,locallyReviewed:sealed,official:false,submitted:false});
  }
  return reply({code:"DSF_REQUEST_INVALID"},400);
 }

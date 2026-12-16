@@ -36,7 +36,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
     var busy by remember(pharmacy){mutableStateOf(false)}
     var message by remember(pharmacy){mutableStateOf("")}
     var confirmImport by remember(pharmacy){mutableStateOf(false)}
-    var reviewId by remember(pharmacy){mutableStateOf<String?>(null)}
+
     var pending by remember(pharmacy){mutableStateOf<Triple<String,String,String>?>(null)}
     val http=remember{OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(90,TimeUnit.SECONDS).build()}
     fun filename(t:String)=if(t=="normal")"DSF_Normal_VEROUILLE-09-03-2021.xlsx" else "DSF_SMT_VEROUILLE-09-03-2021.xlsx"
@@ -54,7 +54,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
         require(url.isHttps)
         val data=withContext(Dispatchers.IO){
             val b=Request.Builder().url(url).header("Authorization","Bearer "+token).header("Cache-Control","no-store")
-            if(post)b.post((bytes?:ByteArray(0)).toRequestBody(DSF_XLSX.toMediaType()))
+            if(post)b.post((bytes?:ByteArray(0)).toRequestBody((if(action=="save_annexes"||action=="review") "application/json" else DSF_XLSX).toMediaType()))
             http.newCall(b.build()).execute().use{response->
                 val body=requireNotNull(response.body)
                 if(!response.isSuccessful)throw IllegalStateException(runCatching{JSONObject(body.string()).optString("code")}.getOrDefault("DSF_WORKBOOK_UNAVAILABLE"))
@@ -129,7 +129,15 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
             if(meta.optBoolean("formulaCountDiffers"))Text("Nombre de formules différent du modèle : vérifier manuellement.")
             Text("Contrôle de structure seulement, pas de recalcul Excel ni de certification fiscale.")
             TextButton(onClick={pending=Triple("download",t,id);save.launch(filename(t))},enabled=!busy&&pending==null){Text("Récupérer le fichier importé")}
-            if(canWrite&&!review)OutlinedButton(onClick={reviewId=id},enabled=!busy&&meta.optInt("cachedErrors")==0){Text("Confirmer la relecture")}
+            if(meta.optBoolean("compared")){
+                Text("Écarts de formules : "+meta.optInt("formulaDifferences"))
+                key(id){NaxaAnnexReview(id,meta,canWrite&&!review,busy,
+                    { action,payload ->
+                        val data=JSONObject(request(action,id=id,bytes=payload?.toString()?.toByteArray(),post=payload!=null).toString(Charsets.UTF_8))
+                        require(data.getString("pharmacy")==pharmacy&&data.getString("id")==id)
+                        data
+                    },{refresh()})}
+            }else Text("Réimportez le fichier avec le modèle installé pour comparer les formules.")
         }
         OutlinedButton(onClick={
             runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://www.impots.cm/fr/declarations-statistiques-et-fiscalesdsf")))}
@@ -137,5 +145,112 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
         Text("Le dépôt officiel est réalisé sur le portail tant que le contrat de télétransmission NAXA+ n’est pas qualifié. Aucune soumission automatique.")
     }}
     if(confirmImport)AlertDialog(onDismissRequest={confirmImport=false},title={Text("Importer le fichier rempli ?")},text={Text("Confirmez le régime, l’exercice et l’officine. Utilisez un modèle accepté par la DGI, conservez les feuilles et les formules, recalculez dans Excel et enregistrez sous son nom d’origine.")},confirmButton={TextButton(onClick={confirmImport=false;pending=Triple("upload",template,year);picker.launch(arrayOf(DSF_XLSX))}){Text("Choisir le fichier")}},dismissButton={TextButton(onClick={confirmImport=false}){Text("Annuler")}})
-    reviewId?.let{id->AlertDialog(onDismissRequest={reviewId=null},title={Text("Attester la relecture locale ?")},text={Text("Je confirme avoir vérifié l’identité fiscale, l’exercice, les états et annexes, les formules protégées, le recalcul et la version actuellement acceptée par la DGI. Ce contrôle ne soumet pas la déclaration.")},confirmButton={TextButton(onClick={reviewId=null;busy=true;scope.launch{try{val data=JSONObject(request("review",id=id,post=true).toString(Charsets.UTF_8));require(data.getString("pharmacy")==pharmacy&&data.getBoolean("locallyReviewed"));message="Relecture locale enregistrée.";refresh()}catch(e:CancellationException){throw e}catch(e:Exception){fail(e)}finally{busy=false}}}){Text("Confirmer")}},dismissButton={TextButton(onClick={reviewId=null}){Text("Annuler")}})}
+}
+
+@Composable
+private fun NaxaAnnexReview(
+    id:String, meta:JSONObject, writable:Boolean, parentBusy:Boolean,
+    call:suspend (String,JSONObject?)->JSONObject, refresh:suspend ()->Unit
+){
+    val scope=rememberCoroutineScope()
+    var names by remember(id){mutableStateOf(emptyList<String>())}
+    val decisions=remember(id){mutableStateMapOf<String,String>()}
+    val evidence=remember(id){mutableStateMapOf<String,String>()}
+    var revision by remember(id){mutableIntStateOf(0)}
+    var index by remember(id){mutableIntStateOf(0)}
+    var sealedReview by remember(id){mutableStateOf(false)}
+    var working by remember(id){mutableStateOf(false)}
+    var dirty by remember(id){mutableStateOf(false)}
+    var notice by remember(id){mutableStateOf("")}
+    var confirm by remember(id){mutableStateOf(false)}
+    var discard by remember(id){mutableStateOf(false)}
+    val stats=remember(meta){
+        val rows=meta.getJSONArray("sheets")
+        (0 until rows.length()).map{rows.getJSONObject(it)}.associateBy{it.getString("name")}
+    }
+    fun valid(name:String)=decisions.containsKey(name)&&evidence[name].orEmpty().trim().length>=3
+    fun execute(action:String){
+        working=true
+        notice=""
+        scope.launch{
+            try{
+                if(action=="annexes"){
+                    val data=call(action,null)
+                    val items=data.getJSONArray("names")
+                    val saved=data.getJSONArray("decisions")
+                    val list=(0 until items.length()).map{items.getString(it)}
+                    require(list.isNotEmpty()&&list.all{stats.containsKey(it)})
+                    decisions.clear()
+                    evidence.clear()
+                    for(i in 0 until saved.length()){
+                        val row=saved.getJSONObject(i)
+                        val key=row.getString("name")
+                        decisions[key]=row.getString("decision")
+                        evidence[key]=row.getString("evidence")
+                    }
+                    revision=data.getInt("revision")
+                    sealedReview=data.getBoolean("sealed")
+                    names=list
+                    index=list.indexOfFirst{!valid(it)}.coerceAtLeast(0)
+                    dirty=false
+                }else{
+                    val rows=org.json.JSONArray()
+                    names.filter{valid(it)}.forEach{
+                        rows.put(JSONObject().put("name",it).put("decision",decisions[it]).put("evidence",evidence[it].orEmpty().trim()))
+                    }
+                    val data=call(action,JSONObject().put("revision",revision).put("decisions",rows))
+                    revision=data.getInt("revision")
+                    sealedReview=data.getBoolean("locallyReviewed")
+                    dirty=false
+                    notice=if(sealedReview)"Relecture locale enregistrée." else "Brouillon enregistré."
+                    if(sealedReview)try{refresh()}catch(e:CancellationException){throw e}catch(_:Exception){notice+=" Liste à actualiser."}
+                }
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                notice=if(e.message=="DSF_ANNEX_CONFLICT")"Une autre révision existe. Conservez vos corrections avant de recharger." else "Opération non confirmée. Vérifiez la révision enregistrée."
+            }finally{working=false}
+        }
+    }
+    val available=!working&&!parentBusy
+    if(names.isEmpty()){
+        OutlinedButton(onClick={execute("annexes")},enabled=available){Text("Examiner les annexes")}
+    }else{
+        val name=names[index]
+        val stat=stats.getValue(name)
+        val count=names.count{valid(it)}
+        val editable=available&&writable&&!sealedReview
+        Text("Annexes justifiées : $count / "+names.size+" · Révision "+revision)
+        Text((index+1).toString()+" · "+name.trim(),style=MaterialTheme.typography.titleMedium)
+        Text("Cellules hors formules modifiées : "+stat.getInt("changes")+" · Écarts de formules : "+stat.getInt("formulaDifferences")+" · Erreurs : "+stat.getInt("errors"))
+        Text("Une feuille inchangée ne prouve ni un solde nul ni une dispense.")
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            listOf("applicable" to "Applicable","excluded" to "Non applicable").forEach{(code,title)->
+                FilterChip(selected=decisions[name]==code,onClick={decisions[name]=code;dirty=true;notice=""},enabled=editable,label={Text(title)})
+            }
+        }
+        OutlinedTextField(value=evidence[name].orEmpty(),onValueChange={if(it.length<=300&&it.none{c->c<' '}){evidence[name]=it;dirty=true;notice=""}},
+            label={Text(if(decisions[name]=="excluded")"Motif et référence de dispense" else "Référence du justificatif")},
+            modifier=Modifier.fillMaxWidth(),readOnly=!editable,singleLine=true)
+        Row{
+            TextButton(onClick={index--},enabled=available&&index>0){Text("Précédente")}
+            TextButton(onClick={index++},enabled=available&&index<names.lastIndex){Text("Suivante")}
+        }
+        val incomplete=names.indexOfFirst{!valid(it)}
+        if(incomplete>=0)TextButton(onClick={index=incomplete},enabled=available){Text("Première annexe à compléter")}
+        if(writable&&!sealedReview){
+            val partial=names.any{(decisions.containsKey(it)||!evidence[it].isNullOrBlank())&&!valid(it)}
+            if(partial)Text("Pour enregistrer, complétez le choix et sa justification (3 caractères minimum) sur chaque feuille commencée.")
+            OutlinedButton(onClick={execute("save_annexes")},enabled=editable&&dirty&&!partial){Text("Enregistrer le brouillon")}
+            val clean=meta.optInt("cachedErrors",-1)==0&&meta.optInt("formulaDifferences",-1)==0
+            if(!clean)Text("Corrigez les erreurs ou écarts de formules et importez une nouvelle version.")
+            Button(onClick={confirm=true},enabled=editable&&clean&&count==names.size){Text("Valider la relecture locale")}
+        }
+        TextButton(onClick={if(dirty)discard=true else execute("annexes")},enabled=available){Text("Recharger la dernière révision")}
+        if(dirty)Text("Modifications non enregistrées. Sauvegardez avant de quitter.")
+    }
+    if(working)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(notice.isNotBlank())Text(notice)
+    if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("Abandonner les corrections non enregistrées ?")},confirmButton={TextButton(onClick={discard=false;execute("annexes")}){Text("Recharger")}},dismissButton={TextButton(onClick={discard=false}){Text("Annuler")}})
+    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Figer la relecture locale ?")},
+        text={Text("J’ai vérifié l’identité, l’exercice, la version du modèle, le recalcul Excel et le rapprochement des annexes avec les états financiers. Une correction exigera un nouvel import. Aucune transmission à la DGI.")},
+        confirmButton={TextButton(onClick={confirm=false;execute("review")}){Text("Confirmer")}},dismissButton={TextButton(onClick={confirm=false}){Text("Annuler")}})
 }
