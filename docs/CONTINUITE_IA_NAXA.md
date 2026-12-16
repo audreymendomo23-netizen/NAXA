@@ -1,3 +1,36 @@
+## 16 décembre 2026 · Qualification A–D indépendante de B00
+
+**Candidat Android `ee506f0c3d0934fcbff3db6a6cb1f455fd0c2c72` · 22/22 contrôles CI réussis après relance.** PR #118. Ce résultat ne couvre pas les contrôles indépendants de distribution et d’IAM B00.
+
+- [Qualité 10/10](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49790874303) dont 836 tests de contrat réussis, TypeScript, lint et laboratoires PostgreSQL.
+- [Android 6/6](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49790874300) dont assemblage de test, session Patient et transport.
+- [Alpha 5/5](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49790874351) après relance des invitations Cloudflare et de la récupération de compte sur le même code. Au premier passage, application hors premier plan et test de récupération sans résultat. Cause de l’intermittence non établie.
+- [Support 1/1](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49790874296/job/153416597530) · audio bidirectionnel, partage d’écran 720 × 1280, raccrochage, audit et nettoyage Replay validés le 16 décembre à 13 h 35, heure de Douala.
+
+**Décision de clôture.** IAM B00 reste une réserve de sécurité isolée, ticket Supabase SU-599320. Les autres contrôles et corrections continuent. Ne pas déduire de ces résultats une autorisation de publication, de déploiement de production ou de dépôt DGI. Aucun de ces trois actes n’a été effectué.
+
+**A · Restauration et droits.** Sur naxa-ci-replay-2 uniquement, migration 20261216114956 issue de `supabase/qualification/naxa_drive_exam_metadata_restore.sql`. Fonction invoker, exécution refusée à anon et service_role, autorisée à authenticated sous les contrôles du directeur et les politiques RLS existantes. Refus sans identité confirmé avant et après installation. Laboratoire PostgreSQL isolé annulé après exécution. Conflit transactionnel, doublon, répétition sans réécriture, refus intercentre, refus sans adhésion du directeur et protection des champs financiers vérifiés. Le code de chiffrement du coffre privé a produit un plan synthétique à partir de deux services. Mauvaise phrase et autre organisation rejetées. Deux noms et catégories restaurés, puis zéro mise à jour au second passage. Prix cumulés 1 400 FCFA et durée totale 30 minutes conservés. Contrôle sur schéma de test avec politiques simulées, hors stockage distant et écran Android. Le consentement Google réel et la restauration complète sur appareil restent ouverts.
+
+**B · Reprise.** En cas de réponse perdue, la nouvelle tentative d’enregistrement des annexes compare la dernière révision avec la saisie normalisée, après revalidation des droits. Même officine, import, empreinte, auteur, révision, état et contenu requis. Une modification concurrente reste un conflit. Les corrections en mémoire non envoyées ne sont pas garanties après arrêt de l’application.
+
+- [Distribution Android](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49405912316) · laboratoire synthétique 153393058162 réussi. Contrôle officiel 153393054754 bloqué sur les quatre paramètres privés de signature et les quatre variables de version et certificat. Conserver la clé historique si une version officielle existe.
+- [Diagnostic Firebase](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49788368826/job/153393328042) · secret lu, échec Google OAuth HTTP 400 invalid_grant, account_not_found. Aucune notification envoyée. Refaire le contrôle sans diffusion après remplacement du compte de service par une configuration valide.
+
+**C · DSF.** Le modèle original est vérifié par empreinte. Le serveur compare les formules et les valeurs enregistrées sans exécuter le classeur fourni. Sommes, produits, références, variations et conditions particulières sont rapprochés à partir des opérandes disponibles. Calculs entiers avec BigInt, tolérance de 10⁻¹² × max(1, valeur absolue attendue) sur les rapports. Valeurs absentes, non numériques, dénominateurs nuls et cas non attestables restent à contrôler manuellement. Les contrôles ne remplacent ni un recalcul complet des dépendances Excel ni la certification du modèle pour l’exercice.
+
+| Modèle original | Formules reconnues | Comparaisons possibles sur l’extraction vierge | À contrôler faute de valeurs utilisables |
+|---|---:|---:|---:|
+| Normal | 1 448 | 218 | 1 230 |
+| SMT | 272 | 33 | 239 |
+
+Chaque cellule a reçu séparément trois anomalies synthétiques sur des entrées numériques contrôlées. Valeur incohérente, valeur non numérique et formule modifiée détectées sur 5 160 cas. Ces contrôles de détection ne certifient pas la règle fiscale de chaque cellule.
+
+Sur Replay, migration 20261216115417 `supabase/qualification/naxa_dsf_arithmetic_guard.sql` après naxa_dsf_workbooks. Deux déclencheurs actifs. Les écarts exacts restent enregistrables en brouillon, un écart fabriqué est rejeté et un écart réel interdit le scellement. Les imports sans le nouveau contrôle doivent être réimportés pour une nouvelle validation. Essai isolé avec les 61 et 17 noms exacts. Pour chaque annexe, omission puis montant modifié refusés au scellement. Deux révisions complètes relues, 78 décisions restituées à l’identique. Mauvaise officine et écriture après validation refusées. Après annulation, aucun import ni aucune relecture de test persistants.
+
+**C · J’IA.** Sur une copie transactionnelle des fonctions de file de rapports Replay, destinataires simulés pour pharmacie, partenaire et centre d’examens. Refus hors cible, exclusion du double traitement, reprise après expiration du bail, refus d’une ancienne tentative, rejet de résultat inattendu, résultat local et limite de trois essais vérifiés. Fonctions réelles réservées à service_role parmi les trois rôles API vérifiés. Fournisseurs distants, diffusion et droits multi-profils réels non qualifiés ici.
+
+**D · Android.** Recherche par nom, accès direct et progression des annexes, indicateur d’écarts et premières cellules à vérifier. Réinitialisation de la relecture au changement de rôle. La charte maître et les neuf vidéos restent en vigueur. La comparaison visuelle intégrale et les parcours comptable et promoteur sur dossiers réalistes restent ouverts. Sur les 631 liens documentaires DGI, le seul document non récupéré concerne l’avis d’imposition pétrolier de 2023. Le contrat de soumission définitive, l’accusé et la réconciliation demeurent à confirmer avant déverrouillage technique autorisé.
+
 ## 16 décembre 2026 · Exécution des quatre bulks sur NAXA+ Android
 
 **Mandat.** Le propriétaire autorise expressément le déverrouillage de la télétransmission DSF au moment opportun. Pas de nouvelle demande d’autorisation pour le déverrouillage technique après qualification. Ce mandat ne soumet aucune déclaration. Préserver la validation explicite du comptable habilité pour chaque dossier et chaque exercice. Ne pas confondre ce dépôt DSF avec l’émission de factures agréées.
