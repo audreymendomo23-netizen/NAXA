@@ -2,7 +2,7 @@ import {NextResponse} from "next/server";
 import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
 import {supabaseAdmin} from "@/lib/supabase/server";
 import {DsfError} from "@/lib/dsf/transport";
-import {annexSheets,validateAnnexes,workbookTemplates,workbookTemplate,workbookMime,readWorkbookBody,verifyOriginal,inspectWorkbook,workbookDigest} from "@/lib/dsf/workbook";
+import {sameAnnexRevision,annexSheets,validateAnnexes,workbookTemplates,workbookTemplate,workbookMime,readWorkbookBody,verifyOriginal,inspectWorkbook,workbookDigest} from "@/lib/dsf/workbook";
 export const dynamic="force-dynamic";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -88,8 +88,13 @@ async function handle(request:Request){
   const revision=body.revision+1;
   const saved=await db.from("naxa_dsf_annex_revisions").insert({import_id:id,pharmacie_id:pharmacy,sha256:item.sha256,revision,decisions,sealed,actor_id:actor});
   if(saved.error){
-   if(["23505","40001"].includes(saved.error.code))throw new DsfError("DSF_ANNEX_CONFLICT",409);
-   throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
+   if(!["23505","40001"].includes(saved.error.code))throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
+   await guard(true);
+   const latest=await db.from("naxa_dsf_annex_revisions").select("actor_id,revision,sealed,decisions")
+    .eq("import_id",id).eq("pharmacie_id",pharmacy).eq("sha256",item.sha256)
+    .order("revision",{ascending:false}).limit(1).maybeSingle();
+   if(latest.error)throw new DsfError("DSF_WORKBOOK_STORAGE_NOT_READY",503);
+   if(!sameAnnexRevision(t,latest.data,{actor_id:actor,revision,sealed,decisions}))throw new DsfError("DSF_ANNEX_CONFLICT",409);
   }
   await guard();return reply({pharmacy,id,revision,locallyReviewed:sealed,official:false,submitted:false});
  }

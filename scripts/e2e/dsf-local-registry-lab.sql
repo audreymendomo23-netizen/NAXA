@@ -113,6 +113,7 @@ grant usage on schema storage to anon,authenticated,service_role;
 grant select,insert on storage.objects to authenticated;
 create policy lab_existing_permissive on storage.objects for all to authenticated using(true) with check(true);
 \ir ../../supabase/qualification/naxa_dsf_workbooks.sql
+\ir ../../supabase/qualification/naxa_dsf_arithmetic_guard.sql
 insert into storage.objects values('70000000-0000-4000-8000-000000000001','naxa-dsf-workbooks'),('70000000-0000-4000-8000-000000000002','other');
 set role authenticated;
 do $$begin
@@ -120,16 +121,26 @@ do $$begin
 end$$;
 reset role;
 set role service_role;
-do $$declare office uuid:='10000000-0000-4000-8000-000000000001';other uuid:='10000000-0000-4000-8000-000000000002';actor uuid:='20000000-0000-4000-8000-000000000001';item uuid:='71000000-0000-4000-8000-000000000001';h text:=repeat('a',64);rejected boolean;
+do $$declare office uuid:='10000000-0000-4000-8000-000000000001';other uuid:='10000000-0000-4000-8000-000000000002';actor uuid:='20000000-0000-4000-8000-000000000001';item uuid:='71000000-0000-4000-8000-000000000001';h text:=repeat('a',64);rejected boolean; full_set jsonb; bad_item uuid:=gen_random_uuid();
 begin
- insert into public.naxa_dsf_workbook_imports(id,pharmacie_id,exercise,template_id,sha256,object_path,metadata,actor_id) values(item,office,2026,'smt',h,office::text||'/'||item::text||'/DSF_SMT_VEROUILLE-09-03-2021.xlsx',jsonb_build_object('sha256',h,'official',false,'submitted',false,'structureChecked',true,'compared',true,'formulaDifferences',0,'cachedErrors',0),actor);
+ insert into public.naxa_dsf_workbook_imports(id,pharmacie_id,exercise,template_id,sha256,object_path,metadata,actor_id) values(item,office,2026,'smt',h,office::text||'/'||item::text||'/DSF_SMT_VEROUILLE-09-03-2021.xlsx',jsonb_build_object('sha256',h,'official',false,'submitted',false,'structureChecked',true,'compared',true,'formulaDifferences',0,'cachedErrors',0,'arithmetic',jsonb_build_object('mismatch',0),'statementChecks',jsonb_build_object('mismatch',0),'reconciliation',jsonb_build_object('mismatch',0)),actor);
  rejected:=false;begin insert into public.naxa_dsf_annex_revisions(import_id,pharmacie_id,sha256,actor_id,revision,decisions) values(item,other,h,actor,1,'[]');exception when foreign_key_violation then rejected:=true;end;if not rejected then raise exception 'DSF_EXCEL_SCOPE';end if;
  insert into public.naxa_dsf_annex_revisions values(item,office,h,1,'[]',actor,now(),false);
  begin insert into public.naxa_dsf_annex_revisions values(item,office,h,1,'[]',actor,now(),false);raise exception 'STALE';exception when serialization_failure then null;end;
  begin insert into public.naxa_dsf_annex_revisions values(item,office,h,2,'[]',actor,now(),true);raise exception 'INCOMPLETE';exception when check_violation then null;end;
- insert into public.naxa_dsf_annex_revisions values(item,office,h,2,(select jsonb_agg(jsonb_build_object('name',n,'decision','applicable','evidence','LAB')) from unnest(array['NOTE 1','NOTE 2','NOTE 3','NOTE 4','NOTE 5','NOTE 6','T1 IMMOBILISATIONS','T1 BIS AMORTISSEMENT','T1 TER AMORTISSEMENT (ARD)','T2 CESSION ET IMMOBILISATION','T3 IMMO FINANCIERE','T4 EXTRAIT BALANCE FOURNISSEURS','T5','T6','T7','T8','T9']) n),actor,now(),true);
+ full_set:=(select jsonb_agg(jsonb_build_object('name',n,'decision','applicable','evidence','LAB')) from unnest(array['NOTE 1','NOTE 2','NOTE 3','NOTE 4','NOTE 5','NOTE 6','T1 IMMOBILISATIONS','T1 BIS AMORTISSEMENT','T1 TER AMORTISSEMENT (ARD)','T2 CESSION ET IMMOBILISATION','T3 IMMO FINANCIERE','T4 EXTRAIT BALANCE FOURNISSEURS','T5','T6','T7','T8','T9']) n);
+ insert into public.naxa_dsf_workbook_imports(id,pharmacie_id,exercise,template_id,sha256,object_path,metadata,actor_id)
+ select bad_item,office,exercise,template_id,h,replace(object_path,item::text,bad_item::text),jsonb_set(metadata,'{arithmetic,mismatch}','1'),actor
+ from public.naxa_dsf_workbook_imports where id=item;
+ begin insert into public.naxa_dsf_annex_revisions values(bad_item,office,h,1,full_set,actor,now(),true);raise exception 'BAD_CACHE';exception when check_violation then if sqlerrm<>'DSF_WORKBOOK_REVIEW_REQUIRED' then raise; end if;end;
+ full_set:=jsonb_set(full_set,'{0,amounts}','{"annex":"9","ledger":"10","difference":"0"}');
+ begin insert into public.naxa_dsf_annex_revisions values(item,office,h,2,full_set,actor,now(),false);raise exception 'FALSE_DELTA';exception when check_violation then if sqlerrm<>'DSF_ANNEX_MISMATCH' then raise; end if;end;
+ full_set:=jsonb_set(full_set,'{0,amounts,difference}','"-1"');
+ begin insert into public.naxa_dsf_annex_revisions values(item,office,h,2,full_set,actor,now(),true);raise exception 'GAP';exception when check_violation then if sqlerrm<>'DSF_ANNEX_MISMATCH' then raise; end if;end;
+ insert into public.naxa_dsf_annex_revisions values(item,office,h,2,full_set,actor,now(),false);
+ insert into public.naxa_dsf_annex_revisions values(item,office,h,3,jsonb_set(full_set,'{0,amounts}','{"annex":"9","ledger":"9","difference":"0"}'),actor,now(),true);
  if not exists(select 1 from public.naxa_dsf_workbook_reviews where import_id=item) then raise exception 'NO_REVIEW';end if;
- begin insert into public.naxa_dsf_annex_revisions values(item,office,h,3,'[]',actor,now(),false);raise exception 'SEALED';exception when serialization_failure then null;end;
+ begin insert into public.naxa_dsf_annex_revisions values(item,office,h,4,'[]',actor,now(),false);raise exception 'SEALED';exception when serialization_failure then null;end;
  if has_table_privilege('authenticated','public.naxa_dsf_annex_revisions','select') or has_table_privilege('service_role','public.naxa_dsf_annex_revisions','update') then raise exception 'ANNEX_ACL';end if;
  if has_table_privilege('service_role','public.naxa_dsf_workbook_imports','update') or has_table_privilege('service_role','public.naxa_dsf_workbook_reviews','delete') then raise exception 'DSF_EXCEL_MUTABILITY';end if;
 end$$;

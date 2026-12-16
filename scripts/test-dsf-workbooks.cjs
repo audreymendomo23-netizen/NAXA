@@ -183,3 +183,46 @@ test("DSF special cases preserve sheet names, absolute values and signed groups"
  book.Sheets.T.L11.v=-9;
  assert.deepEqual(auditArithmetic(original,book).issues,["T!A3","T!A4"]);
 });
+
+test("DSF accepts a retried draft only for the same author, current revision and exact content",()=>{
+ const {sameAnnexRevision}=load("src/lib/dsf/workbook.ts");
+ const draft={actor_id:"user",sealed:false,revision:2,decisions:[
+  {name:"NOTE 1",decision:"applicable",evidence:"Ref 1",amounts:{annex:"8",ledger:"7"}},
+  {name:"NOTE 2",decision:"excluded",evidence:"Ref 2"}
+ ]};
+ const check=latest=>sameAnnexRevision(workbookTemplates.smt,latest,draft);
+ assert.equal(check({...draft,decisions:draft.decisions.slice().reverse()}),true);
+ assert.equal(check(null),false);
+ for(const change of [{actor_id:"other"},{revision:3},{revision:1},{sealed:true},{decisions:[]},{decisions:null},
+  {decisions:[draft.decisions[0],{...draft.decisions[1],evidence:"Other"}]},
+  {decisions:[{...draft.decisions[0],amounts:{annex:"9",ledger:"7"}},draft.decisions[1]]}]){
+  assert.equal(check({...draft,...change}),false);
+ }
+});
+
+test("DSF checks all registered formula cells against three independent synthetic faults",async()=>{
+ const {auditArithmetic}=load("src/lib/dsf/workbook.ts");
+ for(const model of Object.values(workbookTemplates)){
+  const bytes=new Uint8Array(fs.readFileSync("android/app/src/main/assets/dsf/"+model.filename));
+  await verifyOriginal(bytes,model);
+  const t=XLSX.read(bytes,{type:"array",cellFormula:true,cellHTML:false,cellText:false});
+  let tested=0;
+  for(const [sheet,rows] of Object.entries(t.Sheets))for(const [ref,obj] of Object.entries(rows)){
+   if(ref.startsWith("!")||!obj.f)continue;
+   const template={SheetNames:[sheet],Sheets:{[sheet]:{[ref]:obj}}};
+   const cell={...obj,t:"n",v:987654321};
+   // Independent cells, all numeric inputs equal 2. No workbook is saved.
+   const sheets=Object.fromEntries(t.SheetNames.map(name=>[name,new Proxy({}, {
+    get:(_,key)=>name===sheet&&key===ref?cell:{t:"n",v:2}
+   })]));
+   const run=()=>auditArithmetic(template,{Sheets:sheets});
+   assert.equal(run().mismatch,1,sheet+"!"+ref);
+   cell.t="s";
+   assert.equal(run().missing,1);
+   cell.t="n";cell.f="1+1";
+   assert.equal(run().missing,1);
+   tested++;
+  }
+  assert.equal(tested,model.originalFormulas);
+ }
+});

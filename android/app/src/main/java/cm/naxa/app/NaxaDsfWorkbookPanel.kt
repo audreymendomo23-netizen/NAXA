@@ -32,7 +32,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean, online
     val scope=rememberCoroutineScope()
     var template by remember(pharmacy){mutableStateOf("normal")}
     var year by remember(pharmacy){mutableStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR).toString())}
-    var status by remember(pharmacy,ops.profile.userId){mutableStateOf<JSONObject?>(null)}
+    var status by remember(pharmacy,ops.profile.userId,ops.profile.effectiveRole){mutableStateOf<JSONObject?>(null)}
     var busy by remember(pharmacy){mutableStateOf(false)}
     var message by remember(pharmacy){mutableStateOf("")}
     var confirmImport by remember(pharmacy){mutableStateOf(false)}
@@ -125,7 +125,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean, online
             }catch(e:CancellationException){throw e}catch(e:Exception){fail(e)}finally{busy=false}}
         }
     }
-    LaunchedEffect(pharmacy,ops.profile.userId,online){
+    LaunchedEffect(pharmacy,ops.profile.userId,ops.profile.effectiveRole,online){
         if(!online){status=null;busy=false;return@LaunchedEffect}
         busy=true;try{refresh()}catch(e:CancellationException){throw e}catch(e:Exception){fail(e)}finally{busy=false}}
     OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -162,9 +162,9 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean, online
             }
             TextButton(onClick={pending=Triple("download",t,id);save.launch(filename(t))},enabled=!busy&&pending==null){Text("Récupérer le fichier importé")}
             val arithmetic=meta.optJSONObject("arithmetic")
-            if(arithmetic==null){
+            if(arithmetic==null&&!review){
                 Text("Ancien import · réimportez le classeur pour contrôler les calculs avant validation.")
-            }else{
+            }else if(arithmetic!=null){
                 val calcErrors=arithmetic.getInt("mismatch")
                 val missing=arithmetic.getInt("missing")
                 val other=arithmetic.getInt("unsupported")
@@ -228,7 +228,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean, online
             }
             if(meta.optBoolean("compared")&&links!=null&&statements!=null){
                 Text("Écarts de formules : "+meta.optInt("formulaDifferences"))
-                key(id){NaxaAnnexReview(id,meta,canWrite&&!review,busy,
+                key(id,pharmacy,ops.profile.userId,ops.profile.effectiveRole){NaxaAnnexReview(id,meta,canWrite&&!review,busy,
                     { action,payload ->
                         val data=JSONObject(request(action,id=id,bytes=payload?.toString()?.toByteArray(),post=payload!=null).toString(Charsets.UTF_8))
                         require(data.getString("pharmacy")==pharmacy&&data.getString("id")==id)
@@ -320,7 +320,7 @@ private fun NaxaAnnexReview(
                     if(sealedReview)try{refresh()}catch(e:CancellationException){throw e}catch(_:Exception){notice+=" Liste à actualiser."}
                 }
             }catch(e:CancellationException){throw e}catch(e:Exception){
-                notice=if(e.message=="DSF_ANNEX_CONFLICT")"Une autre révision existe. Conservez vos corrections avant de recharger." else "Opération non confirmée. Vérifiez la révision enregistrée."
+                notice=if(e.message=="DSF_ANNEX_CONFLICT")"Une autre révision existe. Conservez vos corrections avant de recharger." else if(action=="annexes")"Chargement impossible. Réessayez après reconnexion." else "Enregistrement non confirmé. Réessayez sans modifier les champs pour vérifier la révision."
             }finally{working=false}
         }
     }

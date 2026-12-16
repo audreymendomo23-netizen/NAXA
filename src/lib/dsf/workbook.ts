@@ -277,3 +277,13 @@ export function auditArithmetic(template:XLSX.WorkBook,book:XLSX.WorkBook){
  }
  return {matched,mismatch,missing,unsupported,issues,pending};
 }
+
+// A lost response may be acknowledged only while the exact same revision is
+// still current. Decision order is immaterial. Always normalize JSONB keys.
+type RevisionIdentity={actor_id:string;revision:number;sealed:boolean;decisions:unknown};
+export function sameAnnexRevision(t:WorkbookTemplate,latest:RevisionIdentity|null,attempt:RevisionIdentity){
+ if(!latest||latest.actor_id!==attempt.actor_id||latest.revision!==attempt.revision||latest.sealed!==attempt.sealed)return false;
+ const normalized=(rows:unknown)=>JSON.stringify(validateAnnexes(t,rows,attempt.sealed)
+   .sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0));
+ try{return normalized(latest.decisions)===normalized(attempt.decisions)}catch{return false}
+}
