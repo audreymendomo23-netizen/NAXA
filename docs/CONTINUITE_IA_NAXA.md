@@ -1,3 +1,19 @@
+## 16 décembre 2026 · DSF, restauration institutionnelle et aide locale
+
+Candidat Android [5dfecff6](https://github.com/audreymendomo23-netizen/NAXA/commit/5dfecff67d6676ae5a30011d8b49317e15143f10), PR #118, sur la branche de qualification qui contient les classeurs et les corrections précédentes. Aucun déploiement de production. IAM B00 et signature commerciale restent indépendants de cette passe.
+
+**DGI.** La page institutionnelle précédente décrit les formats et les obligations. Le lien DSF de l’accueil DGI mène au [service de télédéclaration](https://teledeclaration-dgi.cm/?d=DSF). Android ouvre ce service dans le navigateur sans URL personnalisée ni partage automatique de données. Voir la [procédure de dépôt et la demande de spécifications](runbooks/NAXA_DSF_PORTAIL.md). Le comptable vérifie le modèle, le nom du fichier, les pièces, l’exercice et l’existence éventuelle d’un dépôt. L’envoi reste une décision sur le portail.
+
+Le guide DGI 2025, page 8, distingue la soumission de la création et de la modification des pages. Nouvelle vérification des 630 pages fournies. La réponse CREATE_DECLARATION ne constitue pas une soumission. La liste documentée ne qualifie aucun statut de validation. Aucun contrat exploitable de soumission finale identifié. L’autorisation technique est acquise, le verrou de l’API directe est conservé. Aucun compte DGI connecté, aucune déclaration transmise, aucune demande d’assistance envoyée.
+
+**Suivi sur Replay.** Migration 20261216143140, `supabase/qualification/naxa_dsf_portal_evidence.sql`. RLS active et droits relus. Le PDF reste sur l’appareil. Empreinte SHA-256, auteur, horodatage et révision liés à l’import relu et à son officine. La comparaison ne certifie ni l’émetteur, ni le contenu, ni la validité fiscale. Reprise identique reconnue, révision différente refusée en cas de conflit. Le promoteur consulte, le comptable habilité enregistre. 16 scénarios locaux de route avec authentification et base simulées, plus laboratoire PostgreSQL transactionnel sur schéma isolé et test de registre en CI. Aucun document fiscal réel utilisé.
+
+**Drive.** Nouvelle vérification de la session et de l’établissement après chaque réponse du coffre institutionnel. Après écriture, nouvelle lecture du plan sur la même empreinte d’archive. Un écart, un service absent ou une relecture indisponible empêchent d’afficher une restauration intégralement vérifiée. Ce contrôle concerne les métadonnées des services d’examen du coffre privé. OAuth Google et la preuve de restauration sur appareil restent ouverts.
+
+**J’IA et UI.** Priorisation locale et déterministe des anomalies du classeur dans le parcours de relecture. Les conseils ne transmettent aucune donnée à un modèle. Aucun changement de fournisseur IA. La couverture multi-profils, la comparaison intégrale avec les neuf vidéos et l’essai complet sur dossier autorisé restent ouverts.
+
+**22/22 contrôles du candidat réussis.** [Qualité 10/10 et 837 tests de contrat](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49821060909), [Android 6/6](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49821060625), [Alpha 5/5](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49821060592), [Support Replay 1/1](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49821060545). Aucune de ces campagnes n’atteste un dépôt DGI réel.
+
 ## 16 décembre 2026 · Qualification A–D indépendante de B00
 
 **Candidat Android `ee506f0c3d0934fcbff3db6a6cb1f455fd0c2c72` · 22/22 contrôles CI réussis après relance.** PR #118. Ce résultat ne couvre pas les contrôles indépendants de distribution et d’IAM B00.

@@ -1,5 +1,7 @@
 # NAXA+ — DSF DGI Cameroun : contrat API et continuité autonome
 
+**16/12/2026 · Suivi du portail.** Le [parcours de dépôt et de comparaison des accusés](runbooks/NAXA_DSF_PORTAIL.md) est intégré au candidat 5dfecff6. Registre de suivi sur Replay, migration 20261216143140. L’enregistrement d’une empreinte signalée par l’utilisateur n’active aucune mutation distante et ne vaut pas preuve de soumission.
+
 **16/12/2026 · Pilotage actif.** Voir le [plan des bulks A à D](PLAN_BULKS_NAXA_ANDROID.md) pour les droits, la reprise, les calculs, les annexes et la relecture Android. Les entrées datées ci-dessous conservent l’historique. DSF-03 reste verrouillé.
 
 ## 15/12/2026 — Point d'arrêt de collecte : limite de pièces jointes
