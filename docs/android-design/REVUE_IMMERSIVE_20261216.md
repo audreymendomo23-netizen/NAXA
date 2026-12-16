@@ -52,3 +52,34 @@ Le [lot Alpha](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/4988
 Le [dernier passage de l’intégration API 35](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49887310915/job/153749876878) a abouti après une exécution où l’application avait perdu le premier plan. Le contrôle général exclut deux cas dépendant d’un environnement spécifique. Les invitations sont vérifiées dans la [campagne Alpha](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49887310742) et le support dans la [campagne Android et Chromium](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49887310910). Les [six contrôles Android](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49887310915) ont réussi, y compris Replay authentifié. L’ensemble totalise 23 contrôles verts après relances sur le même code.
 
 Restent à rapprocher les sous-vues des rôles authentifiés, le parcours fiscal complet, les états d’erreur et hors ligne, TalkBack, les grandes polices, le clavier et les transitions prédictives. Pour les animations, confronter les enregistrements en temps réel aux vidéos. Les instantanés sous horloge Compose ne mesurent ni la cadence réelle ni la latence du matériel.
+
+## Parcours revus après le premier passage
+
+| Besoin | Comportement Android |
+|---|---|
+| Retrouver une commande ou un achat | Recherche locale dans les données chargées, décompte des résultats et remise à zéro des filtres. La recherche ignore la casse et les accents. |
+| Choisir un établissement ou une action | Menu court pour un petit nombre de choix et liste consultable par recherche pour les listes longues. La sélection conserve son identifiant métier. |
+| Travailler au comptoir ou en déplacement | Filtres de registre et de livraison, détails en une ou deux colonnes selon la largeur et la taille du texte. |
+| Suivre le travail de l’équipe | Recherche dans les dossiers, conventions et tickets. Depuis une notification, le rapport distingue une valeur zéro d’un indicateur absent. Un échec de chargement propose une nouvelle lecture sans confirmer le rapport. |
+| Corriger une saisie | Aides sur les horaires, le compte payeur, la référence et l’heure de Douala. Une déclaration de paiement ne vaut pas confirmation. |
+| Préparer la DSF | Choix entre comptabilité et classeur Excel, recherche des rubriques incomplètes et retour à la page d’origine après filtrage. Les modifications en cours sont protégées lors du changement de vue. Aucun envoi fiscal dans la suite visuelle. |
+
+Le registre inclut désormais le rapport de service déjà accessible dans l’application. La référence historique de majorité renvoie aux conditions générales, sans nouvelle étape de connexion. Les 192 entrées du catalogue comprennent 170 routes et 22 sous-vues.
+
+## Qualification de la passe finale
+
+Les modifications Android de [4471f93f](https://github.com/audreymendomo23-netizen/NAXA/commit/4471f93f074e9ca42d008b1148b4addb0ab1d68a) et [8cce7b02](https://github.com/audreymendomo23-netizen/NAXA/commit/8cce7b027292775c6cf844b9b293ab6e4c4d44e2) sont incluses dans [f09127ea](https://github.com/audreymendomo23-netizen/NAXA/commit/f09127ea04e27de253090b91cb0d60d1f76d5278). Ce dernier changement concerne uniquement l’alimentation des laboratoires PostgreSQL de la CI. Après trois échecs de récupération de PostgreSQL 17, un miroir a fourni l’image identifiée par le même SHA-256 que lors de la campagne 49894017072. Les huit laboratoires ont exécuté leurs contrôles habituels.
+
+| Campagne | Résultat |
+|---|---|
+| [Qualité](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49897270787) | 10/10, dont 837 tests de contrat réussis |
+| [Android](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49897270640) | 6/6, dont compilation, intégration sur émulateur et session patient Replay. Relance de ce dernier contrôle après déconnexion de l’émulateur. |
+| [Alpha](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49897270589) | 5/5 après relance de la récupération de compte et de la synthèse. Première tentative interrompue au téléchargement de l’image système Android 15. À la seconde tentative, l’émulateur s’est déconnecté avant le retour du résultat. À la troisième, l’application n’était pas au premier plan après 45 secondes, avant le contrôle des CGU. La stabilité du démarrage sur émulateur reste à surveiller. |
+| [Assistance](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49897270654) | 1/1, Android API 35 et agent Chromium sur Replay |
+| [Rendus et registre](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49897270961) | 1/1, 6 scénarios d’accès et 19 scénarios métier. 167 références vers les sources principales et 3 vers les démonstrations debug. Les 44 fichiers Kotlin associés sont représentés dans le DEX debug. |
+
+Les [133 PNG de la suite visuelle](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49897270961/artifacts/17045886887) sont conservés cinq jours. Les fichiers ont été comparés octet par octet à ceux de 8cce7b02. Ils sont identiques aux deux passages. Les séquences comportent des images répétées, soit 91 contenus binaires distincts. Ce décompte ne mesure pas la couverture des écrans.
+
+La revue par échantillon a notamment porté sur la connexion, l’inscription, l’accueil compact, les univers sombres, le tiroir, la recherche sur tablette, le rapport de service et le filtre de livraison. Avec les données de test, 42 références comptées et zéro écart sont visibles. Le fond initial absent est omis. Le bouton de reprise reste lisible à 160 % dans le cas testé.
+
+**Limites de la qualification.** Le registre vérifie la présence du code. La comparaison exhaustive de chaque rôle et sous-vue avec le prompt intégral et les neuf vidéos reste ouverte. Les tests de composants sur données simulées ne certifient ni les transactions réelles, ni TalkBack, ni les animations sur appareil physique, clavier et retour prédictif compris. Aucun déploiement commercial, aucune modification de la signature ou de l’envoi DGI.

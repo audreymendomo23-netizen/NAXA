@@ -27,17 +27,22 @@ Le contrôle « NAXA Android visual review » de la PR interne exécute RendersT
 - Visiteur. Achats et Profil présentent l’accès à la connexion sans données personnelles. Vérifier le tiroir, la variante sombre, les formats 320, 412 et 840 dp et le rail.
 - Pour chaque profil authentifié, conserver une preuve datée du compte de qualification anonymisé, de l’organisation, du statut serveur, des contrôles d’accès et des transitions. Ne jamais versionner de jeton, de document de santé ou de localisation personnelle.
 
-## Contrôle des 169 correspondances
+## Contrôle des 170 correspondances
 
 Après la compilation debug ordinaire, depuis la racine du dépôt, lancer
 
 ```sh
+python docs/android-design/catalogue.py /tmp/naxa-register --registry-only
 python docs/android-design/verify_routes.py /tmp/naxa-routes.csv android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Le script compare les fichiers page.tsx avec les chemins du registre, exclut les doublons, vérifie la variante et lit les index des fichiers sources des classes DEX. Les démonstrations restent dans debug. La présence d’une classe ne donne aucune garantie d’accès à sa fonction, de droit métier ou d’équivalence des résultats.
 
 La suite visuelle inclut BusinessRendersTest. Les images fixture-* représentent exclusivement des composants exécutés avec des données de test en mémoire. Pour le panier, le contrôle porte sur les bornes de quantité, le changement de quantité et l’ouverture unique après un clic. Pour le stock, il vérifie la sélection puis la désélection d’une catégorie. Pour la livraison, il vérifie que l’annulation retire la progression. Pour le paiement, il distingue deux présentations. Il ne valide aucun encaissement et ne contacte aucun opérateur.
+
+Le registre contient 170 routes et 22 sous-vues. La référence historique de vérification d’âge renvoie aux CGU. Le rapport de service s’ouvre depuis une notification. Vérifier que la lecture reste explicite et que la reprise d’une consultation ne rejoue aucune action.
+
+Les tests des composants couvrent aussi les filtres, la recherche sans accents, le passage d’une méthode de préparation fiscale à l’autre, la sélection d’une page après filtrage, la correction du code et le bouton de reprise avec le texte agrandi. Comparer le rapport aux données de test. Le compteur à zéro doit rester visible et le montant absent doit être omis.
 
 ## À vérifier en environnement de qualification
 

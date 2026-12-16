@@ -1,3 +1,9 @@
+## 16 décembre 2026 · NAXA+ Android · Parcours patient, équipe et fiscalité
+
+**23 contrôles sur 23 réussis après relances** sur [f09127ea](https://github.com/audreymendomo23-netizen/NAXA/commit/f09127ea04e27de253090b91cb0d60d1f76d5278) dans la [PR 118](https://github.com/audreymendomo23-netizen/NAXA/pull/118). Les six contrôles Android, cinq Alpha, dix qualité, le support et la suite visuelle ont abouti. Le [test de récupération du compte](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49897270589/job/153788468821) a réussi après des incidents de téléchargement, de déconnexion et de premier plan de l’émulateur. Conserver la surveillance du démarrage.
+
+Les parcours intègrent recherche, filtres, reprise après erreur, aide à la saisie, rapport de service et navigation DSF. Le registre couvre 170 routes et 22 sous-vues. Les 25 scénarios de rendu produisent 133 images, avec plusieurs instants des mêmes gestes. Voir les [preuves et limites](android-design/REVUE_IMMERSIVE_20261216.md). La revue exhaustive par rôle, l’accessibilité sur appareil et la conformité intégrale au prompt et aux vidéos restent ouvertes. Aucun déploiement, changement de signature ou envoi fiscal.
+
 ## 16 décembre 2026 · Refonte immersive de NAXA+ Android
 
 [Candidat 19094033](https://github.com/audreymendomo23-netizen/NAXA/commit/1909403309b69e1f98c7a265df08654a0d68268e) sur la [PR de qualification 118](https://github.com/audreymendomo23-netizen/NAXA/pull/118). **23 contrôles automatisés sur 23 réussis après relances. Revue visuelle intégrale ouverte.** Aucun déploiement ni changement de signature ou de télétransmission.
