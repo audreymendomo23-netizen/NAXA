@@ -70,12 +70,15 @@ internal fun AccountStages(position:Int, total:Int) {
 internal fun AccountOtp(code:String,busy:Boolean,failed:Boolean,change:(String)->Unit) {
     val haptic=LocalHapticFeedback.current
     val motion=android.animation.ValueAnimator.areAnimatorsEnabled()
-    val collapse by animateFloatAsState(if (busy && motion) 1f else 0f,tween(320),label="Vérification")
-    val spin=if (busy && motion) {
-        val transition=rememberInfiniteTransition(label="Code")
-        val angle by transition.animateFloat(0f,6.2831855f,infiniteRepeatable(tween(1700,easing=LinearEasing)),label="Rotation")
-        angle
-    } else 0f
+    val verifying = busy && code.length == 6 && motion
+    val collapse by animateFloatAsState(if (verifying) 1f else 0f,tween(280),label="Vérification")
+    val turn = remember { Animatable(0f) }
+    LaunchedEffect(verifying) {
+        if (verifying) turn.animateTo(1f,tween(860,easing=FastOutSlowInEasing))
+        else turn.snapTo(0f)
+    }
+    val spin = turn.value * 2.5f * kotlin.math.PI.toFloat()
+    val radius = (31f - 12f * turn.value).dp
     BasicTextField(value=code,onValueChange={ input ->
         val clean=input.filter { it in '0'..'9' }.take(6)
         if(clean.length!=code.length) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -98,8 +101,8 @@ internal fun AccountOtp(code:String,busy:Boolean,failed:Boolean,change:(String)-
                     },tween(140), label="Saisie")
                     val theta=spin+index*1.0471976f
                     val scale by animateFloatAsState(if(entered)1f else .95f,spring(.8f),label="Chiffre")
-                    Box(Modifier.offset(x=slot*(index-2.5f)*(1f-collapse)+31.dp*cos(theta)*collapse,
-                        y=31.dp*sin(theta)*collapse).width((slot-5.dp).coerceIn(10.dp,56.dp)).height(58.dp)
+                    Box(Modifier.offset(x=slot*(index-2.5f)*(1f-collapse)+radius*cos(theta)*collapse,
+                        y=radius*sin(theta)*collapse).width((slot-5.dp).coerceIn(10.dp,56.dp)).height(58.dp)
                         .graphicsLayer { scaleX=scale*(1f-collapse*.68f); scaleY=scaleX }
                         .background(if(entered) MaterialTheme.colorScheme.primaryContainer else NaxaCard,RoundedCornerShape(16.dp))
                         .border(if(index==code.length)2.dp else 1.dp,edge,RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){

@@ -1,0 +1,40 @@
+name: NAXA Android visual review
+on:
+  push:
+    branches: ["work/naxa-fiscal-drive-closure-20261215"]
+    paths:
+      - "android/app/src/visualTest/**"
+      - ".github/workflows/naxa-android-visual-review.yml"
+permissions:
+  contents: read
+jobs:
+  renders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NAXA_BASE_URL: https://naxa.invalid
+      SUPABASE_URL: https://replay.invalid
+      SUPABASE_ANON_KEY: local-test-only
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "8.11.1"
+      - name: Render guest and login on API 35
+        working-directory: android
+        run: |
+          gradle --no-daemon --max-workers=2 -PNAXA_PARALLEL_ALPHA=true -PNAXA_VISUAL_TESTS=true :app:testDebugUnitTest --tests 'cm.naxa.app.RendersTest'
+      - name: Collect isolated guest captures
+        if: success() || failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: naxa-guest-api35
+          path: android/app/build/reports/naxa/*.png
+          if-no-files-found: error
+          retention-days: 5

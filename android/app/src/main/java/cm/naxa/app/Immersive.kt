@@ -248,28 +248,6 @@ internal fun UniverseBoard(onPharmacy: () -> Unit, onMarket: (Market) -> Unit) {
 }
 
 @Composable
-internal fun VerificationOrbit() {
-    val orbit = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        if (android.animation.ValueAnimator.areAnimatorsEnabled()) orbit.animateTo(450f,tween(840))
-    }
-    val tint = NaxaGreen
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        Canvas(Modifier.size(28.dp).graphicsLayer { rotationZ=orbit.value }) {
-            repeat(6) { i ->
-                val angle = Math.PI*i/3
-                val radius = size.minDimension*(.37f-.12f*orbit.value/450f)
-                drawCircle(tint.copy(alpha=.35f+i*.13f),size.minDimension*.074f,
-                    androidx.compose.ui.geometry.Offset(center.x+radius*kotlin.math.cos(angle).toFloat(),
-                        center.y+radius*kotlin.math.sin(angle).toFloat()))
-            }
-        }
-        Text("Vérification en cours…", style=MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
 internal fun CartRemovalButton(label: String, enabled: Boolean, requestConfirmation: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()

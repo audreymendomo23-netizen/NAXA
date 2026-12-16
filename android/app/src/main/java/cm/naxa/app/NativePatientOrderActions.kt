@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -322,16 +323,6 @@ internal fun NativePatientOrderActions(
         else if (t == null && !trackingError) Text("Aucune mission attribuée ou disponible.")
         if (t != null) {
             val status = t.present("statut")
-            MissionMilestones(status,when (status) {
-                "available" -> "Recherche d’un livreur"
-                "accepted" -> "Livreur attribué"
-                "picked_up" -> "En route"
-                "arrived" -> "Livreur arrivé"
-                "delivered" -> "Livraison confirmée"
-                "failed" -> "Difficulté signalée"
-                "cancelled" -> "Livraison annulée"
-                else -> "État en cours de vérification"
-            })
             val events = t.optJSONArray("events")
             val position = if (events == null) null else (0 until events.length()).mapNotNull { events.optJSONObject(it) }
                 .filter { it.optString("event_type") == "location" && PatientOrderPolicy.validPosition(it.optDouble("latitude"), it.optDouble("longitude")) }
@@ -346,6 +337,20 @@ internal fun NativePatientOrderActions(
                     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng"))) }
                     catch (_: Exception) { error = "Aucune application de cartographie disponible." }
                 }) { Text("Voir la position sur la carte") }
+            }
+            Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.extraLarge,color=NaxaCard) {
+                Column(Modifier.padding(18.dp)) {
+                    MissionMilestones(status,when (status) {
+                        "available" -> "Recherche d’un livreur"
+                        "accepted" -> "Livreur attribué"
+                        "picked_up" -> "En route"
+                        "arrived" -> "Livreur arrivé"
+                        "delivered" -> "Livraison confirmée"
+                        "failed" -> "Difficulté signalée"
+                        "cancelled" -> "Livraison annulée"
+                        else -> "État en cours de vérification"
+                    })
+                }
             }
             if (status in setOf("accepted", "picked_up", "arrived")) {
                 DeliveryConversation(order.id, null, repository::conversation)

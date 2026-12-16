@@ -41,10 +41,9 @@ class RendersTest {
  }
  @Test fun access(){
   compose.waitForIdle()
-  shot("age")
+  compose.onNodeWithText("Me connecter").assertExists()
   compose.mainClock.autoAdvance=false
   sample(6)
-  compose.onNodeWithText("Je confirme avoir 18 ans ou plus").performClick()
   sample(14)
   shot("login")
   compose.mainClock.autoAdvance=true
@@ -57,6 +56,10 @@ class RendersTest {
   compose.mainClock.autoAdvance=true
   compose.waitForIdle()
   shot("guest")
+  compose.onNodeWithText("Nos univers").performScrollTo()
+  compose.onNodeWithText("Pharmacie").performScrollTo()
+  shot("universes")
+  compose.onNodeWithText("Rechercher un médicament").performScrollTo()
   compose.mainClock.autoAdvance=false
   compose.onNodeWithText("Rechercher un médicament").performClick()
   sample(11)
@@ -83,27 +86,25 @@ class RendersTest {
   shot("profile")
  }
  @Test fun signup(){
-  compose.onNodeWithText("Je confirme avoir 18 ans ou plus").performClick()
   compose.onNodeWithText("Créer mon compte").performScrollTo().performClick()
   shot("signup")
  }
  @Test fun reset(){
-  compose.onNodeWithText("Je confirme avoir 18 ans ou plus").performClick()
   compose.onNodeWithText("Mot de passe oublié").performClick()
   shot("reset")
  }
  @Test fun dark(){
-  compose.onNodeWithText("Je confirme avoir 18 ans ou plus").performClick()
   compose.onNodeWithContentDescription("Apparence").performClick()
   compose.onNodeWithText("Sombre").performClick()
   compose.onNodeWithText("Fermer").performClick()
   shot("dark-login")
   compose.onNodeWithText("Continuer en visiteur").performScrollTo().performClick()
   shot("dark-guest")
+  compose.onNodeWithText("Pharmacie").performScrollTo()
+  shot("dark-universes")
  }
  @Test @Config(sdk=[35],qualifiers="fr-rCM-w840dp-h700dp-normal-land-xhdpi")
  fun tablet(){
-   compose.onNodeWithText("Je confirme avoir 18 ans ou plus").performScrollTo().performClick()
    compose.onNodeWithText("Continuer en visiteur").performScrollTo().performClick()
    compose.onNodeWithText("Recherche").assertIsDisplayed().performClick()
    compose.onNodeWithText("Trouver un médicament").assertIsDisplayed()
@@ -111,7 +112,6 @@ class RendersTest {
  }
  @Test @Config(sdk=[35],qualifiers="fr-rCM-w320dp-h610dp-normal-port-xhdpi")
  fun compact(){
-   compose.onNodeWithText("Je confirme avoir 18 ans ou plus").performScrollTo().performClick()
    shot("compact-login")
    compose.onNodeWithText("Continuer en visiteur").performScrollTo().performClick()
    shot("compact-guest")
