@@ -79,6 +79,7 @@ class RendersTest {
   compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
   compose.onNodeWithText("Votre pharmacie").assertExists()
   compose.onNodeWithContentDescription("Ouvrir le menu").performClick()
+  compose.onAllNodes(hasText("Centre d’aide") and hasAnyAncestor(hasTestTag("workspace_drawer"))).assertCountEquals(1)
   shot("drawer")
   compose.onNodeWithText("Profil").performClick()
   compose.onNodeWithText("Mon profil").assertExists()

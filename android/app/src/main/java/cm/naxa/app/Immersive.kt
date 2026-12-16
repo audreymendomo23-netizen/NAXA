@@ -184,21 +184,33 @@ internal object NaxaPalette {
 private fun EntryWave(modifier: Modifier, base: Color) {
     val wave = remember { Animatable(if (android.animation.ValueAnimator.areAnimatorsEnabled()) 0f else 1f) }
     LaunchedEffect(Unit) { if (wave.value < 1f) wave.animateTo(1f, tween(620)) }
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val t = wave.value
-        fun crest(offset: Float, color: Color) {
-            drawPath(Path().apply {
-                moveTo(0f, h)
-                lineTo(0f, h * (.68f - offset))
-                cubicTo(.35f*w, h*(1.25f-t-offset), .68f*w, h*(t-.3f-offset), w, h*(.38f-offset))
-                lineTo(w,h)
+    // Rasterize the curve once per palette. Only the texture moves during entry.
+    val crest = remember(base) {
+        val bitmap = android.graphics.Bitmap.createBitmap(1536, 160, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        fun layer(y: Float, color: Color) {
+            paint.color = color.toArgb()
+            val path = android.graphics.Path().apply {
+                moveTo(0f,160f)
+                lineTo(0f,y)
+                cubicTo(320f,y-96f,540f,y+90f,848f,y)
+                cubicTo(1120f,y-80f,1340f,y+54f,1536f,y-16f)
+                lineTo(1536f,160f)
                 close()
-            }, color)
+            }
+            canvas.drawPath(path,paint)
         }
-        crest(.1f, NaxaPalette.leaf)
-        crest(0f, base)
+        layer(76f,NaxaPalette.leaf)
+        layer(86f,base)
+        bitmap.asImageBitmap()
+    }
+    Canvas(modifier) {
+        val width = size.width.toInt().coerceAtLeast(1)
+        val height = size.height.toInt().coerceAtLeast(1)
+        drawImage(crest,srcOffset=androidx.compose.ui.unit.IntOffset((wave.value*512).toInt(),0),
+            srcSize=androidx.compose.ui.unit.IntSize(1024,160),
+            dstSize=androidx.compose.ui.unit.IntSize(width,height))
     }
 }
 

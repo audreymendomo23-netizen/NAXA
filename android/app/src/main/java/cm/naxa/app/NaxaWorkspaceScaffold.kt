@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -81,7 +82,7 @@ internal fun NaxaWorkspaceScaffold(
         // Leave the system edge free for predictive back.
         gesturesEnabled = drawer.isOpen,
         drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = NaxaBackground) {
+            ModalDrawerSheet(modifier=Modifier.testTag("workspace_drawer"),drawerContainerColor = NaxaBackground) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (title == "NAXA+") NaxaBrandWordmark() else Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -113,12 +114,14 @@ internal fun NaxaWorkspaceScaffold(
                             onClick = { select(index); scope.launch { drawer.close() } }
                         )
                     }
-                    if(matches("Centre d’aide")) NavigationDrawerItem(label = { Text("Centre d’aide") },
+                    if(matches("Centre d’aide") && actions.none { it.label=="Centre d’aide" } &&
+                        secondary.none { it.label=="Centre d’aide" }) NavigationDrawerItem(label = { Text("Centre d’aide") },
                         icon = { Icon(Icons.Rounded.HelpOutline, null) }, selected = false,
                         onClick = { scope.launch { drawer.close(); help = true } })
                     actions.filter {matches(it.label)}.forEach { action ->
                         NavigationDrawerItem(
                             label = { Text(action.label) },
+                            icon = if(action.label=="Centre d’aide") { { Icon(Icons.Rounded.HelpOutline,null) } } else null,
                             selected = false,
                             onClick = { scope.launch { drawer.close(); action.onClick() } }
                         )

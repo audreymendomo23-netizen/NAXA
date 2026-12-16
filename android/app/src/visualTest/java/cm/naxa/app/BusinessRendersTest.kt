@@ -146,7 +146,8 @@ class BusinessRendersTest {
         capture("read")
     }
 
-    @Test fun administrativeIndicators() {
+    @Test @Config(sdk=[35],qualifiers="fr-rCM-w412dp-h892dp-normal-long-port-420dpi")
+    fun administrativeIndicators() {
         render {
             FinanceTotals("Pharmacies hors démonstration","28","12 quartiers déclarés")
             NetworkAlerts("—","3")
@@ -175,5 +176,22 @@ class BusinessRendersTest {
         capture("register")
         ui.onNodeWithText("Ticket 27").performClick()
         ui.runOnIdle { assertTrue(opened) }
+    }
+
+    @Test fun verificationReturnsToEditing() {
+        var busy by mutableStateOf(false)
+        var failed by mutableStateOf(false)
+        render { AccountOtp("123456",busy,failed) {} }
+        capture("code-entry")
+        ui.mainClock.autoAdvance=false
+        ui.runOnIdle { busy=true }
+        repeat(5) {
+            ui.mainClock.advanceTimeBy(180)
+            capture("code-motion-$it")
+        }
+        ui.mainClock.autoAdvance=true
+        ui.runOnIdle { busy=false; failed=true }
+        ui.onNodeWithContentDescription("Code de vérification").assertIsEnabled()
+        capture("code-correction")
     }
 }
