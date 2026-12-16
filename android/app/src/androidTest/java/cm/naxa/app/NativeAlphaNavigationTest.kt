@@ -189,14 +189,27 @@ class NativeAlphaNavigationTest {
                     "Écran attendu introuvable pour $label"
                 }
             }
-            freshUi { reach("Continuer en visiteur").click() }
+            // A partially exposed button at the bottom of the login form can still
+            // match By.text. Settle the scroll and resolve it again before one tap.
+            freshUi {
+                val label="Continuer en visiteur"
+                val guest=reach(label)
+                if (guest.visibleBounds.bottom >= device.displayHeight * 9 / 10) {
+                    scrollLogin(device,true)
+                }
+                device.waitForIdle()
+                dismissUpdateIfPresent(device)
+                val button=reach(label)
+                require(button.isEnabled) { "Accès visiteur désactivé" }
+                button.click()
+            }
             val deadline=android.os.SystemClock.elapsedRealtime()+45000
             var home=false
             while(android.os.SystemClock.elapsedRealtime()<deadline && !home){
                 dismissUpdateIfPresent(device)
                 home=device.wait(Until.hasObject(By.textContains("Rechercher un médicament")),1000)
             }
-            require(home) { "Accueil visiteur absent après transition" }
+            require(home) { "Accueil visiteur absent après transition "+loginState(device) }
             require(context.getSharedPreferences("naxa_terms_continuation",0).getString("version",null)==NATIVE_TERMS_VERSION)
             fun openUniverse(label:String){
                 freshUi { requireNotNull(device.wait(Until.findObject(By.desc("Ouvrir le menu")),10000)).click() }

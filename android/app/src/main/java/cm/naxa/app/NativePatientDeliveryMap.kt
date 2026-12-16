@@ -161,7 +161,7 @@ internal fun NativePatientDeliveryMap(lat: Double, lng: Double, orderId: String)
             }
             // Resize only on demand. Animated tile viewport changes would restart the network load on each frame.
             val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-            val mapHeight = (screenHeight * (if (expanded) .66f else .37f)).coerceIn(196f,620f).dp
+            val mapHeight = if (expanded) (screenHeight * .66f).coerceIn(360f,620f).dp else 300.dp
             Box(Modifier.fillMaxWidth().height(mapHeight).clip(MaterialTheme.shapes.large)) {
             Canvas(Modifier.fillMaxSize().clipToBounds().onSizeChanged { viewport = it }
                 .semantics { contentDescription = description }) {
