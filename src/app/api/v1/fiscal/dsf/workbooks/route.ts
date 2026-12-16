@@ -80,7 +80,7 @@ async function handle(request:Request){
   if(!Number.isSafeInteger(body?.revision)||body.revision<0||body.revision>=2147483647||q.get("confirm")!=="true")throw new DsfError("DSF_ANNEX_INVALID",422);
   const decisions=validateAnnexes(t,body.decisions,sealed);
   if(sealed){
-   if(item.metadata?.statementChecks?.mismatch!==0||item.metadata?.reconciliation?.mismatch!==0||item.metadata?.compared!==true||item.metadata?.formulaDifferences!==0)throw new DsfError("DSF_WORKBOOK_REVIEW_REQUIRED",422);
+   if(item.metadata?.arithmetic?.mismatch!==0||item.metadata?.statementChecks?.mismatch!==0||item.metadata?.reconciliation?.mismatch!==0||item.metadata?.compared!==true||item.metadata?.formulaDifferences!==0)throw new DsfError("DSF_WORKBOOK_REVIEW_REQUIRED",422);
   await guard(true);if(q.get("confirm")!=="true"||item.metadata?.structureChecked!==true||item.metadata?.cachedErrors!==0)throw new DsfError("DSF_WORKBOOK_REVIEW_REQUIRED",422);
   const file=await storage.download(item.object_path);if(file.error||!file.data||await workbookDigest(new Uint8Array(await file.data.arrayBuffer()))!==item.sha256)throw new DsfError("DSF_WORKBOOK_INTEGRITY",409);
   }

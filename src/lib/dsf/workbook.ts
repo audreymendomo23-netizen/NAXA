@@ -96,7 +96,7 @@ export async function inspectWorkbook(bytes:Uint8Array,t:WorkbookTemplate,origin
  // Structural screening is not recalculation, malware certification or DGI acceptance.
  if(baseline&&!sheets.some(s=>s.changes>0))throw fail("DSF_WORKBOOK_UNFILLED");
  const reconciliation=baseline?reconcileLinks(baseline,book,t):null;
- return {statementChecks:baseline?checkStatements(book,t):null,reconciliation,sheets,compared:!!baseline,formulaDifferences:sheets.reduce((n,s)=>n+s.formulaDifferences,0),sha256,bytes:bytes.length,sheetCount:book.SheetNames.length,formulas,cachedErrors,errors,formulaCountDiffers:formulas!==t.originalFormulas,entryCount:zip.entryCount,structureChecked:true,official:false,submitted:false};
+ return {arithmetic:baseline?auditArithmetic(baseline,book):null,statementChecks:baseline?checkStatements(book,t):null,reconciliation,sheets,compared:!!baseline,formulaDifferences:sheets.reduce((n,s)=>n+s.formulaDifferences,0),sha256,bytes:bytes.length,sheetCount:book.SheetNames.length,formulas,cachedErrors,errors,formulaCountDiffers:formulas!==t.originalFormulas,entryCount:zip.entryCount,structureChecked:true,official:false,submitted:false};
 }
 
 export function annexSheets(t:WorkbookTemplate){
@@ -165,4 +165,115 @@ export function checkStatements(book:XLSX.WorkBook,t:WorkbookTemplate){
   return {kind,period,from:balance+"!"+left,to:other+"!"+right,state};
  });
  return {rows,mismatch:rows.filter(r=>r.state==="mismatch").length,missing:rows.filter(r=>r.state==="unverified").length};
+}
+
+
+type IntInputs=Record<string,bigint>;
+// Exact exceptions in the two registered templates, including their original
+// repeated conditions. No use of eval and no implied correction to the model.
+const specialCalculations=new Map<string,(v:IntInputs)=>bigint|null>([
+ ["+IF(L25+L10-L11<=0,0,L25+L10-L11)",v=>positive(v.L25+v.L10-v.L11)],
+ ["+IF(L27=0,L11-L25,0)",v=>v.L27===BigInt(0)?v.L11-v.L25:BigInt(0)],
+ ["+IF(L27-L39<0,0,L27-L39)",v=>positive(v.L27-v.L39)],
+ ["IF(L41=0,L39+L28-L27,IF(L41=0,L39+L28,0))",v=>v.L41===BigInt(0)?v.L39+v.L28-v.L27:BigInt(0)],
+ ["+IF(L41=0,L39+L28-L27,IF(L41=0,L39+L28,0))",v=>v.L41===BigInt(0)?v.L39+v.L28-v.L27:BigInt(0)],
+ ["+IF(L10>0,L10+L25,IF(L25-ABS(L11)>0,L25-ABS(L11),0))",v=>v.L10>BigInt(0)?v.L10+v.L25:positive(v.L25-absolute(v.L11))],
+ ['+IF((L11-L25)<0,"",L11-L25)',v=>v.L11<v.L25?null:v.L11-v.L25],
+ ["+(N29+N30)-(N31+N32)",v=>v.N29+v.N30-v.N31-v.N32],
+ ["+(M29-M30)-(M31-M32)",v=>v.M29-v.M30-v.M31+v.M32]
+]);
+function absolute(v:bigint){return v<BigInt(0)?-v:v}
+function positive(v:bigint){return v<BigInt(0)?BigInt(0):v}
+
+// Only parse the pinned original. Compare exact integer caches independently
+// of Excel. Never execute imported expressions or silently zero blank inputs.
+export function auditArithmetic(template:XLSX.WorkBook,book:XLSX.WorkBook){
+ let matched=0,mismatch=0,missing=0,unsupported=0;
+ const issues:string[]=[],pending:string[]=[];
+ for(const sheet of template.SheetNames){
+  const current=book.Sheets[sheet];
+  const integer=(address:string)=>{
+   const cell=current?.[address];
+   return cell?.t==="n"&&typeof cell.v==="number"&&Number.isSafeInteger(cell.v)?BigInt(cell.v):null;
+  };
+  for(const [address,cell] of Object.entries(template.Sheets[sheet])){
+   if(address.startsWith("!")||typeof cell?.f!=="string")continue;
+   const expression=cell.f.replace(/\$/g,"").toUpperCase();
+   let result=BigInt(0),complete=true;
+   const sum=/^\+?SUM\(([A-Z]{1,3}[1-9]\d{0,6}):([A-Z]{1,3}[1-9]\d{0,6})\)$/.exec(expression);
+   const product=/^\+?([A-Z]+\d+)\*([A-Z]+\d+)$/.exec(expression);
+   const percent=/^IF\(([A-Z]+\d+)="","-",IF\(\1=0,"-",IF\(\1="-","-",100\*\(\(([A-Z]+\d+)(?:\+([A-Z]+\d+))?-([A-Z]+\d+)\)\/\1\)\)\)\)$/.exec(expression);
+   const plain=/^\+\(([A-Z]+\d+)-([A-Z]+\d+)\)\/([A-Z]+\d+)$/.exec(expression);
+   const ratio=plain?["",plain[3],plain[1],"",plain[2]]:percent??/^\+IF\(([A-Z]+\d+)=0,"",\(([A-Z]+\d+)(?:\+([A-Z]+\d+))?-([A-Z]+\d+)\)\/\1\)$/.exec(expression);
+   const reference=/^\+?(?:'([^']+)'|([a-z0-9_]+))!\$?([A-Z]{1,3})\$?([1-9][0-9]{0,6})$/i.exec(cell.f);
+   const special=specialCalculations.get(expression);
+   const abs=/^\+([A-Z]+\d+)-ABS\(([A-Z]+\d+)\)-ABS\(([A-Z]+\d+)\)$/.exec(expression);
+   if(special){
+    const inputs:IntInputs={};
+    for(const key of expression.match(/[A-Z]+\d+/g)??[]){
+     const value=integer(key);
+     if(value===null){complete=false;break}
+     inputs[key]=value;
+    }
+    if(complete){
+     const value=special(inputs);
+     if(value===null)complete=false;
+     else result=value;
+    }
+   }else if(abs){
+    const a=integer(abs[1]),b=integer(abs[2]),c=integer(abs[3]);
+    if(a===null||b===null||c===null)complete=false;
+    else result=a-absolute(b)-absolute(c);
+   }else if(/^(?:[+-]'[^']+'![A-Z]+\d+){2,}$/.test(cell.f)){
+    for(const part of cell.f.matchAll(/([+-])'([^']+)'!([A-Z]+\d+)/g)){
+     const target=book.Sheets[part[2]]?.[part[3]];
+     if(target?.t!=="n"||typeof target.v!=="number"||!Number.isSafeInteger(target.v)){complete=false;break}
+     result+=BigInt(target.v)*(part[1]==="-"?BigInt(-1):BigInt(1));
+    }
+   }else if(reference){
+    const target=book.Sheets[reference[1]||reference[2]]?.[reference[3].toUpperCase()+reference[4]];
+    if(target?.t!=="n"||typeof target.v!=="number"||!Number.isSafeInteger(target.v))complete=false;
+    else result=BigInt(target.v);
+   }else if(ratio){
+    const denominator=integer(ratio[1]),first=integer(ratio[2]),extra=ratio[3]?integer(ratio[3]):BigInt(0),last=integer(ratio[4]);
+    const actual=current?.[address];
+    if(actual?.f!==cell.f||denominator===null||denominator===BigInt(0)||first===null||extra===null||last===null||actual.t!=="n"||typeof actual.v!=="number"||!Number.isFinite(actual.v)){
+     missing++;
+     if(pending.length<8)pending.push(sheet+"!"+address);
+    }else{
+     const expected=Number(first+extra-last)/Number(denominator)*(percent?100:1);
+     if(Math.abs(expected-actual.v)<=1e-12*Math.max(1,Math.abs(expected)))matched++;
+     else{mismatch++;if(issues.length<8)issues.push(sheet+"!"+address)}
+    }
+    continue;
+   }else if(product){
+    const a=integer(product[1]),b=integer(product[2]);
+    if(a===null||b===null)complete=false;
+    else result=a*b;
+   }else if(sum){
+    const start=XLSX.utils.decode_cell(sum[1]),end=XLSX.utils.decode_cell(sum[2]);
+    if(end.r<start.r||end.c<start.c||(end.r-start.r+1)*(end.c-start.c+1)>4096){unsupported++;continue}
+    range:for(let r=start.r;r<=end.r;r++)for(let c=start.c;c<=end.c;c++){
+     const value=integer(XLSX.utils.encode_cell({r,c}));
+     if(value===null){complete=false;break range}
+     result+=value;
+    }
+   }else if(/^[+-]?[A-Z]{1,3}[1-9]\d{0,6}(?:[+-][A-Z]{1,3}[1-9]\d{0,6})*$/.test(expression)){
+    for(const term of expression.matchAll(/([+-]?)([A-Z]{1,3}\d+)/g)){
+     const value=integer(term[2]);
+     if(value===null){complete=false;break}
+     result+=(term[1]==="-"?-value:value);
+    }
+   }else{unsupported++;continue}
+   const cached=integer(address);
+   if(current?.[address]?.f!==cell.f||cached===null||!complete){
+    missing++;
+    if(pending.length<8)pending.push(sheet+"!"+address);
+   }else if(cached!==result){
+    mismatch++;
+    if(issues.length<8)issues.push(sheet+"!"+address);
+   }else matched++;
+  }
+ }
+ return {matched,mismatch,missing,unsupported,issues,pending};
 }

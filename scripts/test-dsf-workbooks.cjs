@@ -67,6 +67,9 @@ test("DSF packaged originals are exact and expose only checked direct financial 
   await verifyOriginal(bytes,t);
   const book=XLSX.read(bytes,{type:"array",cellFormula:true,cellHTML:false,cellText:false});
   assert.deepEqual(book.SheetNames,t.sheets);
+  const audit=load("src/lib/dsf/workbook.ts").auditArithmetic(book,book);
+  assert.equal(audit.unsupported,0);
+  assert.equal(audit.matched+audit.missing+audit.mismatch,t.originalFormulas);
   const check=reconcileLinks(book,book,t);
   if(t.id==="normal")assert(check.matched+check.mismatch+check.missing>10);
   assert(!JSON.stringify(check).includes("value"));
@@ -126,4 +129,57 @@ test("DSF manual checks retain discrepancies on drafts, recalculate and block se
    assert.throws(()=>validateAnnexes(t,rows,false));
   }
  }
+});
+
+test("DSF arithmetic checks pinned sums and signed terms without evaluating imports",()=>{
+ const {auditArithmetic}=load("src/lib/dsf/workbook.ts");
+ const book={SheetNames:["T"],Sheets:{T:{
+  A1:{t:"n",v:8},B1:{t:"n",v:-2},A2:{t:"n",v:0},B2:{t:"n",v:4},
+  C1:{t:"n",v:10,f:"+SUM($A$1:B2)"},C2:{t:"n",v:14,f:"A1-B1+B2"},
+  C3:{t:"n",v:1,f:"IF(A1,1,0)"},C4:{t:"n",v:-10,f:"-A1+B1"}
+ }}};
+ const original=structuredClone(book);
+ const check=()=>auditArithmetic(original,book);
+ assert.deepEqual(check(),{matched:3,mismatch:0,missing:0,unsupported:1,issues:[],pending:[]});
+ book.Sheets.T.C1.v=11;
+ assert.deepEqual(check().issues,["T!C1"]);
+ delete book.Sheets.T.A2;
+ assert.deepEqual(check().pending,["T!C1"]);
+ book.Sheets.T.C2.f="A1+B1";
+ assert.equal(check().missing,2);
+ book.Sheets.T.B1.v=0.5;
+ assert.equal(check().missing,3);
+});
+
+test("DSF checks products and conditional variation without guessing missing denominators",()=>{
+ const {auditArithmetic}=load("src/lib/dsf/workbook.ts");
+ const book={SheetNames:["T"],Sheets:{T:{
+  A1:{t:"n",v:6},B1:{t:"n",v:2},A2:{t:"n",v:1},
+  C1:{t:"n",v:12,f:"+A1*B1"},
+  C2:{t:"n",v:200,f:'IF(B1="","-",IF(B1=0,"-",IF(B1="-","-",100*((A1-B1)/B1))))'},
+  C3:{t:"n",v:2.5,f:'+IF(B1=0,"",(A1+A2-B1)/B1)'}
+ }}};
+ const original=structuredClone(book);
+ const check=()=>auditArithmetic(original,book);
+ assert.equal(check().matched,3);
+ book.Sheets.T.C2.v=2;
+ assert.deepEqual(check().issues,["T!C2"]);
+ book.Sheets.T.B1.v=0;
+ assert.equal(check().missing,2);
+ assert.equal(check().mismatch,1);
+});
+
+test("DSF special cases preserve sheet names, absolute values and signed groups",()=>{
+ const {auditArithmetic}=load("src/lib/dsf/workbook.ts");
+ const n=v=>({t:"n",v});
+ const book={SheetNames:["T","Note "],Sheets:{"Note ":{A1:n(11),A2:n(9)},T:{
+  M29:n(10),M30:n(6),M31:n(5),M32:n(2),L11:n(-8),L10:n(-2),L25:n(20),
+  A1:{...n(1),f:"+(M29-M30)-(M31-M32)"},A2:{...n(2),f:"+'Note '!A1-'Note '!A2"},
+  A3:{...n(12),f:"+IF(L10>0,L10+L25,IF(L25-ABS(L11)>0,L25-ABS(L11),0))"},
+  A4:{...n(10),f:"+L25-ABS(L10)-ABS(L11)"},A5:{...n(1),f:"+A1"}
+ }}};
+ const original=structuredClone(book);
+ assert.equal(auditArithmetic(original,book).matched,5);
+ book.Sheets.T.L11.v=-9;
+ assert.deepEqual(auditArithmetic(original,book).issues,["T!A3","T!A4"]);
 });

@@ -161,6 +161,34 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean, online
                 })
             }
             TextButton(onClick={pending=Triple("download",t,id);save.launch(filename(t))},enabled=!busy&&pending==null){Text("Récupérer le fichier importé")}
+            val arithmetic=meta.optJSONObject("arithmetic")
+            if(arithmetic==null){
+                Text("Ancien import · réimportez le classeur pour contrôler les calculs avant validation.")
+            }else{
+                val calcErrors=arithmetic.getInt("mismatch")
+                val missing=arithmetic.getInt("missing")
+                val other=arithmetic.getInt("unsupported")
+                var details by remember(id){mutableStateOf(false)}
+                Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(
+                    containerColor=if(calcErrors>0)MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant)){
+                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                        Text("Calculs du classeur",style=MaterialTheme.typography.titleSmall)
+                        Text(arithmetic.getInt("matched").toString()+" calculs vérifiés · $calcErrors écarts bloquants")
+                        Text("$missing calculs incomplets · $other autres formules à vérifier dans Excel",style=MaterialTheme.typography.bodySmall)
+                        if(calcErrors+missing>0){
+                            TextButton(onClick={details=!details}){Text(if(details)"Masquer les cellules" else "Voir les premières cellules")}
+                            if(details){
+                                listOf("issues" to "Écart","pending" to "À vérifier").forEach{(field,label)->
+                                    val cells=arithmetic.optJSONArray(field)
+                                    if(cells!=null)for(iCell in 0 until cells.length()){
+                                        Text(label+" · "+cells.getString(iCell),style=MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             val statements=meta.optJSONObject("statementChecks")
             statements?.optJSONArray("rows")?.let{checks->
                 Text("Cohérence des états",style=MaterialTheme.typography.titleMedium)
@@ -305,6 +333,24 @@ private fun NaxaAnnexReview(
         val count=names.count{valid(it)}
         val editable=available&&writable&&!sealedReview
         Text("Annexes justifiées : $count / "+names.size+" · Révision "+revision)
+        LinearProgressIndicator(progress={count.toFloat()/names.size},modifier=Modifier.fillMaxWidth())
+        var findSheet by remember(id){mutableStateOf("")}
+        OutlinedTextField(value=findSheet,onValueChange={findSheet=it.take(60)},singleLine=true,
+            label={Text("Rechercher une annexe")},modifier=Modifier.fillMaxWidth())
+        if(findSheet.isNotBlank()){
+            val matches=names.indices.filter{names[it].contains(findSheet.trim(),ignoreCase=true)}
+            if(matches.isEmpty())Text("Aucune annexe trouvée")
+            if(matches.size>5)Text("Affinez la recherche · "+matches.size+" résultats")
+            matches.sortedBy{!names[it].trim().equals(findSheet.trim(),ignoreCase=true)}.take(5).forEach{pos->
+                TextButton(onClick={index=pos;findSheet=""},enabled=available){
+                    Text(names[pos].trim()+when{
+                        started(names[pos])&&delta(names[pos])!=0L->" · Écart à traiter"
+                        valid(names[pos])->" · Justifiée"
+                        else->" · À compléter"
+                    })
+                }
+            }
+        }
         Text((index+1).toString()+" · "+name.trim(),style=MaterialTheme.typography.titleMedium)
         Text("Cellules hors formules modifiées : "+stat.getInt("changes")+" · Écarts de formules : "+stat.getInt("formulaDifferences")+" · Erreurs : "+stat.getInt("errors"))
         Text("Une feuille inchangée ne prouve ni un solde nul ni une dispense.")
@@ -343,7 +389,7 @@ private fun NaxaAnnexReview(
             val partial=names.any{(decisions.containsKey(it)||!evidence[it].isNullOrBlank())&&!valid(it)}
             if(partial)Text("Pour enregistrer, complétez le choix et sa justification (3 caractères minimum) sur chaque feuille commencée.")
             OutlinedButton(onClick={execute("save_annexes")},enabled=editable&&dirty&&!partial){Text("Enregistrer le brouillon")}
-            val clean=meta.optJSONObject("statementChecks")?.optInt("mismatch",-1)==0&&meta.optJSONObject("reconciliation")?.optInt("mismatch",-1)==0&&meta.optInt("cachedErrors",-1)==0&&meta.optInt("formulaDifferences",-1)==0
+            val clean=meta.optJSONObject("arithmetic")?.optInt("mismatch",-1)==0&&meta.optJSONObject("statementChecks")?.optInt("mismatch",-1)==0&&meta.optJSONObject("reconciliation")?.optInt("mismatch",-1)==0&&meta.optInt("cachedErrors",-1)==0&&meta.optInt("formulaDifferences",-1)==0
             if(!clean)Text("Corrigez les erreurs, les écarts de rapprochement ou les formules et importez une nouvelle version.")
             Button(onClick={confirm=true},enabled=editable&&clean&&gap<0&&count==names.size){Text("Valider la relecture locale")}
         }
