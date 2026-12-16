@@ -222,7 +222,9 @@ Le tableau de bord Authentication → Sessions confirme la détection et la rév
 
 [Contrôle isolé du 16 décembre, 06 h 49 UTC](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/49403733985/job/153220292219) · 15/15 tests de contrat réussis. Pendant la campagne, une lecture agrégée limitée au compte synthétique a montré deux sessions, quatre enregistrements de renouvellement et aucun compteur de session renseigné. La session indépendante et la déconnexion globale passent. Après nettoyage, zéro compte de test IAM restant.
 
-**Demande au support Supabase préparée, non envoyée**
+**Demande envoyée au support Supabase le 16/12/2026**
+
+Le tableau de bord a confirmé l’enregistrement du ticket pour naxa-ci-replay-2. Aucun numéro affiché. Objet « Auth: session remains refreshable after reuse detection on isolated CI project ». Service Authentication, priorité basse, sans pièce jointe, secret ni donnée client. Réponse en attente. B00 reste rouge. Résumé de la demande envoyée en anglais ci-dessous.
 
 Sur naxa-ci-replay-2, le 16 décembre 2026 entre 06:49:36 et 06:49:56 UTC, le contrôle de révocation sur une identité synthétique isolée a constaté le refus de l’ancien jeton (HTTP 400, refresh_token_already_used) mais le renouvellement de la même session a ensuite réussi (HTTP 200) avant nettoyage. Les deux exceptions décrites dans la [documentation des sessions](https://supabase.com/docs/guides/auth/sessions) ne semblent pas s’appliquer. Pouvez-vous vérifier la configuration effective du service Auth, sa version et la persistance de la révocation pour cette période, puis indiquer la correction prise en charge ?
 
