@@ -59,3 +59,31 @@ test("DSF compares formula text and address even at equal counts and ignores rec
  assert.equal(changed.formulaCountDiffers,false);assert.equal(changed.formulaDifferences,28);
  await assert.rejects(inspectWorkbook(fixture("1+1",10,3),t,original),{message:"DSF_WORKBOOK_UNFILLED"});
 });
+
+test("DSF packaged originals are exact and expose only checked direct financial links",async()=>{
+ const {reconcileLinks}=load("src/lib/dsf/workbook.ts");
+ for(const t of Object.values(workbookTemplates)){
+  const bytes=new Uint8Array(fs.readFileSync("android/app/src/main/assets/dsf/"+t.filename));
+  await verifyOriginal(bytes,t);
+  const book=XLSX.read(bytes,{type:"array",cellFormula:true,cellHTML:false,cellText:false});
+  assert.deepEqual(book.SheetNames,t.sheets);
+  const check=reconcileLinks(book,book,t);
+  if(t.id==="normal")assert(check.matched+check.mismatch+check.missing>10);
+  assert(!JSON.stringify(check).includes("value"));
+ }
+});
+test("DSF direct link reconciliation separates explicit zero, blank, edited formula and stale cache",()=>{
+ const {reconcileLinks}=load("src/lib/dsf/workbook.ts"),t=workbookTemplates.normal;
+ const sheets=Object.fromEntries(t.sheets.map(n=>[n,{}]));
+ const a={t:"n",v:0,f:"+\u0027NOTE 13 \u0027!$E$22"};
+ sheets["BILAN PAYSAGE"].K12=a;
+ const original={Sheets:sheets},copy=structuredClone(original);
+ const run=()=>reconcileLinks(original,copy,t);
+ assert.equal(run().missing,1);
+ copy.Sheets["NOTE 13 "].E22={t:"n",v:0};
+ assert.equal(run().matched,1);
+ copy.Sheets["NOTE 13 "].E22.v=500;
+ assert.equal(run().mismatch,1);
+ copy.Sheets["BILAN PAYSAGE"].K12.f="1+1";
+ assert.equal(run().missing,1);
+});

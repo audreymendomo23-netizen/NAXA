@@ -40,7 +40,7 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
         require(live.userId == ops.profile.userId && live.effectiveRole == ops.profile.effectiveRole && live.activePharmacyId == pharmacy && live.effectiveRole in setOf("promoteur", "comptable"))
         val token = ops.auth.currentAccessToken()
         val url = BuildConfig.NAXA_BASE_URL.trimEnd('/').toHttpUrl().newBuilder().addPathSegments("api/v1/fiscal/dsf").addQueryParameter("pharmacy", pharmacy).build()
-        require(body?.optString("action") != "configure" || url.isHttps)
+        require(url.isHttps)
         val data = withContext(Dispatchers.IO) {
             val req = Request.Builder().url(url).header("Authorization", "Bearer " + token).header("Cache-Control", "no-store")
             if (body != null) req.post(body.toString().toRequestBody("application/json".toMediaType()))
@@ -93,7 +93,20 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
     if (message.isNotBlank()) Text(message)
     val state = status
     if (state != null) {
-        Text(if (state.optBoolean("configured")) "Identifiants API enregistrés" else "API non configurée")
+        var details by remember{mutableStateOf(false)}
+        OutlinedCard(Modifier.fillMaxWidth()){
+            Column(Modifier.padding(12.dp)){
+                Text("Télétransmission DGI",style=MaterialTheme.typography.titleMedium)
+                Text("Dépôt officiel indisponible · préparation locale uniquement")
+                TextButton(onClick={details=!details}){Text(if(details)"Masquer les contrôles" else "Voir les prérequis")}
+                if(details){
+                    Text(if(state.optBoolean("vaultReady"))"Clé du coffre configurée" else "Clé du coffre à configurer")
+                    Text(if(state.optBoolean("configured"))"Identifiants API enregistrés" else "Identifiants API à enregistrer")
+                    Text(if(state.optBoolean("liveReadEnabled"))"Lecture distante activée, connexion à vérifier" else "Lecture distante désactivée")
+                    Text("À confirmer avant envoi : contrat de soumission, exercice accepté et accusé de réception. Seul le comptable habilité pourra valider le dépôt.")
+                }
+            }
+        }
         if (state.optBoolean("canConfigure")) {
             OutlinedTextField(username, { username = it }, label = { Text("Identifiant API DGI") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(password, { password = it }, label = { Text("Mot de passe API dédié") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())

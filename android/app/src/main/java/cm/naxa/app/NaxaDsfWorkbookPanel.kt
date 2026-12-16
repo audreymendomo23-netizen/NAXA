@@ -68,9 +68,24 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
         require(after.userId==live.userId&&after.effectiveRole==live.effectiveRole&&after.activePharmacyId==pharmacy)
         return data
     }
+    suspend fun original(t:String):ByteArray=withContext(Dispatchers.IO){
+        val expected=when(t){
+            "normal"->"62ab79a85e4e8fc0681c0be3a3b20dbb31304e8eeb28dd2b6e2eae43a26e220a"
+            "smt"->"ae9715e11e629ba3212f3a9215a8875d51d64488f4457bd7e06a44e085ba8204"
+            else->error("DSF_TEMPLATE_INVALID")
+        }
+        val bytes=context.assets.open("dsf/"+filename(t)).use{it.readBytes()}
+        val actual=java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
+        require(expected==actual){"DSF_TEMPLATE_HASH_MISMATCH"}
+        bytes
+    }
+    suspend fun install(t:String){
+        val result=JSONObject(request("install_template",t,bytes=original(t),post=true).toString(Charsets.UTF_8))
+        require(result.getString("pharmacy")==pharmacy&&result.getBoolean("installed")&&result.getString("template")==t)
+    }
     suspend fun refresh(){val data=JSONObject(request("list").toString(Charsets.UTF_8));require(data.getString("pharmacy")==pharmacy);status=data}
     fun fail(e:Exception){message=when(e.message){
-        "DSF_TEMPLATE_NOT_INSTALLED"->"Modèle non installé : utilisez Installer le modèle original avec le fichier DGI exact."
+        "DSF_TEMPLATE_NOT_INSTALLED"->"Modèle non installé. Vérifiez les droits d’écriture et le stockage."
         "DSF_TEMPLATE_HASH_MISMATCH"->"Le fichier ne correspond pas au modèle original contrôlé."
         "DSF_WORKBOOK_UNFILLED"->"Le modèle vierge n’est pas une déclaration remplie."
         "DSF_WORKBOOK_TEMPLATE_MISMATCH"->"Le nombre, l’ordre ou le nom des feuilles ne correspond pas au modèle."
@@ -86,9 +101,16 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
                     requireNotNull(context.contentResolver.openInputStream(uri)).use{input->val buf=ByteArray(8192);var n=input.read(buf);while(n!=-1){require(sink.size()+n<=DSF_MAX_XLSX);sink.write(buf,0,n);n=input.read(buf)}}
                     sink.toByteArray()
                 }
-                val result=JSONObject(request(selected.first,selected.second,selected.third,bytes=bytes,post=true).toString(Charsets.UTF_8))
+                require(selected.first=="upload")
+                val response=try{request("upload",selected.second,selected.third,bytes=bytes,post=true)}
+                catch(e:IllegalStateException){
+                    if(e.message!="DSF_TEMPLATE_NOT_INSTALLED")throw e
+                    install(selected.second)
+                    request("upload",selected.second,selected.third,bytes=bytes,post=true)
+                }
+                val result=JSONObject(response.toString(Charsets.UTF_8))
                 require(result.getString("pharmacy")==pharmacy)
-                message=if(selected.first=="install_template")"Modèle original contrôlé et installé." else "Fichier conservé. Vérifiez les contrôles et relisez avant transmission."
+                message="Fichier conservé. Vérifiez les contrôles et relisez avant transmission."
                 refresh()
             }catch(e:CancellationException){throw e}catch(e:Exception){fail(e)}finally{busy=false}}
         }
@@ -97,7 +119,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
         val selected=pending;pending=null
         if(uri!=null&&selected!=null&&!busy){
             busy=true;scope.launch{try{
-                val bytes=request(selected.first,selected.second,id=selected.third)
+                val bytes=if(selected.first=="template")original(selected.second) else request(selected.first,selected.second,id=selected.third)
                 withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).use{it.write(bytes)}}
                 message="Fichier Excel enregistré sans modification."
             }catch(e:CancellationException){throw e}catch(e:Exception){fail(e)}finally{busy=false}}
@@ -112,9 +134,8 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
         }
         Text(if(template=="normal")"74 feuilles · modèle du 09/03/2021" else "28 feuilles · modèle du 09/03/2021")
         OutlinedTextField(year,{if(it.length<=4&&it.all(Char::isDigit))year=it},label={Text("Exercice fiscal")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
-        OutlinedButton(onClick={pending=Triple("template",template,"");save.launch(filename(template))},enabled=!busy&&pending==null){Text("Télécharger le modèle Excel")}
+        OutlinedButton(onClick={pending=Triple("template",template,"");save.launch(filename(template))},enabled=!busy&&pending==null){Text("Enregistrer le modèle Excel intégré")}
         if(canWrite){
-            TextButton(onClick={pending=Triple("install_template",template,"");picker.launch(arrayOf(DSF_XLSX))},enabled=!busy&&pending==null){Text("Installer le modèle original (une seule fois)")}
             Button(onClick={confirmImport=true},enabled=!busy&&pending==null&&(year.toIntOrNull()?:0) in 2000..2100){Text("Importer ma DSF remplie")}
         }
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -137,7 +158,24 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
                 })
             }
             TextButton(onClick={pending=Triple("download",t,id);save.launch(filename(t))},enabled=!busy&&pending==null){Text("Récupérer le fichier importé")}
-            if(meta.optBoolean("compared")){
+            val links=meta.optJSONObject("reconciliation")
+            if(links!=null){
+                val matched=links.optInt("matched")
+                val mismatch=links.optInt("mismatch")
+                val missing=links.optInt("missing")
+                if(matched+mismatch+missing==0)Text("Aucun lien direct reconnu. Rapprochement manuel requis.")
+                else{
+                    Text("Bilan et résultat · Liens directs aux annexes",style=MaterialTheme.typography.titleSmall)
+                    Text("$matched concordants · $mismatch écarts · $missing à contrôler")
+                    val issues=links.optJSONArray("issues")
+                    if(issues!=null)for(pos in 0 until issues.length()){
+                        val issue=issues.getJSONObject(pos)
+                        Text(issue.getString("from")+" ↔ "+issue.getString("to")+if(issue.optString("state")=="mismatch")" · écart" else " · à vérifier",
+                            color=if(issue.optString("state")=="mismatch") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if(meta.optBoolean("compared")&&links!=null){
                 Text("Écarts de formules : "+meta.optInt("formulaDifferences"))
                 key(id){NaxaAnnexReview(id,meta,canWrite&&!review,busy,
                     { action,payload ->
@@ -152,7 +190,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean) {
         },enabled=!busy){Text("Ouvrir le portail officiel DGI")}
         Text("Le dépôt officiel est réalisé sur le portail tant que le contrat de télétransmission NAXA+ n’est pas qualifié. Aucune soumission automatique.")
     }}
-    if(confirmImport)AlertDialog(onDismissRequest={confirmImport=false},title={Text("Importer le fichier rempli ?")},text={Text("Confirmez le régime, l’exercice et l’officine. Utilisez un modèle accepté par la DGI, conservez les feuilles et les formules, recalculez dans Excel et enregistrez sous son nom d’origine.")},confirmButton={TextButton(onClick={confirmImport=false;pending=Triple("upload",template,year);picker.launch(arrayOf(DSF_XLSX))}){Text("Choisir le fichier")}},dismissButton={TextButton(onClick={confirmImport=false}){Text("Annuler")}})
+    if(confirmImport)AlertDialog(onDismissRequest={confirmImport=false},title={Text("Importer le fichier rempli ?")},text={Text("Confirmez le régime, l’exercice et l’officine. Le modèle vierge intégré sera installé sur le serveur si nécessaire. Utilisez un modèle accepté par la DGI, conservez les feuilles et les formules, recalculez dans Excel et enregistrez sous son nom d’origine.")},confirmButton={TextButton(onClick={confirmImport=false;pending=Triple("upload",template,year);picker.launch(arrayOf(DSF_XLSX))}){Text("Choisir le fichier")}},dismissButton={TextButton(onClick={confirmImport=false}){Text("Annuler")}})
 }
 
 @Composable
@@ -248,8 +286,8 @@ private fun NaxaAnnexReview(
             val partial=names.any{(decisions.containsKey(it)||!evidence[it].isNullOrBlank())&&!valid(it)}
             if(partial)Text("Pour enregistrer, complétez le choix et sa justification (3 caractères minimum) sur chaque feuille commencée.")
             OutlinedButton(onClick={execute("save_annexes")},enabled=editable&&dirty&&!partial){Text("Enregistrer le brouillon")}
-            val clean=meta.optInt("cachedErrors",-1)==0&&meta.optInt("formulaDifferences",-1)==0
-            if(!clean)Text("Corrigez les erreurs ou écarts de formules et importez une nouvelle version.")
+            val clean=meta.optJSONObject("reconciliation")?.optInt("mismatch",-1)==0&&meta.optInt("cachedErrors",-1)==0&&meta.optInt("formulaDifferences",-1)==0
+            if(!clean)Text("Corrigez les erreurs, les écarts de rapprochement ou les formules et importez une nouvelle version.")
             Button(onClick={confirm=true},enabled=editable&&clean&&count==names.size){Text("Valider la relecture locale")}
         }
         TextButton(onClick={if(dirty)discard=true else execute("annexes")},enabled=available){Text("Recharger la dernière révision")}

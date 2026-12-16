@@ -95,7 +95,8 @@ export async function inspectWorkbook(bytes:Uint8Array,t:WorkbookTemplate,origin
  }
  // Structural screening is not recalculation, malware certification or DGI acceptance.
  if(baseline&&!sheets.some(s=>s.changes>0))throw fail("DSF_WORKBOOK_UNFILLED");
- return {sheets,compared:!!baseline,formulaDifferences:sheets.reduce((n,s)=>n+s.formulaDifferences,0),sha256,bytes:bytes.length,sheetCount:book.SheetNames.length,formulas,cachedErrors,errors,formulaCountDiffers:formulas!==t.originalFormulas,entryCount:zip.entryCount,structureChecked:true,official:false,submitted:false};
+ const reconciliation=baseline?reconcileLinks(baseline,book,t):null;
+ return {reconciliation,sheets,compared:!!baseline,formulaDifferences:sheets.reduce((n,s)=>n+s.formulaDifferences,0),sha256,bytes:bytes.length,sheetCount:book.SheetNames.length,formulas,cachedErrors,errors,formulaCountDiffers:formulas!==t.originalFormulas,entryCount:zip.entryCount,structureChecked:true,official:false,submitted:false};
 }
 
 export function annexSheets(t:WorkbookTemplate){
@@ -113,4 +114,31 @@ export function validateAnnexes(t:WorkbookTemplate,input:unknown,complete:boolea
  });
  if(complete&&seen.size!==allowed.size)throw fail("DSF_ANNEX_INCOMPLETE");
  return result;
+}
+
+// Only direct links from the pinned workbook. Never evaluate expressions from an import.
+export function reconcileLinks(template:XLSX.WorkBook,book:XLSX.WorkBook,t:WorkbookTemplate){
+ const statements=new Set(t.id==="normal"?["BILAN PAYSAGE","COMPTE DE RESULTAT"]:["MOD BILAN"]);
+ const annexes=new Set<string>(annexSheets(t));
+ const issues:{from:string;to:string;state:string}[]=[];
+ let matched=0,missing=0,mismatch=0;
+ for(const name of t.sheets){
+  const original=template.Sheets[name];
+  if(!original)throw fail("DSF_TEMPLATE_INVALID");
+  for(const [address,cell] of Object.entries(original)){
+   if(address.startsWith("!")||typeof cell?.f!=="string")continue;
+   const link=/^\+?(?:'([^']+)'|([a-z0-9_]+))!\$?([A-Z]{1,3})\$?([1-9][0-9]{0,6})$/i.exec(cell.f);
+   if(!link)continue;
+   const target=link[1]||link[2],key=link[3].toUpperCase()+link[4];
+   if(!(statements.has(name)&&annexes.has(target)||annexes.has(name)&&statements.has(target)))continue;
+   const a=book.Sheets[name]?.[address],b=book.Sheets[target]?.[key];
+   let state="";
+   if(!a||a.f!==cell.f||!b||a.t!=="n"||b.t!=="n"||!Number.isSafeInteger(a.v)||!Number.isSafeInteger(b.v)){
+    missing++;state="unverified";
+   }else if(a.v!==b.v){mismatch++;state="mismatch"}else{matched++;continue}
+   issues.push({from:name.trim()+"!"+address,to:target.trim()+"!"+key,state});
+  }
+ }
+ issues.sort((a,b)=>Number(b.state==="mismatch")-Number(a.state==="mismatch"));
+ return {matched,missing,mismatch,issues:issues.slice(0,10)};
 }
