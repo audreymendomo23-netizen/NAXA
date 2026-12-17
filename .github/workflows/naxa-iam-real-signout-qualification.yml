@@ -71,6 +71,16 @@ jobs:
             check(stopped.allowed === false || stopped.status === 401,'revoked session was not refused',stopped.status);
             check(unaffected.allowed === true,'second session not preserved',unaffected.status);
             console.log('NAXA_REPLAY_REAL_SIGNOUT_PRIVATE_GATE_PASS_OTHER_SESSION_PRESERVED');
+            // A normal sign-out is the supported provider state transition.
+            // A client returning with this closed session must get no new credentials.
+            const refused = await request('/functions/v1/naxa-replay-session-refresh',REPLAY_ANON,updated.access_token,{refresh_token:updated.refresh_token});
+            const refusal = await refused.json().catch(()=>null);
+            check(refused.status === 401 && !refusal?.access_token && !refusal?.refresh_token,'closed session broker renewal refusal',refused.status);
+            const otherRenewal = await request('/functions/v1/naxa-replay-session-refresh',REPLAY_ANON,second,{refresh_token:secondLogin.refresh_token});
+            check(otherRenewal.ok,'independent real renewal',otherRenewal.status);
+            const otherPair = await otherRenewal.json();
+            check(typeof otherPair?.access_token === 'string' && (await gate(otherPair.access_token)).allowed === true,'independent session gate after renewal');
+            console.log('NAXA_REPLAY_CLOSED_SESSION_RENEWAL_REFUSED_OTHER_SESSION_RENEWS_PASS');
           } catch (e) {
             console.error('NAXA_REPLAY_SIGNOUT_QUALIFICATION_FAILED:',e?.message ?? 'unknown');
             process.exitCode = 1;
