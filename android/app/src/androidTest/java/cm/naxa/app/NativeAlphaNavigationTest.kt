@@ -190,17 +190,34 @@ class NativeAlphaNavigationTest {
             evidence(device,"169-terms")
             require(!instrumentation.targetContext.getSharedPreferences("naxa_terms_continuation", 0).contains("version"))
             freshUi { requireNotNull(device.wait(Until.findObject(By.desc("Fermer les conditions d’utilisation")), 10000)).click() }
-            visible("Créer mon compte").click()
+            require(device.wait(Until.gone(By.desc("Fermer les conditions d’utilisation")),10000)) {
+                "La feuille des conditions reste ouverte"
+            }
+            // Wait for the sheet window to close and expose the complete tap target.
+            // Only scroll before the tap, never repeat a submitted action.
+            fun tapLogin(label:String) {
+                device.waitForIdle()
+                val rect=freshUi { visible(label).visibleBounds }
+                if(rect.bottom>=device.displayHeight*9/10) scrollLogin(device,true)
+                if(rect.top<=device.displayHeight/12) scrollLogin(device,false)
+                device.waitForIdle()
+                freshUi {
+                    val action=visible(label)
+                    require(action.isEnabled && !action.visibleBounds.isEmpty) { "Action inaccessible : $label" }
+                    action.click()
+                }
+            }
+            tapLogin("Créer mon compte")
             visible("Prénom")
             evidence(device,"002-signup")
             require(!device.hasObject(By.textContains("Nom d’utilisateur"))) { "Client signup must not require an identifier" }
             visible("Retour à la connexion").click()
-            visible("Mot de passe oublié").click()
+            tapLogin("Mot de passe oublié")
             visible("Adresse e-mail")
             visible("Recevoir mon code")
             evidence(device,"003-recovery")
             visible("Retour à la connexion").click()
-            visible("Continuer en visiteur").click()
+            tapLogin("Continuer en visiteur")
             visible("Rechercher un médicament")
             evidence(device,"053-guest")
             require(instrumentation.targetContext.getSharedPreferences("naxa_terms_continuation", 0).getString("version", null) == NATIVE_TERMS_VERSION)

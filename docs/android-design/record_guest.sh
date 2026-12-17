@@ -39,6 +39,7 @@ for journey in accountRecoveryAndGuestSearch guestCanEnterPublicUniversesWithout
     for ext in png txt; do
       adb exec-out run-as "$pkg" cat "files/guest-review/$screen.$ext" > "$out/$screen.$ext"
     done
+    echo "Captured $screen"
     grep -q 'Total frames rendered:' "$out/$screen.txt"
   done
 done
