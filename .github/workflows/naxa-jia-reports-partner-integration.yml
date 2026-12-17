@@ -2,7 +2,7 @@ name: NAXA JIA reports integrated partner rights
 on:
   push:
     branches: [work/naxa-fiscal-drive-closure-20261215]
-    paths: [.github/workflows/naxa-jia-reports-partner-integration.yml]
+    paths: [.github/workflows/naxa-jia-reports-partner-integration.yml, supabase/qualification/naxa_jia_reports_entitlements_integrated_candidate.sql]
 permissions:
   contents: read
 jobs:
