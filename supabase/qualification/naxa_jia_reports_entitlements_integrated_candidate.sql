@@ -383,7 +383,7 @@ language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function private.naxa_attendance_scope(uuid) from public,anon,authenticated;
 create function private.naxa_service_scoped_targets(p_kind text,p_ph uuid,p_scope uuid,p_owner uuid)
-returns setof uuid language sql stable security definer set search_path='' as $
+returns setof uuid language sql stable security definer set search_path='' as $scope$
  select private.naxa_service_report_targets(p_ph,p_owner) where p_kind='pharmacy'
  union
  select p.id from public.profiles p where p.actif and p_kind='exam'
@@ -402,7 +402,7 @@ returns setof uuid language sql stable security definer set search_path='' as $
       or (p.id=p_owner and private.naxa_reports_partner_business_function(p.id) is not null
           and exists(select 1 from public.naxa_profile_active_roles a where a.profile_id=p.id and a.partner_id=pa.id and a.pharmacie_id is null))
     )
-$;
+$scope$;
 revoke all on function private.naxa_service_scoped_targets(text,uuid,uuid,uuid) from public,anon,authenticated;
 create or replace function private.naxa_capture_service_report()
 returns trigger language plpgsql security definer set search_path=''
