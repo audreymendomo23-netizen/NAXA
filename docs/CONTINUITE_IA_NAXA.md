@@ -1,3 +1,17 @@
+## 17/12/2026 · Rapports J’IA, migrations et reste à faire
+
+- **Production vérifiée :** DSF manuelle `20261217213214` (huit tables avec RLS et stockage privé) ; contexte des événements de sécurité J’IA `20261217213706` (accès serveur uniquement). Aucun dépôt DGI ni activation de la file des rapports de service. [Réconciliation Replay–production](runbooks/NAXA_RECONCILIATION_REPLAY_PRODUCTION_20261217.md).
+- **Rapports J’IA :** la [répétition des sept migrations](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50165276929) et la [recette intégrée des droits partenaires](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50167861285/job/154707779834) passent en laboratoire : aucun rattrapage historique, refus hors site et après suspension, résultat tardif non enregistré si aucun destinataire ne reste habilité. Candidat complet non appliqué en production.
+- **Pharmacie uniquement :** candidat préparé et recette dédiée déclenchée. Le lot exclut rapports partenaires/centres d’examen, n’écrase pas le comptage stock et reste désactivé à l’installation. Pas de collecte, notification historique ni appel Gemini au démarrage. La recette doit distinguer installation silencieuse, activation contrôlée et coupure sans acceptation de résultat tardif. [Candidat SQL](../supabase/qualification/naxa_jia_pharmacy_reports_staged_candidate.sql).
+
+### Reste à faire
+
+1. **Rapports pharmacie :** lire le verdict de la nouvelle recette, comparer les déclencheurs et contrats de production, puis installer le lot inactif. L’activation réelle reste distincte : vérifier sur une pharmacie pilote les destinataires, le traitement du rapport et la réception sans diffusion large.
+2. **Rapports partenaires et examens :** porter les dépendances minimales de rôles partenaires et identifier/alimenter la source autorisée des suspensions. Aucune source disciplinaire réelle retrouvée sur Replay ni production ; un registre vide ne vaut pas absence de suspension. [Dossier de migration](runbooks/NAXA_JIA_RAPPORTS_MIGRATION_20261217.md).
+3. **Drive :** OAuth et restauration locale verts. Ne pas promouvoir la restauration des métadonnées d’examen tant que les droits partenaires actuels ne sont pas alignés ; restauration Google réelle sur Android signé inscrite au test physique groupé.
+4. **Sessions :** passerelle Replay v2 et laboratoire verts ; vérifier un signal authentique émis par Supabase avant promotion de la révocation automatique. Aucun changement IAM en production.
+5. **Android et Paiements :** compléter la qualification visuelle et gestuelle de la refonte, préparer l’APK signé du test physique groupé, conserver NAXA Paiements comme projet autonome. Son raccordement ne fait pas partie de cette migration.
+
 ## 17/12/2026 · Qualification Gemini seul, Drive et reste à livrer
 
 | Chantier | Verdict | Preuves et limites |
