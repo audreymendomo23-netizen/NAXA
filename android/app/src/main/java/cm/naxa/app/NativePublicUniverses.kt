@@ -134,10 +134,7 @@ internal fun NativePublicUniversePage(market: Market?, back: () -> Unit, signIn:
                     listOf("name","category","partner_name","city").joinToString(" ") { row.optString(it) }.matchesNaxaQuery(query)
                 }
             }
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Rechercher") },
-                leadingIcon={ Icon(Icons.Rounded.Search,null) }, shape=MaterialTheme.shapes.extraLarge,
-                trailingIcon={ if(query.isNotEmpty()) IconButton({query=""}) { Icon(Icons.Rounded.Close,"Effacer la recherche") } },
-                singleLine=true)
+            LocalSearch("Rechercher",query) { query=it }
             LazyColumn(Modifier.weight(1f),state=list,verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 if(query.isBlank()) item {
                     val (photo,headline) = when(market) {
@@ -151,10 +148,9 @@ internal fun NativePublicUniversePage(market: Market?, back: () -> Unit, signIn:
                 when {
                     closed -> item { CareNotice("Cet univers est temporairement indisponible.") }
                     unavailable -> item {
-                        CareNotice("Catalogue indisponible. Vérifiez votre connexion.")
-                        OutlinedButton(onClick={reload++}) { Text("Réessayer") }
+                        RecoveryNotice("Catalogue indisponible. Vérifiez votre connexion.") { reload++ }
                     }
-                    rows==null -> item { NaxaLoadingRows(Modifier.fillMaxWidth()) }
+                    rows==null -> item { NaxaLoadingRows(Modifier.fillMaxWidth(),label="Recherche des offres") }
                     visible.isEmpty() -> item {
                         WorkEmpty(if(query.isBlank()) "Aucune offre disponible actuellement." else "Aucun résultat pour cette recherche.")
                         if(query.isNotBlank()) TextButton({query=""}) { Text("Effacer la recherche") }

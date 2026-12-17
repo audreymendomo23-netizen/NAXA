@@ -16,16 +16,20 @@ adb shell wm size > "$out/display.txt"
 adb shell wm density >> "$out/display.txt"
 for journey in accountRecoveryAndGuestSearch guestCanEnterPublicUniversesWithoutAccount; do
   adb shell pm clear "$pkg"
-  adb shell 'screenrecord --size 720x1280 --bit-rate 4500000 --time-limit 175 /sdcard/naxa.mp4 & echo $! >/data/local/tmp/naxa-record.pid; wait' &
-  recorder=$!
-  sleep 1
-  adb shell am instrument -w -r -e naxaVisualEvidence guest -e class "cm.naxa.app.NativeAlphaNavigationTest#$journey" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/$journey.log"
-  adb shell 'kill -2 "$(cat /data/local/tmp/naxa-record.pid)"' || true
-  wait "$recorder" || true
+  echo "Recording $journey with the host emulator encoder"
+  adb emu screenrecord start --time-limit 175 "$out/$journey.webm" | tee "$RUNNER_TEMP/recording.txt"
+  grep -q '^OK' "$RUNNER_TEMP/recording.txt"
+  outcome=0
+  adb shell am instrument -w -r -e naxaVisualEvidence guest -e class "cm.naxa.app.NativeAlphaNavigationTest#$journey" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/$journey.log" || outcome=$?
+  adb emu screenrecord stop || true
+  if [[ $outcome != 0 ]]; then
+    adb devices
+    tail -30 "$RUNNER_TEMP/$journey.log"
+    exit "$outcome"
+  fi
   grep -E 'OK \(1 test\)|FAILURES|INSTRUMENTATION_(STATUS_CODE|CODE)|AssertionError|Illegal(State|Argument)Exception' "$RUNNER_TEMP/$journey.log" || true
   grep -q 'OK (1 test)' "$RUNNER_TEMP/$journey.log"
-  adb pull /sdcard/naxa.mp4 "$out/$journey.mp4"
-  adb shell rm /sdcard/naxa.mp4
+  test -s "$out/$journey.webm"
   if [[ $journey == account* ]]; then
     screens=(001-login 169-terms 002-signup 003-recovery 053-guest)
   else
@@ -46,8 +50,9 @@ for p in out.glob('*.png'):
     data=p.read_bytes()
     assert data[:8]==b'\x89PNG\r\n\x1a\n' and data[-8:-4]==b'IEND'
     print(p.name,struct.unpack('>II',data[16:24]))
-for p in out.glob('*.mp4'):
+assert len(list(out.glob('*.webm')))==2
+for p in out.glob('*.webm'):
     data=p.read_bytes()
-    assert b'ftyp' in data and b'moov' in data and b'mdat' in data and len(data)>50000
+    assert data[:4]==bytes.fromhex('1a45dfa3') and len(data)>50000
     print(p.name,len(data))
 PY

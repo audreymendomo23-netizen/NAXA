@@ -1358,12 +1358,11 @@ private fun CatalogueScreen(
             keyboardActions = KeyboardActions(onSearch = { search() }),
             singleLine = true
         )
-        Button(onClick = ::search, enabled = ready,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Rechercher") }
+        CatalogueSearchAction(loading,ready,::search)
         if (submittedQuery != null && query.trim() != submittedQuery) {
             Text("Dernière recherche · $submittedQuery", style = MaterialTheme.typography.labelLarge)
         }
-        if (loading) NaxaLoadingRows(Modifier.fillMaxWidth(), label = "Recherche en cours")
+        if (loading) NaxaLoadingRows(Modifier.fillMaxWidth(), label = "Recherche de médicaments")
         if(query.trim()==submittedQuery) error?.let { message ->
             if(ready && message!="Pour un code-barres, ouvrez le scanner.")
                 RecoveryNotice(message,::search)
@@ -1374,13 +1373,17 @@ private fun CatalogueScreen(
         }
         if (medicines.isNotEmpty()) {
             val selected = medicines.firstOrNull { it.id == selectedId }
+            val feedback=androidx.compose.ui.platform.LocalHapticFeedback.current
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val expanded = maxWidth >= 650.dp
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         medicines.forEach { medicine ->
                             Card(
-                                onClick = { selectedId = medicine.id },
+                                onClick = {
+                                    if(selectedId!=medicine.id) feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    selectedId = medicine.id
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(containerColor = if (selectedId == medicine.id) {
                                     MaterialTheme.colorScheme.primaryContainer
@@ -1394,6 +1397,7 @@ private fun CatalogueScreen(
                         }
                     }
                     if (expanded) {
+                        androidx.activity.compose.BackHandler(selected!=null) { selectedId=null }
                         Column(Modifier.weight(.9f)) {
                             if (selected != null) {
                                 MedicineCard(selected)
@@ -1418,6 +1422,29 @@ private fun CatalogueScreen(
                 }
             }
             notice?.let { Text(it, color = NaxaMuted, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+internal fun CatalogueSearchAction(loading:Boolean,ready:Boolean,submit:()->Unit) {
+    val motion=android.animation.ValueAnimator.areAnimatorsEnabled()
+    val width by androidx.compose.animation.core.animateFloatAsState(
+        if(loading) .42f else 1f,
+        animationSpec=androidx.compose.animation.core.tween(if(motion) 210 else 0),
+        label="Largeur de la recherche")
+    Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+        Button(onClick=submit,enabled=ready && !loading,
+            modifier=Modifier.fillMaxWidth(width).heightIn(min=52.dp)) {
+            androidx.compose.animation.AnimatedContent(loading,label="Recherche du médicament") { waiting ->
+                if(waiting) CircularProgressIndicator(
+                    Modifier.size(22.dp).semantics { stateDescription="Recherche en cours" },
+                    color=NaxaGreen,strokeWidth=2.dp)
+                else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Search,null)
+                    Text("Rechercher")
+                }
+            }
         }
     }
 }
@@ -1459,7 +1486,7 @@ private fun MedicineCard(medicine: NativeMedicine) {
             }
             if (priceLabel != null && medicine.availability == "disponible") {
                 Spacer(Modifier.height(4.dp))
-                Text(priceLabel, color = NaxaGreen, style = MaterialTheme.typography.titleMedium)
+                Text(priceLabel, color = NaxaGreen, style = MaterialTheme.typography.headlineSmall)
             }
         }
     }

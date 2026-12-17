@@ -33,7 +33,7 @@ for spec in (src/'parcours.txt').read_text().splitlines():
  assert route not in briefs and len(facets)==3
  briefs[route]=(action,'|'.join(facets))
 assert set(briefs)=={l.split('`')[1] for l in lines}
-media={1:'accueil-client',2:'profil-client',4:'profil-client',53:'recherche',54:'posologie',58:'favoris',60:'profil-client',64:'profil-client',71:'pharmacies-garde',75:'notifications',77:'accueil-client',78:'panier-reservations',158:'recherche',163:'dispositifs-medicaux',169:'accueil-client'}
+media={1:'accueil-client',2:'profil-client',4:'profil-client',53:'recherche',54:'posologie',58:'favoris',60:'profil-client',64:'profil-client',71:'pharmacies-garde',75:'notifications',77:'accueil-client',78:'panier-reservations',158:'recherche',163:'dispositifs-medicaux'}
 rows=[]
 def add(i,title,sub=''):
  line=lines[i-1]; route=line.split('`')[1]; source=line.split('.kt)')[0].split('/')[-1]+'.kt'
@@ -48,7 +48,7 @@ def add(i,title,sub=''):
   opts={'55':'Préférences','93':'Caisse','128':'Poste pharmacien'}[str(i)]+'|'+title+'|Retour'
   primary='Consulter · '+title
   layout='dossier'
- rows.append(dict(id=key,profil=role,parcours=cat,titre=title,intention=primary+' · '+title,composition=layout,image=photo,hero='32 %' if photo else '0 %',action=primary,secondaire=opts,palette='Blanc, vert, canari · '+('turquoise' if layout=='suivi' else 'bleu' if cat=='Santé' else 'ardoise'),chargement='Squelette sans valeur',erreur='Motif et reprise sans renvoi automatique',mouvement='Panneau glissant' if layout in ['transaction','dossier'] else 'Apparition décalée',interaction='Pression et retour tactile',entree='Fondu axial',sortie='Retour inverse',geste='Retour prédictif, défilement',source=source,reference=route,acceptation='Droits du poste, conservation du contexte, retour, agrandissement des textes et action unique',preuve='Maquette de principe · qualification ouverte'))
+ rows.append(dict(id=key,profil=role,parcours=cat,titre=title,intention=primary+' · '+title,composition=layout,image=photo,hero=('20 %' if i in (2,4) else '32 %') if photo else '0 %',action=primary,secondaire=opts,palette='Blanc, vert, canari · '+('turquoise' if layout=='suivi' else 'bleu' if cat=='Santé' else 'ardoise'),chargement='Squelette sans valeur',erreur='Motif et reprise sans renvoi automatique',mouvement='Panneau glissant' if layout in ['transaction','dossier'] else 'Apparition décalée',interaction='Pression et retour tactile',entree='Fondu axial',sortie='Retour inverse',geste='Retour prédictif, défilement',source=source,reference=route,acceptation='Droits du poste, conservation du contexte, retour, agrandissement des textes et action unique',preuve='Maquette de principe · qualification ouverte'))
  spec=rows[-1]
  transition,proof={
   'transaction':('Panneau du montant puis état du serveur','Aucune confirmation au retour du composeur. Contrôler le montant, le bénéficiaire et le refus.'),

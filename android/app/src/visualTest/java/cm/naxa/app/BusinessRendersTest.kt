@@ -360,4 +360,17 @@ class BusinessRendersTest {
             capture((if(rail) "rail-" else "phone-")+id)
         }
     }
+
+    @Test fun searchAnimationDoesNotSubmitTwice() {
+        var calls=0
+        var loading by mutableStateOf(false)
+        render { CatalogueSearchAction(loading,true) { calls++; loading=true } }
+        ui.onNodeWithText("Rechercher").performClick()
+        ui.onNode(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,"Recherche en cours"),useUnmergedTree=true).assertExists()
+        ui.onNode(hasClickAction()).assertIsNotEnabled()
+        capture("search-wait")
+        ui.runOnIdle { assertEquals(1,calls); loading=false }
+        ui.onNodeWithText("Rechercher").assertIsEnabled()
+        ui.runOnIdle { assertEquals(1,calls) }
+    }
 }

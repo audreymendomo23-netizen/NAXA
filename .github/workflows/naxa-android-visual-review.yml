@@ -47,7 +47,7 @@ jobs:
           out = Path('android/app/build/reports/naxa')
           suites = Path('android/app/build/test-results/testDebugUnitTest')
           names = []
-          for suite, minimum in [('RendersTest',9),('BusinessRendersTest',23)]:
+          for suite, minimum in [('RendersTest',9),('BusinessRendersTest',24)]:
               root = ET.parse(suites / ('TEST-cm.naxa.app.' + suite + '.xml')).getroot()
               cases = root.findall('testcase')
               assert len(cases) >= minimum and all(c.find(x) is None for c in cases for x in ('failure','error','skipped'))
@@ -104,6 +104,8 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: false
+          ram-size: 3072M
+          heap-size: 512M
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           script: bash docs/android-design/record_guest.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
