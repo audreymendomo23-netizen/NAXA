@@ -1,0 +1,108 @@
+name: NAXA+ — DSF manual and Drive release prerequisites (parallel)
+on:
+  push:
+    branches: [work/naxa-fiscal-drive-closure-20261215]
+    paths: ['.github/workflows/naxa-bulk-dsf-drive-gates.yml']
+permissions:
+  contents: read
+jobs:
+  dsf-export-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Verify packaged Normal and SMT export and audit invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(git ls-files 'scripts/test-*.cjs' | grep -Ei '(dsf|fiscal)')
+          test "${#files[@]}" -gt 0
+          npm ci --ignore-scripts
+          node --test "${files[@]}"
+          echo NAXA_DSF_EXPORT_CONTRACT_PASS_NO_OFFICIAL_FILING
+  dsf-portal-readonly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Verify public DGI hand-off with no account, upload, or submit
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const allowed=new Set(["teledeclaration-dgi.cm","www.teledeclaration-dgi.cm","govin.dgi.cm","www.impots.cm"]);
+          let url=new URL("https://teledeclaration-dgi.cm/?d=DSF"), done=false;
+          for(let hops=0;hops<5;hops++){
+            if(url.protocol!=="https:"||url.username||url.password||!allowed.has(url.hostname))throw Error("DGI_REDIRECT_UNRECOGNIZED");
+            const r=await fetch(url,{redirect:"manual",method:"GET",signal:AbortSignal.timeout(12000)});
+            if([301,302,303,307,308].includes(r.status)){
+              const location=r.headers.get("location");
+              await r.body?.cancel();
+              if(!location)throw Error("DGI_REDIRECT_MISSING");
+              url=new URL(location,url);
+              continue;
+            }
+            const page=await r.text();
+            if(!r.ok||!/<html|<!doctype/i.test(page)||!/connexion|authentification|password|mot de passe|télé.déclaration|teledeclaration/i.test(page))
+              throw Error("DGI_PUBLIC_ENTRY_UNCONFIRMED_HTTP_"+r.status);
+            console.log("NAXA_DSF_PUBLIC_PORTAL_ENTRY_PASS_NO_SUBMISSION");
+            done=true;break;
+          }
+          if(!done)throw Error("DGI_REDIRECT_LIMIT");
+          NODE
+  drive-official-oauth-identity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Match the commercial certificate to an Android OAuth registration without building or publishing an APK
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.NAXA_ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.NAXA_ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_ALIAS: ${{ secrets.NAXA_ANDROID_KEY_ALIAS }}
+          EXPECTED_CERT: ${{ vars.NAXA_ANDROID_SIGNING_CERT_SHA256 }}
+          NAXA_DRIVE_OAUTH_JSON: ${{ secrets.NAXA_DRIVE_GOOGLE_SERVICES_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          for v in SIGNING_KEYSTORE SIGNING_STORE_PASSWORD SIGNING_ALIAS EXPECTED_CERT; do
+            if [ -z "${!v}" ]; then echo "NAXA_DRIVE_CERT_PREFLIGHT_MISSING $v"; exit 1; fi
+          done
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          printf '%s' "$SIGNING_KEYSTORE" | base64 -d > "$tmp/key"
+          keytool -exportcert -alias "$SIGNING_ALIAS" -keystore "$tmp/key" -storepass:env SIGNING_STORE_PASSWORD -file "$tmp/certificate.der" >/dev/null 2>&1
+          CERT_PATH="$tmp/certificate.der" node --input-type=module <<'NODE'
+          import {createHash} from "node:crypto";
+          import {readFileSync} from "node:fs";
+          const bytes=readFileSync(process.env.CERT_PATH);
+          const normalize=x=>String(x??"").replace(/[:\s]/g,"").toLowerCase();
+          const sha256=createHash("sha256").update(bytes).digest("hex"), sha1=createHash("sha1").update(bytes).digest("hex");
+          if(sha256!==normalize(process.env.EXPECTED_CERT))throw Error("NAXA_DRIVE_CERT_NOT_APPROVED");
+          console.log("NAXA_DRIVE_APPROVED_CERT_MATCH");
+          const source=process.env.NAXA_DRIVE_OAUTH_JSON || readFileSync("android/app/google-services.json","utf8");
+          const config=JSON.parse(source);
+          if(config.project_info?.project_id!=="naxatechnologie")throw Error("NAXA_DRIVE_OAUTH_WRONG_PROJECT");
+          const clients=config.client?.filter(c=>c.client_info?.android_client_info?.package_name==="cm.naxa.app");
+          const exact=clients?.flatMap(c=>c.oauth_client??[]).filter(c=>c.client_type===1&&
+            c.android_info?.package_name==="cm.naxa.app"&&normalize(c.android_info?.certificate_hash)===sha1&&
+            c.client_id?.endsWith(".apps.googleusercontent.com"));
+          if(exact?.length!==1)throw Error("NAXA_DRIVE_OAUTH_MATCH_MISSING_IN_AVAILABLE_EXPORT");
+          console.log("NAXA_DRIVE_OAUTH_CERT_IDENTITY_PASS_RESTORE_NOT_EXECUTED");
+          NODE
