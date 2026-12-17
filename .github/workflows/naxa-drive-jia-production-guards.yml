@@ -119,23 +119,23 @@ jobs:
           
           select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',false);
           begin;
-          update public.partner_subscriptions set due_date=current_date-1;
+          update public.partner_subscriptions set due_date=(now() at time zone 'Africa/Douala')::date-1;
           set role authenticated;
           do $guard$ begin
            begin
            perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
-           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED_1';
            exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
           end $guard$;
           reset role;
           rollback;
           begin;
-          update public.partner_subscriptions set period_start=current_date+1;
+          update public.partner_subscriptions set period_start=(now() at time zone 'Africa/Douala')::date+1;
           set role authenticated;
           do $guard$ begin
            begin
            perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
-           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED_2';
            exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
           end $guard$;
           reset role;
@@ -146,7 +146,7 @@ jobs:
           do $guard$ begin
            begin
            perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
-           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED_3';
            exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
           end $guard$;
           reset role;
@@ -157,7 +157,7 @@ jobs:
           do $guard$ begin
            begin
            perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
-           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED_4';
            exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
           end $guard$;
           reset role;
@@ -168,7 +168,7 @@ jobs:
           do $guard$ begin
            begin
            perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
-           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED_5';
            exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
           end $guard$;
           reset role;
@@ -179,7 +179,7 @@ jobs:
           do $guard$ begin
            begin
            perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
-           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED_6';
            exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
           end $guard$;
           reset role;
@@ -190,7 +190,7 @@ jobs:
           do $guard$ begin
            begin
            perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
-           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED_7';
            exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
           end $guard$;
           reset role;
@@ -201,7 +201,7 @@ jobs:
           do $guard$ begin
            begin
            perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
-           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED_8';
            exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
           end $guard$;
           reset role;
@@ -212,7 +212,7 @@ jobs:
           do $guard$ begin
            begin
            perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
-           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED_9';
            exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
           end $guard$;
           reset role;
