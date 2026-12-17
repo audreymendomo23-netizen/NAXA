@@ -122,14 +122,17 @@ do $$begin
 end$$;
 reset role;
 set role service_role;
-do $$declare office uuid:='10000000-0000-4000-8000-000000000001';other uuid:='10000000-0000-4000-8000-000000000002';actor uuid:='20000000-0000-4000-8000-000000000001';item uuid:='71000000-0000-4000-8000-000000000001';h text:=repeat('a',64);rejected boolean; full_set jsonb; bad_item uuid:=gen_random_uuid();
+do $$declare office uuid:='10000000-0000-4000-8000-000000000001';other uuid:='10000000-0000-4000-8000-000000000002';actor uuid:='20000000-0000-4000-8000-000000000001';item uuid;h text;rejected boolean;full_set jsonb;bad_item uuid;model text;
 begin
- insert into public.naxa_dsf_workbook_imports(id,pharmacie_id,exercise,template_id,sha256,object_path,metadata,actor_id) values(item,office,2026,'smt',h,office::text||'/'||item::text||'/DSF_SMT_VEROUILLE-09-03-2021.xlsx',jsonb_build_object('sha256',h,'official',false,'submitted',false,'structureChecked',true,'compared',true,'formulaDifferences',0,'cachedErrors',0,'arithmetic',jsonb_build_object('mismatch',0),'statementChecks',jsonb_build_object('mismatch',0),'reconciliation',jsonb_build_object('mismatch',0)),actor);
+ foreach model in array array['normal','smt'] loop
+ item:=gen_random_uuid();bad_item:=gen_random_uuid();h:=repeat(case when model='normal' then 'a' else 'c' end,64);
+ insert into public.naxa_dsf_workbook_imports(id,pharmacie_id,exercise,template_id,sha256,object_path,metadata,actor_id) values(item,office,2026,model,h,office::text||'/'||item::text||'/'||case when model='normal' then 'DSF_Normal_VEROUILLE-09-03-2021.xlsx' else 'DSF_SMT_VEROUILLE-09-03-2021.xlsx' end,jsonb_build_object('sha256',h,'official',false,'submitted',false,'structureChecked',true,'compared',true,'formulaDifferences',0,'cachedErrors',0,'arithmetic',jsonb_build_object('mismatch',0),'statementChecks',jsonb_build_object('mismatch',0),'reconciliation',jsonb_build_object('mismatch',0)),actor);
  rejected:=false;begin insert into public.naxa_dsf_annex_revisions(import_id,pharmacie_id,sha256,actor_id,revision,decisions) values(item,other,h,actor,1,'[]');exception when foreign_key_violation then rejected:=true;end;if not rejected then raise exception 'DSF_EXCEL_SCOPE';end if;
  insert into public.naxa_dsf_annex_revisions values(item,office,h,1,'[]',actor,now(),false);
  begin insert into public.naxa_dsf_annex_revisions values(item,office,h,1,'[]',actor,now(),false);raise exception 'STALE';exception when serialization_failure then null;end;
  begin insert into public.naxa_dsf_annex_revisions values(item,office,h,2,'[]',actor,now(),true);raise exception 'INCOMPLETE';exception when check_violation then null;end;
- full_set:=(select jsonb_agg(jsonb_build_object('name',n,'decision','applicable','evidence','LAB')) from unnest(array['NOTE 1','NOTE 2','NOTE 3','NOTE 4','NOTE 5','NOTE 6','T1 IMMOBILISATIONS','T1 BIS AMORTISSEMENT','T1 TER AMORTISSEMENT (ARD)','T2 CESSION ET IMMOBILISATION','T3 IMMO FINANCIERE','T4 EXTRAIT BALANCE FOURNISSEURS','T5','T6','T7','T8','T9']) n);
+ full_set:=(select jsonb_agg(jsonb_build_object('name',n,'decision','applicable','evidence','LAB')) from unnest(case when model='normal' then array['Note 1 ','NOTE 2','NOTE 3A','NOTE 3B','NOTE  3C','CO1-NOTE 3C ','NOTE 3D ','NOTE 3E ','NOTE 3F ','NOTE 4 ','NOTE 5 ','NOTE 6 ','NOTE 7 ','NOTE 8 ','NOTE 9 ','NOTE 10 ','NOTE 11 ','NOTE 12 ','NOTE 13 ','NOTE 14   ','NOTE 15A  ','NOTE 15B ','NOTE 16A ','NOTE 17  ','C1-NOTE 17 ','NOTE 19 ','NOTE 20 ','NOTE 23','NOTE 24','NOTE 25','C1-NOTE 25','C2-NOTE 25','NOTE 26','NOTE 28','C1-NOTE 28','C2-NOTE 28','NOTE 29','NOTE 30','NOTE 31','NOTE 32','NOTE 33','NOTE 34','NOTES STAT SOCIALE ET ENVI','NOTE 16B','NOTE 16B BIS','NOTE 16C','NOTE 18','NOTE 27A','C1-NOTE 27A','NOTE 27B','NOTE 35','NOTES STAT A CARACTERE COMMERCI','NOTE 21','NOTE 22','CF1','CF1 BIS','CF1 TER','CF1 QUATER','CF2','CF2 BIS','CF2  TER'] else array['NOTE 1','NOTE 2','NOTE 3','NOTE 4','NOTE 5','NOTE 6','T1 IMMOBILISATIONS','T1 BIS AMORTISSEMENT','T1 TER AMORTISSEMENT (ARD)','T2 CESSION ET IMMOBILISATION','T3 IMMO FINANCIERE','T4 EXTRAIT BALANCE FOURNISSEURS','T5','T6','T7','T8','T9'] end) n);
+ if jsonb_array_length(full_set)<>(case when model='normal' then 61 else 17 end) then raise exception 'DSF_TEMPLATE_ANNEX_COUNT';end if;
  insert into public.naxa_dsf_workbook_imports(id,pharmacie_id,exercise,template_id,sha256,object_path,metadata,actor_id)
  select bad_item,office,exercise,template_id,h,replace(object_path,item::text,bad_item::text),jsonb_set(metadata,'{arithmetic,mismatch}','1'),actor
  from public.naxa_dsf_workbook_imports where id=item;
@@ -151,6 +154,8 @@ begin
  begin insert into public.naxa_dsf_portal_evidence values(item,office,h,1,repeat('b',64),actor,now());raise exception 'STALE';exception when serialization_failure then null;end;
  insert into public.naxa_dsf_portal_evidence values(item,office,h,2,repeat('b',64),actor,now());
  if (select count(*) from public.naxa_dsf_portal_evidence where import_id=item)<>2 or has_table_privilege('anon','public.naxa_dsf_portal_evidence','select') or has_table_privilege('authenticated','public.naxa_dsf_portal_evidence','insert') or has_table_privilege('service_role','public.naxa_dsf_portal_evidence','update') then raise exception 'EVIDENCE_ACL';end if;
+ raise notice 'NAXA_DSF_MANUAL_PORTAL_%_SYNTHETIC_PASS',upper(model);
+ end loop;
 end$$;
 reset role;
 select 'NAXA_DSF_EXCEL_PRIVATE_REGISTRY_LAB_PASS' as result;
