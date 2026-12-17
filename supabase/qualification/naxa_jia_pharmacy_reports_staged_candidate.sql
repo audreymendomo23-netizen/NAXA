@@ -459,7 +459,11 @@ begin
  or (p_result ? 'provider' and coalesce(p_result->>'provider','') not in ('gemini','groq'))
  then raise exception 'Invalid analysis result'; end if;
  update private.naxa_service_ai_jobs set state='done',result=p_result,finished_at=clock_timestamp(),claim_token=null
- where report_id=p_report and claim_token=p_claim and state='processing';
+ where report_id=p_report and claim_token=p_claim and state='processing'
+ and exists(select 1 from private.naxa_service_reports r
+   join private.naxa_service_report_recipients rr on rr.report_id=r.id
+   where r.id=p_report and rr.recipient_id in
+     (select private.naxa_service_scoped_targets(r.scope_kind,r.pharmacie_id,r.scope_id,r.owner_id)));
  return found;
 end $$;
 revoke all on function public.naxa_service_ai_claim(uuid),public.naxa_service_ai_finish(uuid,uuid,jsonb) from public,anon,authenticated;
