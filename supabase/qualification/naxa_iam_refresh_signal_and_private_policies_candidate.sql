@@ -64,4 +64,11 @@ using (bucket_id not in ('exam-results','naxa-dsf-workbooks','naxa-institutional
   or naxa_iam_guard.current_session_allowed())
 with check (bucket_id not in ('exam-results','naxa-dsf-workbooks','naxa-institutional-archives')
   or naxa_iam_guard.current_session_allowed());
+-- Narrow, invoker-only bridge for native bearer routes. No user or session argument.
+create function public.naxa_iam_current_session_allowed()
+returns boolean language sql stable security invoker set search_path=pg_catalog as $check$
+  select naxa_iam_guard.current_session_allowed();
+$check$;
+revoke all on function public.naxa_iam_current_session_allowed() from public,anon,authenticated,service_role;
+grant execute on function public.naxa_iam_current_session_allowed() to authenticated;
 commit;
