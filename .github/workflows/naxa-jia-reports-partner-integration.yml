@@ -1,8 +1,8 @@
 name: NAXA JIA reports integrated partner rights
 on:
   push:
-    branches: [work/naxa-fiscal-drive-closure-20261215]
-    paths: [.github/workflows/naxa-jia-reports-partner-integration.yml, supabase/qualification/naxa_jia_reports_entitlements_integrated_candidate.sql]
+    branches: [work/naxa-fiscal-drive-closure-20261215, work/naxa-android-rights-20261218]
+    paths: [.github/workflows/naxa-jia-reports-partner-integration.yml, supabase/qualification/naxa_jia_reports_entitlements_integrated_candidate.sql, supabase/qualification/naxa_jia_partner_dependencies.sql]
 permissions:
   contents: read
 jobs:
@@ -29,12 +29,7 @@ jobs:
           set -euo pipefail
           sql=supabase/qualification/naxa_jia_reports_entitlements_integrated_candidate.sql
           test "$(grep -c '^-- Replay:' "$sql")" = 7
-          if grep -Ei '^insert into private.naxa_service_ai_jobs\(report_id\) select id from private.naxa_service_reports' "$sql"; then
-            echo 'Unexpected historical backfill' >&2
-            exit 1
-          else
-            test "$?" -eq 1
-          fi
+          ! grep -Ei '^insert into private.naxa_service_ai_jobs\(report_id\) select id from private.naxa_service_reports' "$sql"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -Xq <<'FIXTURE'
           \set ON_ERROR_STOP on
           create role anon nologin;
@@ -52,7 +47,9 @@ jobs:
           create table public.partner_members(user_id uuid,partner_id uuid,member_role text);
           create table public.exam_centers(id uuid primary key,status text,partner_id uuid,display_name text);
           create table public.exam_staff_assignments(user_id uuid,center_id uuid,is_active boolean,active_role boolean,revoked_at timestamptz,role_key text);
-          create table public.naxa_profile_active_roles(profile_id uuid,partner_id uuid,pharmacie_id uuid,role_code text);
+          create table public.naxa_roles(code text primary key,libelle text,description text,categorie text,portee text,assignable boolean,actif boolean);
+          insert into public.naxa_roles(code) values ('responsable');
+          create table public.naxa_profile_active_roles(profile_id uuid primary key,pharmacie_id uuid,role_code text references public.naxa_roles(code),constraint naxa_profile_active_roles_scope_ck check(role_code in ('client','admin','promoteur') or pharmacie_id is not null));
           create table public.caisses(id uuid primary key,pharmacie_id uuid);
           create table public.caisses_sessions(id uuid primary key,caisse_id uuid,ouvert_par uuid,ouvert_at timestamptz,cloture_at timestamptz,fond_initial bigint,total_theorique bigint,total_compte bigint,ecart bigint);
           create table public.pharmacien_service_sessions(id uuid primary key,pharmacie_id uuid,pharmacien_id uuid,started_at timestamptz,ended_at timestamptz);
@@ -84,9 +81,7 @@ jobs:
           insert into public.comptable_service_sessions values ('30000000-0000-4000-8000-000000000009','20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001',now()-interval '5 days',now()-interval '4 days');
           alter table public.partners add column partner_type text;
           create table public.partner_universes(partner_id uuid,universe_slug text,enabled boolean);
-          create table public.naxa_professional_account_domains(profile_id uuid,domain_code text);
-          create table public.naxa_partner_architectures(partner_id uuid,active boolean);
-          create table public.naxa_partner_professional_assignments(profile_id uuid,partner_id uuid,role_code text,statut text,commence_at timestamptz,expire_at timestamptz);
+          \i supabase/qualification/naxa_jia_partner_dependencies.sql
           create table public.admin_partner_dossiers(partner_id uuid,promoteur_id uuid,universe_slug text,dossier_status text);
           create table public.partner_subscriptions(partner_id uuid,universe_slug text,status text,first_confirmed_payment_at timestamptz,period_start date,due_date date,legacy_access_until date);
           create table public.promoteur_suspensions_disciplinaires(promoteur_id uuid,statut text);
@@ -152,6 +147,10 @@ jobs:
           insert into public.partner_subscriptions values ('40000000-0000-4000-8000-000000000001','prestations','active',now(),current_date-3,current_date+3,null);
           insert into public.naxa_profile_active_roles(profile_id,partner_id,role_code) values ('10000000-0000-4000-8000-000000000004','40000000-0000-4000-8000-000000000001','prestations');
           insert into public.partner_members values ('10000000-0000-4000-8000-000000000004','40000000-0000-4000-8000-000000000001','operator');
+          do $empty$ begin
+           if private.naxa_reports_partner_has_current_entitlement('40000000-0000-4000-8000-000000000001','prestations') then raise exception 'EMPTY_LEDGER_FAIL_OPEN'; end if;
+          end $empty$;
+          insert into public.promoteur_suspensions_disciplinaires values ('10000000-0000-4000-8000-000000000004','closed');
           set role authenticated;
           select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',false);
           select public.naxa_personal_attendance_start() as attendance \gset

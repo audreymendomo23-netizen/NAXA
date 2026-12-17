@@ -25,7 +25,13 @@ adb shell wm density >> "$out/display-$round.txt"
 # Separate runs. AOT compilation, fresh app process, no screenshots or video.
 adb shell cmd package compile -m speed -f "$pkg" | grep -q Success
 adb shell cmd package compile -m speed -f "$pkg.test" | grep -q Success
-adb shell am wait-for-broadcast-idle >/dev/null
+# Background broadcasts on Google APIs images can continue indefinitely.
+# Check the actual package manager, boot and activity rather than unrelated broadcasts.
+adb shell getprop sys.boot_completed | tr -d '\r' | grep -x 1
+adb shell pm path "$pkg" | grep -F 'base.apk'
+# Prime the system launcher, keyboard and graphics stack before resetting application state.
+adb shell am start -W -n "$pkg/cm.naxa.app.MainActivity" | tee "$out/warmup-$round.txt" | grep 'Status: ok'
+adb shell am force-stop "$pkg"
 adb shell input keyevent KEYCODE_HOME
 if [[ "$round" != film ]]; then
   for journey in accountRecoveryAndGuestSearch guestCanEnterPublicUniversesWithoutAccount; do

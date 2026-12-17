@@ -110,7 +110,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libpulse0
+          sudo apt-get install -y --no-install-recommends libpulse0 xvfb xauth libgl1-mesa-dri mesa-utils
           manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
           for attempt in 1 2 3; do
             if "$manager" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' &&
@@ -119,11 +119,20 @@ jobs:
             test "$attempt" -lt 3 || exit 1
             sleep 8
           done
-          echo "no" | "$(dirname "$manager")/avdmanager" create avd --force --name naxamotion --package 'system-images;android-35;google_apis;x86_64' --device pixel_2
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/naxa-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo "no" | "$(dirname "$manager")/avdmanager" create avd --force --name naxamotion --path "$ANDROID_AVD_HOME/naxamotion.avd" --package 'system-images;android-35;google_apis;x86_64' --device pixel_2
+          test -s "$ANDROID_AVD_HOME/naxamotion.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/naxamotion.avd" > "$ANDROID_AVD_HOME/naxamotion.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx naxamotion
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sha256sum android/app/build/outputs/apk/{debug/app-debug,androidTest/debug/app-debug-androidTest}.apk > "$RUNNER_TEMP/apks.sha256"
       - name: Record both guest journeys and measure twice
-        run: bash docs/android-design/run_motion.sh
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          GALLIUM_DRIVER: llvmpipe
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" bash docs/android-design/run_motion.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: success() || failure()
         with:

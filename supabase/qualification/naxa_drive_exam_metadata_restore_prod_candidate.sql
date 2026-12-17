@@ -2,6 +2,32 @@
 -- verifies the original encrypted archive and consent. Direct RPC callers still have existing RLS rights.
 -- Existing RLS remains authoritative; no service_role bypass, stock or money writes.
 begin;
+-- Private RPC helper bound to the caller. No historical payment alone can authorize a restore.
+create function private.naxa_drive_exam_access(p_center uuid)
+returns boolean language plpgsql stable security definer set search_path='' as $access$
+declare owner_key uuid; blocked boolean;
+begin
+ if auth.uid() is null or to_regclass('public.promoteur_suspensions_disciplinaires') is null then return false; end if;
+ select d.promoteur_id into owner_key
+ from public.exam_centers ec
+ join public.partners pa on pa.id=ec.partner_id and pa.partner_type='centre_examen' and pa.status='active'
+ join public.partner_members m on m.partner_id=pa.id and m.user_id=auth.uid() and m.member_role in ('owner','manager')
+ join public.admin_partner_dossiers d on d.partner_id=pa.id and d.universe_slug='examens' and d.dossier_status='validated'
+ join public.profiles pr on pr.id=d.promoteur_id and pr.actif
+ join public.partner_universes u on u.partner_id=pa.id and u.universe_slug=d.universe_slug and u.enabled
+ join public.partner_subscriptions sub on sub.partner_id=pa.id and sub.universe_slug=d.universe_slug
+ where ec.id=p_center and ec.status='active' and sub.status='active'
+   and sub.first_confirmed_payment_at is not null and sub.first_confirmed_payment_at<=now()
+   and (now() at time zone 'Africa/Douala')::date between sub.period_start and sub.due_date;
+ if owner_key is null then return false; end if;
+ -- A missing or wholly empty registry is not proof of clearance.
+ execute 'select not exists(select 1 from public.promoteur_suspensions_disciplinaires)
+   or exists(select 1 from public.promoteur_suspensions_disciplinaires where promoteur_id=$1 and statut=''active'')'
+ into blocked using owner_key;
+ return blocked is false;
+end $access$;
+revoke all on function private.naxa_drive_exam_access(uuid) from public,anon,service_role;
+grant execute on function private.naxa_drive_exam_access(uuid) to authenticated;
 create function public.naxa_drive_restore_exam_service_metadata(p_center uuid,p_changes jsonb)
 returns integer language plpgsql security invoker set search_path='' as $restore$
 declare
@@ -22,6 +48,7 @@ begin
    where ec.id=p_center and ec.status='active' and p.id=actor and p.actif is true
      and pm.member_role in ('owner','manager')
      and private.naxa_partner_has_confirmed_payment(ec.partner_id) is true
+     and private.naxa_drive_exam_access(ec.id) is true
  ) then raise exception 'DRIVE_RESTORE_DENIED'; end if;
  if p_changes is null or jsonb_typeof(p_changes)<>'array' or octet_length(p_changes::text)>262144 then raise exception 'DRIVE_RESTORE_INVALID'; end if;
  if jsonb_array_length(p_changes) not between 1 and 100 then raise exception 'DRIVE_RESTORE_INVALID'; end if;
@@ -65,6 +92,7 @@ begin
    where ec.id=p_center and ec.status='active' and p.id=actor and p.actif is true
      and pm.member_role in ('owner','manager')
      and private.naxa_partner_has_confirmed_payment(ec.partner_id) is true
+     and private.naxa_drive_exam_access(ec.id) is true
  ) then raise exception 'DRIVE_RESTORE_DENIED'; end if;
  return updated;
 end $restore$;
