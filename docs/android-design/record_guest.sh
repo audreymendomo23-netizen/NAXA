@@ -12,14 +12,17 @@ adb shell wm dismiss-keyguard
 for scale in animator_duration_scale transition_animation_scale window_animation_scale; do
   adb shell settings put global "$scale" 1
 done
-adb shell wm size > "$out/display.txt"
-adb shell wm density >> "$out/display.txt"
+round=${1:?expected film or timing round}
+[[ "$round" == film || "$round" == 1 || "$round" == 2 ]]
+adb shell wm size > "$out/display-$round.txt"
+adb shell wm density >> "$out/display-$round.txt"
 # Separate runs. AOT compilation, fresh app process, no screenshots or video.
 adb shell cmd package compile -m speed -f "$pkg" | grep -q Success
-for round in 1 2; do
+if [[ "$round" != film ]]; then
   for journey in accountRecoveryAndGuestSearch guestCanEnterPublicUniversesWithoutAccount; do
     adb shell pm clear "$pkg" | grep -q Success
-    adb shell am instrument -w -r -e naxaVisualEvidence timing -e class "cm.naxa.app.NativeAlphaNavigationTest#$journey" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/timing.log"
+    echo "Timing $journey, pass $round"
+    adb shell am instrument -w -r -e naxaVisualEvidence timing -e class "cm.naxa.app.NativeAlphaNavigationTest#$journey" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/timing.log" || { adb devices; exit 1; }
     grep -E 'OK \(1 test\)|FAILURES|AssertionError|Illegal(State|Argument)Exception' "$RUNNER_TEMP/timing.log" || true
     grep -q 'OK (1 test)' "$RUNNER_TEMP/timing.log"
     if [[ $journey == account* ]]; then name=053-guest; else name=bebe-maman; fi
@@ -29,7 +32,8 @@ for round in 1 2; do
     grep -E '^(Total frames rendered|Janky frames|50th percentile|90th percentile):' "$metric"
     grep -Eq '^Total frames rendered: [1-9]' "$metric"
   done
-done
+  exit 0
+fi
 
 for journey in accountRecoveryAndGuestSearch guestCanEnterPublicUniversesWithoutAccount; do
   adb shell pm clear "$pkg"

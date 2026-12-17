@@ -118,8 +118,9 @@ private fun decodeEditorialPhoto(res:android.content.res.Resources,id:Int,width:
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).navigationBarsPadding()) {
                 Box(Modifier.fillMaxWidth().height(hero).clip(RectangleShape)) {
-                    Image(editorialPhoto(if(age) R.drawable.naxa_duty else R.drawable.naxa_welcome),null,
-                        Modifier.fillMaxSize().graphicsLayer {
+                    val photo=editorialPhoto(if(age) R.drawable.naxa_duty else R.drawable.naxa_welcome)
+                    val readiness=if(photo is BitmapPainter) Modifier.testTag("entry_photo_ready") else Modifier
+                    Image(photo,null,Modifier.fillMaxSize().then(readiness).graphicsLayer {
                             val shift=if(motion)(scroll.value/size.height.coerceAtLeast(1f)).coerceIn(0f,.9f) else 0f
                             translationY=shift*size.height*.35f
                             scaleX=1.01f+shift*.11f
@@ -149,7 +150,9 @@ private fun decodeEditorialPhoto(res:android.content.res.Resources,id:Int,width:
     val motion=android.animation.ValueAnimator.areAnimatorsEnabled()
     val haptic=LocalHapticFeedback.current
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))) {
-        Image(editorialPhoto(R.drawable.naxa_market),null,Modifier.matchParentSize().graphicsLayer {
+        val hero=editorialPhoto(R.drawable.naxa_market)
+        val readiness=if(hero is BitmapPainter) Modifier.testTag("guest_photo_ready") else Modifier
+        Image(hero,null,Modifier.matchParentSize().then(readiness).graphicsLayer {
             if(motion) {
                 val distance=(offset()/size.height.coerceAtLeast(1f)).coerceIn(0f,1f)
                 scaleX=1f+distance*.26f

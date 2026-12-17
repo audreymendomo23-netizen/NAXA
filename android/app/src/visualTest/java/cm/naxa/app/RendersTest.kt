@@ -19,6 +19,18 @@ class RendersTest {
  @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
  private fun shot(name:String) {
+   // The IO dispatcher can still be decoding after Compose becomes idle.
+   // Do not wait on intermediate frames, which intentionally include loading.
+   val photoTag=when(name) {
+     "guest","compact-guest","dark-guest" -> "guest_photo_ready"
+     "login","compact-login","dark-login" -> "entry_photo_ready"
+     else -> null
+   }
+   if(photoTag!=null) {
+     val photos=compose.onAllNodesWithTag(photoTag,useUnmergedTree=true)
+     compose.waitUntil(timeoutMillis=8000L) { photos.fetchSemanticsNodes().isNotEmpty() }
+     photos[0].assertIsDisplayed()
+   }
    compose.waitForIdle()
    val file=File(System.getProperty("proofDir"),"$name.png")
    file.parentFile!!.mkdirs()
