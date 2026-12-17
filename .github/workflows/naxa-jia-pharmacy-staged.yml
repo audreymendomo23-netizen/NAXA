@@ -110,8 +110,8 @@ jobs:
            raise exception 'UNSCOPED_ACTIVATION';
           exception when check_violation then null; end $guard$;
           update private.naxa_jia_pharmacy_report_gate set enabled=true,pilot_pharmacy_id='20000000-0000-4000-8000-000000000001';
-          insert into public.comptable_service_sessions values ('30000000-0000-4000-8000-000000000009','20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000003',now(),null);
-          update public.comptable_service_sessions set ended_at=now() where id='30000000-0000-4000-8000-000000000009';
+          insert into public.comptable_service_sessions values ('30000000-0000-4000-8000-000000000019','20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000003',now(),null);
+          update public.comptable_service_sessions set ended_at=now() where id='30000000-0000-4000-8000-000000000019';
           do $guard$ begin
            if exists(select from private.naxa_service_reports where pharmacie_id='20000000-0000-4000-8000-000000000002')
            or exists(select from private.naxa_service_ai_jobs) or exists(select from public.notifications)

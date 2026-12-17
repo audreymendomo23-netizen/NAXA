@@ -115,27 +115,31 @@ private fun decodeEditorialPhoto(res:android.content.res.Resources,id:Int,width:
     }
     val base=NaxaBackground
     NaxaReadingPane(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).navigationBarsPadding()) {
-            Box(Modifier.fillMaxWidth().height(hero).clip(RectangleShape)) {
-                Image(editorialPhoto(if(age) R.drawable.naxa_duty else R.drawable.naxa_welcome),null,
-                    Modifier.fillMaxSize().graphicsLayer {
-                        val shift=if(motion)(scroll.value/size.height.coerceAtLeast(1f)).coerceIn(0f,.9f) else 0f
-                        translationY=shift*size.height*.35f
-                        scaleX=1.01f+shift*.11f
-                        scaleY=scaleX
-                    },contentScale=ContentScale.Crop)
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    0f to Color(0xAA001C10),.36f to Color.Transparent,.65f to Color.Transparent,1f to base)))
-                EntryWave(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp),base)
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(20.dp,12.dp),
-                    horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-                    NaxaBrandWordmark()
-                    Surface(shape=CircleShape,color=base.copy(alpha=.95f)) { AppearanceButton() }
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).navigationBarsPadding()) {
+                Box(Modifier.fillMaxWidth().height(hero).clip(RectangleShape)) {
+                    Image(editorialPhoto(if(age) R.drawable.naxa_duty else R.drawable.naxa_welcome),null,
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val shift=if(motion)(scroll.value/size.height.coerceAtLeast(1f)).coerceIn(0f,.9f) else 0f
+                            translationY=shift*size.height*.35f
+                            scaleX=1.01f+shift*.11f
+                            scaleY=scaleX
+                        },contentScale=ContentScale.Crop)
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                        0f to Color(0xAA001C10),.36f to Color.Transparent,.65f to Color.Transparent,1f to base)))
+                    EntryWave(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp),base)
+                    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(20.dp,12.dp),
+                        horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                        NaxaBrandWordmark()
+                        Surface(shape=CircleShape,color=base.copy(alpha=.95f)) { AppearanceButton() }
+                    }
+                }
+                Entrance(Modifier.align(Alignment.CenterHorizontally).widthIn(max=520.dp).fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal=24.dp).padding(bottom=20.dp),content=body)
                 }
             }
-            Entrance(Modifier.align(Alignment.CenterHorizontally).widthIn(max=520.dp).fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(horizontal=24.dp).padding(bottom=20.dp),content=body)
-            }
+            // Keep the hero edge-to-edge, then protect the clock as the form scrolls underneath.
+            if (!underPhoto) Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(base))
         }
     }
 }

@@ -702,7 +702,11 @@ private fun LoginScreen(
         Spacer(Modifier.height(8.dp))
         Text("Retrouvez votre espace NAXA+",color=NaxaMuted)
         Spacer(Modifier.height(14.dp))
-        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), leadingIcon={Icon(Icons.Rounded.Email,null)},label = { Text("Adresse e-mail ou identifiant professionnel") }, singleLine = true,
+        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), leadingIcon={Icon(Icons.Rounded.Email,null)},label = {
+                val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400 ||
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+                Text(if (compact) "E-mail ou identifiant pro" else "Adresse e-mail ou identifiant professionnel")
+            }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text,imeAction=ImeAction.Next),
             keyboardActions=KeyboardActions(onNext={loginFocus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)}))
         Spacer(Modifier.height(12.dp))
