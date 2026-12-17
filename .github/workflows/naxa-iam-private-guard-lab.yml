@@ -41,3 +41,70 @@ jobs:
         run: node --experimental-strip-types --test scripts/test-iam-replay-bearer-guard.cjs
       - name: Qualify the scoped refresh broker on synthetic provider outcomes
         run: npx --yes deno@2.1.4 test supabase/functions/naxa-replay-session-refresh/index_test.ts
+      - name: Connect simulated provider rejection to real isolated SQL and check private access
+        env:
+          PGPASSWORD: isolated_lab
+        run: |
+          set -euo pipefail
+          cd supabase/functions/naxa-replay-session-refresh
+          trap 'rm -f iam-automatic-lab.generated.ts' EXIT
+          cat > iam-automatic-lab.generated.ts <<'TS'
+          import {makeRefreshGate} from "./index.ts";
+          const db="postgresql://postgres@127.0.0.1:5432/naxa_iam_lab";
+          const u="00000000-0000-4000-8000-000000000001";
+          const a="00000000-0000-4000-8000-000000000031";
+          const b="00000000-0000-4000-8000-000000000032";
+          const fakeBase="https://pwfftcsjyeibxxqhwysw.supabase.co";
+          const jwt=(s:string)=>"e30."+btoa(JSON.stringify({sub:u,session_id:s})).replace(/=+$/,"")+".fixture";
+          async function sql(statement:string){
+            const r=await new Deno.Command("psql",{args:[db,"-XqAt","-v","ON_ERROR_STOP=1","-c",statement],stdout:"piped",stderr:"piped"}).output();
+            if(!r.success)throw Error("ISOLATED_SQL_FAILED");
+            return new TextDecoder().decode(r.stdout).trim();
+          }
+          const check=(p:boolean,code:string)=>{if(!p)throw Error(code);};
+          const priv=(s:string)=>"set role authenticated; set request.jwt.claims = '"+JSON.stringify({sub:u,session_id:s})+"'; ";
+          const scope=(s:string)=>sql(priv(s)+"select public.naxa_iam_current_session_allowed()::text || ':' || (select count(*) from public.exam_results)::text || ':' || (select count(*) from storage.objects)::text;");
+          await sql("insert into auth.sessions(id,user_id,not_after) values ('"+a+"','"+u+"',null),('"+b+"','"+u+"',null)");
+          let outcome="ok";
+          const fake:typeof fetch=async(input,init)=>{
+            const url=new URL(String(input));
+            check(url.origin===fakeBase,"NO_HOSTED_ACCESS");
+            const headers=new Headers(init?.headers);
+            const bearer=(headers.get("authorization")??"").slice(7);
+            const body=init?.body?JSON.parse(String(init.body)):{};
+            if(url.pathname==="/auth/v1/user")return Response.json({id:u});
+            if(url.pathname==="/auth/v1/token"){
+              if(outcome==="transient")return Response.json({error_code:"refresh_token_already_used"},{status:429});
+              if(outcome==="reject")return Response.json({error_code:"refresh_token_already_used"},{status:400});
+              return Response.json({access_token:jwt(a),refresh_token:"fixture_rotated_31",expires_in:3600});
+            }
+            if(url.pathname.endsWith("/naxa_iam_current_session_allowed")){
+              check(bearer===jwt(a)||bearer===jwt(b),"INVALID_FIXTURE");
+              return Response.json((await scope(bearer===jwt(a)?a:b)).startsWith("true:"));
+            }
+            check(bearer==="isolated-test-admin","UNEXPECTED_TEST_ROLE");
+            check(/^[a-f0-9]{64}$/.test(body.p_fingerprint),"INVALID_FIXTURE_FINGERPRINT");
+            if(url.pathname.endsWith("/naxa_iam_record_refresh_binding")){
+              check(body.p_session_id===a&&body.p_user_id===u,"WRONG_FIXTURE_SCOPE");
+              return Response.json(await sql("set role service_role; select public.naxa_iam_record_refresh_binding('"+body.p_fingerprint+"','"+u+"','"+a+"');")==="t");
+            }
+            if(url.pathname.endsWith("/naxa_iam_accept_refresh_reuse_signal")){
+              check(body.p_provider_code==="refresh_token_already_used","WRONG_FIXTURE_CODE");
+              return Response.json(await sql("set role service_role; select public.naxa_iam_accept_refresh_reuse_signal('"+body.p_fingerprint+"','refresh_token_already_used');")==="t");
+            }
+            throw Error("UNHANDLED_FIXTURE_ROUTE");
+          };
+          const gate=makeRefreshGate({url:fakeBase,anon:"isolated-test-anon",admin:"isolated-test-admin"},fake);
+          const send=()=>gate(new Request("https://synthetic.invalid/refresh",{method:"POST",headers:{authorization:"Bearer "+jwt(a)},body:JSON.stringify({refresh_token:"fixture_initial_31"})}));
+          check((await send()).status===200,"BINDING_FAILED");
+          check((await scope(a))==="true:1:4"&&(await scope(b))==="true:1:4","INITIAL_SCOPE_FAILED");
+          outcome="transient";
+          check((await send()).status===503&&(await scope(a))==="true:1:4","TRANSIENT_MUST_NOT_REVOKE");
+          outcome="reject";
+          const denied=await send();
+          check(denied.status===401&&(await denied.json()).code==="SESSION_REVOKED","AUTOMATIC_REVOKE_FAILED");
+          check((await scope(a))==="false:0:1"&&(await scope(b))==="true:1:4","PRIVATE_SCOPE_NOT_ENFORCED");
+          check((await send()).status===401,"REVOKED_SESSION_RENEWED");
+          console.log("NAXA_IAM_AUTO_REVOKE_SIMULATED_PROVIDER_REAL_ISOLATED_SQL_PASS");
+          TS
+          npx --yes deno@2.1.4 run --allow-run=psql --allow-env=PGPASSWORD iam-automatic-lab.generated.ts
