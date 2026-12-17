@@ -14,6 +14,29 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NativeAlphaNavigationTest {
+    // Opt-in for a clean emulator connected only to the reserved .invalid hosts.
+    private fun evidence(device:UiDevice, name:String) {
+        if (InstrumentationRegistry.getArguments().getString("naxaVisualEvidence") != "guest") return
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        check(BuildConfig.DEBUG && BuildConfig.NAXA_BASE_URL.trimEnd('/')=="https://naxa.invalid")
+        check(ctx.packageName=="cm.naxa.app.alpha4")
+        device.waitForIdle()
+        check(device.currentPackageName==ctx.packageName) { "Fenêtre extérieure à l’application" }
+        val dir=java.io.File(ctx.filesDir,"guest-review").apply { mkdirs() }
+        // Capture the whole device display, including native status and navigation bars.
+        val bitmap=checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        try {
+            java.io.File(dir,"$name.png").outputStream().use {
+                check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it))
+            }
+        } finally { bitmap.recycle() }
+        val metrics=device.executeShellCommand("dumpsys gfxinfo "+ctx.packageName)
+        java.io.File(dir,"$name.txt").writeText(metrics.lineSequence().filter {
+            it.startsWith("Total frames rendered:") || it.startsWith("Janky frames:") ||
+                it.contains("percentile:") || it.startsWith("Stats since:")
+        }.joinToString("\n"))
+    }
+
     private fun unlock(device:UiDevice){
         device.wakeUp()
         device.executeShellCommand("wm dismiss-keyguard")
@@ -148,6 +171,7 @@ class NativeAlphaNavigationTest {
                 ready=device.wait(Until.hasObject(By.text("Me connecter")),1000)
             }
             require(ready){"Accueil connexion absent avant contrôle des CGU "+loginState(device)}
+            evidence(device,"001-login")
             dismissUpdateIfPresent(device)
             val noticeBounds = freshUi { visible("En continuant, j'accepte les").visibleBounds }
             val signInBounds = freshUi { visible("Se connecter").visibleBounds }
@@ -163,18 +187,22 @@ class NativeAlphaNavigationTest {
             }
             requireNotNull(device.wait(Until.findObject(By.desc("Fermer les conditions d’utilisation")), 10000))
             visible("1. Acceptation des conditions")
+            evidence(device,"169-terms")
             require(!instrumentation.targetContext.getSharedPreferences("naxa_terms_continuation", 0).contains("version"))
             freshUi { requireNotNull(device.wait(Until.findObject(By.desc("Fermer les conditions d’utilisation")), 10000)).click() }
             visible("Créer mon compte").click()
             visible("Prénom")
+            evidence(device,"002-signup")
             require(!device.hasObject(By.textContains("Nom d’utilisateur"))) { "Client signup must not require an identifier" }
             visible("Retour à la connexion").click()
             visible("Mot de passe oublié").click()
             visible("Adresse e-mail")
             visible("Recevoir mon code")
+            evidence(device,"003-recovery")
             visible("Retour à la connexion").click()
             visible("Continuer en visiteur").click()
             visible("Rechercher un médicament")
+            evidence(device,"053-guest")
             require(instrumentation.targetContext.getSharedPreferences("naxa_terms_continuation", 0).getString("version", null) == NATIVE_TERMS_VERSION)
         }
     }
@@ -229,14 +257,17 @@ class NativeAlphaNavigationTest {
                 freshUi { requireNotNull(device.wait(Until.findObject(By.desc("Ouvrir le menu")),10000)).click() }
                 freshUi { reach(label).click() }
             }
+            evidence(device,"053-home")
             openUniverse("Parapharmacie")
             // On compact screens the call-to-action can be below the fold.
             // Keep the exact text assertion, including after returning to the drawer.
             reach("Se connecter pour poursuivre")
+            evidence(device,"parapharmacie")
             device.pressBack()
             requireNotNull(device.wait(Until.findObject(By.desc("Ouvrir le menu")),15000))
             openUniverse("Bébé & Maman")
             reach("Se connecter pour poursuivre")
+            evidence(device,"bebe-maman")
             device.pressBack()
         }
     }
