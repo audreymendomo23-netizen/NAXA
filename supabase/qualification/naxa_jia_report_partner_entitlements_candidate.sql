@@ -10,7 +10,7 @@ begin
  return active_suspension is false;
 end $gate$;
 
-CREATE FUNCTION private.naxa_reports_partner_has_current_entitlement(p_partner_id uuid)
+CREATE FUNCTION private.naxa_reports_partner_has_current_entitlement(p_partner_id uuid,p_universe text)
  RETURNS boolean
  LANGUAGE sql
  STABLE SECURITY DEFINER
@@ -24,7 +24,7 @@ AS $function$
       and pu.universe_slug=d.universe_slug and pu.enabled=true
     join public.profiles owner_profile on owner_profile.id=d.promoteur_id and owner_profile.actif=true
     join public.partner_subscriptions s on s.partner_id=d.partner_id and s.universe_slug=d.universe_slug
-    where d.partner_id=p_partner_id
+    where d.partner_id=p_partner_id and d.universe_slug=p_universe
       and d.dossier_status='validated'
       and private.naxa_reports_owner_clear_for_access(d.promoteur_id)
       and (
@@ -48,7 +48,7 @@ AS $function$
  join public.profiles p on p.id=ar.profile_id and p.actif=true
  join public.partners pa on pa.id=ar.partner_id and pa.status='active'
  where ar.profile_id=p_profile and ar.partner_id is not null and ar.pharmacie_id is null
-   and private.naxa_reports_partner_has_current_entitlement(pa.id)
+   and private.naxa_reports_partner_has_current_entitlement(pa.id,case when pa.partner_type='professionnel_domicile' then 'prestations' else 'parapharmacie' end)
    and (
      (pa.partner_type='parapharmacie'
       and ar.role_code<>'prestations'
@@ -75,6 +75,6 @@ AS $function$
  limit 1
 $function$;
 revoke all on function private.naxa_reports_owner_clear_for_access(uuid),
-private.naxa_reports_partner_has_current_entitlement(uuid),
+private.naxa_reports_partner_has_current_entitlement(uuid,text),
 private.naxa_reports_partner_business_function(uuid) from public,anon,authenticated,service_role;
 commit;
