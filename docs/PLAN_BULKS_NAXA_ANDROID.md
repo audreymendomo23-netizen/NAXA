@@ -28,7 +28,7 @@ La préparation de la DSF reste distincte de l’émission de factures agréées
 
 ## Référence UI/UX en vigueur pour les quatre bulks
 
-Le **prompt maître de refonte immersive NAXA+ Android** validé les 13 et 14 décembre reste la référence prioritaire, y compris pour les nouveaux écrans fiscaux. Les éléments ci-dessous en résument les exigences retrouvées. Le texte original prévaut sur cette synthèse, les vidéos et les écrans actuels.
+Le **prompt maître de refonte immersive NAXA+ Android** validé les 13 et 14 décembre reste la référence prioritaire, y compris pour les nouveaux écrans fiscaux. Le propriétaire a fourni le texte intégral des 22 sections le 17 décembre. Les [règles, résultats et écarts de la revue](android-design/CLOTURE_UI_UX.md) s’appliquent au présent plan. Le texte original prévaut sur cette synthèse, les vidéos et les écrans actuels.
 
 - Préserver les fonctions, contrats et données. Reconcevoir les parcours par rôle, écran, sous-vue et état. Inclure chargement, absence de données, accès refusé, erreur, reprise hors connexion, succès et retour.
 - Kotlin et Jetpack Compose natifs, Material 3, Navigation 3, quatre destinations principales, Edge-to-Edge, Predictive Back, transitions partagées, retours haptiques, thèmes clair et sombre.
