@@ -1,4 +1,4 @@
-name: NAXA JIA main synthetic provider qualification
+name: NAXA JIA main Gemini-only journeys
 on:
   push:
     branches: [work/naxa-jia-provider-qualification-20261217]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  providers:
+  gemini-journeys:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -17,22 +17,60 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
-      - name: One synthetic request per configured provider, no application data
+      - name: Verify real Gemini on two synthetic business journeys and local fallback
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_GEMINI_API_KEY: ${{ secrets.GOOGLE_GEMINI_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
-          GROQ_MODEL: ${{ vars.GROQ_MODEL }}
         run: |
           set -euo pipefail
           node --experimental-strip-types --input-type=module <<'JS'
-          import {probeAiProviders} from './src/lib/ai/providers.ts';
-          const results = await probeAiProviders();
-          for (const result of results) {
-            const provider = result.provider === "gemini" ? "gemini" : "groq";
-            const reason = /^(ready|unexpected_response|invalid_json|missing_key|redirect_refused|transport_(?:timeout|error|type_error)|http_[0-9]{3})$/.test(result.reason) ? result.reason : "unclassified";
-            console.log("NAXA_JIA_SYNTHETIC_PROVIDER " + provider + " ready=" + result.ready + " reason=" + reason);
+          import {registerHooks} from "node:module";
+          import {resolve as resolvePath} from "node:path";
+          import {pathToFileURL} from "node:url";
+          const root = pathToFileURL(resolvePath("src/lib/ai") + "/").href;
+          registerHooks({resolve(specifier, context, next) {
+            return next(specifier === "./providers" && context.parentURL?.startsWith(root) ? "./providers.ts" : specifier, context);
+          }});
+          delete process.env.GROQ_API_KEY;
+          const run = globalThis.fetch.bind(globalThis);
+          const hits = [];
+          let fail = false;
+          let syntheticBadJson = false;
+          const check = (ok, marker) => { if (!ok) throw new Error(marker); };
+          globalThis.fetch = async (input, init) => {
+            const url = new URL(String(input));
+            check(url.origin === "https://generativelanguage.googleapis.com" && /^\/v1beta\/models\/[A-Za-z0-9._%/-]+:generateContent$/.test(url.pathname), "JIA_NO_NON_GEMINI_CALL");
+            check(init?.method === "POST" && !String(init.body).includes("JIA_FIXTURE_NOT_FOR_PROVIDER"), "JIA_REDACTION_OR_REQUEST_FAILED");
+            if (fail) {hits.push(429);return new Response("{}",{status:429});}
+            if (syntheticBadJson) {hits.push(200);return Response.json({candidates:[{content:{parts:[{text:"not json"}]}}]});}
+            const response = await run(input, init);
+            hits.push(response.status);
+            return response;
+          };
+          const {analyseServiceReport} = await import("./src/lib/ai/service-analysis.ts");
+          const {analyseSecurityEvent} = await import("./src/lib/ai/security-analysis.ts");
+          const report = {source_kind:"attendance",phase:"closing",patient_name:"JIA_FIXTURE_NOT_FOR_PROVIDER",metrics:{poste:"caisse",ecart_fcfa:1200,total_compte_fcfa:11000,note:"JIA_FIXTURE_NOT_FOR_PROVIDER"}};
+          const event = {event_type:"signal_lost",source_type:"gateway",severity:"warning",review_status:"new",recent_count:3,operator:"JIA_FIXTURE_NOT_FOR_PROVIDER"};
+          let failed = false;
+          for (const [name, call, field] of [["REPORT", () => analyseServiceReport(report), "points"], ["SECURITY", () => analyseSecurityEvent(event), "actions"]]) {
+            const start = hits.length;
+            const result = await call();
+            const attempts = hits.slice(start);
+            const pass = attempts.length === 1 && attempts[0] === 200 && result.status === "disponible" && result.provider === "gemini" && result[field]?.length > 0;
+            console.log("JIA_GEMINI_" + name + " pass=" + pass + " upstream=" + attempts.join(","));
+            if (!pass) failed = true;
           }
-          if (results.length !== 2 || results.some(result => !result.ready)) process.exitCode = 1;
+          fail = true;
+          const before = hits.length;
+          const reportFallback = await analyseServiceReport(report);
+          const securityFallback = await analyseSecurityEvent(event);
+          check(hits.slice(before).join(",") === "429,429" && reportFallback.status === "local" && reportFallback.actions.length > 0 && securityFallback.status === "local" && securityFallback.actions.length > 0, "JIA_LOCAL_FALLBACK_FAILED");
+          console.log("JIA_GEMINI_LOCAL_FALLBACK_429_PASS");
+          fail = false;
+          syntheticBadJson = true;
+          const bad = await analyseServiceReport(report);
+          check(bad.status === "local" && bad.actions.length > 0, "JIA_LOCAL_BAD_JSON_FAILED");
+          console.log("JIA_GEMINI_LOCAL_BAD_JSON_PASS");
+          if (failed) process.exitCode = 1;
           JS
