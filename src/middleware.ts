@@ -196,6 +196,21 @@ export async function middleware(req: NextRequest) {
     return redirectWithSession(target);
   }
 
+  // Replay only. Do not accept an Auth user without the SQL verdict when the pilot is enabled.
+  if (process.env.NAXA_IAM_SESSION_GUARD === "1" &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") === "https://pwfftcsjyeibxxqhwysw.supabase.co") {
+    const guard = await supabase.rpc("naxa_iam_current_session_allowed");
+    if (guard.error || typeof guard.data !== "boolean" || !guard.data) {
+      const unavailable = !!guard.error || typeof guard.data !== "boolean";
+      const response = new NextResponse(
+        unavailable ? "Vérification de session temporairement indisponible." : "Session révoquée. Reconnectez-vous.",
+        { status: unavailable ? 503 : 401, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+      );
+      res.cookies.getAll().forEach(cookie => response.cookies.set(cookie));
+      return privateResponse(response);
+    }
+  }
+
   // L'Agent NAXA possède une identité interne hors profiles et hors rôle métier.
   // Sa session n'ouvre que cet espace, après vérification DB de son statut courant.
   if (
