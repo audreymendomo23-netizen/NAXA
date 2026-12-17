@@ -2,6 +2,9 @@
 begin;
 set local lock_timeout='1500ms';
 set local statement_timeout='30s';
+do $pre$ begin
+ if to_regprocedure('public.naxa_active_role_pharmacy(uuid)') is null or to_regprocedure('private.naxa_scope_allows(uuid,uuid,text)') is null then raise exception 'PHARMACY_ROLE_CONTRACT_MISSING'; end if;
+end $pre$;
 create table private.naxa_jia_pharmacy_report_gate (
  singleton boolean primary key default true check(singleton is true),
  enabled boolean not null default false
@@ -300,7 +303,8 @@ language sql stable security definer set search_path='' as $attendance$
  select 'pharmacy'::text, ph.id, null::uuid, private.naxa_business_function(p_user)
  from public.pharmacies ph join public.profiles p on p.id=p_user and p.actif
  where private.naxa_jia_pharmacy_reports_enabled()
-   and ph.id=private.naxa_active_role_pharmacy(p_user) and ph.actif
+   and p_user=(select auth.uid())
+   and ph.id=public.naxa_active_role_pharmacy(p_user) and ph.actif
    and private.naxa_business_function(p_user) in ('responsable','pharmacien_assistant','caisse','livreur')
    and private.naxa_scope_allows(p_user,ph.id,'PHARMACIE')
 $attendance$;
