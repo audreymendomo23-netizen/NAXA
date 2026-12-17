@@ -22,7 +22,7 @@ ulimit -c 0
 glxinfo -B
 adb start-server
 "$ANDROID_HOME/emulator/emulator" -accel-check
-for round in 1 2 film; do
+for round in film 1 2; do
   for attempt in 1 2; do
     sha256sum --check "$RUNNER_TEMP/apks.sha256"
     log="$RUNNER_TEMP/emulator-$round-$attempt.log"
@@ -37,6 +37,7 @@ for round in 1 2 film; do
       fi
       sleep 2
     done
+    echo "Boot phase $round ready=$ready"
     if [[ "$ready" == 1 ]]; then
       if timeout 280 bash docs/android-design/record_guest.sh "$round"; then
         stop_emulator
