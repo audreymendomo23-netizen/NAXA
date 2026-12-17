@@ -69,13 +69,17 @@ export function makeRefreshGate(config: {url:string; anon:string; admin:string},
    const oldHash=await fingerprint(oldRefresh);
    const refreshed=await upstream("/auth/v1/token?grant_type=refresh_token",anon,anon,{refresh_token:oldRefresh});
    if(!refreshed.ok) {
-    if(refreshed.status===429||refreshed.status>=500)return json(503,{code:"AUTH_UNAVAILABLE"});
+    if(refreshed.status===429||refreshed.status>=500) {
+     console.info("NAXA_IAM_RENEWAL_TRANSIENT_NO_REVOKE");
+     return json(503,{code:"AUTH_UNAVAILABLE"});
+    }
     const reason=await refreshed.json().catch(()=>null);
     if(refreshed.status===400&&reason?.error_code==="refresh_token_already_used") {
      // The only revocation source is the direct HTTPS response from GoTrue.
      // Unknown or cross-session fingerprints are never attributed or revoked.
      const applied=await rpc("naxa_iam_accept_refresh_reuse_signal",role,role,
        {p_fingerprint:oldHash,p_provider_code:"refresh_token_already_used"});
+     console.info(applied ? "NAXA_IAM_PROVIDER_SIGNAL_HANDLED" : "NAXA_IAM_PROVIDER_SIGNAL_UNMATCHED");
      return json(401,{code:applied?"SESSION_REVOKED":"SESSION_REAUTH_REQUIRED"});
     }
     return json(401,{code:"SESSION_REAUTH_REQUIRED"});
