@@ -1,4 +1,4 @@
-name: NAXA JIA main Gemini-only journeys
+name: NAXA JIA main Gemini-only remaining journeys
 on:
   push:
     branches: [work/naxa-jia-provider-qualification-20261217]
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
-      - name: Verify real Gemini on two synthetic business journeys and local fallback
+      - name: Verify exam, directory, stock mapping and stock matching with Gemini
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_GEMINI_API_KEY: ${{ secrets.GOOGLE_GEMINI_API_KEY }}
@@ -26,51 +26,69 @@ jobs:
           set -euo pipefail
           node --experimental-strip-types --input-type=module <<'JS'
           import {registerHooks} from "node:module";
-          import {resolve as resolvePath} from "node:path";
+          import {resolve as path} from "node:path";
           import {pathToFileURL} from "node:url";
-          const root = pathToFileURL(resolvePath("src/lib/ai") + "/").href;
+          const file = p => pathToFileURL(path(p)).href;
+          const module = text => "data:text/javascript," + encodeURIComponent(text);
+          const stubs = new Map([
+            ["next/server",module("export const NextRequest=Request; export const NextResponse=Response;")],
+            ["@/lib/supabase/server",module("export const supabaseServer=()=>globalThis.syntheticNaxaDatabase;")],
+            ["@/lib/supabase/bearer-auth",module("export const authenticateSupabaseBearer=async()=>({ok:false,status:401});")]
+          ]);
           registerHooks({resolve(specifier, context, next) {
-            return next(specifier === "./providers" && context.parentURL?.startsWith(root) ? "./providers.ts" : specifier, context);
+            const mapped = stubs.get(specifier) ?? (specifier.startsWith("@/lib/ai/") ? file("src/" + specifier.slice(2) + ".ts") : specifier.startsWith(".") && /\/(providers|privacy)$/.test(specifier) ? specifier + ".ts" : specifier);
+            return next(mapped, context);
           }});
           delete process.env.GROQ_API_KEY;
-          const run = globalThis.fetch.bind(globalThis);
+          const live = globalThis.fetch.bind(globalThis);
           const hits = [];
-          let fail = false;
-          let syntheticBadJson = false;
-          const check = (ok, marker) => { if (!ok) throw new Error(marker); };
-          globalThis.fetch = async (input, init) => {
-            const url = new URL(String(input));
-            check(url.origin === "https://generativelanguage.googleapis.com" && /^\/v1beta\/models\/[A-Za-z0-9._%/-]+:generateContent$/.test(url.pathname), "JIA_NO_NON_GEMINI_CALL");
-            check(init?.method === "POST" && !String(init.body).includes("JIA_FIXTURE_NOT_FOR_PROVIDER"), "JIA_REDACTION_OR_REQUEST_FAILED");
-            if (fail) {hits.push(429);return new Response("{}",{status:429});}
-            if (syntheticBadJson) {hits.push(200);return Response.json({candidates:[{content:{parts:[{text:"not json"}]}}]});}
-            const response = await run(input, init);
-            hits.push(response.status);
-            return response;
+          let outage = false, allowed = true, bad = false;
+          const ensure = (condition, marker) => { if (!condition) throw Error(marker); };
+          globalThis.fetch = async (input, options) => {
+            const u = new URL(String(input));
+            if (u.origin !== "https://generativelanguage.googleapis.com") { bad = true; throw Error("FORBIDDEN_PROVIDER"); }
+            if (/FIXTURE_PRIVATE_SENTINEL|Nom patient/i.test(String(options.body))) { bad = true; throw Error("UNEXPECTED_FIXTURE_CONTENT"); }
+            const r = outage ? new Response("{}",{status:503}) : await live(input,options);
+            hits.push(r.status);
+            return r;
           };
-          const {analyseServiceReport} = await import("./src/lib/ai/service-analysis.ts");
-          const {analyseSecurityEvent} = await import("./src/lib/ai/security-analysis.ts");
-          const report = {source_kind:"attendance",phase:"closing",patient_name:"JIA_FIXTURE_NOT_FOR_PROVIDER",metrics:{poste:"caisse",ecart_fcfa:1200,total_compte_fcfa:11000,note:"JIA_FIXTURE_NOT_FOR_PROVIDER"}};
-          const event = {event_type:"signal_lost",source_type:"gateway",severity:"warning",review_status:"new",recent_count:3,operator:"JIA_FIXTURE_NOT_FOR_PROVIDER"};
-          let failed = false;
-          for (const [name, call, field] of [["REPORT", () => analyseServiceReport(report), "points"], ["SECURITY", () => analyseSecurityEvent(event), "actions"]]) {
-            const start = hits.length;
-            const result = await call();
-            const attempts = hits.slice(start);
-            const pass = attempts.length === 1 && attempts[0] === 200 && result.status === "disponible" && result.provider === "gemini" && result[field]?.length > 0;
-            console.log("JIA_GEMINI_" + name + " pass=" + pass + " upstream=" + attempts.join(","));
-            if (!pass) failed = true;
+          const product = "33333333-3333-4333-8333-333333333333";
+          globalThis.syntheticNaxaDatabase = {
+            auth:{getUser:async()=>({data:{user:{id:"test-staff"}},error:null})},
+            from:table=>({select:()=>table==="profiles"?{eq:()=>({maybeSingle:async()=>({data:{actif:true},error:null})})}:{in:async()=>({data:[{id:product,nom:"Produit fictif Gamma",dci:null,dosage:null,forme:"flacon",code_barre:"1234567890123",conditionnement:null}],error:null})}),
+            rpc:async name=>({data:name==="naxa_has_privilege"&&allowed,error:null})
+          };
+          const {examOperationsSuggestion:exam}=await import("./src/lib/ai/exam-summary.ts");
+          const {classifyMedicalSpecialtyIntent:directory}=await import("./src/lib/medical-specialty-intent.ts");
+          const {POST:map}=await import("./src/app/api/pharmacie/gestionnaire-stock/import/mapping/route.ts");
+          const {POST:match}=await import("./src/app/api/pharmacie/gestionnaire-stock/import/match/route.ts");
+          const counts={total:31,booked:22,confirmed:4,completed:5,cancelled:0};
+          const base={pharmacieId:"11111111-1111-4111-8111-111111111111"};
+          const mapping={...base,headers:["Nom produit","Quantité","Nom patient"],samples:[{"Nom produit":"Gamma","Quantité":3,"Nom patient":"FIXTURE_PRIVATE_SENTINEL"}]};
+          const matching={...base,rows:[{sourceRow:1,name:"Produit fictif Gamma",form:"flacon",barcode:"1234567890123",candidates:[product]}]};
+          const req=body=>new Request("https://synthetic.invalid/test",{method:"POST",body:JSON.stringify(body)});
+          ensure(await exam(counts,false)===null && (await directory("dent",false)).source==="local" && hits.length===0,"JIA_CONSENT_NO_CALL_FAIL");
+          allowed=false;
+          ensure((await map(req(mapping))).status===403 && (await match(req(matching))).status===403 && hits.length===0,"JIA_STOCK_DENIED_NO_CALL_FAIL");
+          allowed=true;
+          const checks=[
+            ["EXAM",()=>exam(counts,true),v=>typeof v.text==="string"],
+            ["DIRECTORY",()=>directory("Recherche d’un professionnel pour un contrôle dentaire fictif",true),v=>v.source==="ai"&&v.specialties.length>0],
+            ["STOCK_MAPPING",async()=>await (await map(req(mapping))).json(),v=>v.mapping?.name==="Nom produit"&&v.mapping?.quantity==="Quantité"],
+            ["STOCK_MATCH",async()=>await (await match(req(matching))).json(),v=>v.suggestions?.some(x=>x.sourceRow===1&&x.productId===product)]
+          ];
+          let ok=true;
+          for(const [name,call,accept] of checks){
+            const start=hits.length;
+            const result=await call();
+            const response=hits.slice(start);
+            const pass=response.join(",")==="200"&&result?.provider==="gemini"&&accept(result);
+            console.log("JIA_GEMINI_"+name+" pass="+pass+" upstream="+response.join(","));
+            ok &&= pass;
           }
-          fail = true;
-          const before = hits.length;
-          const reportFallback = await analyseServiceReport(report);
-          const securityFallback = await analyseSecurityEvent(event);
-          check(hits.slice(before).join(",") === "429,429" && reportFallback.status === "local" && reportFallback.actions.length > 0 && securityFallback.status === "local" && securityFallback.actions.length > 0, "JIA_LOCAL_FALLBACK_FAILED");
-          console.log("JIA_GEMINI_LOCAL_FALLBACK_429_PASS");
-          fail = false;
-          syntheticBadJson = true;
-          const bad = await analyseServiceReport(report);
-          check(bad.status === "local" && bad.actions.length > 0, "JIA_LOCAL_BAD_JSON_FAILED");
-          console.log("JIA_GEMINI_LOCAL_BAD_JSON_PASS");
-          if (failed) process.exitCode = 1;
+          outage=true;
+          ensure(await exam(counts,true)===null && (await directory("dent",true)).source==="local" && (await (await map(req(mapping))).json()).provider==="local" && (await (await match(req(matching))).json()).provider==="local","JIA_REMAINING_FALLBACK_FAIL");
+          ensure(!bad,"JIA_NETWORK_OR_PAYLOAD_FAIL");
+          console.log("JIA_REMAINING_CONSENT_SCOPE_AND_LOCAL_FALLBACK_PASS");
+          if(!ok)process.exitCode=1;
           JS
