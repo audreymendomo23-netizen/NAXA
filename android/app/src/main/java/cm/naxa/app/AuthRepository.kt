@@ -183,11 +183,12 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
         }
         val saved = tokenStore.read() ?: return null
 
-        val replayPilot = BuildConfig.DEBUG && BuildConfig.REPLAY_SESSION_BROKER &&
-            BuildConfig.SUPABASE_URL.trimEnd('/') == "https://pwfftcsjyeibxxqhwysw.supabase.co"
+        val brokerUrl = ReplayRenewalPolicy.brokerUrl(BuildConfig.SUPABASE_URL, BuildConfig.DEBUG, BuildConfig.REPLAY_SESSION_BROKER)
+        val replayPilot = brokerUrl != null
         // The unverified exp is only a scheduling hint. The Replay broker itself
         // authenticates the bearer with GoTrue before using the claims.
-        val renewEarly = replayPilot && expiresSoon(saved.first)
+        val expiry = if (replayPilot) accessExpiry(saved.first) else null
+        val renewEarly = expiry?.let { it <= System.currentTimeMillis() / 1000L + 120L } == true
         if (!renewEarly) {
             try {
                 return loadProfile(saved.first)
@@ -200,7 +201,7 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
         val refreshed = try {
             val base = BuildConfig.SUPABASE_URL.trimEnd('/')
             val refreshRequest = Request.Builder()
-                .url(base + if (replayPilot) "/functions/v1/naxa-replay-session-refresh" else "/auth/v1/token?grant_type=refresh_token")
+                .url(brokerUrl ?: (base + "/auth/v1/token?grant_type=refresh_token"))
                 .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
                 .header("Content-Type", "application/json")
                 .post(JSONObject().put("refresh_token", saved.second).toString().toRequestBody(jsonType))
@@ -212,9 +213,9 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
         } catch (error: NaxaHttpException) {
             val directlyTerminal = !replayPilot && error.statusCode in 400..401 &&
                 error.errorCode in setOf("refresh_token_already_used", "refresh_token_not_found", "session_not_found", "session_expired", "invalid_grant")
-            // Supabase's Edge gateway can reject a genuinely expired JWT before
-            // reaching the handler. A 401 is terminal only on this pinned route.
-            val pilotTerminal = replayPilot && error.statusCode == 401
+            val pilotTerminal = replayPilot && ReplayRenewalPolicy.clearReplayCredentials(
+                error.statusCode, error.errorCode, expiry, System.currentTimeMillis() / 1000L
+            )
             if (directlyTerminal || pilotTerminal) {
                 tokenStore.clear()
                 return null
@@ -294,12 +295,11 @@ class AuthRepository(private val tokenStore: SecureTokenStore) {
         )
     }
 
-    private fun expiresSoon(access: String): Boolean = runCatching {
+    private fun accessExpiry(access: String): Long? = runCatching {
         val middle = access.split('.')[1]
         val payload = android.util.Base64.decode(middle, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
-        val expires = JSONObject(String(payload, Charsets.UTF_8)).getLong("exp")
-        expires <= System.currentTimeMillis() / 1000L + 120L
-    }.getOrDefault(false)
+        JSONObject(String(payload, Charsets.UTF_8)).getLong("exp")
+    }.getOrNull()
 
     private fun execute(request: Request, client: OkHttpClient = http): JSONObject {
         client.newCall(request).execute().use { response ->
