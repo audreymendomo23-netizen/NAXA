@@ -373,4 +373,22 @@ class BusinessRendersTest {
         ui.onNodeWithText("Rechercher").assertIsEnabled()
         ui.runOnIdle { assertEquals(1,calls) }
     }
+
+    @Test fun reportAdviceKeepsLocalAndRemoteSeparate() {
+        var online by mutableStateOf(false)
+        render {
+            val response=org.json.JSONObject().put("status",if(online)"disponible" else "local")
+                .put("actions",org.json.JSONArray().put("Vérifier le comptage").put("Vérifier le comptage"))
+                .put("points",org.json.JSONArray().put("Références comptées · 3"))
+            ServiceAnalysisPanel(response)
+        }
+        ui.onNodeWithText("Conseils locaux").assertExists()
+        ui.onNodeWithText("• Références comptées · 3").assertDoesNotExist()
+        ui.onAllNodesWithText("• Vérifier le comptage").assertCountEquals(1)
+        capture("jia-local")
+        ui.runOnIdle { online=true }
+        ui.onNodeWithText("Conseils locaux").assertDoesNotExist()
+        ui.onNodeWithText("• Références comptées · 3").assertExists()
+        capture("jia-remote-fixture")
+    }
 }

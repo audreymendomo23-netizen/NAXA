@@ -32,7 +32,7 @@ import kotlin.math.sin
 internal fun AccountBanner(image:Int, title:String) {
     val base=MaterialTheme.colorScheme.surface
     Box(Modifier.fillMaxWidth().heightIn(min=166.dp).clip(RoundedCornerShape(28.dp))) {
-        Image(painterResource(image),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+        Image(editorialPhoto(image),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to base.copy(alpha=0f),
             .48f to base.copy(alpha=.13f),.82f to base.copy(alpha=.96f),1f to base)))
         Text(title,Modifier.align(Alignment.BottomStart).padding(horizontal=12.dp,vertical=8.dp).semantics { heading() },

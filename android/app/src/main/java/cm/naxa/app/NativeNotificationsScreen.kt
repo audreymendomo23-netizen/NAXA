@@ -185,6 +185,7 @@ private fun NativeServiceReportDialog(repository:NativeNotificationsRepository,i
     var data by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var result by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var analysing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     var acknowledged by remember { mutableStateOf(false) }
@@ -198,18 +199,34 @@ private fun NativeServiceReportDialog(repository:NativeNotificationsRepository,i
             data?.let { report ->
                 ServiceReportSummary(report)
                 if(acknowledged)Text("Lecture confirmée.")
-                else TextButton(enabled=!busy,onClick={busy=true;error=null;scope.launch {try { check(repository.acknowledgeServiceReport(id));acknowledged=true } catch(e:CancellationException){throw e} catch(_:Exception){error="Confirmation non enregistrée."} finally{busy=false} }}) {Text("Confirmer la lecture")}
-                Button(enabled=!busy,onClick={busy=true;error=null;scope.launch {try { result=repository.serviceAnalysis(id) }
+                else TextButton(enabled=!busy,onClick={busy=true;error=null;scope.launch {try { check(repository.acknowledgeServiceReport(id));acknowledged=true } catch(e:CancellationException){throw e} catch(_:Exception){error="Confirmation non enregistrée."} finally{busy=false} }}) {Text(if(busy && !analysing) "Confirmation en cours…" else "Confirmer la lecture")}
+                Button(enabled=!busy,onClick={if(!busy) {busy=true;analysing=true;result=null;error=null;scope.launch {try { result=repository.serviceAnalysis(id) }
+                    catch(_:NativeNotificationsRepository.ServiceReportDenied){data=null;result=null;error="Accès au rapport interrompu. Vérifiez votre session."}
                     catch(e:CancellationException){throw e} catch(_:Exception){error="Analyse indisponible. Le rapport reste accessible."}
-                    finally {busy=false} }}) {Text(if(busy)"Analyse…" else "Analyser avec J’IA")}
-                result?.let { analysis ->
-                    Text("Actions à vérifier",fontWeight=FontWeight.Bold)
-                    listOf("actions","points").forEach { key -> val list=analysis.optJSONArray(key);if(list!=null)for(i in 0 until list.length())Text("• "+list.optString(i)) }
-                    if(analysis.optString("status")!="disponible")Text("Conseils locaux · IA non disponible ou données insuffisantes.")
-                }
+                    finally {analysing=false;busy=false} }} }) {Text(if(analysing)"Analyse…" else "Analyser avec J’IA")}
+                result?.let { ServiceAnalysisPanel(it) }
             }
         }
     },confirmButton={TextButton(onClick=onDismiss){Text("Fermer")}})
+}
+
+@Composable
+internal fun ServiceAnalysisPanel(analysis:org.json.JSONObject) {
+    fun lines(key:String):List<String> {
+        val list=analysis.optJSONArray(key) ?: return emptyList()
+        return (0 until list.length()).mapNotNull { (list.opt(it) as? String)?.trim()?.takeIf { line->line.isNotEmpty() } }.distinct()
+    }
+    val remote=analysis.optString("status")=="disponible"
+    val checks=lines("actions")
+    val facts=if(remote) lines("points") else emptyList()
+    Text(if(facts.isEmpty()) "Conseils locaux" else "J’IA · Observations à vérifier",
+        Modifier.semantics { heading(); liveRegion=LiveRegionMode.Polite },style=MaterialTheme.typography.titleMedium)
+    facts.forEach { Text("• $it") }
+    if(checks.isNotEmpty()) {
+        Text("Actions à vérifier",fontWeight=FontWeight.Bold)
+        checks.forEach { Text("• $it") }
+    }
+    if(facts.isEmpty() && checks.isEmpty()) Text("Aucun conseil disponible pour ce rapport.")
 }
 
 @Composable

@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -39,10 +40,45 @@ internal object NaxaPalette {
     val panel=Color(0xFF152820)
 }
 
+// Only packaged editorial photos. No private, patient or remote content in this cache.
+private val editorialPhotos=object:android.util.LruCache<String,android.graphics.Bitmap>(6*1024*1024) {
+    override fun sizeOf(key:String,value:android.graphics.Bitmap)=value.allocationByteCount
+}
+
+@Composable
+internal fun editorialPhoto(id:Int):androidx.compose.ui.graphics.painter.Painter {
+    val res=LocalContext.current.resources
+    val config=LocalConfiguration.current
+    val width=(config.screenWidthDp*LocalDensity.current.density).toInt().coerceIn(320,2048)
+    val painter=remember(res,id,width,config.uiMode,config.densityDpi) {
+        val path=android.util.TypedValue().also { res.getValue(id,it,true) }.string?.toString().orEmpty()
+        if(path.endsWith(".xml")) return@remember null
+        val key="$path/$width"
+        val bitmap=editorialPhotos.get(key) ?: run {
+            val opts=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true; inScaled=false }
+            android.graphics.BitmapFactory.decodeResource(res,id,opts)
+            while(opts.outWidth/(opts.inSampleSize.coerceAtLeast(1)*2)>=width &&
+                opts.outHeight/(opts.inSampleSize.coerceAtLeast(1)*2)>=width/2)
+                opts.inSampleSize=opts.inSampleSize.coerceAtLeast(1)*2
+            opts.inJustDecodeBounds=false
+            android.graphics.BitmapFactory.decodeResource(res,id,opts)?.also {
+                it.prepareToDraw()
+                editorialPhotos.put(key,it)
+            }
+        }
+        bitmap?.let { BitmapPainter(it.asImageBitmap()) }
+    }
+    return painter ?: painterResource(id)
+}
+
 @Composable internal fun Entrance(modifier:Modifier=Modifier, content:@Composable ()->Unit) {
     val progress=remember { Animatable(if(android.animation.ValueAnimator.areAnimatorsEnabled()) 0f else 1f) }
     LaunchedEffect(Unit) { if(progress.value<1f) progress.animateTo(1f,tween(310,easing=FastOutSlowInEasing)) }
-    Box(modifier.graphicsLayer { alpha=progress.value; translationY=(1f-progress.value)*18.dp.toPx() }) { content() }
+    Box(modifier.graphicsLayer {
+        // Avoid allocating a full-screen translucent buffer on compact devices.
+        alpha=if(size.width<720f) 1f else progress.value
+        translationY=(1f-progress.value)*18.dp.toPx()
+    }) { content() }
 }
 
 @Composable internal fun EntryScene(age:Boolean, body:@Composable ColumnScope.()->Unit) {
@@ -52,6 +88,7 @@ internal object NaxaPalette {
     val view=LocalView.current
     val dark=MaterialTheme.colorScheme.background.luminance()<.5f
     val hero=(height*(if(age) .45f else .31f)).coerceIn(165f,460f).dp
+    val motion=android.animation.ValueAnimator.areAnimatorsEnabled()
     val threshold=with(LocalDensity.current) { hero.toPx()*.61f }
     val underPhoto by remember(threshold) { derivedStateOf { scroll.value<threshold } }
     DisposableEffect(window,dark,underPhoto) {
@@ -63,9 +100,9 @@ internal object NaxaPalette {
     NaxaReadingPane(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).navigationBarsPadding()) {
             Box(Modifier.fillMaxWidth().height(hero).clip(RectangleShape)) {
-                Image(painterResource(if(age) R.drawable.naxa_duty else R.drawable.naxa_welcome),null,
+                Image(editorialPhoto(if(age) R.drawable.naxa_duty else R.drawable.naxa_welcome),null,
                     Modifier.fillMaxSize().graphicsLayer {
-                        val shift=(scroll.value/size.height).coerceIn(0f,.9f)
+                        val shift=if(motion)(scroll.value/size.height.coerceAtLeast(1f)).coerceIn(0f,.9f) else 0f
                         translationY=shift*size.height*.35f
                         scaleX=1.01f+shift*.11f
                         scaleY=scaleX
@@ -91,7 +128,7 @@ internal object NaxaPalette {
     val motion=android.animation.ValueAnimator.areAnimatorsEnabled()
     val haptic=LocalHapticFeedback.current
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))) {
-        Image(painterResource(R.drawable.naxa_market),null,Modifier.matchParentSize().graphicsLayer {
+        Image(editorialPhoto(R.drawable.naxa_market),null,Modifier.matchParentSize().graphicsLayer {
             if(motion) {
                 val distance=(offset()/size.height.coerceAtLeast(1f)).coerceIn(0f,1f)
                 scaleX=1f+distance*.26f
@@ -158,14 +195,14 @@ internal object NaxaPalette {
                 LaunchedEffect(Unit) { reveal.animateTo(1f, tween(115, delayMillis=245)) }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                    Image(painterResource(R.drawable.naxa_market),null,Modifier.size(62.dp).then(photo)
+                    Image(editorialPhoto(R.drawable.naxa_market),null,Modifier.size(62.dp).then(photo)
                         .clip(RoundedCornerShape(19.dp)),contentScale=ContentScale.Crop)
                     Text(if(results) "Résultats" else "Recherche",style=MaterialTheme.typography.headlineMedium,
                         modifier=Modifier.graphicsLayer { alpha = reveal.value }.background(NaxaBackground).semantics { heading() })
                 }
             } else {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
-                    Image(painterResource(R.drawable.naxa_market),null,Modifier.matchParentSize().then(photo),
+                    Image(editorialPhoto(R.drawable.naxa_market),null,Modifier.matchParentSize().then(photo),
                         contentScale=ContentScale.Crop)
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
                         Color.Transparent,Color(0xE0032016)))))
@@ -184,10 +221,13 @@ internal object NaxaPalette {
 private fun EntryWave(modifier: Modifier, base: Color) {
     val wave = remember { Animatable(if (android.animation.ValueAnimator.areAnimatorsEnabled()) 0f else 1f) }
     LaunchedEffect(Unit) { if (wave.value < 1f) wave.animateTo(1f, tween(620)) }
-    // Rasterize the curve once per palette. Only the texture moves during entry.
-    val crest = remember(base) {
-        val bitmap = android.graphics.Bitmap.createBitmap(1536, 160, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
+    val compact=LocalConfiguration.current.screenWidthDp<400
+    val span=if(compact) 512 else 1024
+    val depth=if(compact) 80 else 160
+    val crest=remember(base,compact) {
+        val bitmap=android.graphics.Bitmap.createBitmap(span*3/2,depth,android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas=android.graphics.Canvas(bitmap)
+        if(compact) canvas.scale(.5f,.5f)
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         fun layer(y: Float, color: Color) {
             paint.color = color.toArgb()
@@ -203,14 +243,13 @@ private fun EntryWave(modifier: Modifier, base: Color) {
         }
         layer(76f,NaxaPalette.leaf)
         layer(86f,base)
+        bitmap.prepareToDraw()
         bitmap.asImageBitmap()
     }
     Canvas(modifier) {
-        val width = size.width.toInt().coerceAtLeast(1)
-        val height = size.height.toInt().coerceAtLeast(1)
-        drawImage(crest,srcOffset=androidx.compose.ui.unit.IntOffset((wave.value*512).toInt(),0),
-            srcSize=androidx.compose.ui.unit.IntSize(1024,160),
-            dstSize=androidx.compose.ui.unit.IntSize(width,height))
+        drawImage(crest,srcOffset=androidx.compose.ui.unit.IntOffset((wave.value*span/2).toInt(),0),
+            srcSize=androidx.compose.ui.unit.IntSize(span,depth),
+            dstSize=androidx.compose.ui.unit.IntSize(size.width.toInt().coerceAtLeast(1),size.height.toInt().coerceAtLeast(1)))
     }
 }
 

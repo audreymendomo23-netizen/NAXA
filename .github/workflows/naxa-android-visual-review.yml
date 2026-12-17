@@ -47,7 +47,7 @@ jobs:
           out = Path('android/app/build/reports/naxa')
           suites = Path('android/app/build/test-results/testDebugUnitTest')
           names = []
-          for suite, minimum in [('RendersTest',9),('BusinessRendersTest',24)]:
+          for suite, minimum in [('RendersTest',9),('BusinessRendersTest',25)]:
               root = ET.parse(suites / ('TEST-cm.naxa.app.' + suite + '.xml')).getroot()
               cases = root.findall('testcase')
               assert len(cases) >= minimum and all(c.find(x) is None for c in cases for x in ('failure','error','skipped'))
@@ -128,6 +128,21 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - name: Check public AI contract only (no token or model call)
+        run: |
+          python3 - <<'PY'
+          import urllib.request,urllib.error,json
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args): return None
+          try:
+              with urllib.request.build_opener(NoRedirect).open("https://naxa-plus.naxa-home.workers.dev/api/cron/ai/probe",timeout=8) as response:
+                  print("Contract not verified",response.status)
+          except urllib.error.HTTPError as e:
+              match=e.code==401 and b'naxa-ai-probe-v2' in e.read(512)
+              print("Public AI marker",e.code,"v2" if match else "unverified")
+          except OSError:
+              print("Public AI marker unavailable")
+          PY
       - name: Export Android design studies in both themes
         run: |
           mkdir -p node_modules

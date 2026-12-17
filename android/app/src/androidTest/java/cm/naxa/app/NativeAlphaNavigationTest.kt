@@ -16,13 +16,16 @@ import org.junit.runner.RunWith
 class NativeAlphaNavigationTest {
     // Opt-in for a clean emulator connected only to the reserved .invalid hosts.
     private fun evidence(device:UiDevice, name:String) {
-        if (InstrumentationRegistry.getArguments().getString("naxaVisualEvidence") != "guest") return
+        val mode=InstrumentationRegistry.getArguments().getString("naxaVisualEvidence")
+        if(mode!="guest" && mode!="timing") return
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         check(BuildConfig.DEBUG && BuildConfig.NAXA_BASE_URL.trimEnd('/')=="https://naxa.invalid")
         check(ctx.packageName=="cm.naxa.app.alpha4")
         device.waitForIdle()
         check(device.currentPackageName==ctx.packageName) { "Fenêtre extérieure à l’application" }
-        val dir=java.io.File(ctx.filesDir,"guest-review").apply { mkdirs() }
+        if(mode=="timing" && name!="053-guest" && name!="bebe-maman") return
+        val dir=java.io.File(ctx.filesDir,if(mode=="timing") "guest-timing" else "guest-review").apply { mkdirs() }
+        if(mode=="guest") {
         // Capture the whole device display, including native status and navigation bars.
         val bitmap=checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
         try {
@@ -30,6 +33,7 @@ class NativeAlphaNavigationTest {
                 check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it))
             }
         } finally { bitmap.recycle() }
+        }
         val metrics=device.executeShellCommand("dumpsys gfxinfo "+ctx.packageName)
         java.io.File(dir,"$name.txt").writeText(metrics.lineSequence().filter {
             it.startsWith("Total frames rendered:") || it.startsWith("Janky frames:") ||
@@ -87,6 +91,29 @@ class NativeAlphaNavigationTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         require(device.wait(Until.hasObject(target),10000)) { "Application hors premier plan après reprise" }
     }
+    // Do not tap a moving target during a fling. Only one actual touch is dispatched.
+    private fun tapStable(device: UiDevice,label:String) {
+        var last:android.graphics.Rect?=null
+        var stationarySince=0L
+        val deadline=android.os.SystemClock.uptimeMillis()+8000
+        while(android.os.SystemClock.uptimeMillis()<deadline) {
+            val rect=freshUi {
+                device.findObject(By.text(label))?.takeIf { it.isEnabled }?.visibleBounds
+            }
+            val now=android.os.SystemClock.uptimeMillis()
+            if(rect==null || rect.isEmpty || rect!=last) {
+                stationarySince=now
+                last=rect
+            } else if(now-stationarySince>=400) {
+                require(rect.centerY() in device.displayHeight/20 until device.displayHeight*19/20)
+                check(device.click(rect.centerX(),rect.centerY()))
+                return
+            }
+            android.os.SystemClock.sleep(80)
+        }
+        throw AssertionError("Cible mouvante ou absente pour $label "+loginState(device))
+    }
+
     private fun loginState(device:UiDevice):String{
         val app=InstrumentationRegistry.getInstrumentation().targetContext.packageName
         return "foreground="+(device.currentPackageName==app)+
@@ -177,7 +204,7 @@ class NativeAlphaNavigationTest {
             val signInBounds = freshUi { visible("Se connecter").visibleBounds }
             require(noticeBounds.top < signInBounds.top) { "CGU must precede the primary action" }
             require(!device.hasObject(By.textContains("Confirmez votre majorité")))
-            val link = device.findObject(By.text("Conditions Générales d'Utilisations"))
+            val link = device.findObject(By.text("Conditions Générales d'Utilisation"))
             if (link != null) link.click() else {
                 val bounds = freshUi { visible("En continuant, j'accepte les").visibleBounds }
                 // Link wraps onto the last line on compact screens; try only within the notice.
@@ -200,23 +227,20 @@ class NativeAlphaNavigationTest {
                 val rect=freshUi { visible(label).visibleBounds }
                 if(rect.bottom>=device.displayHeight*9/10) scrollLogin(device,true)
                 if(rect.top<=device.displayHeight/12) scrollLogin(device,false)
-                device.waitForIdle()
-                freshUi {
-                    val action=visible(label)
-                    require(action.isEnabled && !action.visibleBounds.isEmpty) { "Action inaccessible : $label" }
-                    action.click()
-                }
+                tapStable(device,label)
             }
             tapLogin("Créer mon compte")
             visible("Prénom")
             evidence(device,"002-signup")
             require(!device.hasObject(By.textContains("Nom d’utilisateur"))) { "Client signup must not require an identifier" }
-            visible("Retour à la connexion").click()
+            visible("Retour à la connexion")
+            tapStable(device,"Retour à la connexion")
             tapLogin("Mot de passe oublié")
             visible("Adresse e-mail")
             visible("Recevoir mon code")
             evidence(device,"003-recovery")
-            visible("Retour à la connexion").click()
+            visible("Retour à la connexion")
+            tapStable(device,"Retour à la connexion")
             tapLogin("Continuer en visiteur")
             visible("Rechercher un médicament")
             evidence(device,"053-guest")
@@ -260,8 +284,8 @@ class NativeAlphaNavigationTest {
                 dismissUpdateIfPresent(device)
                 val button=reach(label)
                 require(button.isEnabled) { "Accès visiteur désactivé" }
-                button.click()
             }
+            tapStable(device,"Continuer en visiteur")
             val deadline=android.os.SystemClock.elapsedRealtime()+45000
             var home=false
             while(android.os.SystemClock.elapsedRealtime()<deadline && !home){
