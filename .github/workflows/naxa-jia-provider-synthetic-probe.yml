@@ -55,7 +55,12 @@ jobs:
           const product = "33333333-3333-4333-8333-333333333333";
           globalThis.syntheticNaxaDatabase = {
             auth:{getUser:async()=>({data:{user:{id:"test-staff"}},error:null})},
-            from:table=>({select:()=>table==="profiles"?{eq:()=>({maybeSingle:async()=>({data:{actif:true},error:null})})}:{in:async()=>({data:[{id:product,nom:"Produit fictif Gamma",dci:null,dosage:null,forme:"flacon",code_barre:"1234567890123",conditionnement:null}],error:null})}),
+            from(table){
+            return {select(){
+              if(table==='profiles') return {eq:()=>({maybeSingle:async()=>({data:{actif:true},error:null})})};
+              return {in:async()=>({data:[{id:product,nom:'Produit fictif Gamma',dci:null,dosage:null,forme:'flacon',code_barre:'1234567890123',conditionnement:null}],error:null})};
+            }};
+          },
             rpc:async name=>({data:name==="naxa_has_privilege"&&allowed,error:null})
           };
           const {examOperationsSuggestion:exam}=await import("./src/lib/ai/exam-summary.ts");
