@@ -1,0 +1,81 @@
+name: NAXA Replay — real Auth sign-out and session gate
+on:
+  push:
+    branches: [work/naxa-iam-revocation-guard-20261217]
+    paths: ['.github/workflows/naxa-iam-real-signout-qualification.yml']
+permissions: {}
+concurrency: naxa-iam-isolated-real-signout
+jobs:
+  replay-signout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      REPLAY_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      REPLAY_ANON: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      REPLAY_ADMIN: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Prove explicit Supabase sign-out reaches the private gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { randomUUID, randomBytes } from 'node:crypto';
+          const { REPLAY_URL, REPLAY_ANON, REPLAY_ADMIN } = process.env;
+          const host = 'https://pwfftcsjyeibxxqhwysw.supabase.co';
+          if (REPLAY_URL?.replace(/\/$/, '') !== host || !REPLAY_ANON || !REPLAY_ADMIN) {
+            console.error('NAXA_REPLAY_APPROVED_FIXTURE_CONFIGURATION_UNAVAILABLE');
+            process.exit(1);
+          }
+          const request = (path, key, bearer, json, method = 'POST') => fetch(host + path, {
+            method, headers: { apikey: key, Authorization: 'Bearer ' + bearer, 'Content-Type': 'application/json' },
+            body: json === undefined ? undefined : JSON.stringify(json),
+            redirect: 'error', signal: AbortSignal.timeout(10000)
+          });
+          const check = (ok, stage, status = '') => { if (!ok) throw new Error(stage + ' ' + status); };
+          const email = 'naxa-iam-signout-' + randomUUID() + '@example.invalid';
+          const password = 'Aa1!' + randomBytes(32).toString('base64url');
+          const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+          const signIn = async () => {
+            const r = await request('/auth/v1/token?grant_type=password',REPLAY_ANON,REPLAY_ANON,{email,password});
+            check(r.ok,'fixture signin',r.status);
+            const data = await r.json();
+            check(typeof data.access_token === 'string','fixture JWT missing');
+            return data.access_token;
+          };
+          const gate = async token => {
+            const r = await request('/rest/v1/rpc/naxa_iam_current_session_allowed',REPLAY_ANON,token,{});
+            return {status:r.status, allowed:r.ok ? await r.json() : null};
+          };
+          let userId;
+          try {
+            const u = await request('/auth/v1/admin/users',REPLAY_ADMIN,REPLAY_ADMIN,{email,password,email_confirm:true});
+            check(u.ok,'fixture creation',u.status);
+            userId = (await u.json()).id;
+            check(uuid.test(userId ?? ''),'fixture identifier missing');
+            const first = await signIn(), second = await signIn();
+            check(first !== second,'independent session not issued');
+            check((await gate(first)).allowed === true && (await gate(second)).allowed === true,'positive private gate');
+            const close = await request('/auth/v1/logout?scope=local',REPLAY_ANON,first);
+            check(close.ok,'explicit provider signout',close.status);
+            const stopped = await gate(first), unaffected = await gate(second);
+            check(stopped.allowed === false || stopped.status === 401,'revoked session was not refused',stopped.status);
+            check(unaffected.allowed === true,'second session not preserved',unaffected.status);
+            console.log('NAXA_REPLAY_REAL_SIGNOUT_PRIVATE_GATE_PASS_OTHER_SESSION_PRESERVED');
+          } catch (e) {
+            console.error('NAXA_REPLAY_SIGNOUT_QUALIFICATION_FAILED:',e?.message ?? 'unknown');
+            process.exitCode = 1;
+          } finally {
+            if (uuid.test(userId ?? '')) {
+              try {
+                const clean = await request('/auth/v1/admin/users/' + userId,REPLAY_ADMIN,REPLAY_ADMIN,undefined,'DELETE');
+                check(clean.ok || clean.status === 404,'fixture cleanup failed',clean.status);
+              } catch (e) {
+                console.error(e?.message ?? 'fixture cleanup failed');
+                process.exitCode = 1;
+              }
+            }
+          }
+          NODE
