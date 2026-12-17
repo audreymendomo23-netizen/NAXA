@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libpulse0
+          sudo apt-get install -y --no-install-recommends libpulse0 xvfb xauth libgl1-mesa-dri mesa-utils
           manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
           for attempt in 1 2 3; do
             if "$manager" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' &&
@@ -57,7 +57,10 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sha256sum android/app/build/outputs/apk/{debug/app-debug,androidTest/debug/app-debug-androidTest}.apk > "$RUNNER_TEMP/apks.sha256"
       - name: Record both guest journeys and measure twice
-        run: bash docs/android-design/run_motion.sh
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          GALLIUM_DRIVER: llvmpipe
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" bash docs/android-design/run_motion.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: success() || failure()
         with:

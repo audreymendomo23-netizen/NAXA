@@ -12,19 +12,21 @@ stop_emulator() {
       kill -0 "$emu_pid" 2>/dev/null || break
       sleep 1
     done
-    kill "$emu_pid" 2>/dev/null || true
+    kill -KILL "$emu_pid" 2>/dev/null || true
     wait "$emu_pid" || true
     emu_pid=
   fi
 }
 trap stop_emulator EXIT
+ulimit -c 0
+glxinfo -B
 adb start-server
 "$ANDROID_HOME/emulator/emulator" -accel-check
-for round in film 1 2; do
+for round in 1 2 film; do
   for attempt in 1 2; do
     sha256sum --check "$RUNNER_TEMP/apks.sha256"
     log="$RUNNER_TEMP/emulator-$round-$attempt.log"
-    "$ANDROID_HOME/emulator/emulator" -avd naxamotion -port 5554 -memory 3072 -cores 2 -no-window -no-snapshot -no-boot-anim -noaudio -gpu swiftshader -feature -Vulkan -wipe-data -camera-back none -camera-front none >"$log" 2>&1 &
+    "$ANDROID_HOME/emulator/emulator" -avd naxamotion -port 5554 -memory 3072 -cores 2 -no-window -no-snapshot -no-boot-anim -noaudio -gpu host -skin 320x640 -feature -Vulkan -wipe-data -camera-back none -camera-front none >"$log" 2>&1 &
     emu_pid=$!
     ready=0
     for _ in {1..90}; do
@@ -54,7 +56,7 @@ for round in film 1 2; do
     stop_emulator
     [[ "$attempt" == 1 ]] || exit 1
     if [[ "$round" == film ]]; then
-      rm -f guest-proof/*.png guest-proof/*.webm guest-proof/*.txt
+      rm -f guest-proof/*.png guest-proof/*.webm
     else
       rm -f guest-proof/timing-"$round"-*.txt
     fi

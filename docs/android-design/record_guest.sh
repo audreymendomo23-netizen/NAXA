@@ -25,7 +25,10 @@ adb shell wm density >> "$out/display-$round.txt"
 # Separate runs. AOT compilation, fresh app process, no screenshots or video.
 adb shell cmd package compile -m speed -f "$pkg" | grep -q Success
 adb shell cmd package compile -m speed -f "$pkg.test" | grep -q Success
-adb shell am wait-for-broadcast-idle >/dev/null
+timeout 30 adb shell am wait-for-broadcast-idle >/dev/null
+# Prime the system launcher, keyboard and graphics stack before resetting application state.
+adb shell am start -W -n "$pkg/cm.naxa.app.MainActivity" | grep 'Status: ok'
+adb shell am force-stop "$pkg"
 adb shell input keyevent KEYCODE_HOME
 if [[ "$round" != film ]]; then
   for journey in accountRecoveryAndGuestSearch guestCanEnterPublicUniversesWithoutAccount; do
