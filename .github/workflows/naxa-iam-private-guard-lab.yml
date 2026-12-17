@@ -6,6 +6,7 @@ on:
       - '.github/workflows/naxa-iam-private-guard-lab.yml'
       - 'scripts/e2e/naxa-iam-private-guard-lab.sql'
       - 'supabase/qualification/naxa_iam_*candidate.sql'
+      - 'supabase/functions/naxa-replay-session-refresh/**'
 permissions:
   contents: read
 jobs:
@@ -38,3 +39,5 @@ jobs:
           node-version: '22'
       - name: Verify the native bearer gate with synthetic verified claims
         run: node --experimental-strip-types --test scripts/test-iam-replay-bearer-guard.cjs
+      - name: Qualify the scoped refresh broker on synthetic provider outcomes
+        run: npx --yes deno@2.1.4 test supabase/functions/naxa-replay-session-refresh/index_test.ts
