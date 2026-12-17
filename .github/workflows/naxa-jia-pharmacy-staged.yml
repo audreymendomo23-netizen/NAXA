@@ -2,7 +2,7 @@ name: NAXA JIA pharmacy only staged migration
 on:
   push:
     branches: [work/naxa-fiscal-drive-closure-20261215]
-    paths: [.github/workflows/naxa-jia-pharmacy-staged.yml, supabase/qualification/naxa_jia_pharmacy_reports_staged_candidate.sql]
+    paths: [.github/workflows/naxa-jia-pharmacy-staged.yml, supabase/qualification/naxa_jia_pharmacy_reports_staged_candidate.sql, supabase/qualification/naxa_jia_pharmacy_pilot.sql]
 permissions:
   contents: read
 jobs:
@@ -29,7 +29,12 @@ jobs:
           set -euo pipefail
           sql=supabase/qualification/naxa_jia_pharmacy_reports_staged_candidate.sql
           test "$(grep -c '^-- Replay:' "$sql")" = 6
-          ! grep -Ei '^insert into private.naxa_service_ai_jobs\(report_id\) select id from private.naxa_service_reports' "$sql"
+          if grep -Ei '^insert into private.naxa_service_ai_jobs\(report_id\) select id from private.naxa_service_reports' "$sql"; then
+            echo 'Unexpected historical backfill' >&2
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -Xq <<'FIXTURE'
           \set ON_ERROR_STOP on
           create role anon nologin;
@@ -81,6 +86,7 @@ jobs:
           # Inject one synthetic historical report between source and queue components.
           awk '/^-- Replay: naxa_service_ai_queue_receipts$/ { print "insert into private.naxa_service_reports(source_kind,source_id,phase,pharmacie_id,owner_id,started_at,occurred_at,metrics) values (\047comptable\047,\04730000000-0000-4000-8000-000000000008\047,\047closing\047,\04720000000-0000-4000-8000-000000000001\047,\04710000000-0000-4000-8000-000000000001\047,now(),now(),\047{}\047);"; h++ } { print } END { if(h!=1)exit 1 }' "$sql" > /tmp/jia-report-lab.sql
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -Xq -f /tmp/jia-report-lab.sql
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -Xq -f supabase/qualification/naxa_jia_pharmacy_pilot.sql
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -Xq <<'ASSERTIONS'
           \set ON_ERROR_STOP on
           do $check$ begin
@@ -99,7 +105,18 @@ jobs:
              raise exception 'PARTNER_REPORT_ACCEPTED';
            exception when check_violation then null; end;
           end $check$;
-          update private.naxa_jia_pharmacy_report_gate set enabled=true;
+          do $guard$ begin
+           update private.naxa_jia_pharmacy_report_gate set enabled=true;
+           raise exception 'UNSCOPED_ACTIVATION';
+          exception when check_violation then null; end $guard$;
+          update private.naxa_jia_pharmacy_report_gate set enabled=true,pilot_pharmacy_id='20000000-0000-4000-8000-000000000001';
+          insert into public.comptable_service_sessions values ('30000000-0000-4000-8000-000000000009','20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000003',now(),null);
+          update public.comptable_service_sessions set ended_at=now() where id='30000000-0000-4000-8000-000000000009';
+          do $guard$ begin
+           if exists(select from private.naxa_service_reports where pharmacie_id='20000000-0000-4000-8000-000000000002')
+           or exists(select from private.naxa_service_ai_jobs) or exists(select from public.notifications)
+           then raise exception 'PILOT_OTHER_SITE'; end if;
+          end $guard$;
           insert into public.comptable_service_sessions values ('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001',now()-interval '30 minutes',null);
           update public.comptable_service_sessions set ended_at=now() where id='30000000-0000-4000-8000-000000000001';
           update public.comptable_service_sessions set ended_at=ended_at where id='30000000-0000-4000-8000-000000000001';

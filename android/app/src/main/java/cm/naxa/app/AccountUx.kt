@@ -77,8 +77,6 @@ internal fun AccountOtp(code:String,busy:Boolean,failed:Boolean,change:(String)-
         if (verifying) turn.animateTo(1f,tween(860,easing=FastOutSlowInEasing))
         else turn.snapTo(0f)
     }
-    val spin = turn.value * 2.5f * kotlin.math.PI.toFloat()
-    val radius = (31f - 12f * turn.value).dp
     BasicTextField(value=code,onValueChange={ input ->
         val clean=input.filter { it in '0'..'9' }.take(6)
         if(clean.length!=code.length) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -86,6 +84,7 @@ internal fun AccountOtp(code:String,busy:Boolean,failed:Boolean,change:(String)-
     },enabled=!busy,modifier=Modifier.fillMaxWidth().semantics {
         contentDescription="Code de vérification"
         stateDescription=if(busy)"Vérification en cours" else "${code.length} chiffres sur 6"
+        if(failed) error("Échec de la vérification du code")
         password()
     },singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),
         visualTransformation=PasswordVisualTransformation(),decorationBox={ inner ->
@@ -99,11 +98,18 @@ internal fun AccountOtp(code:String,busy:Boolean,failed:Boolean,change:(String)-
                         index==code.length || entered -> NaxaGreen
                         else -> MaterialTheme.colorScheme.outlineVariant
                     },tween(140), label="Saisie")
-                    val theta=spin+index*1.0471976f
                     val scale by animateFloatAsState(if(entered)1f else .95f,spring(.8f),label="Chiffre")
-                    Box(Modifier.offset(x=slot*(index-2.5f)*(1f-collapse)+radius*cos(theta)*collapse,
-                        y=radius*sin(theta)*collapse).width((slot-5.dp).coerceIn(10.dp,56.dp)).height(58.dp)
-                        .graphicsLayer { scaleX=scale*(1f-collapse*.68f); scaleY=scaleX }
+                    Box(Modifier.width((slot-5.dp).coerceIn(10.dp,56.dp)).height(58.dp)
+                        .graphicsLayer {
+                            val phase=turn.value
+                            val theta=phase*2.5f*kotlin.math.PI.toFloat()+index*1.0471976f
+                            val radius=(31f-12f*phase).dp.toPx()
+                            val progress=collapse
+                            translationX=slot.toPx()*(index-2.5f)*(1f-progress)+radius*cos(theta)*progress
+                            translationY=radius*sin(theta)*progress
+                            scaleX=scale*(1f-progress*.68f)
+                            scaleY=scaleX
+                        }
                         .background(if(entered) MaterialTheme.colorScheme.primaryContainer else NaxaCard,RoundedCornerShape(16.dp))
                         .border(if(index==code.length)2.dp else 1.dp,edge,RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){
                         if(entered) Spacer(Modifier.size(11.dp).background(NaxaInk,CircleShape))

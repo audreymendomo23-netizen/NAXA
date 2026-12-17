@@ -31,7 +31,14 @@ jobs:
       - name: Render access and isolated business screens on API 35
         working-directory: android
         run: |
-          gradle --no-daemon --max-workers=2 -PNAXA_PARALLEL_ALPHA=true -PNAXA_VISUAL_TESTS=true :app:testDebugUnitTest --tests 'cm.naxa.app.RendersTest' --tests 'cm.naxa.app.BusinessRendersTest'
+          render() {
+            gradle --no-daemon --max-workers=2 -PNAXA_PARALLEL_ALPHA=true -PNAXA_VISUAL_TESTS=true :app:testDebugUnitTest --tests 'cm.naxa.app.RendersTest' --tests 'cm.naxa.app.BusinessRendersTest'
+          }
+          if ! render; then
+            grep -q 'MavenArtifactFetcher' app/build/test-results/testDebugUnitTest/TEST-*.xml || exit 1
+            sleep 12
+            render
+          fi
       - name: Verify registered Android targets in the debug APK
         run: |
           cd android

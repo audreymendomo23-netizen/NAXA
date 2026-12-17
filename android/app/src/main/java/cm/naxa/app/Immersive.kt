@@ -50,25 +50,42 @@ internal fun editorialPhoto(id:Int):androidx.compose.ui.graphics.painter.Painter
     val res=LocalContext.current.resources
     val config=LocalConfiguration.current
     val width=(config.screenWidthDp*LocalDensity.current.density).toInt().coerceIn(320,2048)
-    val painter=remember(res,id,width,config.uiMode,config.densityDpi) {
-        val path=android.util.TypedValue().also { res.getValue(id,it,true) }.string?.toString().orEmpty()
-        if(path.endsWith(".xml")) return@remember null
-        val key="$path/$width"
-        val bitmap=editorialPhotos.get(key) ?: run {
-            val opts=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true; inScaled=false }
-            android.graphics.BitmapFactory.decodeResource(res,id,opts)
-            while(opts.outWidth/(opts.inSampleSize.coerceAtLeast(1)*2)>=width &&
-                opts.outHeight/(opts.inSampleSize.coerceAtLeast(1)*2)>=width/2)
-                opts.inSampleSize=opts.inSampleSize.coerceAtLeast(1)*2
-            opts.inJustDecodeBounds=false
-            android.graphics.BitmapFactory.decodeResource(res,id,opts)?.also {
-                it.prepareToDraw()
-                editorialPhotos.put(key,it)
+    val path=remember(res,id,config.uiMode,config.densityDpi,config.orientation) {
+        android.util.TypedValue().also { res.getValue(id,it,true) }.string?.toString().orEmpty()
+    }
+    if(path.isBlank() || path.endsWith(".xml")) return painterResource(id)
+    // Reset immediately on a resource change, including while the previous decode is in flight.
+    return key(res,id,path,width) {
+        val cacheKey="$path/$width"
+        var bitmap by remember { mutableStateOf(editorialPhotos.get(cacheKey)) }
+        LaunchedEffect(Unit) {
+            if(bitmap==null) bitmap=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                editorialPhotos.get(cacheKey) ?: decodeEditorialPhoto(res,id,width)?.also {
+                    it.prepareToDraw()
+                    editorialPhotos.put(cacheKey,it)
+                }
             }
         }
-        bitmap?.let { BitmapPainter(it.asImageBitmap()) }
+        val placeholder=MaterialTheme.colorScheme.surfaceVariant
+        remember(bitmap,placeholder) {
+            bitmap?.let { BitmapPainter(it.asImageBitmap()) }
+                ?: androidx.compose.ui.graphics.painter.ColorPainter(placeholder)
+        }
     }
-    return painter ?: painterResource(id)
+}
+
+private fun decodeEditorialPhoto(res:android.content.res.Resources,id:Int,width:Int):android.graphics.Bitmap? {
+    val opts=android.graphics.BitmapFactory.Options().apply {
+        inJustDecodeBounds=true
+        inScaled=false
+        inSampleSize=1
+    }
+    android.graphics.BitmapFactory.decodeResource(res,id,opts)
+    while(opts.outWidth/(opts.inSampleSize*2)>=width && opts.outHeight/(opts.inSampleSize*2)>=width/2) {
+        opts.inSampleSize*=2
+    }
+    opts.inJustDecodeBounds=false
+    return android.graphics.BitmapFactory.decodeResource(res,id,opts)
 }
 
 @Composable internal fun Entrance(modifier:Modifier=Modifier, content:@Composable ()->Unit) {

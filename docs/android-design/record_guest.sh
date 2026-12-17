@@ -14,6 +14,23 @@ for scale in animator_duration_scale transition_animation_scale window_animation
 done
 adb shell wm size > "$out/display.txt"
 adb shell wm density >> "$out/display.txt"
+# Separate runs. AOT compilation, fresh app process, no screenshots or video.
+adb shell cmd package compile -m speed -f "$pkg" | grep -q Success
+for round in 1 2; do
+  for journey in accountRecoveryAndGuestSearch guestCanEnterPublicUniversesWithoutAccount; do
+    adb shell pm clear "$pkg" | grep -q Success
+    adb shell am instrument -w -r -e naxaVisualEvidence timing -e class "cm.naxa.app.NativeAlphaNavigationTest#$journey" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/timing.log"
+    grep -E 'OK \(1 test\)|FAILURES|AssertionError|Illegal(State|Argument)Exception' "$RUNNER_TEMP/timing.log" || true
+    grep -q 'OK (1 test)' "$RUNNER_TEMP/timing.log"
+    if [[ $journey == account* ]]; then name=053-guest; else name=bebe-maman; fi
+    metric="$out/timing-$round-$name.txt"
+    adb exec-out run-as "$pkg" cat "files/guest-timing/$name.txt" > "$metric"
+    echo "Unrecorded $round $name"
+    grep -E '^(Total frames rendered|Janky frames|50th percentile|90th percentile):' "$metric"
+    grep -Eq '^Total frames rendered: [1-9]' "$metric"
+  done
+done
+
 for journey in accountRecoveryAndGuestSearch guestCanEnterPublicUniversesWithoutAccount; do
   adb shell pm clear "$pkg"
   echo "Recording $journey with the host emulator encoder"
@@ -57,20 +74,3 @@ for p in out.glob('*.webm'):
     assert data[:4]==bytes.fromhex('1a45dfa3') and len(data)>50000
     print(p.name,len(data))
 PY
-
-# Separate runs. AOT compilation, fresh app process, no screenshots or video.
-adb shell cmd package compile -m speed -f "$pkg" | grep -q Success
-for round in 1 2; do
-  for journey in accountRecoveryAndGuestSearch guestCanEnterPublicUniversesWithoutAccount; do
-    adb shell am force-stop "$pkg"
-    adb shell am instrument -w -r -e naxaVisualEvidence timing -e class "cm.naxa.app.NativeAlphaNavigationTest#$journey" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/timing.log"
-    grep -E 'OK \(1 test\)|FAILURES|AssertionError|Illegal(State|Argument)Exception' "$RUNNER_TEMP/timing.log" || true
-    grep -q 'OK (1 test)' "$RUNNER_TEMP/timing.log"
-    if [[ $journey == account* ]]; then name=053-guest; else name=bebe-maman; fi
-    metric="$out/timing-$round-$name.txt"
-    adb exec-out run-as "$pkg" cat "files/guest-timing/$name.txt" > "$metric"
-    echo "Unrecorded $round $name"
-    grep -E '^(Total frames rendered|Janky frames|50th percentile|90th percentile):' "$metric"
-    grep -Eq '^Total frames rendered: [1-9]' "$metric"
-  done
-done
