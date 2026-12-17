@@ -29,7 +29,12 @@ jobs:
           set -euo pipefail
           sql=supabase/qualification/naxa_jia_reports_entitlements_integrated_candidate.sql
           test "$(grep -c '^-- Replay:' "$sql")" = 7
-          ! grep -Ei '^insert into private.naxa_service_ai_jobs\(report_id\) select id from private.naxa_service_reports' "$sql"
+          if grep -Ei '^insert into private.naxa_service_ai_jobs\(report_id\) select id from private.naxa_service_reports' "$sql"; then
+            echo 'Unexpected historical backfill' >&2
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -Xq <<'FIXTURE'
           \set ON_ERROR_STOP on
           create role anon nologin;
