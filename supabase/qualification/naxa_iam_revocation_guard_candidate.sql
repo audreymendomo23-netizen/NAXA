@@ -20,24 +20,25 @@ revoke all on naxa_iam_guard.revoked_session from public, anon, authenticated, s
 -- Intended as a restrictive policy predicate, never as a replacement for tenant policy.
 create function naxa_iam_guard.current_session_allowed()
 returns boolean
-language sql stable security definer
+language plpgsql stable security definer
 set search_path = pg_catalog
 as $$
-  select case
-    when auth.uid() is null
-      or coalesce(auth.jwt()->>'session_id', '') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-    then false
-    else exists (
-      select 1 from auth.sessions as s
-      where s.id = (auth.jwt()->>'session_id')::uuid
-        and s.user_id = auth.uid()
-        and (s.not_after is null or s.not_after > pg_catalog.now())
-        and not exists (
-          select 1 from naxa_iam_guard.revoked_session as r
-          where r.session_id = s.id
-        )
-    )
-  end;
+declare
+  v_session_text text := auth.jwt()->>'session_id';
+  v_user_id uuid := auth.uid();
+  v_session_id uuid;
+begin
+  if v_user_id is null or v_session_text is null
+    or v_session_text !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+  then return false; end if;
+  v_session_id := v_session_text::uuid;
+  return exists (
+    select 1 from auth.sessions as s
+    where s.id = v_session_id and s.user_id = v_user_id
+      and (s.not_after is null or s.not_after > pg_catalog.now())
+      and not exists (select 1 from naxa_iam_guard.revoked_session as r where r.session_id = s.id)
+  );
+end;
 $$;
 revoke all on function naxa_iam_guard.current_session_allowed() from public, anon, authenticated, service_role;
 grant execute on function naxa_iam_guard.current_session_allowed() to authenticated;
