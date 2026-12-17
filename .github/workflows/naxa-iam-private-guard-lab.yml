@@ -1,0 +1,35 @@
+name: NAXA IAM private resource guard lab
+on:
+  push:
+    branches: [work/naxa-iam-revocation-guard-20261217]
+    paths:
+      - '.github/workflows/naxa-iam-private-guard-lab.yml'
+      - 'scripts/e2e/naxa-iam-private-guard-lab.sql'
+      - 'supabase/qualification/naxa_iam_*candidate.sql'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    services:
+      postgres:
+        image: postgres:17.5
+        env:
+          POSTGRES_PASSWORD: isolated_lab
+          POSTGRES_DB: naxa_iam_lab
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test scoped protections on synthetic data with no hosted service
+        run: |
+          set -euo pipefail
+          psql "postgresql://postgres:isolated_lab@127.0.0.1:5432/naxa_iam_lab" -X -v ON_ERROR_STOP=1 -f scripts/e2e/naxa-iam-private-guard-lab.sql
