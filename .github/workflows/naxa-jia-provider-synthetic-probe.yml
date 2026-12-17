@@ -1,0 +1,37 @@
+name: NAXA JIA synthetic provider qualification
+on:
+  push:
+    branches: [work/naxa-jia-provider-qualification-20261217]
+    paths: [.github/workflows/naxa-jia-provider-synthetic-probe.yml]
+permissions:
+  contents: read
+jobs:
+  providers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: One synthetic request per configured provider, no application data
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_GEMINI_API_KEY: ${{ secrets.GOOGLE_GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GROQ_MODEL: ${{ vars.GROQ_MODEL }}
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types --input-type=module <<'JS'
+          import {probeAiProviders} from './src/lib/ai/providers.ts';
+          const results = await probeAiProviders();
+          for (const result of results) {
+            const provider = result.provider === "gemini" ? "gemini" : "groq";
+            const reason = /^(ready|unexpected_response|invalid_json|missing_key|redirect_refused|transport_(?:timeout|error|type_error)|http_[0-9]{3})$/.test(result.reason) ? result.reason : "unclassified";
+            console.log("NAXA_JIA_SYNTHETIC_PROVIDER " + provider + " ready=" + result.ready + " reason=" + reason);
+          }
+          if (results.length !== 2 || results.some(result => !result.ready)) process.exitCode = 1;
+          JS
