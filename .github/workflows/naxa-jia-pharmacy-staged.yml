@@ -59,7 +59,7 @@ jobs:
           create table private.notification_push_outbox(notification_id uuid,recipient_user_id uuid,status text);
           create table public.naxa_security_events(pharmacie_id uuid,detected_at timestamptz,status text);
           create table public.naxa_security_installations(pharmacie_id uuid,status text,legal_review_status text,privacy_notice_status text);
-          create function private.naxa_active_role_pharmacy(u uuid) returns uuid language sql stable as $$ select pharmacie_id from public.profiles where id=u and actif $$;
+          create function public.naxa_active_role_pharmacy(u uuid) returns uuid language sql stable security definer as $$ select pharmacie_id from public.profiles where id=u and actif and u=auth.uid() $$;
           create function private.naxa_business_function(u uuid) returns text language sql stable as $$ select coalesce(fonction_interne,role) from public.profiles where id=u and actif $$;
           create function private.naxa_scope_allows(u uuid,p uuid,k text) returns boolean language sql stable as $$ select exists(select 1 from public.profiles a join public.pharmacies ph on ph.id=a.pharmacie_id where a.id=u and a.actif and ph.id=p and ph.actif) and k='PHARMACIE' $$;
           create function private.naxa_promoteur_valide(u uuid) returns boolean language sql stable as $$ select exists(select 1 from public.profiles where id=u and actif and role='promoteur') $$;
