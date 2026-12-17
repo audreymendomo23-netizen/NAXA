@@ -1,8 +1,8 @@
 name: NAXA production-shaped Drive and JIA guards
 on:
   push:
-    branches: [work/naxa-fiscal-drive-closure-20261215]
-    paths: [.github/workflows/naxa-drive-jia-production-guards.yml]
+    branches: [work/naxa-fiscal-drive-closure-20261215, work/naxa-android-rights-20261218]
+    paths: [.github/workflows/naxa-drive-jia-production-guards.yml, supabase/qualification/naxa_drive_exam_metadata_restore_prod_candidate.sql]
 permissions:
   contents: read
 jobs:
@@ -61,6 +61,16 @@ jobs:
           create policy exam_owner on public.exam_services for all to authenticated using (exists(select 1 from public.exam_centers c join public.partner_members m on m.partner_id=c.partner_id where c.id=exam_services.center_id and m.user_id=auth.uid() and m.member_role in ('owner','manager'))) with check (exists(select 1 from public.exam_centers c join public.partner_members m on m.partner_id=c.partner_id where c.id=exam_services.center_id and m.user_id=auth.uid() and m.member_role in ('owner','manager')));
           grant select on public.exam_centers,public.exam_staff_assignments,public.exam_services,public.partner_members,public.profiles,public.fixture_partner_payment to authenticated;
           grant update(name,category) on public.exam_services to authenticated;
+          create table public.partners(id uuid primary key,partner_type text,status text);
+          create table public.admin_partner_dossiers(partner_id uuid,promoteur_id uuid,universe_slug text,dossier_status text);
+          create table public.partner_universes(partner_id uuid,universe_slug text,enabled boolean);
+          create table public.partner_subscriptions(partner_id uuid,universe_slug text,status text,first_confirmed_payment_at timestamptz,period_start date,due_date date);
+          create table public.promoteur_suspensions_disciplinaires(promoteur_id uuid,statut text);
+          insert into public.partners values ('40000000-0000-4000-8000-000000000001','centre_examen','active');
+          insert into public.admin_partner_dossiers select id,'20000000-0000-4000-8000-000000000001','examens','validated' from public.partners;
+          insert into public.partner_universes select id,'examens',true from public.partners;
+          insert into public.partner_subscriptions select id,'examens','active',now()-interval '1 day',current_date-2,current_date+2 from public.partners;
+          insert into public.promoteur_suspensions_disciplinaires values ('20000000-0000-4000-8000-000000000001','levee');
           \i supabase/qualification/naxa_drive_exam_metadata_restore_prod_candidate.sql
           do $lab$ begin
            if has_function_privilege('anon','public.naxa_drive_restore_exam_service_metadata(uuid,jsonb)','execute') or has_function_privilege('service_role','public.naxa_drive_restore_exam_service_metadata(uuid,jsonb)','execute') then raise exception 'ACL'; end if;
@@ -108,6 +118,105 @@ jobs:
           select 'NAXA_DRIVE_EXAM_METADATA_RESTORE_LAB_PASS' as result;
           
           select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',false);
+          begin;
+          update public.partner_subscriptions set due_date=current_date-1;
+          set role authenticated;
+          do $guard$ begin
+           begin
+           perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
+          end $guard$;
+          reset role;
+          rollback;
+          begin;
+          update public.partner_subscriptions set period_start=current_date+1;
+          set role authenticated;
+          do $guard$ begin
+           begin
+           perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
+          end $guard$;
+          reset role;
+          rollback;
+          begin;
+          update public.partner_subscriptions set status='cancelled';
+          set role authenticated;
+          do $guard$ begin
+           begin
+           perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
+          end $guard$;
+          reset role;
+          rollback;
+          begin;
+          update public.partner_universes set enabled=false;
+          set role authenticated;
+          do $guard$ begin
+           begin
+           perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
+          end $guard$;
+          reset role;
+          rollback;
+          begin;
+          update public.admin_partner_dossiers set dossier_status='pending';
+          set role authenticated;
+          do $guard$ begin
+           begin
+           perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
+          end $guard$;
+          reset role;
+          rollback;
+          begin;
+          update public.partners set status='suspended';
+          set role authenticated;
+          do $guard$ begin
+           begin
+           perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
+          end $guard$;
+          reset role;
+          rollback;
+          begin;
+          update public.promoteur_suspensions_disciplinaires set statut='active';
+          set role authenticated;
+          do $guard$ begin
+           begin
+           perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
+          end $guard$;
+          reset role;
+          rollback;
+          begin;
+          truncate public.promoteur_suspensions_disciplinaires;
+          set role authenticated;
+          do $guard$ begin
+           begin
+           perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
+          end $guard$;
+          reset role;
+          rollback;
+          begin;
+          drop table public.promoteur_suspensions_disciplinaires;
+          set role authenticated;
+          do $guard$ begin
+           begin
+           perform public.naxa_drive_restore_exam_service_metadata('10000000-0000-4000-8000-000000000001','[{"id":"30000000-0000-4000-8000-000000000001","expected":{"name":"old A","category":"old"},"target":{"name":"Unauthorized","category":"old"}}]');
+           raise exception 'CURRENT_RIGHTS_GUARD_FAILED';
+           exception when others then if sqlerrm <> 'DRIVE_RESTORE_DENIED' then raise; end if; end;
+          end $guard$;
+          reset role;
+          rollback;
           update public.fixture_partner_payment set confirmed=false;
           set role authenticated;
           do $case$ begin
