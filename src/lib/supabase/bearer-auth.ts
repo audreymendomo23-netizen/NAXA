@@ -63,6 +63,16 @@ export async function authenticateSupabaseBearer(
     }
     if (!data.user) return { ok: false, status: 401, code: "AUTH_INVALID" };
 
+    // Replay opt-in. The RPC reads the same verified JWT, not a supplied user or session ID.
+    // Do not change failure handling until this RPC is qualified on the target environment.
+    if (process.env.NAXA_IAM_SESSION_GUARD === "1") {
+      const guard = await supabase.rpc("naxa_iam_current_session_allowed");
+      if (guard.error || typeof guard.data !== "boolean") {
+        return { ok: false, status: 503, code: "AUTH_UNAVAILABLE" };
+      }
+      if (!guard.data) return { ok: false, status: 401, code: "AUTH_INVALID" };
+    }
+
     return { ok: true, supabase, user: data.user };
   } catch {
     return { ok: false, status: 503, code: "AUTH_UNAVAILABLE" };
