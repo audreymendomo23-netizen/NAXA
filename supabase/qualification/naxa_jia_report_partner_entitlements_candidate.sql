@@ -5,7 +5,7 @@ returns boolean language plpgsql stable security definer set search_path='' as $
 declare active_suspension boolean;
 begin
  if p_owner_id is null or to_regclass('public.promoteur_suspensions_disciplinaires') is null then return false; end if;
- execute 'select exists(select 1 from public.promoteur_suspensions_disciplinaires where promoteur_id=$1 and statut=''active'')'
+ execute 'select not exists(select 1 from public.promoteur_suspensions_disciplinaires) or exists(select 1 from public.promoteur_suspensions_disciplinaires where promoteur_id=$1 and statut=''active'')'
  into active_suspension using p_owner_id;
  return active_suspension is false;
 end $gate$;
@@ -28,10 +28,10 @@ AS $function$
       and d.dossier_status='validated'
       and private.naxa_reports_owner_clear_for_access(d.promoteur_id)
       and (
-        (s.status='active' and s.first_confirmed_payment_at is not null
+        (s.status='active' and s.first_confirmed_payment_at is not null and s.first_confirmed_payment_at<=now()
           and s.period_start<=(now() at time zone 'Africa/Douala')::date
           and s.due_date>=(now() at time zone 'Africa/Douala')::date)
-        or (s.first_confirmed_payment_at is null
+        or (s.status in ('pending_payment','active') and s.first_confirmed_payment_at is null
           and s.legacy_access_until is not null
           and s.legacy_access_until>=(now() at time zone 'Africa/Douala')::date)
       )
