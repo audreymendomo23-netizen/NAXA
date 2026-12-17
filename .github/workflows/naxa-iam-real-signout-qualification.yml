@@ -35,7 +35,7 @@ jobs:
             redirect: 'error', signal: AbortSignal.timeout(10000)
           });
           const check = (ok, stage, status = '') => { if (!ok) throw new Error(stage + ' ' + status); };
-          const email = 'naxa-iam-signout-' + randomUUID() + '@example.invalid';
+          const email = 'naxa.e2e.iam.' + randomUUID().replaceAll('-', '') + '@example.invalid';
           const password = 'Aa1!' + randomBytes(32).toString('base64url');
           const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
           const signIn = async () => {
@@ -51,7 +51,7 @@ jobs:
           };
           let userId;
           try {
-            const u = await request('/auth/v1/admin/users',REPLAY_ADMIN,REPLAY_ADMIN,{email,password,email_confirm:true});
+            const u = await request('/auth/v1/admin/users',REPLAY_ADMIN,REPLAY_ADMIN,{email,password,email_confirm:true,user_metadata:{naxa_e2e_iam_isolated:true,naxa_signup_pending:true}});
             check(u.ok,'fixture creation',u.status);
             userId = (await u.json()).id;
             check(uuid.test(userId ?? ''),'fixture identifier missing');
