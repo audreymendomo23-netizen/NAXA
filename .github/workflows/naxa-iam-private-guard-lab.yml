@@ -33,3 +33,8 @@ jobs:
         run: |
           set -euo pipefail
           psql "postgresql://postgres:isolated_lab@127.0.0.1:5432/naxa_iam_lab" -X -v ON_ERROR_STOP=1 -f scripts/e2e/naxa-iam-private-guard-lab.sql
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Verify the native bearer gate with synthetic verified claims
+        run: node --experimental-strip-types --test scripts/test-iam-replay-bearer-guard.cjs
