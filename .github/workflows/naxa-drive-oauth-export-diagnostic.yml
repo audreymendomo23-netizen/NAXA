@@ -1,0 +1,70 @@
+name: NAXA+ Drive — inspect only OAuth export metadata
+on:
+  push:
+    branches: [work/naxa-fiscal-drive-closure-20261215]
+    paths: ['.github/workflows/naxa-drive-oauth-export-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  drive-official-oauth-identity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Match the commercial certificate to an Android OAuth registration without building or publishing an APK
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.NAXA_ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.NAXA_ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_ALIAS: ${{ secrets.NAXA_ANDROID_KEY_ALIAS }}
+          EXPECTED_CERT: ${{ vars.NAXA_ANDROID_SIGNING_CERT_SHA256 }}
+          NAXA_DRIVE_OAUTH_JSON: ${{ secrets.NAXA_DRIVE_GOOGLE_SERVICES_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          for v in SIGNING_KEYSTORE SIGNING_STORE_PASSWORD SIGNING_ALIAS EXPECTED_CERT; do
+            if [ -z "${!v}" ]; then echo "NAXA_DRIVE_CERT_PREFLIGHT_MISSING $v"; exit 1; fi
+          done
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          printf '%s' "$SIGNING_KEYSTORE" | base64 -d > "$tmp/key"
+          keytool -exportcert -alias "$SIGNING_ALIAS" -keystore "$tmp/key" -storepass:env SIGNING_STORE_PASSWORD -file "$tmp/certificate.der" >/dev/null 2>&1
+          CERT_PATH="$tmp/certificate.der" node --input-type=module <<'NODE'
+          import {createHash} from "node:crypto";
+          import {readFileSync} from "node:fs";
+          const bytes=readFileSync(process.env.CERT_PATH);
+          const normalize=x=>String(x??"").replace(/[:\s]/g,"").toLowerCase();
+          const sha256=createHash("sha256").update(bytes).digest("hex"), sha1=createHash("sha1").update(bytes).digest("hex");
+          if(sha256!==normalize(process.env.EXPECTED_CERT))throw Error("NAXA_DRIVE_CERT_NOT_APPROVED");
+          console.log("NAXA_DRIVE_APPROVED_CERT_MATCH");
+          const source=process.env.NAXA_DRIVE_OAUTH_JSON || readFileSync("android/app/google-services.json","utf8");
+          const config=JSON.parse(source);
+          if(config.project_info?.project_id!=="naxatechnologie")throw Error("NAXA_DRIVE_OAUTH_WRONG_PROJECT");
+          const clients=config.client?.filter(c=>c.client_info?.android_client_info?.package_name==="cm.naxa.app");
+          const exact=clients?.flatMap(c=>c.oauth_client??[]).filter(c=>c.client_type===1&&
+            c.android_info?.package_name==="cm.naxa.app"&&normalize(c.android_info?.certificate_hash)===sha1&&
+            c.client_id?.endsWith(".apps.googleusercontent.com"));
+
+          const android=clients?.flatMap(c=>c.oauth_client??[]).filter(c=>c.client_type===1)??[];
+          const scoped=android.filter(c=>c.android_info?.package_name==="cm.naxa.app");
+          const fingerprints=scoped.filter(c=>/^[0-9a-f]{40}$/.test(normalize(c.android_info?.certificate_hash)));
+          console.log("NAXA_DRIVE_METADATA "+JSON.stringify({
+            source:process.env.NAXA_DRIVE_OAUTH_JSON?"github-secret":"repository-fallback",
+            expectedPackageEntries:clients?.length??0,
+            androidClients:android.length,clientsForExpectedPackage:scoped.length,
+            validFingerprintEntries:fingerprints.length,
+            sameCommercialFingerprint:fingerprints.filter(c=>normalize(c.android_info.certificate_hash)===sha1).length,
+            completeMatches:exact?.length??0
+          }));
+          if(exact?.length!==1)throw Error("NAXA_DRIVE_OAUTH_MATCH_MISSING_IN_AVAILABLE_EXPORT");
+          console.log("NAXA_DRIVE_OAUTH_CERT_IDENTITY_PASS_RESTORE_NOT_EXECUTED");
+          NODE
