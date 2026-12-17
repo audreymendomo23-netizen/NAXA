@@ -119,4 +119,43 @@ class RendersTest {
    compose.onNodeWithText("Explorer le catalogue").performScrollTo().performClick()
    compose.onNodeWithText("Trouver un médicament").assertExists()
  }
+
+ @Test fun keyboardAndRecoveryBack() {
+   val fields=compose.onAllNodes(hasSetTextAction())
+   fields[0].performScrollTo().performClick().performTextInput("visiteur-test")
+   fields[0].performImeAction()
+   fields[1].assertIsFocused().performImeAction()
+   fields[1].assertIsNotFocused()
+   compose.onNodeWithText("Se connecter").assertIsNotEnabled()
+   compose.onNodeWithText("Mot de passe oublié").performScrollTo().performClick()
+   compose.onNodeWithText("Retrouver mon compte").assertExists()
+   compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+   compose.onNodeWithText("Me connecter").assertExists()
+   compose.onNodeWithText("visiteur-test").assertExists()
+   compose.onNodeWithText("Se connecter").assertIsNotEnabled()
+ }
+ @Test fun noMatchThenOpenProfile() {
+   compose.onNodeWithText("Continuer en visiteur").performScrollTo().performClick()
+   compose.onNodeWithContentDescription("Ouvrir le menu").performClick()
+   val input=compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("workspace_drawer")))
+   input.performTextInput("zzzzzzzz")
+   compose.onNodeWithText("Aucun service trouvé").assertIsDisplayed()
+   shot("drawer-empty")
+   input.performTextReplacement("profil")
+   compose.onNodeWithText("Profil").performClick()
+   compose.onNodeWithText("Mon profil").assertExists()
+   compose.onNodeWithContentDescription("Ouvrir le menu").performClick()
+   compose.onNodeWithText("Centre d’aide").assertExists()
+ }
+ @Test @Config(sdk=[35],qualifiers="fr-rCM-w320dp-h610dp-normal-port-xhdpi")
+ fun compactRegistrationKeyboard(){
+   compose.onNodeWithText("Créer mon compte").performScrollTo().performClick()
+   val fields=compose.onAllNodes(hasSetTextAction())
+   fields[0].performScrollTo().performClick().performImeAction()
+   fields[1].assertIsFocused().performImeAction()
+   fields[2].assertIsFocused().performImeAction()
+   fields[2].assertIsNotFocused()
+   compose.onNodeWithText("Continuer").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+   shot("compact-registration")
+ }
 }

@@ -38,11 +38,33 @@ jobs:
           cd ..
           python3 docs/android-design/catalogue.py /tmp/naxa-register --registry-only
           python3 docs/android-design/verify_routes.py /tmp/verified-routes.csv android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Check both visual suites and publish the register
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          out = Path('android/app/build/reports/naxa')
+          suites = Path('android/app/build/test-results/testDebugUnitTest')
+          names = []
+          for suite, minimum in [('RendersTest',9),('BusinessRendersTest',23)]:
+              root = ET.parse(suites / ('TEST-cm.naxa.app.' + suite + '.xml')).getroot()
+              cases = root.findall('testcase')
+              assert len(cases) >= minimum and all(c.find(x) is None for c in cases for x in ('failure','error','skipped'))
+              names.extend(suite+'.'+c.attrib['name'] for c in cases)
+          assert len(list(out.glob('fixture-phone-*.png'))) == 11
+          assert len(list(out.glob('fixture-rail-*.png'))) == 11
+          print(len(names),'scénarios validés')
+          (out/'scenarios.txt').write_text('\n'.join(names)+'\n')
+          PY
+          cp /tmp/naxa-register/registre.csv /tmp/verified-routes.csv android/app/build/reports/naxa/
       - name: Collect isolated guest captures
         if: success() || failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: naxa-guest-api35
-          path: android/app/build/reports/naxa/*.png
+          path: |
+            android/app/build/reports/naxa/*.png
+            android/app/build/reports/naxa/*.csv
+            android/app/build/reports/naxa/scenarios.txt
           if-no-files-found: error
           retention-days: 5

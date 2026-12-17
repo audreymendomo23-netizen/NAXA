@@ -286,4 +286,78 @@ class BusinessRendersTest {
         ui.onNodeWithText("Fond initial (FCFA)",useUnmergedTree=true).assertDoesNotExist()
         capture("service-report")
     }
+
+    @Test fun compactFiltersAtDoubleScale() {
+        var selected by mutableStateOf(true)
+        render {
+            val density=androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density,2f)) {
+                ResultCount(if(selected) 2 else 17,17) { selected=false }
+                if(selected) NaxaLoadingRows(label="Chargement des dossiers")
+            }
+        }
+        ui.onNodeWithText("Chargement des dossiers").assertIsDisplayed()
+        ui.onNodeWithText("Effacer les filtres").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        capture("filters-200")
+        ui.onNodeWithText("Effacer les filtres").performClick()
+        ui.onNodeWithText("17 sur 17").assertIsDisplayed()
+    }
+
+    @Test fun helpFilterAndRecovery() {
+        ui.setContent { NaxaTheme { NativeHelp {} } }
+        ui.onNode(hasSetTextAction()).performTextInput("zzz000zzz")
+        ui.onNodeWithText("Aucune réponse. Essayez un autre mot.").assertExists()
+        ui.onNodeWithText("Effacer les filtres").performClick()
+        ui.onNodeWithText("Effacer les filtres").assertDoesNotExist()
+        capture("help-reset")
+    }
+
+    @Test fun professionalNavigation() {
+        checkDestinations(false)
+    }
+
+    @Test @Config(sdk=[35],qualifiers="fr-rCM-w840dp-h700dp-normal-land-xhdpi")
+    fun professionalRail() {
+        checkDestinations(true)
+    }
+
+    private fun checkDestinations(rail:Boolean) {
+        val profiles = listOf("promoteur","pharmacie","responsable","caisse","comptable",
+            "pharmacien","gestionnaire_stock","magasinier").map { it to NaxaNativeWorkspaceCatalog.pharmacy(it) } +
+            listOf("medecin" to NaxaNativeWorkspaceCatalog.medicalExams("medecin"),
+                "technicien" to NaxaNativeWorkspaceCatalog.medicalExams("technicien"),
+                "partenaire" to NaxaNativeWorkspaceCatalog.partner("owner","parapharmacie"))
+        var active by mutableIntStateOf(0)
+        var selected by mutableIntStateOf(0)
+        ui.setContent {
+            NaxaTheme {
+                key(active) {
+                    val definition=profiles[active].second
+                    NaxaWorkspaceScaffold(title=definition.title,
+                        destinations=definition.pages.map { workspaceDestination(it.title) },
+                        selected=selected,onSelect={ selected=it },menuActions=emptyList()) { pads ->
+                        Column(Modifier.fillMaxSize().padding(pads).padding(16.dp)) {
+                            Text("Données de test")
+                            Text(definition.pages[selected].title,style=MaterialTheme.typography.headlineSmall)
+                            definition.pages[selected].modules.forEach { Text(it.title) }
+                        }
+                    }
+                }
+            }
+        }
+        profiles.forEachIndexed { index,(id,definition) ->
+            ui.runOnIdle { selected=0; active=index }
+            assertTrue(definition.pages.isNotEmpty())
+            definition.pages.indices.forEach { page ->
+                if(page<4) {
+                    ui.onNodeWithTag("workspace_tab_"+page).assertIsDisplayed().performClick().assertIsSelected()
+                } else {
+                    ui.onNodeWithContentDescription("Ouvrir le menu").performClick()
+                    ui.onNodeWithTag("workspace_more_"+page).performScrollTo().performClick()
+                }
+                ui.runOnIdle { assertEquals(page,selected) }
+            }
+            capture((if(rail) "rail-" else "phone-")+id)
+        }
+    }
 }

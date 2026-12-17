@@ -51,6 +51,19 @@ class NativeAlphaNavigationTest {
         }
         device.waitForIdle()
     }
+    // Reclaim focus once only if the launcher is covering a newly started task.
+    // Do not hide app failures, permission prompts or system error dialogs.
+    private fun awaitLoginForeground(device:UiDevice) {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val target=By.pkg(context.packageName).depth(0)
+        if(device.wait(Until.hasObject(target),5000)) return
+        val launcher=device.launcherPackageName ?: return
+        if(device.currentPackageName!=launcher) return
+        unlock(device)
+        context.startActivity(Intent(context,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        require(device.wait(Until.hasObject(target),10000)) { "Application hors premier plan après reprise" }
+    }
     private fun loginState(device:UiDevice):String{
         val app=InstrumentationRegistry.getInstrumentation().targetContext.packageName
         return "foreground="+(device.currentPackageName==app)+
@@ -127,6 +140,7 @@ class NativeAlphaNavigationTest {
                 ?:throw AssertionError("Écran attendu introuvable pour $label "+loginState(device))
         }
         ActivityScenario.launch(MainActivity::class.java).use {
+            awaitLoginForeground(device)
             val start=android.os.SystemClock.elapsedRealtime()
             var ready=false
             while(!ready&&android.os.SystemClock.elapsedRealtime()-start<45000){

@@ -52,8 +52,14 @@ internal fun LocalSearch(label: String, value: String, change: (String) -> Unit)
 
 @Composable
 internal fun ResultCount(shown: Int, total: Int, reset: () -> Unit) {
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Text("$shown sur $total",Modifier.weight(1f).semantics { liveRegion=LiveRegionMode.Polite },
+    val counter=Modifier.semantics { liveRegion=LiveRegionMode.Polite }
+    if(LocalDensity.current.fontScale>1.2f) {
+        Column(Modifier.fillMaxWidth()) {
+            Text("$shown sur $total",counter,style=MaterialTheme.typography.labelLarge,color=NaxaMuted)
+            TextButton(reset,Modifier.fillMaxWidth()) { Text("Effacer les filtres") }
+        }
+    } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Text("$shown sur $total",Modifier.weight(1f).then(counter),
             style=MaterialTheme.typography.labelLarge,color=NaxaMuted)
         TextButton(reset) { Text("Effacer les filtres") }
     }
@@ -91,7 +97,7 @@ internal fun OptionPicker(options: Map<String,String>, current: String, select: 
                 Column(Modifier.fillMaxWidth().imePadding().padding(horizontal=20.dp),
                     verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     LocalSearch("Filtrer les choix",query) { query=it }
-                    if(matches.isEmpty()) Text("Aucun choix ne correspond.",color=NaxaMuted)
+                    if(matches.isEmpty()) Text("Aucun choix ne correspond.",Modifier.semantics { liveRegion=LiveRegionMode.Polite },color=NaxaMuted)
                     LazyColumn(Modifier.weight(1f,fill=false),contentPadding=PaddingValues(bottom=20.dp)) {
                         items(matches,key={it.key}) { entry ->
                             NavigationDrawerItem(label={Text(entry.value)},selected=entry.key==current,

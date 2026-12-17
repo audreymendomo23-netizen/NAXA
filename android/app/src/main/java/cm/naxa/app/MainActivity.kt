@@ -36,6 +36,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -663,7 +666,7 @@ private fun LoginScreen(
         }
         return
     }
-    var accountMode by remember { mutableStateOf<Boolean?>(null) }
+    var accountMode by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var staff by rememberSaveable { mutableStateOf(false) }
     var professionalActivation by remember { mutableStateOf(false) }
     var professionalAvailable by remember { mutableStateOf(false) }
@@ -680,26 +683,28 @@ private fun LoginScreen(
         }
         return
     }
+    var email by rememberSaveable { mutableStateOf("") }
     val signup = accountMode
     if (signup != null) {
         Box(Modifier.statusBarsPadding()) { NativeAccountFlow(signup, auth) { accountMode = null }
         }
         return
     }
-    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
     val termsContext = LocalContext.current
     var showTerms by rememberSaveable { mutableStateOf(false) }
     if (showTerms) NativeTermsSheet(onDismiss = { showTerms = false })
+    val loginFocus = androidx.compose.ui.platform.LocalFocusManager.current
     EntryScene(age=false) {
-        Text("Me connecter",style=MaterialTheme.typography.headlineLarge,color=NaxaInk)
+        Text("Me connecter",Modifier.semantics { heading() },style=MaterialTheme.typography.headlineLarge,color=NaxaInk)
         Spacer(Modifier.height(8.dp))
         Text("Retrouvez votre espace NAXA+",color=NaxaMuted)
         Spacer(Modifier.height(14.dp))
         OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), leadingIcon={Icon(Icons.Rounded.Email,null)},label = { Text("Adresse e-mail ou identifiant professionnel") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text))
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text,imeAction=ImeAction.Next),
+            keyboardActions=KeyboardActions(onNext={loginFocus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)}))
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), leadingIcon={Icon(Icons.Rounded.Lock,null)},label = { Text("Mot de passe") },
             singleLine = true, visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
@@ -709,10 +714,11 @@ private fun LoginScreen(
                         if (showPassword) "Masquer le mot de passe" else "Afficher le mot de passe")
                 }
             },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password,imeAction=ImeAction.Done),
+            keyboardActions=KeyboardActions(onDone={loginFocus.clearFocus()}))
         if (error != null) {
             Spacer(Modifier.height(12.dp))
-            Text(error, color = MaterialTheme.colorScheme.error)
+            Text(error, Modifier.semantics { liveRegion=LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
         }
         TextButton({ accountMode=false },enabled=!busy,modifier=Modifier.align(Alignment.End)) { Text("Mot de passe oublié") }
         NativeTermsNotice(onOpen = { showTerms = true })
@@ -720,7 +726,7 @@ private fun LoginScreen(
             enabled=!busy && email.trim().length >= 3 && password.isNotBlank(),
             modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)) {
             androidx.compose.animation.AnimatedContent(busy,label="Connexion") { pending ->
-                if(pending) CircularProgressIndicator(Modifier.size(22.dp),strokeWidth=2.dp)
+                if(pending) CircularProgressIndicator(Modifier.size(22.dp).semantics { stateDescription="Connexion en cours" },strokeWidth=2.dp)
                 else Text("Se connecter")
             }
         }
@@ -728,9 +734,15 @@ private fun LoginScreen(
         OutlinedButton({recordNativeTermsContinuation(termsContext); google=true},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)) {
             Text("Continuer avec Google")
         }
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            TextButton({accountMode=true},enabled=!busy,modifier=Modifier.weight(1f)) { Text("Créer mon compte") }
-            TextButton({ recordNativeTermsContinuation(termsContext); onGuest() },enabled=!busy,modifier=Modifier.weight(1f)) { Text("Continuer en visiteur") }
+        val stacked=androidx.compose.ui.platform.LocalDensity.current.fontScale>1.2f
+        val signupClick = { accountMode=true }
+        val guestClick = { recordNativeTermsContinuation(termsContext); onGuest() }
+        if(stacked) {
+            TextButton(signupClick,enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("Créer mon compte") }
+            TextButton(guestClick,enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("Continuer en visiteur") }
+        } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            TextButton(signupClick,enabled=!busy,modifier=Modifier.weight(1f)) { Text("Créer mon compte") }
+            TextButton(guestClick,enabled=!busy,modifier=Modifier.weight(1f)) { Text("Continuer en visiteur") }
         }
         NativeReleaseSettingsButton()
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
@@ -1328,7 +1340,7 @@ private fun CatalogueScreen(
         SearchHeader(editing || submittedQuery != null, submittedQuery != null)
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it; error = null },
+            onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().testTag("catalogue_query").onFocusChanged { editing = it.isFocused },
             label = { Text("Nom ou substance") },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
@@ -1352,9 +1364,13 @@ private fun CatalogueScreen(
             Text("Dernière recherche · $submittedQuery", style = MaterialTheme.typography.labelLarge)
         }
         if (loading) NaxaLoadingRows(Modifier.fillMaxWidth(), label = "Recherche en cours")
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (submittedQuery != null && !loading && error == null && medicines.isEmpty()) {
-            Text("Aucun résultat pour cette recherche.", color = NaxaMuted)
+        if(query.trim()==submittedQuery) error?.let { message ->
+            if(ready && message!="Pour un code-barres, ouvrez le scanner.")
+                RecoveryNotice(message,::search)
+            else RecoveryNotice(message)
+        }
+        if (submittedQuery != null && query.trim()==submittedQuery && !loading && error == null && medicines.isEmpty()) {
+            Text("Aucun résultat pour cette recherche.", Modifier.semantics { liveRegion=LiveRegionMode.Polite }, color = NaxaMuted)
         }
         if (medicines.isNotEmpty()) {
             val selected = medicines.firstOrNull { it.id == selectedId }
