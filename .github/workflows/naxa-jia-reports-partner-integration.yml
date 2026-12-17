@@ -47,7 +47,7 @@ jobs:
           create table public.partner_members(user_id uuid,partner_id uuid,member_role text);
           create table public.exam_centers(id uuid primary key,status text,partner_id uuid,display_name text);
           create table public.exam_staff_assignments(user_id uuid,center_id uuid,is_active boolean,active_role boolean,revoked_at timestamptz,role_key text);
-          create table public.naxa_profile_active_roles(profile_id uuid,partner_id uuid);
+          create table public.naxa_profile_active_roles(profile_id uuid,partner_id uuid,pharmacie_id uuid,role_code text);
           create table public.caisses(id uuid primary key,pharmacie_id uuid);
           create table public.caisses_sessions(id uuid primary key,caisse_id uuid,ouvert_par uuid,ouvert_at timestamptz,cloture_at timestamptz,fond_initial bigint,total_theorique bigint,total_compte bigint,ecart bigint);
           create table public.pharmacien_service_sessions(id uuid primary key,pharmacie_id uuid,pharmacien_id uuid,started_at timestamptz,ended_at timestamptz);
