@@ -160,7 +160,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean, online
                     err.getString("sheet").trim()+"!"+err.getString("cell")
                 })
             }
-            TextButton(onClick={pending=Triple("download",t,id);save.launch(filename(t))},enabled=!busy&&pending==null){Text("Récupérer le fichier importé")}
+            TextButton(onClick={pending=Triple("download",t,id);save.launch(filename(t))},enabled=!busy&&pending==null){Text(if(review)"Télécharger le classeur relu" else "Récupérer le fichier importé")}
             if(review)key(id,pharmacy,ops.profile.userId,ops.profile.effectiveRole){
                 NaxaDsfPortal(row.getInt("exercise"),t.uppercase(),row.getString("sha256"),canWrite,busy||pending!=null){payload->
                     val data=JSONObject(request("portal_receipt",id=id,bytes=payload?.toString()?.toByteArray(),post=payload!=null).toString(Charsets.UTF_8))
@@ -256,7 +256,7 @@ internal fun NaxaDsfWorkbookPanel(ops:NativeOperations, canWrite:Boolean, online
         OutlinedButton(onClick={
             runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(NAXA_DSF_PORTAL)))}.onFailure{message="Navigateur indisponible. Ouvrez www.impots.cm puis DSF."}
         },enabled=!busy){Text("Ouvrir le portail officiel DGI")}
-        Text("Le dépôt officiel est réalisé sur le portail tant que le contrat de télétransmission NAXA+ n’est pas qualifié. Aucune soumission automatique.")
+        Text("Après validation dans NAXA+, téléchargez le classeur relu. Déposez-le avec les pièces requises sur le portail DGI, puis revenez enregistrer la référence de votre accusé. L’ouverture du portail ne vaut pas dépôt.")
     }}
     if(confirmImport)AlertDialog(onDismissRequest={confirmImport=false},title={Text("Importer le fichier rempli ?")},text={Text("Confirmez le régime ${template.uppercase()}, l’exercice $year et l’officine active. Le modèle vierge intégré sera installé sur le serveur si nécessaire. Utilisez un modèle accepté par la DGI, conservez les feuilles et les formules, recalculez dans Excel et enregistrez sous son nom d’origine.")},confirmButton={TextButton(onClick={confirmImport=false;pending=Triple("upload",template,year);picker.launch(arrayOf(DSF_XLSX))}){Text("Choisir le fichier")}},dismissButton={TextButton(onClick={confirmImport=false}){Text("Annuler")}})
 }
