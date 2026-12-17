@@ -2,13 +2,19 @@
 
 Contrôle sur les deux environnements avec les catalogues PostgreSQL, les registres de migrations et les branches GitHub. Aucun identifiant utilisateur ni donnée métier consultés. Le volet paiement est hors de ce lot.
 
+## Correctifs ciblés, après migration DSF
+
+- **Drive** : garde spécifique au RPC pour empêcher la restauration par un acteur inactif ou sans droit partenaire, même avec la politique d’écriture historique plus large. [Recette isolée verte](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50163312517/job/154691779081). Ne pas appliquer le candidat tel quel : le prédicat de paiement de production accepte un ancien paiement positif, alors que Replay contrôle la période, l’état du partenaire, l’accès historique et les suspensions. Le garde de suspension requis par Replay est absent de production. Le fixture vert ne valide pas cette dépendance réelle.
+- **J’IA sécurité** : le contexte borné des événements a été appliqué en production sous la migration `20261217213706`. Appel réservé au serveur, identité invalide refusée, aucun média transmis ni changement de statut. [Recette de cloisonnement, projection et quota](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50163312517/job/154691779081). La chaîne de **rapports de service** n’est pas incluse : tables privées des rapports et destinataires et garde destinataires absentes en production. Elle nécessite son propre lot dans l’ordre, avec qualification des déclencheurs métiers et sans rattrapage historique implicite.
+- **IAM Replay** : la passerelle v2 journalise uniquement trois résultats techniques : refus transitoire sans révocation, signal confirmé traité, signal sans correspondance. Ni identité ni jeton dans les journaux, vérification JWT maintenue. [Recette isolée verte](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50163105618/job/154691070114). Aucun changement IAM en production. Aucun signal réel de rejet reproduit par cette recette.
+
 ## Mise à jour : lot DSF appliqué en production
 
 - Migration `20261217213214`, `naxa_dsf_manual_production_guarded_20261217`, enregistrée et revérifiée après application. [SQL et garde transactionnelle](../../supabase/qualification/naxa_dsf_production_20261217.sql).
 - Huit tables avec RLS, aucun droit direct aux rôles clients, stockage Excel privé, fonction de snapshot présente. Appel sans identité : refus confirmé. Aucun dossier, aucune donnée fiscale ni déploiement applicatif ; recette authentifiée du parcours de production encore à faire.
 - Drive non promu : les politiques d’écriture des services d’examen n’appliquent pas en production les mêmes conditions que Replay (profil actif et paiement partenaire confirmé). Corriger et qualifier la parité plutôt que copier les règles du pilote.
-- J’IA non promu : la chaîne persistante de rapports et l’interface sécurité restent distinctes. Le résolveur métier privé et le schéma de ses dépendances diffèrent entre les environnements. Les preuves Gemini en CI ne valident pas cette migration.
-- IAM non promu : le signal authentique du fournisseur n’est pas encore attesté sur Replay. Aucune modification des politiques de session de production.
+- J’IA, état au premier relevé DSF : la chaîne persistante de rapports et l’interface sécurité restent distinctes. Le résolveur métier privé et le schéma de ses dépendances diffèrent entre les environnements. Les preuves Gemini en CI ne valident pas cette migration.
+- IAM non promu en production : le signal authentique du fournisseur n’est pas encore attesté sur Replay. Aucune modification des politiques de session de production.
 
 ## État initial avant application DSF
 
