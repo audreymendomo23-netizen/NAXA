@@ -42,8 +42,8 @@ jobs:
             const r = await request('/auth/v1/token?grant_type=password',REPLAY_ANON,REPLAY_ANON,{email,password});
             check(r.ok,'fixture signin',r.status);
             const data = await r.json();
-            check(typeof data.access_token === 'string','fixture JWT missing');
-            return data.access_token;
+            check(typeof data.access_token === 'string' && typeof data.refresh_token === 'string','fixture tokens missing');
+            return data;
           };
           const gate = async token => {
             const r = await request('/rest/v1/rpc/naxa_iam_current_session_allowed',REPLAY_ANON,token,{});
@@ -55,10 +55,17 @@ jobs:
             check(u.ok,'fixture creation',u.status);
             userId = (await u.json()).id;
             check(uuid.test(userId ?? ''),'fixture identifier missing');
-            const first = await signIn(), second = await signIn();
+            const firstLogin = await signIn(), secondLogin = await signIn();
+            const first = firstLogin.access_token, second = secondLogin.access_token;
             check(first !== second,'independent session not issued');
             check((await gate(first)).allowed === true && (await gate(second)).allowed === true,'positive private gate');
-            const close = await request('/auth/v1/logout?scope=local',REPLAY_ANON,first);
+            const renewal = await request('/functions/v1/naxa-replay-session-refresh',REPLAY_ANON,first,{refresh_token:firstLogin.refresh_token});
+            check(renewal.ok,'real authorized broker renewal',renewal.status);
+            const updated = await renewal.json();
+            check(typeof updated.access_token === 'string' && typeof updated.refresh_token === 'string','broker response');
+            check((await gate(updated.access_token)).allowed === true && (await gate(second)).allowed === true,'post-renewal guards');
+            console.log('NAXA_REPLAY_REAL_BROKER_RENEWAL_AND_BINDING_PASS');
+            const close = await request('/auth/v1/logout?scope=local',REPLAY_ANON,updated.access_token);
             check(close.ok,'explicit provider signout',close.status);
             const stopped = await gate(first), unaffected = await gate(second);
             check(stopped.allowed === false || stopped.status === 401,'revoked session was not refused',stopped.status);
