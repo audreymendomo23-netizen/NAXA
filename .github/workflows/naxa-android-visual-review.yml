@@ -105,45 +105,25 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Record both guest journeys
-        if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          force-avd-creation: true
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          disable-animations: false
-          ram-size: 2048M
-          heap-size: 384M
-          emulator-options: -wipe-data -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          script: bash docs/android-design/record_guest.sh film
-      - name: Measure both journeys without recording, pass 1
-        if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          force-avd-creation: true
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          disable-animations: false
-          ram-size: 2048M
-          heap-size: 384M
-          emulator-options: -wipe-data -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          script: bash docs/android-design/record_guest.sh 1
-      - name: Measure both journeys without recording, pass 2
-        if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          force-avd-creation: true
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          disable-animations: false
-          ram-size: 2048M
-          heap-size: 384M
-          emulator-options: -wipe-data -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          script: bash docs/android-design/record_guest.sh 2
+      - name: Prepare API 35 once for the three isolated runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          for attempt in 1 2 3; do
+            if "$manager" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' &&
+               test -s "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/system.img" &&
+               "$ANDROID_HOME/emulator/emulator" -version; then break; fi
+            test "$attempt" -lt 3 || exit 1
+            sleep 8
+          done
+          echo "no" | "$(dirname "$manager")/avdmanager" create avd --force --name naxamotion --package 'system-images;android-35;google_apis;x86_64' --device pixel_2
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sha256sum android/app/build/outputs/apk/{debug/app-debug,androidTest/debug/app-debug-androidTest}.apk > "$RUNNER_TEMP/apks.sha256"
+      - name: Record both guest journeys and measure twice
+        run: bash docs/android-design/run_motion.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: success() || failure()
         with:

@@ -8,7 +8,13 @@ mkdir -p "$out"
 pkg=cm.naxa.app.alpha4
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell settings put system screen_off_timeout 1800000
+adb shell svc power stayon true
 adb shell wm dismiss-keyguard
+adb shell input keyevent KEYCODE_HOME
+adb shell wm size 320x640
+adb shell wm density 160
 for scale in animator_duration_scale transition_animation_scale window_animation_scale; do
   adb shell settings put global "$scale" 1
 done
@@ -18,6 +24,9 @@ adb shell wm size > "$out/display-$round.txt"
 adb shell wm density >> "$out/display-$round.txt"
 # Separate runs. AOT compilation, fresh app process, no screenshots or video.
 adb shell cmd package compile -m speed -f "$pkg" | grep -q Success
+adb shell cmd package compile -m speed -f "$pkg.test" | grep -q Success
+adb shell am wait-for-broadcast-idle >/dev/null
+adb shell input keyevent KEYCODE_HOME
 if [[ "$round" != film ]]; then
   for journey in accountRecoveryAndGuestSearch guestCanEnterPublicUniversesWithoutAccount; do
     adb shell pm clear "$pkg" | grep -q Success

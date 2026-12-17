@@ -24,6 +24,7 @@ class RendersTest {
    val photoTag=when(name) {
      "guest","compact-guest","dark-guest" -> "guest_photo_ready"
      "login","compact-login","dark-login" -> "entry_photo_ready"
+     "signup" -> "account_banner_ready"
      else -> null
    }
    if(photoTag!=null) {

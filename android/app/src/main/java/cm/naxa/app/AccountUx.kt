@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
@@ -32,7 +34,9 @@ import kotlin.math.sin
 internal fun AccountBanner(image:Int, title:String) {
     val base=MaterialTheme.colorScheme.surface
     Box(Modifier.fillMaxWidth().heightIn(min=166.dp).clip(RoundedCornerShape(28.dp))) {
-        Image(editorialPhoto(image),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+        val photo=editorialPhoto(image)
+        val ready=if(photo is BitmapPainter) Modifier.testTag("account_banner_ready") else Modifier
+        Image(photo,null,Modifier.matchParentSize().then(ready),contentScale=ContentScale.Crop)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to base.copy(alpha=0f),
             .48f to base.copy(alpha=.13f),.82f to base.copy(alpha=.96f),1f to base)))
         Text(title,Modifier.align(Alignment.BottomStart).padding(horizontal=12.dp,vertical=8.dp).semantics { heading() },
