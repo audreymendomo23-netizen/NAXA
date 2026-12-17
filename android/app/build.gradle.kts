@@ -36,6 +36,7 @@ android {
             providers.environmentVariable("NAXA_SUPPORT_E2E_SUBJECT").orElse("").get()
         buildConfigField("String", "NAXA_BASE_URL", quoted(naxaBaseUrl))
         buildConfigField("String", "SUPABASE_URL", quoted(supabaseUrl))
+        buildConfigField("boolean", "REPLAY_SESSION_BROKER", (providers.gradleProperty("NAXA_REPLAY_SESSION_BROKER").orNull == "true").toString())
         buildConfigField("String", "SUPABASE_ANON_KEY", quoted(supabaseAnonKey))
         manifestPlaceholders["naxaAllowHttp"] = (URI(naxaBaseUrl).host == "10.0.2.2").toString()
         buildConfigField("String", "FIREBASE_API_KEY", quoted(firebaseApiKey))
