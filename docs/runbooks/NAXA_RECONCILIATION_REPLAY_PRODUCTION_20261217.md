@@ -2,7 +2,15 @@
 
 Contrôle sur les deux environnements avec les catalogues PostgreSQL, les registres de migrations et les branches GitHub. Aucun identifiant utilisateur ni donnée métier consultés. Le volet paiement est hors de ce lot.
 
-## Résultat
+## Mise à jour : lot DSF appliqué en production
+
+- Migration `20261217213214`, `naxa_dsf_manual_production_guarded_20261217`, enregistrée et revérifiée après application. [SQL et garde transactionnelle](../../supabase/qualification/naxa_dsf_production_20261217.sql).
+- Huit tables avec RLS, aucun droit direct aux rôles clients, stockage Excel privé, fonction de snapshot présente. Appel sans identité : refus confirmé. Aucun dossier, aucune donnée fiscale ni déploiement applicatif ; recette authentifiée du parcours de production encore à faire.
+- Drive non promu : les politiques d’écriture des services d’examen n’appliquent pas en production les mêmes conditions que Replay (profil actif et paiement partenaire confirmé). Corriger et qualifier la parité plutôt que copier les règles du pilote.
+- J’IA non promu : la chaîne persistante de rapports et l’interface sécurité restent distinctes. Le résolveur métier privé et le schéma de ses dépendances diffèrent entre les environnements. Les preuves Gemini en CI ne valident pas cette migration.
+- IAM non promu : le signal authentique du fournisseur n’est pas encore attesté sur Replay. Aucune modification des politiques de session de production.
+
+## État initial avant application DSF
 
 - Le registre présente 785 lignes Replay et 563 lignes production. **L’écart de 222 lignes n’est pas une liste de migrations à appliquer.** Les dates et chaînes de baselines ne concordent pas ; les vérifications se font par objet et par contrat.
 - DSF : huit tables et le stockage privé existent sur Replay, contre zéro table DSF et aucun stockage DSF dédié en production. Les colonnes des six tables comptables de référence correspondent et leur RLS est active dans les deux environnements. Le snapshot DSF dépend néanmoins du résolveur d’officine, dont la définition diffère.
@@ -19,4 +27,4 @@ Contrôle sur les deux environnements avec les catalogues PostgreSQL, les regist
 4. **J’IA :** rapprocher les migrations de rapports et du contexte sécurité du candidat de déploiement. Qualifier traitements, isolation et repli local contre les versions exactes ; pas de remise en service de Groq dans cette passe.
 5. **IAM :** conserver la migration en attente du test hébergé pris en charge, avant toute modification du chemin de renouvellement ou des politiques de production.
 
-La branche fiscale/Drive contient des scripts dans `supabase/qualification`, pas un lot à pousser automatiquement sur la production. Aucun `db push`, enregistrement artificiel dans le registre, déploiement ni migration appliquée pendant cette passe. Les migrations existantes de Replay n’ont pas été rejouées.
+La branche fiscale/Drive contient des scripts dans `supabase/qualification`, pas un lot à pousser automatiquement sur la production. Hors lot DSF documenté en tête, aucun `db push`, enregistrement artificiel, déploiement ni modification de production. Les migrations existantes de Replay n’ont pas été rejouées.
