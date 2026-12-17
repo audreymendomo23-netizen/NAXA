@@ -28,3 +28,52 @@ test("BI: missing sources or providers never prevent deterministic report",async
  assert.equal((await api.explainWithAi({indicateurs:{},serie:[]},"admin","Quotidien")).status,"indisponible");assert.equal(calls,0);
  assert.equal((await api.explainWithAi({indicateurs:{Ventes:0},serie:[]},"admin","Quotidien")).status,"indisponible");assert.equal(calls,2);
 });
+
+test("J'IA 360: operational aggregates across roles exclude raw identities and fail over safely",async()=>{
+ const requests=[];
+ const api=load({AI_ORDER:["gemini","groq"],requestAiJson:async(provider,prompt,limit)=>{
+  requests.push({provider,prompt,limit});
+  return provider==="gemini"?{ok:false,reason:"transport"}:{ok:true,value:{points:["Contrôler les écarts de la période."]}};
+ }});
+ const privateValues=["Nom Patient Réservé","TEL-77-PRIVATE","KEY-PRIVATE","Ordonnance privée"];
+ const data=api.buildAiMetrics({serie:[
+  {jour:"2026-12-14",ventes:13,nom:privateValues[0],medical:privateValues[3]},
+  {jour:privateValues[1],ventes:42}
+ ]},[{indicateur:"Ventes",valeur:13},
+     {indicateur:"Téléphone "+privateValues[1],valeur:3},
+     {indicateur:"Notes patient",valeur:privateValues[3]},
+     {indicateur:"Ventes",valeur:privateValues[2]}]);
+ for(const [role,period,expected] of [
+  ["responsable","Quotidien",/Organisation de l.officine/],
+  ["comptable","Hebdomadaire",/Rapprochement, dépenses/],
+  ["centre_examens","Mensuel",/sans données cliniques/],
+  ["partenaire","Annuel",/Disponibilité, activité/],
+  ["patient","Quotidien",/organisation non clinique/],
+  [privateValues[0],privateValues[1],/Organisation de l.officine/]
+ ]){
+  const result=await api.explainWithAi(data,role,period);
+  assert.deepEqual(result,{status:"disponible",texte:"• Contrôler les écarts de la période.",provider:"groq"});
+  const batch=requests.slice(-2);
+  assert.deepEqual(batch.map(r=>r.provider),["gemini","groq"]);
+  for(const req of batch){
+   assert.match(req.prompt,expected);
+   assert.match(req.prompt,/"Ventes":13/);
+   assert.equal(req.limit,1200);
+   for(const p of privateValues)assert.ok(!req.prompt.includes(p),"private fixture field was included");
+  }
+ }
+ assert.deepEqual(data,{indicateurs:{Ventes:13},serie:[{jour:"2026-12-14",ventes:13}]});
+});
+test("J'IA 360: simultaneous invalid and unavailable providers do not block the report",async()=>{
+ const seen=[];
+ const api=load({AI_ORDER:["gemini","groq"],requestAiJson:async(provider)=>{
+  seen.push(provider);
+  return provider==="gemini"?{ok:true,value:{points:Array(6).fill("Observation")}}:{ok:false,reason:"timeout"};
+ }});
+ const report=api.buildAiMetrics({},[{indicateur:"Ventes",valeur:13}]);
+ const response=await api.explainWithAi(report,"promoteur","Quotidien");
+ assert.equal(response.status,"erreur");
+ assert.match(response.texte,/indicateurs chiffrés restent disponibles/);
+ assert.deepEqual(report.indicateurs,{Ventes:13});
+ assert.deepEqual(seen,["gemini","groq"]);
+});
