@@ -110,7 +110,12 @@ jobs:
           set role authenticated;
           select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',false);
           do $check$ declare i uuid:=current_setting('fixture.report_id')::uuid; begin
-           if public.naxa_service_report_read(i)#>>'{analysis,provider}' is distinct from 'gemini' or not public.naxa_service_report_ack(i) or public.naxa_service_report_read(i)->>'acknowledged_at' is null then raise exception 'RECIPIENT_READ_OR_ACK'; end if;
+           if public.naxa_service_report_read(i)#>>'{analysis,provider}' is distinct from 'gemini' then raise exception 'RECIPIENT_CANNOT_READ_RESULT'; end if;
+           if not public.naxa_service_report_ack(i) then raise exception 'RECIPIENT_CANNOT_ACK'; end if;
+          end $check$;
+          -- Separate statement: STABLE report reader sees the committed ack.
+          do $check$ declare i uuid:=current_setting('fixture.report_id')::uuid; begin
+           if public.naxa_service_report_read(i)->>'acknowledged_at' is null then raise exception 'ACK_NOT_PERSISTED';end if;
           end $check$;
           select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',false);
           do $check$ declare i uuid:=current_setting('fixture.report_id')::uuid; begin
