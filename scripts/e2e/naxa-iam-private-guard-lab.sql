@@ -40,7 +40,7 @@ end $$;
 set role authenticated;
 set request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000000001","session_id":"00000000-0000-4000-8000-000000000011"}';
 do $$ begin
- if (select count(*) from storage.objects) <> 4 or (select count(*) from public.exam_results) <> 1
+ if not public.naxa_iam_current_session_allowed() or (select count(*) from storage.objects) <> 4 or (select count(*) from public.exam_results) <> 1
  then raise exception 'existing legitimate access changed'; end if;
 end $$;
 reset role;
@@ -61,7 +61,7 @@ end $$;
 reset role;
 set role authenticated;
 do $$ begin
- if (select count(*) from public.exam_results) <> 0
+ if public.naxa_iam_current_session_allowed() or (select count(*) from public.exam_results) <> 0
  or (select count(*) from public.exam_result_files) <> 0
  or (select count(*) from storage.objects) <> 1
  then raise exception 'revoked session retained access'; end if;
@@ -73,7 +73,7 @@ do $$ begin
 end $$;
 set request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000000001","session_id":"00000000-0000-4000-8000-000000000012"}';
 do $$ begin
- if (select count(*) from public.exam_results) <> 1 or (select count(*) from storage.objects) <> 4
+ if not public.naxa_iam_current_session_allowed() or (select count(*) from public.exam_results) <> 1 or (select count(*) from storage.objects) <> 4
  then raise exception 'second device unnecessarily revoked'; end if;
 end $$;
 set request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000000001","session_id":"invalid"}';
