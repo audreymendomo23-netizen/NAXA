@@ -9,6 +9,7 @@ on:
       - ".github/workflows/android-native-pr-verification.yml"
       - ".github/workflows/naxa-bulk02-final-qualification.yml"
       - ".github/workflows/naxa-bulk02-replay-integration.yml"
+      - "scripts/e2e/run-native-mesa.sh"
       - "scripts/e2e/bulk02-*"
       - "src/app/api/v1/**"
       - "src/lib/**"
@@ -124,20 +125,10 @@ jobs:
           test -n "$SUPABASE_ANON_KEY" || { echo "::error::Clé publique Replay absente"; exit 1; }
           test "$NAXA_BASE_URL" = "http://10.0.2.2:3000" || { echo "::error::Android E2E refuse le backend NAXA Production"; exit 1; }
 
-      - name: Run encrypted queue and WorkManager tests on API 35 emulator
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          disable-animations: true
-          # Keep API 35 and software GLES. Avoid the Vulkan backend when rendering Compose in the headless runner.
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          script: |
-            set -eu
-            test -n "$SUPABASE_URL"
-            test -n "$SUPABASE_ANON_KEY"
-            gradle -p android --no-daemon --stacktrace :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativeAlphaNavigationTest,cm.naxa.app.NativePatientMapRenderTest,cm.naxa.app.NativeSupportAndroidE2EInstrumentationTest,cm.naxa.app.NaxaBleRuntimeInstrumentationTest,cm.naxa.app.TicketPdfDeviceTest
+      - name: Build Android instrumentation for Replay
+        run: gradle -p android --no-daemon --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Verify local integration on API 35 with Mesa
+        run: bash scripts/e2e/run-native-mesa.sh integration
       - name: Require local Android evidence (no silent omission)
         run: |
           python3 - <<'PY'
