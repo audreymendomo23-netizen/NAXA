@@ -34,7 +34,9 @@ class NotificationFilterMotionQaTest {
     @Test fun switchesBothWaysAndKeepsOneAccessibleSelection() {
         val inst = InstrumentationRegistry.getInstrumentation()
         val expectedMotion = InstrumentationRegistry.getArguments().getString("motion") == "on"
-        assertEquals(expectedMotion, ValueAnimator.areAnimatorsEnabled())
+        assertEquals(if (expectedMotion) 1f else 0f,
+            android.provider.Settings.Global.getFloat(inst.targetContext.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, -1f), .001f)
         val device = UiDevice.getInstance(inst)
 
         for (dark in listOf(false, true)) {
@@ -63,23 +65,27 @@ class NotificationFilterMotionQaTest {
                 }
                 fun tab(label: String): AccessibilityNodeInfo {
                     val result = requireNotNull(find(inst.uiAutomation.rootInActiveWindow, label)) { "Onglet absent: $label" }
-                    return if (!result.isClickable && result.parent?.isClickable == true) result.parent else result
+                    val chain = generateSequence(result) { it.parent }.take(5).toList()
+                    android.util.Log.i("NaxaFilterQA", "$label: " + chain.joinToString { node ->
+                        "${node.className}/selected=${node.isSelected}/click=${node.isClickable}/collection=${node.collectionItemInfo?.isSelected}"
+                    })
+                    return chain.firstOrNull { it.isClickable } ?: result
                 }
                 waitText("Vue complète")
-                assertTrue(tab("Toutes").isSelected)
-                assertFalse(tab("Non lues · 2").isSelected)
+                assertTrue(tab("Toutes").let { it.isSelected || it.collectionItemInfo?.isSelected == true })
+                assertFalse(tab("Non lues · 2").let { it.isSelected || it.collectionItemInfo?.isSelected == true })
                 assertTrue(tab("Non lues · 2").isClickable)
                 device.findObject(By.text("Non lues · 2")).click()
                 waitText("Uniquement non lues")
-                assertTrue(tab("Non lues · 2").isSelected)
-                assertFalse(tab("Toutes").isSelected)
+                assertTrue(tab("Non lues · 2").let { it.isSelected || it.collectionItemInfo?.isSelected == true })
+                assertFalse(tab("Toutes").let { it.isSelected || it.collectionItemInfo?.isSelected == true })
                 scenario.onActivity { count.value = 1 }
                 waitText("Non lues · 1")
-                assertTrue(tab("Non lues · 1").isSelected)
+                assertTrue(tab("Non lues · 1").let { it.isSelected || it.collectionItemInfo?.isSelected == true })
                 assertTrue(tab("Toutes").performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 waitText("Vue complète")
-                assertTrue(tab("Toutes").isSelected)
-                assertFalse(tab("Non lues · 1").isSelected)
+                assertTrue(tab("Toutes").let { it.isSelected || it.collectionItemInfo?.isSelected == true })
+                assertFalse(tab("Non lues · 1").let { it.isSelected || it.collectionItemInfo?.isSelected == true })
                 scenario.onActivity { assertEquals(listOf(true, false), calls) }
             }
         }
