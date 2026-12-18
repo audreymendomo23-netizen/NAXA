@@ -91,7 +91,9 @@ jobs:
             adb shell settings put global window_animation_scale "$scale"
             adb shell settings put global transition_animation_scale "$scale"
             adb shell am force-stop "$pkg"
+            adb logcat -c
             adb shell am instrument -w -r -e class cm.naxa.app.DeliveryRadiusMotionQaTest -e motion "$mode" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "radius-proof/instrumentation-$mode.txt" || status=1
+            adb logcat -d -s NaxaRadiusQA AndroidRuntime | tee "radius-proof/logcat-$mode.txt"
             adb shell "run-as $pkg ls files/delivery-radius-proof" | tr -d '\r' | while IFS= read -r name; do
               [[ "$name" =~ ^((light|dark)-(motion|reduced)-(1km|18km|50km)|trend-(on|off))\.png$ ]] || exit 1
               adb exec-out run-as "$pkg" cat "files/delivery-radius-proof/$name" < /dev/null > "radius-proof/$name"

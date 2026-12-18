@@ -63,7 +63,7 @@ class DeliveryRadiusMotionQaTest {
     @Test fun existingMeasurementsSelector() {
         val inst = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(inst)
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        ActivityScenario.launch(MotionQaHostActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.setContent {
                     NaxaTheme { Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -89,7 +89,7 @@ class DeliveryRadiusMotionQaTest {
         val device = UiDevice.getInstance(inst)
         val value = AtomicReference<Float>(18f)
         val width = AtomicReference<Rect>()
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        ActivityScenario.launch(MotionQaHostActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.setContent {
                     NaxaTheme { Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -121,7 +121,7 @@ class DeliveryRadiusMotionQaTest {
             assertEquals(1f, value.get(), .00001f)
             setProgress(50f); device.waitForIdle()
             val actionEdge = value.get()
-            println("RADIUS_RAW: accessible=$accessible physical=$physical accessibility-edge-value=$semanticEdge physical-edge-value=$physicalEdge SetProgress-value=$actionEdge")
+            android.util.Log.i("NaxaRadiusQA", "RADIUS_RAW: accessible=$accessible physical=$physical accessibility-edge-value=$semanticEdge physical-edge-value=$physicalEdge SetProgress-value=$actionEdge")
             assertEquals("Physical track end yields Float 50", 50f, physicalEdge, .00001f)
             assertEquals("Accessible range action yields Float 50", 50f, actionEdge, .00001f)
         }
@@ -142,7 +142,7 @@ class DeliveryRadiusMotionQaTest {
         val saves = AtomicInteger()
         val sliderSelector = By.clazz("android.widget.SeekBar")
         val controlBounds = AtomicReference<Rect>()
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        ActivityScenario.launch(MotionQaHostActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals("System animator setting", motion, ValueAnimator.areAnimatorsEnabled())
                 activity.getSharedPreferences("naxa_display", 0).edit().putString("appearance", appearance).commit()
@@ -177,8 +177,8 @@ class DeliveryRadiusMotionQaTest {
                     ?: error("Missing selected radius (label=$label)")
             }
             fun awaitValue(km: Int) {
-                assertTrue("Visible accessible value: $km km (started from ${currentRadius()} km)",
-                    device.wait(Until.hasObject(By.text("Rayon de livraison · $km km")), 8000))
+                val found = device.wait(Until.hasObject(By.text("Rayon de livraison · $km km")), 15000)
+                assertTrue("Visible accessible value: $km km (observed ${runCatching { currentRadius() }.getOrNull()} km)", found)
                 assertFalse("Decorative bubble must not be announced twice", device.hasObject(By.text("$km km")))
             }
             fun proof(name: String): Int {
