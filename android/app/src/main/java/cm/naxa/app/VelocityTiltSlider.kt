@@ -31,7 +31,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -113,13 +116,28 @@ internal fun NaxaTiltedDetent(
                 }
             }
         }
-        Slider(
-            value = value.toFloat(),
-            onValueChange = { onValueChange(nearestMotionDetent(it, min, max)) },
-            valueRange = min.toFloat()..max.toFloat(),
-            steps = max - min - 1,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }
-        )
+        val range = min.toFloat()..max.toFloat()
+        val steps = max - min - 1
+        // Export label, range and action as one node. Preserve Material's
+        // physical thumb, gestures and keyboard handling in the child.
+        Box(Modifier.fillMaxWidth().clearAndSetSemantics {
+            contentDescription = label
+            progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range, steps)
+            if (!enabled) disabled()
+            setProgress { target ->
+                val selected = nearestMotionDetent(target, min, max)
+                if (!enabled || selected == value) false else {
+                    onValueChange(selected)
+                    true
+                }
+            }
+        }) {
+            Slider(
+                value = value.toFloat(),
+                onValueChange = { onValueChange(nearestMotionDetent(it, min, max)) },
+                valueRange = range, steps = steps, enabled = enabled,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
