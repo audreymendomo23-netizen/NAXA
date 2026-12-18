@@ -35,7 +35,7 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;35.0.0" >/dev/null
       - name: Compiler les APK de recette sans signature commerciale ni déploiement
         working-directory: android
-        run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug :app:assembleDebugAndroidTest
+        run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Démarrer un émulateur Android 35 isolé
         shell: bash
         run: |
@@ -84,20 +84,22 @@ jobs:
           adb install android/app/build/outputs/apk/debug/app-debug.apk
           adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           trap 'adb shell settings put global animator_duration_scale 1 || true; adb shell settings put global window_animation_scale 1 || true; adb shell settings put global transition_animation_scale 1 || true' EXIT
+          status=0
           for mode in on off; do
             scale=1; if [[ "$mode" == off ]]; then scale=0; fi
             adb shell settings put global animator_duration_scale "$scale"
             adb shell settings put global window_animation_scale "$scale"
             adb shell settings put global transition_animation_scale "$scale"
             adb shell am force-stop "$pkg"
-            adb shell am instrument -w -r -e class cm.naxa.app.DeliveryRadiusMotionQaTest -e motion "$mode" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "radius-proof/instrumentation-$mode.txt"
+            adb shell am instrument -w -r -e class cm.naxa.app.DeliveryRadiusMotionQaTest -e motion "$mode" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "radius-proof/instrumentation-$mode.txt" || status=1
             adb shell "run-as $pkg ls files/delivery-radius-proof" | tr -d '\r' | while IFS= read -r name; do
-              [[ "$name" =~ ^(light|dark)-(motion|reduced)-(1km|18km|50km).png$ ]] || exit 1
+              [[ "$name" =~ ^((light|dark)-(motion|reduced)-(1km|18km|50km)|trend-(on|off))\.png$ ]] || exit 1
               adb exec-out run-as "$pkg" cat "files/delivery-radius-proof/$name" < /dev/null > "radius-proof/$name"
             done
-            grep -Fx 'OK (2 tests)' <(tr -d '\r' < "radius-proof/instrumentation-$mode.txt")
+            grep -Fx 'OK (4 tests)' <(tr -d '\r' < "radius-proof/instrumentation-$mode.txt") || status=1
           done
-          test "$(find radius-proof -type f -name '*.png' -size +5000c | wc -l)" -eq 12
+          test "$(find radius-proof -type f -name '*.png' -size +5000c | wc -l)" -eq 14
+          test "$status" -eq 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
