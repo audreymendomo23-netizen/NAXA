@@ -134,11 +134,22 @@
   .searchPanel, .searchPanel .searchExpansion, .searchPanel .searchLens, .searchPanel .searchInputs { transition: none !important; }
 }
 
-.magneticArt { display: inline-block; pointer-events: none; }
+.magneticTarget { position: relative; z-index: 0; isolation: isolate; }
+.magneticTarget.magneticTarget { background-color: transparent; }
+.magneticSurface { position: absolute; z-index: -1; inset: 0; background: #0f6b3f; border-radius: inherit; pointer-events: none; }
+.magneticLabel { display: inline-block; pointer-events: none; }
+.magneticTarget:hover .magneticSurface { background: #0b3d26; }
+.magneticTarget:focus-visible { outline: 2px solid #159447; outline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .magneticArt { transform: translate(var(--motion-x, 0px),var(--motion-y, 0px)); }
+  .magneticSurface {
+    transform: translate(var(--surface-x, 0px),var(--surface-y, 0px));
+    box-shadow: var(--shadow-x, 0px) calc(2px + var(--shadow-y, 0px)) 10px #0b3d2633;
+  }
+  .magneticLabel { transform: translate(var(--label-x, 0px),var(--label-y, 0px)); }
 }
-@media (prefers-reduced-motion: no-preference) { a:active > .magneticArt { scale: .97; } }
+@media (prefers-reduced-motion: no-preference) {
+  .magneticTarget:active > .magneticSurface, .magneticTarget:active > .magneticLabel { scale: .97; }
+}
 
 .range { display: block; position: relative; padding-top: 34px; }
 .rangeBubble { position: absolute; top: 0; padding: 3px 7px; border-radius: 7px; font-variant-numeric: tabular-nums; white-space: nowrap; color: white; background: #163628; pointer-events: none; transform-origin: center calc(100% + 5px); transform: translateX(-50%) rotate(var(--tilt,0deg)); transition: transform 150ms cubic-bezier(.22,.75,.3,1.12); }
