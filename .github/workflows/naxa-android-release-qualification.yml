@@ -20,7 +20,7 @@ jobs:
       SUPABASE_ANON_KEY: compile-only-placeholder
       NAXA_BASE_URL: https://naxa-plus.naxa-home.workers.dev
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
@@ -79,7 +79,7 @@ jobs:
       EXPECTED_CERT: ${{ vars.NAXA_ANDROID_SIGNING_CERT_SHA256 }}
       PREVIOUS_CODE: ${{ vars.NAXA_ANDROID_PREVIOUS_VERSION_CODE }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Reuse existing public production bindings (never service credentials)
@@ -167,7 +167,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
