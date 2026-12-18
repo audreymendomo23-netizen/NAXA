@@ -173,7 +173,7 @@ export function EnTeteClient() {
           {ecosystemeActif === "pharmacie" && <BoutonPanierEntete/>}
           <BoutonNotifications/>
           <button type="button" aria-label={searchOpen ? "Fermer la recherche générale" : "Rechercher dans NAXA"} aria-expanded={searchOpen} onClick={() => { setSearchOpen(v => !v); setMenuOpen(false); }} data-naxa-client-search className="flex h-10 w-10 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFE23D]"><IconeNAXA name="search" size={22}/></button>
-          <button ref={originMenu.trigger} type="button" aria-controls="naxa-client-universes" aria-label={menuOpen ? "Fermer le menu" : "Autres services"} aria-expanded={menuOpen} onClick={() => { setMenuOpen(v => !v); setSearchOpen(false); }} data-naxa-client-menu className="flex h-10 w-9 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFE23D]">
+          <button ref={originMenu.setTrigger} type="button" aria-controls="naxa-client-universes" aria-label={menuOpen ? "Fermer le menu" : "Autres services"} aria-expanded={menuOpen} onClick={() => { setMenuOpen(v => !v); setSearchOpen(false); }} data-naxa-client-menu className="flex h-10 w-9 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFE23D]">
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
           </button>
         </div>
@@ -192,7 +192,7 @@ export function EnTeteClient() {
         </div>}
       </div>}
 
-      <nav ref={originMenu.panel} id="naxa-client-universes" data-naxa-client-menu data-open={menuOpen} aria-label="Changer d’écosystème" className={`absolute right-4 top-[calc(100%-8px)] z-[1003] w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/20 p-2 text-white shadow-2xl ${motion.originMenu}`} style={{ backgroundColor: themeEcosysteme.color }}>
+      <nav ref={originMenu.setPanel} id="naxa-client-universes" data-naxa-client-menu data-open={menuOpen} aria-label="Changer d’écosystème" className={`absolute right-4 top-[calc(100%-8px)] z-[1003] w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/20 p-2 text-white shadow-2xl ${motion.originMenu}`} style={{ backgroundColor: themeEcosysteme.color }}>
         <p className="px-3 py-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-white/70">Changer d’écosystème</p>
         {universesMenu.map((item) => {
           const enabled = universesAvailability[item.id] === true;

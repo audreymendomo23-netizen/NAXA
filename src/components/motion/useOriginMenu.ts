@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 
 export function useOriginMenu(open: boolean) {
   const trigger = useRef<HTMLButtonElement>(null);
@@ -33,5 +33,7 @@ export function useOriginMenu(open: boolean) {
     window.addEventListener("resize", placed);
     return () => { resize.disconnect(); window.removeEventListener("resize", placed); };
   }, [open]);
-  return { trigger, panel };
+  const setTrigger = useCallback((node: HTMLButtonElement | null) => { trigger.current = node; }, []);
+  const setPanel = useCallback((node: HTMLElement | null) => { panel.current = node; }, []);
+  return { setTrigger, setPanel };
 }

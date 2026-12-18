@@ -1,5 +1,5 @@
 "use client";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { ComponentPropsWithoutRef } from "react";
 import styles from "./motion.module.css";
 
@@ -7,6 +7,7 @@ export function VelocityTiltSlider({ min, max, value, unit, ...props }: Omit<Com
   const bubble = useRef<HTMLSpanElement>(null);
   const last = useRef<{ x: number; t: number; angle: number } | null>(null);
   const rest = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (rest.current) clearTimeout(rest.current); }, []);
   const reset = () => { last.current = null; if(rest.current) clearTimeout(rest.current); bubble.current?.style.setProperty("--tilt", "0deg"); };
   const fraction = max > min ? Math.max(0, Math.min(1, (value-min)/(max-min))) : 0;
   return <span className={styles.range}>
