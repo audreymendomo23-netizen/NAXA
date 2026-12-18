@@ -1,3 +1,58 @@
+## 18 décembre 2026 · NAXA+ Android 1.0.0 (1) · PR 118
+
+**25/25 tâches CI réussies sur 9d9f69d9. APK signé disponible pour essai encadré. Mise en production non validée.**
+
+[APK signé ce59e2c7](https://github.com/audreymendomo23-netizen/NAXA/commit/ce59e2c75235caa8b4b9f0f054889854c72c8798) · [Révision de qualification 9723625e](https://github.com/audreymendomo23-netizen/NAXA/commit/9723625e4c9262bc644e82deb6513949ce6688cf). Les changements entre ces révisions touchent les workflows, les scripts de mesure et les candidats SQL. Les fichiers Android sont identiques. Aucune fusion, diffusion commerciale ou écriture en production pendant la passe.
+
+### Preuves de livraison Android
+
+- [Signature commerciale](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50181152037) et [installation hors ligne](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50182038350/job/154757186417). Deux compilations indépendantes identiques octet par octet. Paquet cm.naxa.app, SDK min. 26, cible 35, certificat épinglé vérifié, 110 909 740 octets. NAXA-Plus-ce59e2c7.apk, SHA-256 `818c47788be133b823298fec968bd7a83456485fa8b84945a45666f5fe6c782e`. Transfert chiffré depuis la CI publique, mécanisme de signature temporaire retiré. Conserver la clé pour les mises à jour et incrémenter le code de version après diffusion.
+- Émulateur Android 15 en mode avion, sans compte. Installation, première ouverture, arrêt forcé et retour à la connexion validés avec l’APK signé. Neuf images en retard sur les dix premières du deuxième lancement. Ce court relevé ne mesure pas une session complète.
+- Contrôle hors Gradle du manifeste signé, des 609 entrées et des classes DEX. Les fichiers Kotlin des 167 entrées principales sont représentés. Les trois routes de démonstration sont exclues. La présence du code ne prouve pas la parité métier.
+- [Qualité 10/10](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50186251556), [support Android et Chromium 1/1](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50186251619), [revue visuelle 3/3](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50186251534). Le contrôle de la photo d’inscription attend désormais le décodage effectif. Les 34 scénarios Compose produisent 162 PNG. Le registre compte 192 entrées en deux thèmes. La comparaison des états distingue paiement déclaré et confirmé, conseil local et réponse J’IA, notification lue et non lue, sur données isolées.
+
+### Mouvement et accès
+
+Le premier dossier AVD n’était pas visible de l’émulateur. Le chemin est maintenant explicite et la préparation du SDK vérifiée. Les [journaux SwiftShader](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50181894372/job/154756684666) ont ensuite attesté des erreurs de segmentation du processus hôte. La campagne utilise Mesa, vérifie les empreintes des deux APK avant chaque passage et contrôle le démarrage de l’activité. Les assertions fonctionnelles sont conservées.
+
+| Mesures sans enregistrement | Accès et récupération | Univers publics |
+|---|---|---|
+| [Campagne isolée](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50185803743) | 17,16 % puis 20,07 % | 23,20 % puis 19,93 % |
+| [Revue fournie, 95848993](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50185946169) | 13,57 % puis 16,84 % | 19,19 % puis 16,67 % |
+| [Campagne 9723625e](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50186251534/job/154771627028) | 103/330 puis 144/340 | 104/303 puis 85/297 |
+
+Ces taux d’images en retard varient avec les machines. La campagne 9723625e atteint 42,35 %. L’exécution complète des gestes ne certifie pas la fluidité. NAXA-Android-Revue-ce59e2c7.zip contient les études, les rendus, huit captures et deux films des parcours publics instrumentés sur sept entrées (001, 002, 003, 039, 053, 079, 169). Les films ne proviennent pas de l’APK de production. Les 185 autres entrées restent au registre de qualification exhaustive séparé.
+
+### Services et déploiement
+
+- [Drive et J’IA](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50185938302) · neuf nouveaux refus testés pour la restauration des métadonnées. Le candidat SQL vérifie les droits au début et à la fin de la transaction, le centre, le propriétaire, l’univers, l’abonnement en cours selon la date à Douala et les suspensions. Un paiement historique ne suffit plus dans ce candidat.
+- [Dépendances partenaires](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50185938372) et [intégration aux rapports](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50186243311) · portage minimal du rôle prestations, des domaines, architectures, affectations et du rattachement partenaire qualifié sous PostgreSQL isolé. Refus si le registre disciplinaire manque ou est vide. La source réelle des suspensions reste à établir. Ne pas superposer le candidat de laboratoire à la migration pharmacie déjà installée.
+- Contrôle distant en lecture seule le 18 décembre. Aucune officine active, aucun rapport ni travail IA, interrupteur désactivé. [Ciblage mono-officine](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50174025001) validé en laboratoire. Déploiement inactif de ce complément, choix d’un site éligible, contrôle des destinataires et réception Gemini réelle restent à faire avant toute généralisation.
+- Le registre de révocation, les architectures partenaires et la restauration des métadonnées d’examen existent sur Replay, pas en production. Pas de registre de suspensions sur les deux environnements. Aucun signal de réutilisation attribuable dans les champs d’audit consultés sur les douze dernières heures de Replay. Le test de fermeture volontaire d’une session ne prouve pas la révocation automatique par le fournisseur.
+
+
+### Contre-audit et limites du candidat
+
+- Sur ce59e2c7, [Alpha 5/5](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50181158354) et [Android 6/6](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50181163292). Le [mouvement](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50181158221) manque, soit 24/25.
+- Sur 9723625e, 22/25 après relance ciblée. [Alpha 3/5](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50186251573) et [Android 5/6](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50186251646). Deux interruptions pendant accountRecoveryAndGuestSearch et un échec de synthèse Alpha dépendant. Les cinq autres tests Alpha apparaissent dans les journaux avec leurs noms. Aucun cumul entre révisions.
+- Relecture des huit captures et des films à une image par seconde sur écran 320 × 640 à 160 dpi. Dans le film d’accès (20,77 s), la connexion apparaît vers 5 s, les CGU vers 7 s, l’inscription vers 12 s, la récupération vers 16 s et l’accueil visiteur vers 19 s. Le défilement révèle les liens d’inscription et de visite sous le bouton Google. Dans le second film (15,34 s), l’accueil apparaît vers 7 s, Parapharmacie vers 10 s, le menu vers 12 s et Bébé & Maman vers 13 s. Les deux catalogues affichent une erreur avec possibilité de réessayer sur les hôtes isolés. Ces repères incluent le lanceur, les attentes et les gestes automatisés. Ils ne mesurent pas la durée des transitions.
+- Le test revient après avoir trouvé « Recevoir mon code ». Envoi, réception et validation d’un code réel à six chiffres restent à prouver. Restent aussi les vérifications TalkBack, les parcours authentifiés par rôle et la reprise hors ligne en activité. Le démarrage en mode avion et la restauration locale n’établissent pas la restauration Google Drive sur l’APK signé.
+- Acquis conservés du 17 décembre · [DSF manuelle Normal et SMT 3/3](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50095484614), sans dépôt DGI. [Firebase sans diffusion](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50042691773) et réception sur téléphone déjà signalée. Six parcours Gemini validés avec données fictives, distincts de la réception des rapports en officine.
+
+**Décision** · APK disponible pour un essai encadré. La fluidité, la recette des accès et les écarts de services empêchent la validation commerciale. La qualification exhaustive des 185 entrées reste séparée.
+
+### Vérification finale du 18 décembre · 25/25 tâches réussies
+
+[Intégration Android 6/6](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50255746694) · [Alpha 5/5](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50255746616) · [Revue visuelle 3/3](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50255746635) · [Qualité 10/10](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50255746692) · [Support 1/1](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50255746605).
+
+Le [correctif de CI](https://github.com/audreymendomo23-netizen/NAXA/commit/9d9f69d9af4c9ead005cc0fa08316940a41b1f42) ne modifie ni les sources Android ni les tests. Le [premier essai Mesa](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50254887499) n’a pas produit de XML et reste exclu du bilan, y compris pour la tâche affichée en succès. L’émulateur reçoit désormais un fichier de commandes indépendant de l’entrée standard. Le contrôle des résultats XML est obligatoire pour la récupération Alpha et l’intégration Replay. Les autres tâches Alpha gardent leur émulateur habituel.
+
+Le [test Alpha de récupération](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50255746616/job/155001736727) est exécuté une fois avec succès. La synthèse des six tests Alpha est verte. [Intégration](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50255746694/job/155001736991) · les neuf noms obligatoires sont validés. Les invitations Cloudflare et le support sont ignorés dans cette tâche locale et réussissent dans leurs campagnes dédiées. Le support confirme audio, vidéo, fin d’appel et nettoyage des données temporaires.
+
+[Mesures finales sans film](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50255746635/job/155001736092) · accès et récupération 49/293 (16,72 %) puis 66/300 (22 %), univers publics 69/328 (21,04 %) puis 64/318 (20,13 %). Le film et les deux séries sont terminés dès leur premier démarrage. Le code Android est inchangé. La variation entre machines ne prouve pas une optimisation du produit.
+
+**Point de reprise** · CI verte sur 9d9f69d9. Conserver ce résultat et l’APK signé ce59e2c7. Pour le pilote, contrôler le code reçu par e-mail, les parcours par rôle, TalkBack, la reprise hors ligne, la fluidité et la restauration Drive sur appareil. Pour les services, traiter les écarts Replay–production et la cible J’IA décrits plus haut avant toute activation. Aucun feu vert commercial.
+
 ## 17–18 décembre 2026 · NAXA+ Android · Reprise de la PR 118
 
 Candidat [a9918ece](https://github.com/audreymendomo23-netizen/NAXA/commit/a9918ece88ecd3a8f55cde7434f24edec96e0bc5). Les résultats du 17 décembre sur 3955bea5 restent historiques. Les changements sont sur la branche de travail. Aucune publication ni modification de production.
