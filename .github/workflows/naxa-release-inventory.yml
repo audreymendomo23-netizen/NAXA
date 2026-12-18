@@ -1,0 +1,20 @@
+name: NAXA release inventory
+on:
+  push:
+    branches: ['work/naxa-release-20261218']
+    paths: ['.github/workflows/naxa-release-inventory.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: |
+          ls .github/workflows | grep -Ei 'sign|android|apk|worker|deploy|cloudflare|release'
+          ls supabase/migrations | wc -l
+          ls supabase/migrations | tail -45
+          ls | grep -Ei 'wrangler|cloudflare|worker'
+          git grep -hoE '(secrets|vars)\.[A-Za-z0-9_]+' .github/workflows | grep -Ei 'CLOUD|CF_|SIGN|KEYSTORE|ANDROID' | sort -u
