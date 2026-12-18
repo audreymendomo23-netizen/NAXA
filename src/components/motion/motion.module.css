@@ -71,3 +71,16 @@
   .skeletonBlocks::after, .reveal { animation: none; }
   .originMenu, .originMenu[data-open="true"] { transition: none; transform: none; }
 }
+
+.liquid { transform: translateY(100%); transition: transform 250ms ease-in; }
+.liquidHeart[data-selected="true"] .liquid { transform: translateY(0); transition: transform 800ms cubic-bezier(.22,.7,.24,1); }
+.liquidFlat { opacity: 0; transition: opacity 140ms linear; }
+.liquidWave { animation: naxaMotionWave 530ms linear 2; }
+.liquidHeart[data-selected="true"] .liquidFlat { opacity: 1; transition-delay: 600ms; }
+.heartHighlight { opacity: 0; transition: opacity 160ms linear; }
+.liquidHeart[data-selected="true"] .heartHighlight { opacity: .89; transition-delay: 620ms; }
+@keyframes naxaMotionWave { to { transform: translateX(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .liquidHeart .liquid, .liquidHeart .liquidFlat, .liquidHeart .heartHighlight { transition: none !important; }
+  .liquidWave { animation: none; }
+}
