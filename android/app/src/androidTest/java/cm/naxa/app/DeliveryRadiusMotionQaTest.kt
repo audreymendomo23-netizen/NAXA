@@ -76,8 +76,13 @@ class DeliveryRadiusMotionQaTest {
                 assertTrue("Exactly one native range control", device.wait(Until.hasObject(sliderSelector), 15000))
                 return device.findObject(sliderSelector).visibleBounds
             }
+            fun currentRadius(): Int {
+                val label = device.findObject(By.textStartsWith("Rayon de livraison · "))?.text
+                return label.orEmpty().substringAfter("· ").substringBefore(" km").toIntOrNull()
+                    ?: error("Missing selected radius (label=$label)")
+            }
             fun awaitValue(km: Int) {
-                assertTrue("Visible accessible value: $km km",
+                assertTrue("Visible accessible value: $km km (started from ${currentRadius()} km)",
                     device.wait(Until.hasObject(By.text("Rayon de livraison · $km km")), 8000))
                 assertFalse("Decorative bubble must not be announced twice", device.hasObject(By.text("$km km")))
             }
@@ -110,11 +115,22 @@ class DeliveryRadiusMotionQaTest {
             assertEquals(1, device.findObjects(sliderSelector).size)
             assertTrue(device.findObject(sliderSelector).isEnabled)
             val origin = proof("18km")
-            device.swipe(bounds.centerX(), bounds.centerY(), bounds.right - 1, bounds.centerY(), 15)
+            val firstThumbX = bounds.left + (bounds.width() * 17 / 49)
+            assertTrue("Injected rightwards gesture", device.swipe(firstThumbX, bounds.centerY(), bounds.right - 4, bounds.centerY(), 35))
+            device.waitForIdle()
+            val draggedRight = currentRadius()
+            android.util.Log.i("NaxaRadiusQA", "$slug rightwards drag ended at $draggedRight km, bounds=$bounds")
+            assertTrue("Rightwards drag must increase radius from 18 km; got $draggedRight", draggedRight > 27)
+            device.click(bounds.right - 1, bounds.centerY())
             awaitValue(50)
             val right = proof("50km")
             assertTrue("Bubble tracks value to the right", right > origin + bounds.width() / 5)
-            device.swipe(bounds.right - 4, bounds.centerY(), bounds.left + 1, bounds.centerY(), 15)
+            assertTrue("Injected leftwards gesture", device.swipe(bounds.right - 8, bounds.centerY(), bounds.left + 4, bounds.centerY(), 35))
+            device.waitForIdle()
+            val draggedLeft = currentRadius()
+            android.util.Log.i("NaxaRadiusQA", "$slug leftwards drag ended at $draggedLeft km")
+            assertTrue("Leftwards drag must decrease radius from 50 km; got $draggedLeft", draggedLeft < 40)
+            device.click(bounds.left + 1, bounds.centerY())
             awaitValue(1)
             val left = proof("1km")
             assertTrue("Bubble tracks value to the left", left < origin - bounds.width() / 8)
