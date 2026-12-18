@@ -1,5 +1,6 @@
 "use client";
 
+import { MagneticButton } from "@/components/motion/MagneticButton";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { ConnexionFormulaire } from "@/components/auth/ConnexionFormulaire";
 import Link from "next/link";
@@ -285,7 +286,7 @@ export default function Accueil() {
           </Suspense>
         </section>
       </div> : <div className="mx-auto w-full max-w-lg pb-5">
-        <Link href="/connexion" data-naxa-sign-in-link className="btn btn-vert inline-flex min-h-11 items-center justify-center">{langue === "en" ? "Sign in" : "Se connecter"}</Link>
+        <MagneticButton href="/connexion" data-naxa-sign-in-link className="btn btn-vert inline-flex min-h-11 items-center justify-center">{langue === "en" ? "Sign in" : "Se connecter"}</MagneticButton>
       </div>}
 
       </div>
