@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ExpandingSearchBar } from "@/components/motion/ExpandingSearchBar";
 import { useOriginMenu } from "@/components/motion/useOriginMenu";
 import motion from "@/components/motion/motion.module.css";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -179,11 +180,11 @@ export function EnTeteClient() {
       </div>
 
       {searchOpen && <div data-naxa-client-search className="relative z-[1002] mt-3">
-        <form onSubmit={e => { e.preventDefault(); if (suggestions[0]) ouvrirAction(suggestions[0].href); }} className="flex items-center gap-1.5 rounded-2xl bg-white p-1.5 shadow-lg">
+        <ExpandingSearchBar onSubmit={e => { e.preventDefault(); if (suggestions[0]) ouvrirAction(suggestions[0].href); }} className="flex items-center gap-1.5 rounded-2xl bg-white p-1.5 shadow-lg">
           <IconeNAXA name="search" size={19} className="ml-2 shrink-0 text-[#0F6B3F]"/>
           <input ref={inputRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Rechercher une option ou fonction…" aria-label="Recherche générale dans NAXA" className="h-11 min-w-0 flex-1 bg-transparent text-sm text-[#0B3D26] outline-none placeholder:text-slate-500"/>
           <button type="button" aria-label="Fermer la zone de recherche" title="Fermer la recherche" onClick={() => { setSearchOpen(false); setQuery(""); }} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F1F5F2] text-[#0B3D26]"><span aria-hidden="true" className="text-xl leading-none">×</span></button>
-        </form>
+        </ExpandingSearchBar>
         {query.trim().length >= 2 && <div className="mt-2 overflow-hidden rounded-2xl border border-white/15 bg-[#0B3D26] p-2 text-white shadow-xl">
           <p className="px-3 pb-1 pt-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/65">Suggestions</p>
           {suggestions.map(a => <Link key={a.titre} href={a.href} onClick={event => { event.preventDefault(); ouvrirAction(a.href); }} className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-bold text-white hover:bg-white/10"><span><span className="block">{a.titre}</span><span className="block text-xs font-normal text-white/70">{a.description}</span></span><span aria-hidden="true">›</span></Link>)}
