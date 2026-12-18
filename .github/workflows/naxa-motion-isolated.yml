@@ -81,6 +81,7 @@ jobs:
           set -euo pipefail
           mkdir -p radius-proof
           pkg=cm.naxa.app.alpha4
+          adb shell settings get secure navigation_mode | tee radius-proof/android-navigation-mode.txt
           adb install android/app/build/outputs/apk/debug/app-debug.apk
           adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           trap 'adb shell settings put global animator_duration_scale 1 || true; adb shell settings put global window_animation_scale 1 || true; adb shell settings put global transition_animation_scale 1 || true' EXIT
@@ -98,7 +99,7 @@ jobs:
               [[ "$name" =~ ^((light|dark)-(motion|reduced)-(1km|18km|50km)|trend-(on|off))\.png$ ]] || exit 1
               adb exec-out run-as "$pkg" cat "files/delivery-radius-proof/$name" < /dev/null > "radius-proof/$name"
             done
-            grep -Fx 'OK (4 tests)' <(tr -d '\r' < "radius-proof/instrumentation-$mode.txt") || status=1
+            grep -Fx 'OK (5 tests)' <(tr -d '\r' < "radius-proof/instrumentation-$mode.txt") || status=1
           done
           test "$(find radius-proof -type f -name '*.png' -size +5000c | wc -l)" -eq 14
           test "$status" -eq 0

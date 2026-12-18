@@ -53,11 +53,51 @@ class DeliveryRadiusMotionQaTest {
 
     private fun setProgress(value: Float) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        deviceWaitForSeekValue(instrumentation, value, invert = true)
         val node = requireNotNull(seek(instrumentation.uiAutomation.rootInActiveWindow))
         assertTrue("Accessible SetProgress action for $value", node.performAction(
             AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
             Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, value) }
         ))
+        deviceWaitForSeekValue(instrumentation, value)
+    }
+
+    private fun deviceWaitForSeekValue(inst: android.app.Instrumentation, value: Float, invert: Boolean = false) {
+        val limit = android.os.SystemClock.elapsedRealtime() + 8000
+        var observed: Float? = null
+        while (android.os.SystemClock.elapsedRealtime() < limit) {
+            observed = seek(inst.uiAutomation.rootInActiveWindow)?.rangeInfo?.current
+            if (observed != null && ((kotlin.math.abs(observed - value) < .0001f) != invert)) return
+            android.os.SystemClock.sleep(160)
+        }
+        fail("Accessibility range expected ${if (invert) "not " else ""}$value; saw $observed")
+    }
+
+    @Test fun radiusAccessibilityRange() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(inst)
+        ActivityScenario.launch(MotionQaHostActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    NaxaTheme { Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        Column(Modifier.padding(24.dp)) {
+                            var radius by remember { mutableIntStateOf(18) }
+                            Text("Rayon de livraison · $radius km")
+                            VelocityTiltSlider(radius, { radius = it }, enabled = true)
+                        }
+                    } }
+                }
+            }
+            assertTrue(device.wait(Until.hasObject(By.text("Rayon de livraison · 18 km")), 15000))
+            val control = device.findObject(By.clazz("android.widget.SeekBar"))
+            assertEquals("Rayon de livraison", control.contentDescription)
+            setProgress(50f)
+            assertTrue(device.wait(Until.hasObject(By.text("Rayon de livraison · 50 km")), 8000))
+            setProgress(1f)
+            assertTrue(device.wait(Until.hasObject(By.text("Rayon de livraison · 1 km")), 8000))
+            assertEquals("One native accessibility range", 1, device.findObjects(By.clazz("android.widget.SeekBar")).size)
+            assertFalse(device.hasObject(By.text("1 km")))
+        }
     }
 
     @Test fun existingMeasurementsSelector() {
@@ -211,6 +251,11 @@ class DeliveryRadiusMotionQaTest {
             assertTrue(device.findObject(sliderSelector).isEnabled)
             val origin = proof("18km")
             val physical = requireNotNull(controlBounds.get())
+            scenario.onActivity { activity ->
+                val root = activity.window.decorView
+                val safe = root.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemGestures())
+                android.util.Log.i("NaxaRadiusQA", "$slug geometry root=${root.width} physical=$physical accessible=$bounds systemGestures=$safe oldReverseStartX=${physical.right - 8}")
+            }
             val firstThumbX = physical.left + (physical.width() * 17 / 49)
             assertTrue("Injected rightwards gesture", device.swipe(firstThumbX, bounds.centerY(), physical.right - 4, bounds.centerY(), 35))
             device.waitForIdle()
@@ -221,11 +266,16 @@ class DeliveryRadiusMotionQaTest {
             awaitValue(50)
             val right = proof("50km")
             assertTrue("Bubble tracks value to the right", right > origin + bounds.width() / 5)
-            assertTrue("Injected leftwards gesture", device.swipe(physical.right - 8, bounds.centerY(), physical.left + 4, bounds.centerY(), 35))
+            // Test the backward drag from an interior track detent; qualify 50
+            // separately. Record system gesture insets instead of assuming them.
+            setProgress(42f)
+            awaitValue(42)
+            val interiorThumbX = physical.left + (physical.width() * 41 / 49)
+            assertTrue("Injected leftwards gesture", device.swipe(interiorThumbX, bounds.centerY(), physical.left + 16, bounds.centerY(), 35))
             device.waitForIdle()
             val draggedLeft = currentRadius()
             android.util.Log.i("NaxaRadiusQA", "$slug leftwards drag ended at $draggedLeft km")
-            assertTrue("Leftwards drag must decrease radius from 50 km; got $draggedLeft", draggedLeft < 40)
+            assertTrue("Leftwards drag must decrease radius from 42 km; got $draggedLeft", draggedLeft < 34)
             device.click(physical.left + 2, bounds.centerY())
             awaitValue(1)
             val left = proof("1km")
