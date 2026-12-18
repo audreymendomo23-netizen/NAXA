@@ -110,3 +110,8 @@
   .magneticArt { transform: translate(var(--motion-x, 0px),var(--motion-y, 0px)); }
 }
 @media (prefers-reduced-motion: no-preference) { a:active > .magneticArt { scale: .97; } }
+
+.range { display: block; position: relative; padding-top: 34px; }
+.rangeBubble { position: absolute; top: 0; padding: 3px 7px; border-radius: 7px; font-variant-numeric: tabular-nums; white-space: nowrap; color: white; background: #163628; pointer-events: none; transform-origin: center calc(100% + 5px); transform: translateX(-50%) rotate(var(--tilt,0deg)); transition: transform 150ms cubic-bezier(.22,.75,.3,1.12); }
+.rangeBubble::after { content: ""; position: absolute; top: 100%; left: calc(50% - 5px); border: 5px solid transparent; border-top-color: #163628; }
+@media (prefers-reduced-motion: reduce) { .rangeBubble { transform: translateX(-50%); transition: none; } }

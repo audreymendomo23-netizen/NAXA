@@ -1,5 +1,6 @@
 "use client";
 
+import { VelocityTiltSlider } from "@/components/motion/VelocityTiltSlider";
 import { SquashToggle } from "@/components/motion/SquashToggle";
 import { useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -42,7 +43,7 @@ export function PharmacyDeliveryConfig({pharmacies}:{pharmacies:DeliveryPharmacy
           <label className="flex items-center gap-2 text-sm font-semibold"><SquashToggle checked={row.livraison_active} onChange={event=>setRows(current=>current.map(item=>item.id===row.id?{...item,livraison_active:event.target.checked}:item))}/> Livraison active</label>
         </div>
         <label className="mt-3 block text-sm font-semibold">Rayon maximal · {row.rayon_livraison_km} km
-          <input type="range" min={1} max={50} step={1} value={row.rayon_livraison_km}
+          <VelocityTiltSlider unit="km" min={1} max={50} step={1} value={row.rayon_livraison_km}
             onChange={event=>setRows(current=>current.map(item=>item.id===row.id?{...item,rayon_livraison_km:Number(event.target.value)}:item))}
             className="mt-2 w-full"/>
         </label>
