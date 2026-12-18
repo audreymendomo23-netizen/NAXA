@@ -165,8 +165,9 @@ jobs:
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard
             adb shell input keyevent 82
-            # Both excluded classes run in the dedicated mandatory jobs above with their own fixtures.
-            cd android && gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=cm.naxa.app.NativePatientBulk02TransportTest,cm.naxa.app.NativePatientReplayAuthTest
+            # These three classes run in the dedicated jobs above with their exact fixtures.
+            # Drive must use the verified adb reverse tunnel and both Replay accounts.
+            cd android && gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=cm.naxa.app.NativePatientBulk02TransportTest,cm.naxa.app.NativePatientReplayAuthTest,cm.naxa.app.NativeDrive02ReplayNavigationTest
 
       - name: Publish emulator instrumentation reports
         if: ${{ always() && github.event.repository.private == true && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
