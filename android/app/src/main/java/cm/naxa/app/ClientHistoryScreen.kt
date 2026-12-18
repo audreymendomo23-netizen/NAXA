@@ -79,10 +79,12 @@ internal fun NativeClientHistoryScreen(
     Column(Modifier.fillMaxWidth()) {
         Text("Mon activité",style=MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !showPurchases, onClick = { showPurchases = false }, label = { Text("Commandes") })
-            FilterChip(selected = showPurchases, onClick = { showPurchases = true }, label = { Text("Achats confirmés") })
-        }
+        NaxaBinarySegmentedControl(
+            secondSelected = showPurchases,
+            firstLabel = "Commandes",
+            secondLabel = "Achats confirmés",
+            onSelect = { showPurchases = it }
+        )
         if (loading) {
             Spacer(Modifier.height(20.dp))
             NaxaLoadingRows(label="Recherche de vos opérations")
