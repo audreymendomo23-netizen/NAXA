@@ -1,5 +1,6 @@
 "use client";
 
+import { HoldToConfirmButton } from "@/components/motion/HoldToConfirmButton";
 import Link from "next/link";
 import { cartOwner } from "@/lib/panier-owner";
 import { IllustrationPageClient } from "@/components/IllustrationPageClient";
@@ -79,7 +80,7 @@ export default function Panier() {
         {medicaments.some(line => line.owner_type && line.owner_type !== "pharmacie") && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Un article appartient à un autre type de professionnel. Il ne sera pas envoyé au circuit Pharmacie.</p>}
         <Link href="/achats/credit" className="mt-3 flex min-h-[48px] w-full items-center justify-center rounded-xl border-2 border-[#0B3D26] bg-[#FFF3A6] px-4 py-3 text-center font-extrabold text-[#0B3D26]">Demander un achat à crédit</Link>
       </section>}
-      {pret && lignes.length > 0 && <button className="mt-6 min-h-[48px] w-full underline" onClick={vider}>Vider le panier</button>}
+      {pret && lignes.length > 0 && <HoldToConfirmButton onConfirm={vider} label="Maintenir pour vider" directLabel="Vider le panier" question="Vider ce panier non envoyé ?" />}
     </main>
   );
 }
