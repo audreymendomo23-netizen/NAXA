@@ -1,5 +1,7 @@
 "use client";
 
+import { SkeletonReveal } from "@/components/motion/SkeletonReveal";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import RapportsALaDemande from "@/components/RapportsALaDemande";
@@ -31,7 +33,7 @@ export default function Reports() {
       <RapportsALaDemande />
       <section className="space-y-3">
         <h2 className="px-1 text-lg font-black text-slate-950">Historique des rapports automatiques enregistrés</h2>
-        {loading && <p role="status" className="rounded-2xl bg-white p-4 text-sm text-slate-600">Chargement de l’historique…</p>}
+        {loading && <SkeletonReveal pending reveal={false} label="Chargement de l’historique des rapports" variant="card">{null}</SkeletonReveal>}
         {!loading && error && <p role="alert" className="rounded-2xl bg-white p-4 text-sm text-red-800">{error}</p>}
         {!loading && !error && data.length === 0 && <p className="rounded-2xl bg-white p-5 text-sm text-slate-600">Aucun rapport automatique enregistré pour le moment. Les rapports à la demande sont générés sans attendre cette planification.</p>}
         {!loading && !error && data.map((report) => <article key={report.id} className="rounded-3xl bg-white p-5 shadow-sm">

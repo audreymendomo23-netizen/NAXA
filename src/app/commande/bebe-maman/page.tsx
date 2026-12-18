@@ -1,5 +1,7 @@
 "use client";
 
+import { SkeletonReveal } from "@/components/motion/SkeletonReveal";
+
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -165,7 +167,7 @@ export default function FinaliserBebeMamanPage() {
         <h1 className="font-bold text-white">Finaliser · Bébé &amp; Maman</h1>
         <BoutonNotifications/>
       </header>
-      {!pret ? <p className="mt-5">Chargement du panier…</p> : bebeMaman.length === 0 ? (
+      {!pret ? <div className="mt-5"><SkeletonReveal pending reveal={false} label="Chargement du panier Bébé & Maman" variant="threads">{null}</SkeletonReveal></div> : bebeMaman.length === 0 ? (
         <section className="carte mt-5">
           <p className="font-bold">Aucun article Bébé &amp; Maman à finaliser.</p>
           <Link href="/bebe-maman" className="btn btn-vert mt-4 w-full">Retour au catalogue</Link>

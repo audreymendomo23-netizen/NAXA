@@ -39,3 +39,16 @@ Ce lot ne clôture pas la couverture : il ne réimplante ni les effets déjà an
 | `/pharmacie/pilotage` | Attente du tableau de bord avec `SkeletonReveal` en grille | Aucun changement aux données, aux indicateurs, aux droits ni aux accès. |
 
 Le squelette demeure un indicateur d’attente, pas un état métier. Son annonce est textuelle ; ses formes sont décoratives. Le balayage et l’apparition sont neutralisés avec la préférence de réduction des mouvements. Les composants déjà animés de l’accueil, de la recherche, des adresses et des offres sont laissés tels quels. Cette extension concerne uniquement le Web NAXA+, sans publication en production ni changement du site institutionnel.
+
+
+### Suite de couverture Web
+
+| Surfaces retenues | Effet et limite |
+|---|---|
+| `/client` | `SkeletonReveal` pour l’attente de l’espace et le chargement initial du suivi. |
+| `/notifications` | Squelette de lignes pour la liste, sans appliquer d’effet aux permissions, aux actions ni aux notifications déjà chargées. |
+| `/panier`, `/commande/bebe-maman` | Squelette de lignes pendant l’initialisation du panier. Aucun effet ajouté au paiement, à la validation, au vidage ni aux actions quantité. |
+| `/admin/pilotage`, `/admin/pilotage/rapports` | Squelettes des statistiques initiales et de l’historique. Les statistiques déjà présentes restent visibles lors de l’actualisation ; aucun changement à la génération, à l’export ou aux droits. |
+| `/client/profil` | `VelocityTiltSlider` pour le zoom de recadrage de la photo. Bornes, pas, clavier, recadrage, sauvegarde et accès caméra inchangés. |
+
+Surfaces contrôlées sans changement : les squelettes des adresses, les indicateurs existants des offres et les animations déjà présentes ne sont pas remplacés ; les écrans serveur sans attente visible (examens client, service stock/comptable) ne reçoivent pas de faux chargement ; les autorisations, reçus, paiements, commandes en cours de validation, actions pharmaceutiques et invitations restent hors périmètre. Les démos ne servent pas de preuve de couverture. Tous les squelettes de ce lot disparaissent sans ajouter de balayage aux vues chargées. Pas de changement Android.
