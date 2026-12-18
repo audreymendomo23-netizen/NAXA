@@ -13,8 +13,10 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          ls .github/workflows | grep -Ei 'sign|android|apk|worker|deploy|cloudflare|release'
-          ls supabase/migrations | wc -l
-          ls supabase/migrations | grep -E '^[0-9]+_'
-          ls | grep -Ei 'wrangler|cloudflare|worker'
-          git grep -hoE '(secrets|vars)\.[A-Za-z0-9_]+' .github/workflows | grep -Ei 'CLOUD|CF_|SIGN|KEYSTORE|ANDROID' | sort -u
+          python3 - <<'PY'
+          import pathlib,re
+          for i,p in enumerate(sorted(pathlib.Path("supabase/migrations").glob("*.sql"))):
+              s=re.sub(r'--[^\n]*|/\*.*?\*/','',p.read_text(),flags=re.S).lower().replace('"','')
+              for op,kind,key in re.findall(r'\b(create|drop)\s+(?:or\s+replace\s+)?(table|function|view|type)\s+(?:if\s+(?:not\s+)?exists\s+)?((?:(?:public|private)\.)?[a-z][a-z0-9_]*)',s):
+                  print('DDL',p.name[:14],op[0],kind[0],key if '.' in key else 'public.'+key)
+          PY
