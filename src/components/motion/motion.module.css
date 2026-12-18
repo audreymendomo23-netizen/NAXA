@@ -84,3 +84,17 @@
   .liquidHeart .liquid, .liquidHeart .liquidFlat, .liquidHeart .heartHighlight { transition: none !important; }
   .liquidWave { animation: none; }
 }
+
+.toggle { position: relative; display: inline-flex; align-items: center; min-height: 44px; }
+.toggleTrack { position: relative; width: 48px; height: 28px; border-radius: 999px; overflow: hidden; background: #68776f; }
+.toggleTrack::before { content: ""; position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; background: #159447; transition: transform 350ms ease; }
+.toggle input:checked + .toggleTrack::before { transform: scaleX(1); }
+.toggle input:disabled + .toggleTrack { opacity: .5; }
+.toggle input:focus-visible + .toggleTrack { outline: 2px solid #0f6b3f; outline-offset: 2px; }
+.toggleThumb { position: absolute; width: 20px; height: 20px; top: 4px; left: 4px; transform: translateX(0); transition: transform 350ms cubic-bezier(.22,.75,.3,1.05); }
+.toggleThumb span { display: block; width: 100%; height: 100%; border-radius: 50%; background: white; }
+.toggle input:checked + .toggleTrack .toggleThumb { transform: translateX(20px); animation: naxaMotionToggleForward 350ms ease both; }
+.toggle input:not(:checked) + .toggleTrack .toggleThumb { animation: naxaMotionToggleBack 350ms ease both; }
+@keyframes naxaMotionToggleForward { 0%,100% { scale: 1; } 55% { scale: 1.5 .9; } }
+@keyframes naxaMotionToggleBack { 0%,100% { scale: 1; } 55% { scale: 1.5 .9; } }
+@media (prefers-reduced-motion: reduce) { .toggleTrack::before, .toggleThumb { transition: none; animation: none !important; } }

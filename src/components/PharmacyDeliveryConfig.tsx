@@ -1,5 +1,6 @@
 "use client";
 
+import { SquashToggle } from "@/components/motion/SquashToggle";
 import { useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
@@ -38,7 +39,7 @@ export function PharmacyDeliveryConfig({pharmacies}:{pharmacies:DeliveryPharmacy
       {rows.map(row=><article key={row.id} className="rounded-xl border p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="font-bold">{row.nom}</h3><p className="mt-1 text-xs text-slate-500">GPS : {typeof row.lat==="number"&&typeof row.lng==="number"?"coordonnées disponibles":"coordonnées manquantes"}</p></div>
-          <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={row.livraison_active} onChange={event=>setRows(current=>current.map(item=>item.id===row.id?{...item,livraison_active:event.target.checked}:item))}/> Livraison active</label>
+          <label className="flex items-center gap-2 text-sm font-semibold"><SquashToggle checked={row.livraison_active} onChange={event=>setRows(current=>current.map(item=>item.id===row.id?{...item,livraison_active:event.target.checked}:item))}/> Livraison active</label>
         </div>
         <label className="mt-3 block text-sm font-semibold">Rayon maximal · {row.rayon_livraison_km} km
           <input type="range" min={1} max={50} step={1} value={row.rayon_livraison_km}
