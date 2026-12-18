@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useOriginMenu } from "@/components/motion/useOriginMenu";
+import motion from "@/components/motion/motion.module.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Logo } from "@/components/Logo";
@@ -86,6 +88,7 @@ export function EnTeteClient() {
   const universesMenu = ECOSYSTEMES.filter((item) => item.id !== ecosystemeActif);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const originMenu = useOriginMenu(menuOpen);
   const [query, setQuery] = useState("");
   const [universesAvailability, setUniversesAvailability] = useState<Record<string, boolean>>({ pharmacie: true });
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -169,7 +172,7 @@ export function EnTeteClient() {
           {ecosystemeActif === "pharmacie" && <BoutonPanierEntete/>}
           <BoutonNotifications/>
           <button type="button" aria-label={searchOpen ? "Fermer la recherche générale" : "Rechercher dans NAXA"} aria-expanded={searchOpen} onClick={() => { setSearchOpen(v => !v); setMenuOpen(false); }} data-naxa-client-search className="flex h-10 w-10 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFE23D]"><IconeNAXA name="search" size={22}/></button>
-          <button type="button" aria-label={menuOpen ? "Fermer le menu" : "Autres services"} aria-expanded={menuOpen} onClick={() => { setMenuOpen(v => !v); setSearchOpen(false); }} data-naxa-client-menu className="flex h-10 w-9 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFE23D]">
+          <button ref={originMenu.trigger} type="button" aria-controls="naxa-client-universes" aria-label={menuOpen ? "Fermer le menu" : "Autres services"} aria-expanded={menuOpen} onClick={() => { setMenuOpen(v => !v); setSearchOpen(false); }} data-naxa-client-menu className="flex h-10 w-9 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFE23D]">
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
           </button>
         </div>
@@ -188,7 +191,7 @@ export function EnTeteClient() {
         </div>}
       </div>}
 
-      {menuOpen && <nav data-naxa-client-menu aria-label="Changer d’écosystème" className="absolute right-4 top-[calc(100%-8px)] z-[1003] w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/20 p-2 text-white shadow-2xl" style={{ backgroundColor: themeEcosysteme.color }}>
+      <nav ref={originMenu.panel} id="naxa-client-universes" data-naxa-client-menu data-open={menuOpen} aria-label="Changer d’écosystème" className={`absolute right-4 top-[calc(100%-8px)] z-[1003] w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/20 p-2 text-white shadow-2xl ${motion.originMenu}`} style={{ backgroundColor: themeEcosysteme.color }}>
         <p className="px-3 py-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-white/70">Changer d’écosystème</p>
         {universesMenu.map((item) => {
           const enabled = universesAvailability[item.id] === true;
@@ -207,6 +210,7 @@ export function EnTeteClient() {
             <Link
               key={item.id}
               data-universe-id={item.id}
+              prefetch={menuOpen ? null : false}
               href={item.href}
               onClick={() => {
                 closeSearchAndMenu();
@@ -227,7 +231,7 @@ export function EnTeteClient() {
           <span>Besoin d’aide ?</span>
           <IconeNAXA name="chevron-right" size={17}/>
         </button>
-      </nav>}
+      </nav>
     </div>
     <style jsx>{`
       @keyframes naxa-ecosysteme-pharmacie {
