@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: "17"
@@ -126,7 +126,7 @@ jobs:
           assert data["project_info"]["project_id"] == os.environ["FIREBASE_PROJECT_ID"], "Firebase project mismatch"
           assert any(x["client_info"]["android_client_info"]["package_name"]=="cm.naxa.app" for x in data["client"]), "Official package absent"
           PY
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: "17"
