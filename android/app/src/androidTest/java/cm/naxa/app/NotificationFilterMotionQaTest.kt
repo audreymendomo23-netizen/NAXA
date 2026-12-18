@@ -37,7 +37,9 @@ class NotificationFilterMotionQaTest {
     private fun verifyFilter(firstLabel: String, secondLabel: String, liveCount: Boolean) {
         val inst = InstrumentationRegistry.getInstrumentation()
         val expectedMotion = InstrumentationRegistry.getArguments().getString("motion") == "on"
-        assertEquals(expectedMotion, ValueAnimator.areAnimatorsEnabled())
+        assertEquals(if (expectedMotion) 1f else 0f,
+            android.provider.Settings.Global.getFloat(inst.targetContext.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, -1f), .001f)
         val device = UiDevice.getInstance(inst)
 
         for (dark in listOf(false, true)) {
@@ -67,23 +69,27 @@ class NotificationFilterMotionQaTest {
                 }
                 fun tab(label: String): AccessibilityNodeInfo {
                     val result = requireNotNull(find(inst.uiAutomation.rootInActiveWindow, label)) { "Onglet absent: $label" }
-                    return if (!result.isClickable && result.parent?.isClickable == true) result.parent else result
+                    val chain = generateSequence(result) { it.parent }.take(5).toList()
+                    android.util.Log.i("NaxaFilterQA", "$label: " + chain.joinToString { node ->
+                        "${node.className}/selected=${node.isSelected}/click=${node.isClickable}/collection=${node.collectionItemInfo?.isSelected}"
+                    })
+                    return chain.firstOrNull { it.isClickable } ?: result
                 }
                 waitText("Vue complète")
-                assertTrue(tab(firstLabel).isSelected)
-                assertFalse(tab((if (liveCount) "$secondLabel · 2" else secondLabel)).isSelected)
+                assertTrue(tab(firstLabel).let { it.isSelected || it.collectionItemInfo?.isSelected == true })
+                assertFalse(tab((if (liveCount) "$secondLabel · 2" else secondLabel)).let { it.isSelected || it.collectionItemInfo?.isSelected == true })
                 assertTrue(tab((if (liveCount) "$secondLabel · 2" else secondLabel)).isClickable)
                 device.findObject(By.text((if (liveCount) "$secondLabel · 2" else secondLabel))).click()
                 waitText("Uniquement non lues")
-                assertTrue(tab((if (liveCount) "$secondLabel · 2" else secondLabel)).isSelected)
-                assertFalse(tab(firstLabel).isSelected)
+                assertTrue(tab((if (liveCount) "$secondLabel · 2" else secondLabel)).let { it.isSelected || it.collectionItemInfo?.isSelected == true })
+                assertFalse(tab(firstLabel).let { it.isSelected || it.collectionItemInfo?.isSelected == true })
                 scenario.onActivity { count.value = 1 }
                 waitText((if (liveCount) "$secondLabel · 1" else secondLabel))
-                assertTrue(tab((if (liveCount) "$secondLabel · 1" else secondLabel)).isSelected)
+                assertTrue(tab((if (liveCount) "$secondLabel · 1" else secondLabel)).let { it.isSelected || it.collectionItemInfo?.isSelected == true })
                 assertTrue(tab(firstLabel).performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 waitText("Vue complète")
-                assertTrue(tab(firstLabel).isSelected)
-                assertFalse(tab((if (liveCount) "$secondLabel · 1" else secondLabel)).isSelected)
+                assertTrue(tab(firstLabel).let { it.isSelected || it.collectionItemInfo?.isSelected == true })
+                assertFalse(tab((if (liveCount) "$secondLabel · 1" else secondLabel)).let { it.isSelected || it.collectionItemInfo?.isSelected == true })
                 scenario.onActivity { assertEquals(listOf(true, false), calls) }
             }
         }
