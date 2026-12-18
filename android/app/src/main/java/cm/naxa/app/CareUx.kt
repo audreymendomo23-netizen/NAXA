@@ -88,9 +88,14 @@ internal fun CareTrend(points:List<Float>, low:Float, high:Float, unit:String) {
                 drawCircle(color,6.dp.toPx(),point(choice))
                 drawCircle(Color.White,3.dp.toPx(),point(choice))
             }
-            Slider(choice.toFloat(),{ choice=(it+.5f).toInt().coerceIn(points.indices) },
-                modifier=Modifier.semantics {contentDescription="Explorer les mesures, de la plus ancienne à la plus récente"},
-                steps=points.size-2,valueRange=0f..points.lastIndex.toFloat())
+            NaxaTiltedDetent(
+                value = choice,
+                detents = points.indices,
+                valueLabel = "${points[choice]} $unit",
+                enabled = true,
+                label = "Explorer les mesures, de la plus ancienne à la plus récente",
+                onValueChange = { choice = it }
+            )
         }
     }
 }
