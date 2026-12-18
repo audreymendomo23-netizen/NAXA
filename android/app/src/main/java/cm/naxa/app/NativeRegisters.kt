@@ -299,7 +299,7 @@ private fun RecordActions(ops: NativeOperations, source: Register, row: JSONObje
                 Text("Livraison à domicile")
                 Switch(active, { active = it }, enabled = !busy)
                 Text("Rayon de livraison · $radius km")
-                Slider(radius.toFloat(), { radius = it.toInt() }, valueRange = 1f..50f, steps = 48, enabled = !busy)
+                VelocityTiltSlider(radius, { radius = it }, enabled = !busy)
                 Button({ save { ops.delivery(active, radius) } }, enabled = !busy) { Text("Enregistrer la zone") }
             }
             else -> Unit
