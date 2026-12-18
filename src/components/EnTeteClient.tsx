@@ -94,24 +94,46 @@ export function EnTeteClient() {
   const [universesAvailability, setUniversesAvailability] = useState<Record<string, boolean>>({ pharmacie: true });
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const searchTrigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!searchOpen && !menuOpen) return;
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Element && !event.target.closest("[data-naxa-client-search]") && !event.target.closest("[data-naxa-client-menu]")) {
-        setSearchOpen(false);
+        if (!query.trim()) setSearchOpen(false);
         setMenuOpen(false);
       }
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { setSearchOpen(false); setMenuOpen(false); }
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (searchOpen && document.activeElement?.closest("[data-naxa-client-search]")) searchTrigger.current?.focus();
+      setSearchOpen(false);
+      setMenuOpen(false);
     };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
-  }, [searchOpen, menuOpen]);
+  }, [searchOpen, menuOpen, query]);
 
-  useEffect(() => { if (searchOpen) requestAnimationFrame(() => inputRef.current?.focus()); }, [searchOpen]);
+  useEffect(() => {
+    if (!searchOpen) return;
+    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [searchOpen]);
+
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k") return;
+      if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+      if (!searchTrigger.current?.getClientRects().length) return;
+      event.preventDefault();
+      setMenuOpen(false);
+      setSearchOpen(true);
+      if (searchOpen) inputRef.current?.focus();
+    };
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  }, [searchOpen]);
 
   useEffect(() => {
     let active = true;
@@ -163,7 +185,7 @@ export function EnTeteClient() {
       <div className="absolute inset-0" style={{ backgroundImage: `linear-gradient(90deg, ${themeEcosysteme.color}F2, ${themeEcosysteme.color}D9 58%, ${themeEcosysteme.color}C9)` }} />
       <div className="absolute inset-0" style={{ backgroundColor: themeEcosysteme.color, opacity: 0.12 }} />
     </div>
-    <div ref={wrapRef} className="mx-auto max-w-[480px]">
+    <div ref={wrapRef} className="relative mx-auto max-w-[480px]">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           <Logo clair taille={38}/>
@@ -172,25 +194,28 @@ export function EnTeteClient() {
         <div className="flex shrink-0 items-center gap-0.5">
           {ecosystemeActif === "pharmacie" && <BoutonPanierEntete/>}
           <BoutonNotifications/>
-          <button type="button" aria-label={searchOpen ? "Fermer la recherche générale" : "Rechercher dans NAXA"} aria-expanded={searchOpen} onClick={() => { setSearchOpen(v => !v); setMenuOpen(false); }} data-naxa-client-search className="flex h-10 w-10 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFE23D]"><IconeNAXA name="search" size={22}/></button>
+          <ExpandingSearchBar open={searchOpen} triggerRef={searchTrigger} triggerLabel="Rechercher dans NAXA"
+            icon={<IconeNAXA name="search" size={21}/>}
+            onToggle={() => { setSearchOpen(v => !v); setMenuOpen(false); }}
+            onSubmit={e => { e.preventDefault(); if (suggestions[0]) ouvrirAction(suggestions[0].href); }}
+            className="bg-white text-[#0B3D26] shadow-lg"
+            suggestions={query.trim().length >= 2 && <div className="mt-2 overflow-hidden rounded-2xl border border-white/15 bg-[#0B3D26] p-2 text-white shadow-xl">
+          <p className="px-3 pb-1 pt-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/65">Suggestions</p>
+          {suggestions.map(a => <Link key={a.titre} href={a.href} onClick={event => { event.preventDefault(); ouvrirAction(a.href); }} className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-bold text-white hover:bg-white/10"><span><span className="block">{a.titre}</span><span className="block text-xs font-normal text-white/70">{a.description}</span></span><span aria-hidden="true">›</span></Link>)}
+          {suggestions.length === 0 && <p className="px-3 py-3 text-sm text-white/75">Aucune option trouvée. Essayez un autre terme.</p>}
+        </div>}>
+            <input ref={inputRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Rechercher dans NAXA…" aria-label="Recherche générale dans NAXA"
+              onBlur={event => { if (!query.trim() && event.relatedTarget && !event.relatedTarget.closest("[data-naxa-client-search]")) setSearchOpen(false); }}
+              className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-500"/>
+            <kbd className={motion.searchShortcut} aria-hidden="true">Ctrl K / ⌘K</kbd>
+            <button type="button" aria-label="Fermer la recherche" onClick={() => { searchTrigger.current?.focus(); setSearchOpen(false); setQuery(""); }}
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-[#0B3D26]"><span aria-hidden="true" className="text-xl leading-none">×</span></button>
+          </ExpandingSearchBar>
           <button ref={originMenu.setTrigger} type="button" aria-controls="naxa-client-universes" aria-label={menuOpen ? "Fermer le menu" : "Autres services"} aria-expanded={menuOpen} onClick={() => { setMenuOpen(v => !v); setSearchOpen(false); }} data-naxa-client-menu className="flex h-10 w-9 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFE23D]">
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
           </button>
         </div>
       </div>
-
-      {searchOpen && <div data-naxa-client-search className="relative z-[1002] mt-3">
-        <ExpandingSearchBar onSubmit={e => { e.preventDefault(); if (suggestions[0]) ouvrirAction(suggestions[0].href); }} className="flex items-center gap-1.5 rounded-2xl bg-white p-1.5 shadow-lg">
-          <IconeNAXA name="search" size={19} className="ml-2 shrink-0 text-[#0F6B3F]"/>
-          <input ref={inputRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Rechercher une option ou fonction…" aria-label="Recherche générale dans NAXA" className="h-11 min-w-0 flex-1 bg-transparent text-sm text-[#0B3D26] outline-none placeholder:text-slate-500"/>
-          <button type="button" aria-label="Fermer la zone de recherche" title="Fermer la recherche" onClick={() => { setSearchOpen(false); setQuery(""); }} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F1F5F2] text-[#0B3D26]"><span aria-hidden="true" className="text-xl leading-none">×</span></button>
-        </ExpandingSearchBar>
-        {query.trim().length >= 2 && <div className="mt-2 overflow-hidden rounded-2xl border border-white/15 bg-[#0B3D26] p-2 text-white shadow-xl">
-          <p className="px-3 pb-1 pt-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/65">Suggestions</p>
-          {suggestions.map(a => <Link key={a.titre} href={a.href} onClick={event => { event.preventDefault(); ouvrirAction(a.href); }} className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-bold text-white hover:bg-white/10"><span><span className="block">{a.titre}</span><span className="block text-xs font-normal text-white/70">{a.description}</span></span><span aria-hidden="true">›</span></Link>)}
-          {suggestions.length === 0 && <p className="px-3 py-3 text-sm text-white/75">Aucune option trouvée. Essayez un autre terme.</p>}
-        </div>}
-      </div>}
 
       <nav ref={originMenu.setPanel} id="naxa-client-universes" data-naxa-client-menu data-open={menuOpen} aria-label="Changer d’écosystème" className={`absolute right-4 top-[calc(100%-8px)] z-[1003] w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/20 p-2 text-white shadow-2xl ${motion.originMenu}`} style={{ backgroundColor: themeEcosysteme.color }}>
         <p className="px-3 py-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-white/70">Changer d’écosystème</p>

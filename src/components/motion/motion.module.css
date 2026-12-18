@@ -100,11 +100,39 @@
 @keyframes naxaMotionToggleBack { 0%,100% { scale: 1; } 55% { scale: 1.5 .9; } }
 @media (prefers-reduced-motion: reduce) { .toggleTrack::before, .toggleThumb { transition: none; animation: none !important; } }
 
-.searchExpansion { animation: naxaMotionSearchExpand 400ms cubic-bezier(.16,1,.3,1) both; }
-.searchExpansion input { animation: naxaMotionCaption 220ms 120ms ease-out both; }
-@keyframes naxaMotionSearchExpand { from { clip-path: inset(0 0 0 calc(100% - 48px) round 999px); } to { clip-path: inset(0 round 16px); } }
-@keyframes naxaMotionCaption { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .searchExpansion, .searchExpansion input { animation: none; } }
+.searchPanel {
+  --search-ease: cubic-bezier(.16,1,.3,1);
+  position: absolute; inset: 0 0 auto; z-index: 1002;
+  visibility: hidden; pointer-events: none;
+  transition: visibility 0s 250ms;
+}
+.searchPanel[data-open="true"] { visibility: visible; pointer-events: auto; transition-delay: 0s; }
+.searchExpansion {
+  position: relative; height: 44px; border-radius: 999px;
+  clip-path: inset(0 38px 0 calc(100% - 82px) round 999px);
+  opacity: 0;
+  transition: clip-path 245ms var(--search-ease), opacity 70ms 175ms linear;
+}
+.searchPanel[data-open="true"] .searchExpansion {
+  clip-path: inset(0 round 999px); opacity: 1;
+  transition: clip-path 400ms var(--search-ease), opacity 70ms linear;
+}
+.searchLens {
+  display: flex; position: absolute; inset: 0; padding-left: 13px; align-items: center;
+  pointer-events: none;
+  transform: translateX(calc(100% - 83px));
+  transition: transform 245ms var(--search-ease);
+}
+.searchPanel[data-open="true"] .searchLens { transform: translateX(0); transition-duration: 400ms; }
+.searchInputs { display: flex; align-items: center; height: 100%; margin-left: 43px; opacity: 0; transition: opacity 90ms; }
+.searchPanel[data-open="true"] .searchInputs { opacity: 1; transition: opacity 190ms 120ms; }
+.searchShortcut { display: none; white-space: nowrap; font-size: .65rem; color: #475569; background: #f1f5f2; border-radius: 4px; padding: 3px 5px; }
+@media (min-width: 500px) and (hover: hover) and (pointer: fine) {
+  .searchShortcut { display: inline-block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .searchPanel, .searchPanel .searchExpansion, .searchPanel .searchLens, .searchPanel .searchInputs { transition: none !important; }
+}
 
 .magneticArt { display: inline-block; pointer-events: none; }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
