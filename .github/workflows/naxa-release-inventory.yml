@@ -15,6 +15,6 @@ jobs:
       - run: |
           ls .github/workflows | grep -Ei 'sign|android|apk|worker|deploy|cloudflare|release'
           ls supabase/migrations | wc -l
-          ls supabase/migrations | tail -45
+          ls supabase/migrations | grep -E '^[0-9]+_'
           ls | grep -Ei 'wrangler|cloudflare|worker'
           git grep -hoE '(secrets|vars)\.[A-Za-z0-9_]+' .github/workflows | grep -Ei 'CLOUD|CF_|SIGN|KEYSTORE|ANDROID' | sort -u
