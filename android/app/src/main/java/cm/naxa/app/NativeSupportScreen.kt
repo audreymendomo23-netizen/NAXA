@@ -129,7 +129,7 @@ internal fun NativeSupportScreen(
             rtcStatus = "connecting"
         } catch (error: Exception) {
             android.util.Log.i("NaxaSupportStage", "CALL_REQUEST_FAILED "+(if(error is NativeSupportApiException) error.statusCode.toString() else error.javaClass.simpleName))
-            callError = error.message ?: "La demande d’appel audio n’a pas été créée."
+            callError = "L’appel n’a pas pu démarrer. Réessayez."
         } finally {
             openingTicket = false
         }
@@ -176,7 +176,7 @@ internal fun NativeSupportScreen(
                     screenShareStopped = false
                     screenShareActive = true
                 } catch (error: Exception) {
-                    callError = error.message ?: "Le partage d’écran n’a pas pu démarrer."
+                    callError = "Le partage d’écran n’a pas pu démarrer. Réessayez."
                     screenShareConsent = false
                 } finally {
                     shareBusy = false
@@ -186,7 +186,7 @@ internal fun NativeSupportScreen(
             scope.launch {
                 runCatching {
                     repository.screenShareEvent(callId, sessionId, "denied", "user_cancelled")
-                }.onFailure { callError = it.message ?: "Le refus du sélecteur n’a pas pu être journalisé." }
+                }.onFailure { callError = "Le partage n’a pas démarré. Vous pouvez réessayer." }
                 screenShareConsent = false
             }
         }
@@ -218,7 +218,7 @@ internal fun NativeSupportScreen(
                 screenShareConsent = false
                 screenShareStopped = true
             } catch (error: Exception) {
-                callError = error.message ?: "L’arrêt du partage d’écran n’a pas été confirmé."
+                callError = "L’arrêt du partage d’écran n’a pas été confirmé."
             } finally {
                 shareBusy = false
             }
@@ -244,7 +244,7 @@ internal fun NativeSupportScreen(
                 screenShareConsent = false
                 rtcStatus = "idle"
             } catch (error: Exception) {
-                callError = error.message ?: "La clôture de l’appel n’a pas été confirmée."
+                callError = "La fin de l’appel n’a pas été confirmée."
             } finally {
                 openingTicket = false
             }
@@ -286,7 +286,7 @@ internal fun NativeSupportScreen(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            callError = error.message ?: "Le maintien de l’appel a échoué."
+                            callError = "La connexion audio a été interrompue."
                             if (error is NativeSupportApiException && error.statusCode in setOf(401, 403)) {
                                 closeMediaSession()
                                 lastCallMessage = "La session d’assistance a été fermée après révocation ou suspension du compte."
@@ -345,7 +345,7 @@ internal fun NativeSupportScreen(
                                 android.util.Log.i("NaxaSupportStage","RTC_SETUP_FAILED "+error.javaClass.simpleName)
                                 closeMediaSession()
                                 attemptedRtcCallId = callId
-                                callError = error.message ?: "La connexion audio sécurisée n’a pas abouti."
+                                callError = "La connexion audio n’a pas pu être établie. Réessayez."
                             }
                         }
 
@@ -358,7 +358,7 @@ internal fun NativeSupportScreen(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            callError = error.message ?: "Le suivi de l’appel est momentanément indisponible."
+                            callError = "Le suivi de l’appel est momentanément indisponible."
                             if (error is NativeSupportApiException && error.statusCode in setOf(401, 403)) {
                                 closeMediaSession()
                                 lastCallMessage = "La session d’assistance a été fermée après révocation ou suspension du compte."
@@ -378,7 +378,7 @@ internal fun NativeSupportScreen(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            callError = error.message ?: "Le suivi de l’appel est interrompu."
+            callError = "Le suivi de l’appel est interrompu."
             if (error is NativeSupportApiException && error.statusCode in setOf(401, 403)) {
                 closeMediaSession()
                 lastCallMessage = "La session d’assistance a été fermée après révocation ou suspension du compte."
@@ -632,5 +632,5 @@ private fun supportCallStatus(status: String) = when (status) {
     "failed" -> "Appel interrompu"
     "missed" -> "Aucun Agent n’a pu prendre l’appel"
     "declined" -> "Demande refusée"
-    else -> status
+    else -> "État à vérifier"
 }

@@ -77,10 +77,10 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { message = when(e.message) {
-                "DSF_HTTPS_NOT_QUALIFIED" -> "Connexion DGI suspendue : HTTPS à qualifier."
+                "DSF_HTTPS_NOT_QUALIFIED" -> "Connexion au portail DGI indisponible. Vous pouvez continuer à préparer votre dossier."
                 "DSF_ACCOUNTING_INCOMPLETE" -> "Sources comptables incomplètes."
                 "DSF_VAULT_NOT_CONFIGURED" -> "Coffre serveur non configuré."
-                else -> "Opération indisponible ou refusée. Vérifiez les droits et la configuration."
+                else -> "Cette opération n’a pas abouti. Vérifiez votre accès et réessayez."
             } } finally { busy = false; password = "" }
         }
     }
@@ -108,18 +108,10 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
     if (state != null) {
         // Keep the active editor mounted when consulting the alternate method.
         Column(dsfPane(!showExcel), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        var details by remember{mutableStateOf(false)}
         OutlinedCard(Modifier.fillMaxWidth()){
             Column(Modifier.padding(12.dp)){
-                Text("Télétransmission DGI",style=MaterialTheme.typography.titleMedium)
-                Text("Dépôt officiel indisponible · préparation locale uniquement")
-                TextButton(onClick={details=!details}){Text(if(details)"Masquer les contrôles" else "Voir les prérequis")}
-                if(details){
-                    Text(if(state.optBoolean("vaultReady"))"Clé du coffre configurée" else "Clé du coffre à configurer")
-                    Text(if(state.optBoolean("configured"))"Identifiants API enregistrés" else "Identifiants API à enregistrer")
-                    Text(if(state.optBoolean("liveReadEnabled"))"Lecture distante activée, connexion à vérifier" else "Lecture distante désactivée")
-                    Text("À confirmer avant envoi : contrat de soumission, exercice accepté et accusé de réception. Seul le comptable habilité pourra valider le dépôt.")
-                }
+                Text("Préparer ma DSF",style=MaterialTheme.typography.titleMedium)
+                Text("Préparez et exportez votre dossier. Le dépôt se fait sur le portail DGI.")
             }
         }
         var setup by remember(pharmacy,ops.profile.userId) { mutableStateOf(false) }
@@ -129,8 +121,8 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
             }
         }
         if (state.optBoolean("canConfigure") && setup) {
-            OutlinedTextField(username, { username = it }, label = { Text("Identifiant API DGI") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(password, { password = it }, label = { Text("Mot de passe API dédié") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(username, { username = it }, label = { Text("Identifiant de connexion DGI") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(password, { password = it }, label = { Text("Mot de passe dédié à la connexion DGI") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
             Button(onClick = { action("configure") }, enabled = !busy && state.optBoolean("vaultReady") && username.isNotBlank() && password.isNotBlank()) { Text("Enregistrer la configuration") }
             if (state.optBoolean("configured")) OutlinedButton(onClick = { confirmDisconnect = true }, enabled = !busy) { Text("Retirer la configuration") }
         }
@@ -180,7 +172,7 @@ internal fun NaxaDsfPanel(ops: NativeOperations) {
             NaxaDsfWorkbookPanel(ops, state?.optBoolean("canPrepare")==true, state!=null)
         }
     }
-    if (confirmDisconnect) AlertDialog(onDismissRequest = { confirmDisconnect = false }, title = { Text("Retirer les identifiants API ?") }, text = { Text("Les préparations locales restent conservées.") }, confirmButton = { TextButton(onClick = { confirmDisconnect = false; action("disconnect") }) { Text("Retirer") } }, dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Annuler") } })
+    if (confirmDisconnect) AlertDialog(onDismissRequest = { confirmDisconnect = false }, title = { Text("Retirer les accès DGI enregistrés ?") }, text = { Text("Les préparations locales restent conservées.") }, confirmButton = { TextButton(onClick = { confirmDisconnect = false; action("disconnect") }) { Text("Retirer") } }, dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Annuler") } })
 }
 
 private fun dsfPane(visible:Boolean):Modifier = if(visible) Modifier.fillMaxWidth()

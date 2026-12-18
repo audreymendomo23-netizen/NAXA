@@ -115,21 +115,21 @@ export function DeliveryPaymentSelector({
         return await response.json() as PaymentDetails;
       })
       .then(value => { if (active) setDetails(value); })
-      .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "Paiement indisponible."); });
+      .catch(reason => { if (active) setError("Impossible d’afficher le paiement. Réessayez."); });
     return () => { active = false; };
   }, [reservationId, stockConfirmedAt, mode, paymentStatus]);
 
   async function choosePayment(nextMode: "mtn_marchand" | "orange_money" | "especes_livraison") {
     if (busy) return;
     if (nextMode === "especes_livraison" && !installedPwa) {
-      setError("Le paiement en espèces à la livraison est réservé à la PWA installée.");
+      setError("Pour payer en espèces à la livraison, ouvrez NAXA depuis l’application installée.");
       return;
     }
     setBusy(true); setError(""); setMessage("");
     const { error: rpcError } = await supabaseBrowser().rpc("naxa_client_set_delivery_payment_mode", {
       p_reservation: reservationId, p_mode: nextMode,
     });
-    if (rpcError) setError(rpcError.message || "Le mode de paiement n'a pas été enregistré.");
+    if (rpcError) setError("Le mode de paiement n’a pas été enregistré. Réessayez.");
     else {
       setMode(nextMode);
       setMessage(nextMode === "especes_livraison"
@@ -168,11 +168,13 @@ export function DeliveryPaymentSelector({
           },
         }),
       });
-      const result = await response.json().catch(() => ({})) as { error?: string; message?: string };
+      const result = await response.json().catch(() => ({})) as { error?: string; status?: string; receiptNumber?: string };
       if (!response.ok) throw new Error(result.error || "Déclaration non enregistrée.");
-      setMessage(result.message || "Déclaration transmise. La pharmacie doit vérifier le crédit réel.");
+      setMessage(result.status === "financially_confirmed_waiting_pos" && result.receiptNumber
+        ? "Paiement confirmé. Reçu : " + result.receiptNumber + ". La pharmacie doit encore enregistrer le ticket de caisse."
+        : "Paiement déclaré. La pharmacie doit encore confirmer la réception.");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Déclaration non enregistrée.");
+      setError("La déclaration n’a pas pu être confirmée. Vérifiez son état avant de réessayer. Ne payez pas une deuxième fois.");
     } finally {
       setBusy(false);
     }

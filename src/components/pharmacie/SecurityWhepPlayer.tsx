@@ -142,7 +142,7 @@ export function SecurityWhepPlayer({
           throw new Error("Le relais WebRTC a refusé la lecture (HTTP " + whepResponse.status + ").");
         }
         const answer = await whepResponse.text();
-        if (!answer.trim()) throw new Error("Réponse WebRTC vide.");
+        if (!answer.trim()) throw new Error("La vidéo est momentanément indisponible.");
         const location = whepResponse.headers.get("Location");
         if (location) {
           const resolvedResource = new URL(location, session.whepUrl);

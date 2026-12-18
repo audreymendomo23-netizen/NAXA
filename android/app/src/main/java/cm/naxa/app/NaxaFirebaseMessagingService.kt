@@ -43,8 +43,8 @@ class NaxaFirebaseMessagingService : FirebaseMessagingService() {
         }
         val repository = FcmRegistrationRepository(this, SecureTokenStore(this))
         if (!acceptPush(repository.owner(), repository.currentOwner(), data["recipient"], repository.permitted())) return
-        val title = data["title"]?.take(80)?.ifBlank { null } ?: "Notification NAXA"
-        val body = data["body"]?.take(180)?.ifBlank { null } ?: "Une nouvelle notification vous attend."
+        val title = naxaPushText(data["title"],80,"Notification NAXA")
+        val body = naxaPushText(data["body"],180,"Ouvrez NAXA+ pour consulter cette notification.")
         val path = data["url"]?.takeIf { it.startsWith("/") && !it.startsWith("//") && !it.contains("://") } ?: "/notifications"
         val tag = data["tag"]?.take(120) ?: "naxa-fcm"
         val manager = getSystemService(NotificationManager::class.java)
@@ -125,4 +125,12 @@ private fun pushChannelLabel(id: String) = when (id) {
     "naxa_fcm_delivery" -> "Livraisons NAXA"
     "naxa_fcm_general" -> "Autres notifications NAXA"
     else -> "Alertes et rappels NAXA"
+}
+
+
+private val naxaInternalPushText = Regex("""\b(?:supabase|firebase|PGRST\d+|RPC|RLS|UUID|JSON|TURN|ICE|SDP|stacktrace)\b|\bHTTP\s*[45][0-9]{2}\b""",RegexOption.IGNORE_CASE)
+
+internal fun naxaPushText(raw:String?,limit:Int,fallback:String):String {
+    val message=raw.orEmpty().trim()
+    return if(message.isBlank()||naxaInternalPushText.containsMatchIn(message))fallback else message.take(limit)
 }

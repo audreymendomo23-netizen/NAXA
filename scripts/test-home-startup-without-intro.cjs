@@ -42,11 +42,13 @@ test('saved universe is checked and public pharmacy is immediately ready',async(
   }
 });
 
-test('public layout uses viewport height and responsive desktop columns without mobile-only width caps',()=>{
+test('public layout uses viewport height, separates authentication and keeps responsive universe columns',()=>{
   const header=readFileSync('src/components/EnTeteAccueil.tsx','utf8');
   const selector=readFileSync('src/components/SelectionEcosysteme.tsx','utf8');
   assert.match(source,/data-naxa-public-home className="flex min-h-screen min-h-\[100dvh\] w-full/);
-  assert.match(source,/lg:grid-cols-\[minmax\(0,1\.2fr\)_minmax\(0,1fr\)\]/);
+  assert.match(source,/const signInOnly = usePathname\(\) === "\/connexion"/);
+  assert.match(source,/!signInOnly && <div data-naxa-public-search/);
+  assert.match(source,/signInOnly \? <div data-naxa-public-quick data-naxa-public-login/);
   assert.match(source,/setLangue=\{setLangue\} publicWide/);
   assert.match(source,/<footer className="mt-auto w-full/);
   assert.match(header,/publicWide \? "w-full min-w-0/);
@@ -68,10 +70,11 @@ test('HexaMotion replaces public decorative cards without weakening the universe
   const motion=readFileSync('src/components/HexaMotionBackground.tsx','utf8');
   assert.match(source,/<HexaMotionBackground active=\{startupReady && !ageGate\}/);
   assert.match(source,/aria-label=\{langue === "en" \? "Public search" : "Recherche publique"\} className="min-w-0 py-4/);
-  for (const target of ["recherche-pharmacie", "connexion-naxa"]) {
-    assert.ok(source.includes(`href="#${target}"`), `Missing shortcut to ${target}`);
-    assert.ok(source.includes(`id="${target}" tabIndex={-1}`), `Target cannot receive focus: ${target}`);
-  }
+  assert.ok(source.includes('href="#recherche-pharmacie"'));
+  assert.ok(source.includes('id="recherche-pharmacie" tabIndex={-1}'));
+  assert.ok(source.includes('href="/connexion" data-naxa-sign-in-link'));
+  assert.ok(source.includes('id="connexion-naxa" tabIndex={-1}'));
+  assert.ok(!source.includes('href="#connexion-naxa"'));
   assert.match(header,/style=\{publicWide \? undefined : \{ backgroundImage:/);
   assert.doesNotMatch(selector,/backgroundImage|shadow-md|rounded-2xl/);
   assert.match(selector,/disabled=\{waiting \|\| locked\}/);

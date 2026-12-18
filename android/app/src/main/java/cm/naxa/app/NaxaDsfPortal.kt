@@ -58,7 +58,7 @@ internal fun NaxaDsfPortal(
                 val data=fetch(payload)
                 require(!data.getBoolean("official")&&!data.getBoolean("submitted"))
                 evidence=data
-                if(payload!=null)notice="Empreinte enregistrée. Conservez le PDF original."
+                if(payload!=null)notice="Accusé associé. Conservez le PDF original."
             }catch(e:CancellationException){throw e}
             catch(_:Exception){evidence=null;notice="Suivi indisponible ou modifié. Actualisez avant de reprendre."}
             finally{busy=false}
@@ -74,9 +74,9 @@ internal fun NaxaDsfPortal(
                         requireNotNull(context.contentResolver.openInputStream(uri)).use{dsfReceiptDigest(it)}
                     }
                     when{
-                        hash==evidence?.optString("receiptSha256")->notice="Ce fichier correspond à l’empreinte enregistrée. Authenticité non vérifiée."
+                        hash==evidence?.optString("receiptSha256")->notice="Ce PDF correspond à celui déjà associé. Son authenticité n’a pas été vérifiée."
                         writable->candidate=hash
-                        else->notice="Le fichier diffère de l’empreinte enregistrée."
+                        else->notice="Ce PDF est différent de celui déjà associé."
                     }
                 }catch(e:CancellationException){throw e}
                 catch(_:Exception){notice="Sélectionnez un PDF lisible de 12 Mo maximum."}
@@ -99,17 +99,17 @@ internal fun NaxaDsfPortal(
                     runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(NAXA_DSF_PORTAL)))}
                         .onFailure{notice="Navigateur indisponible. Ouvrez www.impots.cm puis DSF."}
                 }){Text("Consulter mes déclarations DGI")}
-                Text("3. Après le dépôt sur le portail, conservez l’accusé de réception. Seule son empreinte est enregistrée dans NAXA+ après confirmation.")
+                Text("3. Après le dépôt sur le portail, conservez l’accusé de réception. NAXA+ garde une référence pour comparer le document. Le PDF reste sur votre appareil.")
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 val saved=evidence
                 if(saved!=null){
                     if(saved.getInt("revision")>0){
-                        Text("Accusé indiqué par un utilisateur · non authentifié",style=MaterialTheme.typography.titleSmall)
-                        Text("Révision "+saved.getInt("revision")+" · "+saved.getString("recordedAt").take(10)+" · SHA-256 "+saved.getString("receiptSha256").take(16)+"…")
+                        Text("Accusé associé · authenticité non vérifiée",style=MaterialTheme.typography.titleSmall)
+                        Text("Révision "+saved.getInt("revision")+" · "+saved.getString("recordedAt").take(10))
                     }else Text("Aucun accusé enregistré ici. Le statut DGI reste inconnu.")
                     if(writable||saved.getInt("revision")>0){
                         OutlinedButton(enabled=available,onClick={choose.launch(arrayOf("application/pdf"))}){
-                            Text(if(saved.getInt("revision")>0)"Comparer un PDF" else "Choisir l’accusé PDF")
+                            Text(if(saved.getInt("revision")>0)"Comparer avec le PDF associé" else "Choisir l’accusé de réception")
                         }
                     }
                 }
@@ -120,14 +120,14 @@ internal fun NaxaDsfPortal(
     }
     candidate?.let{hash->
         AlertDialog(onDismissRequest={candidate=null},
-            title={Text("Rattacher cette empreinte ?")},
+            title={Text("Associer cet accusé de réception ?")},
             text={Text((if((evidence?.optInt("revision")?:0)>0)"PDF différent. Une nouvelle révision sera créée. " else "")+
                 "Confirmez que cet accusé concerne cette officine et ce classeur $regime, exercice $year. Le PDF reste sur votre appareil. Cette action ne transmet aucune déclaration.")},
             confirmButton={TextButton(enabled=available&&writable&&evidence!=null,onClick={
                 val rev=requireNotNull(evidence).getInt("revision")
                 candidate=null
                 sync(JSONObject().put("revision",rev).put("workbookSha256",workbook).put("receiptSha256",hash).put("confirmed",true))
-            }){Text("Enregistrer l’empreinte")}},
+            }){Text("Associer l’accusé")}},
             dismissButton={TextButton(onClick={candidate=null}){Text("Annuler")}})
     }
 }

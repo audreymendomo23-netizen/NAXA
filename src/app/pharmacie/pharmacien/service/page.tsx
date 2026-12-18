@@ -45,8 +45,8 @@ export default function PharmacienServicePage() {
     if (queryError) {
       setSchemaMissing(/does not exist|schema cache|could not find the table/i.test(queryError.message));
       setError(/does not exist|schema cache|could not find the table/i.test(queryError.message)
-        ? "Le module de pointage attend l’application de la migration additive 188 sur Supabase. Aucune session n’a été inventée."
-        : "Les sessions de service ne sont pas accessibles. Vérifiez les droits RLS et réessayez.");
+        ? "Le pointage est momentanément indisponible. Réessayez ou contactez l’assistance."
+        : "Impossible d’afficher les prises de service. Vérifiez votre accès et réessayez.");
       return false;
     }
     setSchemaMissing(false);
@@ -92,9 +92,9 @@ export default function PharmacienServicePage() {
     setBusy(true); setError(""); setMessage("");
     const { error: rpcError } = await sb.rpc("pharmacien_service_demarrer", { p_note: note.trim() || null });
     setBusy(false);
-    if (rpcError) { setError(rpcError.message || "Impossible de démarrer le service."); return; }
+    if (rpcError) { setError("Impossible de démarrer le service. Vérifiez son état avant de réessayer."); return; }
     setNote("");
-    setMessage("Prise de service enregistrée côté serveur.");
+    setMessage("Prise de service enregistrée.");
     await loadSessions(pharmacyId);
   }
   async function endService() {
@@ -105,9 +105,9 @@ export default function PharmacienServicePage() {
       p_note: endNote.trim() || null,
     });
     setBusy(false);
-    if (rpcError) { setError(rpcError.message || "Impossible de terminer le service."); return; }
+    if (rpcError) { setError("Impossible de terminer le service. Vérifiez son état avant de réessayer."); return; }
     setEndNote("");
-    setMessage("Fin de service enregistrée côté serveur.");
+    setMessage("Fin de service enregistrée.");
     await loadSessions(pharmacyId);
   }
 

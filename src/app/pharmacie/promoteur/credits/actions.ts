@@ -54,7 +54,13 @@ export async function configurerCreditClient(formData:FormData){
   if(!auth.user)redirect("/connexion?retour=/pharmacie/promoteur/credits");
   const {data:profile}=await sb.from("profiles").select("role,actif,niveau_interne").eq("id",auth.user.id).maybeSingle();
   if(!profile||profile.role!=="promoteur"||profile.actif!==true||profile.niveau_interne!==1)redirect("/");
-  const clientId=String(formData.get("client_id")??"");
+  const entered=String(formData.get("client_id")??"").trim();
+  let clientId=entered;
+  if(!valid(entered)&&/^[a-z0-9][a-z0-9._-]{2,29}$/i.test(entered)){
+    // Exact lookup as the signed-in promoter; no fallback to the administrative client.
+    const {data:match}=await sb.from("profiles").select("id").eq("role","client").eq("actif",true).eq("username",entered.toLowerCase()).maybeSingle();
+    clientId=match?.id??"";
+  }
   const pharmacieId=String(formData.get("pharmacie_id")??"");
   const plafond=Number(formData.get("plafond")??NaN);
   if(!valid(clientId)||!valid(pharmacieId)||!Number.isSafeInteger(plafond)||plafond<0||plafond>2147483647){
@@ -75,8 +81,11 @@ export async function configurerPlafondResponsable(formData:FormData){
   if(!auth.user)redirect("/connexion?retour=/pharmacie/promoteur/credits");
   const {data:profile}=await sb.from("profiles").select("role,actif,niveau_interne").eq("id",auth.user.id).maybeSingle();
   if(!profile||profile.role!=="promoteur"||profile.actif!==true||profile.niveau_interne!==1)redirect("/");
-  const responsable=String(formData.get("responsable_id")??"");
-  const pharmacie=String(formData.get("pharmacie_id")??"");
+  const choice=String(formData.get("responsable_id")??"");
+  const [responsable,selectedPharmacie]=choice.split(":");
+  const postedPharmacie=String(formData.get("pharmacie_id")??"");
+  const pharmacie=selectedPharmacie??postedPharmacie;
+  if(selectedPharmacie&&postedPharmacie&&selectedPharmacie!==postedPharmacie)redirect("/pharmacie/promoteur/credits?erreur=plafond");
   const plafond=Number(formData.get("plafond_fcfa")??NaN);
   if(!valid(responsable)||!valid(pharmacie)||!Number.isSafeInteger(plafond)||plafond<0||plafond>2147483647){
     redirect("/pharmacie/promoteur/credits?erreur=plafond");

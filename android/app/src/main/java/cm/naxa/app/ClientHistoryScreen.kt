@@ -266,7 +266,7 @@ private fun statusLabel(value: String): String = when (value.lowercase(Locale.RO
     "preparation" -> "En préparation"
     "prete" -> "Prête au retrait"
     "a_verifier", "pending" -> "À vérifier"
-    else -> value.replace('_', ' ').replaceFirstChar { it.uppercase(Locale.FRENCH) }
+    else -> "État à vérifier"
 }
 private fun eventLabel(value: String): String = when (value) {
     "reservation_created" -> "Réservation créée"

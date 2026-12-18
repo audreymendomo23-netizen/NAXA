@@ -97,7 +97,7 @@ internal fun NativeStockImport(auth:AuthRepository,pharmacy:String,onBack:()->Un
         item{
             TextButton(onBack,enabled=!busy){Text("Retour au stock")}
             Text("Import intelligent",style=MaterialTheme.typography.titleLarge)
-            Text("XLSX, CSV ou TSV. Utilisez uniquement un fichier d’inventaire, sans données patient. Le fichier est lu localement ; les correspondances sont vérifiées par NAXA.")
+            Text("Choisissez un fichier d’inventaire Excel, CSV ou TSV, sans données de patients.")
             Button({launcher.launch(arrayOf("*/*"))},enabled=!busy){Text("Choisir un fichier")}
             if(sheets.isNotEmpty())StockImportChoice("Feuille",sheets.map{it.name},sheets[current].name,!busy){name->run{current=sheets.indexOfFirst{it.name==name};prepare()}}
             if(provider.isNotBlank())Text("Correspondances : "+provider)
@@ -152,7 +152,7 @@ internal fun NativeStockImport(auth:AuthRepository,pharmacy:String,onBack:()->Un
                                 choices=choices-id
                                 val pos=labels.indexOf(label);if(pos>=0)choices=choices+(id to candidates[pos].getString("id"));confirmed=false
                             }
-                            if(row.optBoolean("candidateOverflow"))Text("Autres candidats disponibles sur le Web.")
+                            if(row.optBoolean("candidateOverflow"))Text("D’autres produits possibles sont disponibles sur le site NAXA.")
                             val suggestion=suggestions[id]
                             val suggested=candidates.firstOrNull{it.optString("id")==suggestion?.optString("productId")}
                             if(suggested!=null&&suggested.optDouble("score",0.0)>=0.45&&suggested.optString("id")!=selected){

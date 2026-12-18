@@ -4,6 +4,7 @@ import { approuverDemandeCreditMarketplace, refuserDemandeCreditMarketplace, con
 
 type CreditRequest={id:string;pharmacie_id:string;client_id:string;montant:number;statut:string;created_at:string;telephone_demande:string|null;date_remboursement:string|null;justificatif_path:string|null;panier_items:{produit_id:string;quantite:number}[]|null;reservation_id:string|null;origine:string;vente_id:string|null;motif:string|null};
 const fcfa=(v:number)=>Number(v||0).toLocaleString("fr-FR")+" FCFA";
+const creditStatus:Record<string,string>={en_attente:"En attente",approuvee:"Approuvée",refusee:"Refusée",annulee:"Annulée",remboursee:"Remboursée"};
 const ref=(v:string)=>v.replace(/-/g,"").slice(0,8).toUpperCase();
 
 export default async function CreditsMarketplacePage({searchParams}:{searchParams:Promise<{ok?:string;erreur?:string}>}){
@@ -24,17 +25,32 @@ export default async function CreditsMarketplacePage({searchParams}:{searchParam
  const {data:products}=pids.length?await sb.from("produits").select("id,nom,dosage").in("id",pids):{data:[] as {id:string;nom:string;dosage:string|null}[]};
  const names=new Map((products??[]).map(p=>[p.id,p.nom+(p.dosage?" "+p.dosage:"")]));
  const pharmacyNames=new Map((pharmacies??[]).map(ph=>[ph.id,ph.nom]));
+ const {data:assignments,error:assignmentError}=await sb.from("naxa_professional_assignments")
+  .select("profile_id,pharmacie_id,commence_at,expire_at")
+  .in("pharmacie_id",ids).eq("role_code","responsable").eq("statut","active")
+  .lte("commence_at",new Date().toISOString());
+ const current=(assignments??[]).filter(a=>!a.expire_at||new Date(a.expire_at).getTime()>Date.now());
+ const staffIds=[...new Set(current.map(a=>a.profile_id))];
+ const {data:staff,error:staffError}=staffIds.length
+  ? await sb.from("profiles").select("id,first_name,last_name,username").in("id",staffIds).eq("actif",true)
+  : {data:[],error:null};
+ const staffNames=new Map((staff??[]).map(p=>[p.id,[p.first_name,p.last_name].filter(Boolean).join(" ")||p.username||""]));
+ const eligible=current.filter(a=>staffNames.get(a.profile_id)&&pharmacyNames.has(a.pharmacie_id));
  return <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">
- <header className="rounded-2xl bg-[#0B3D26] p-5 text-white"><h1 className="text-2xl font-black">Crédits clients · Marketplace et comptoir</h1><p className="mt-2 text-sm">Les demandes Marketplace déclenchent une réservation et une préparation Stock. Les demandes Caisse concernent un panier POS ; après approbation, le caissier reprend la finalisation.</p></header>
- <section className="space-y-3 rounded-2xl border bg-white p-4"><h2 className="font-black">Activer ou modifier le plafond d’un Client</h2><p className="text-sm text-slate-600">Renseignez l’identifiant du compte Client et définissez son plafond pour une pharmacie de votre réseau. Le serveur vérifie le rôle, le périmètre et l’identité Client.</p><form action={configurerCreditClient} className="grid gap-3 sm:grid-cols-3"><label className="text-sm font-semibold">Pharmacie<select className="champ mt-1 w-full" name="pharmacie_id" required defaultValue=""><option value="" disabled>Choisir une pharmacie</option>{(pharmacies??[]).map(ph=><option key={ph.id} value={ph.id}>{ph.nom}</option>)}</select></label><label className="text-sm font-semibold">UUID du compte Client<input className="champ mt-1 w-full" name="client_id" required placeholder="Identifiant du profil Client" /></label><label className="text-sm font-semibold">Plafond (FCFA)<input className="champ mt-1 w-full" name="plafond" type="number" min="0" step="1" required placeholder="Ex. 25000" /></label><button className="btn btn-vert sm:col-span-3" type="submit">Enregistrer le plafond de crédit</button></form></section>
+ <header className="rounded-2xl bg-[#0B3D26] p-5 text-white"><h1 className="text-2xl font-black">Crédits clients · Marketplace et comptoir</h1><p className="mt-2 text-sm">Les demandes Marketplace déclenchent une réservation et une préparation Stock. Les demandes Caisse concernent un panier au comptoir ; après approbation, le caissier reprend la finalisation.</p></header>
+ <section className="space-y-3 rounded-2xl border bg-white p-4"><h2 className="font-black">Activer ou modifier le plafond d’un Client</h2><p className="text-sm text-slate-600">Saisissez le nom d’utilisateur du client et choisissez une pharmacie de votre réseau.</p><form action={configurerCreditClient} className="grid gap-3 sm:grid-cols-3"><label className="text-sm font-semibold">Pharmacie<select className="champ mt-1 w-full" name="pharmacie_id" required defaultValue=""><option value="" disabled>Choisir une pharmacie</option>{(pharmacies??[]).map(ph=><option key={ph.id} value={ph.id}>{ph.nom}</option>)}</select></label><label className="text-sm font-semibold">Nom d’utilisateur du client<input className="champ mt-1 w-full" name="client_id" required placeholder="Nom utilisé pour se connecter" /></label><label className="text-sm font-semibold">Plafond (FCFA)<input className="champ mt-1 w-full" name="plafond" type="number" min="0" step="1" required placeholder="Ex. 25000" /></label><button className="btn btn-vert sm:col-span-3" type="submit">Enregistrer le plafond de crédit</button></form></section>
   <section className="space-y-3 rounded-2xl border bg-white p-4">
     <h2 className="font-black">Plafond de décision du Responsable</h2>
     <p className="text-sm text-slate-600">Déléguez un montant maximal par Responsable et par pharmacie. Un Responsable sans plafond actif, ou dont le plafond est inférieur au montant demandé, ne peut pas approuver la demande.</p>
     <form action={configurerPlafondResponsable} className="grid gap-3 sm:grid-cols-3">
-      <label className="text-sm font-semibold">Pharmacie<select className="champ mt-1 w-full" name="pharmacie_id" required defaultValue=""><option value="" disabled>Choisir une pharmacie</option>{(pharmacies??[]).map(ph=><option key={ph.id} value={ph.id}>{ph.nom}</option>)}</select></label>
-      <label className="text-sm font-semibold">UUID du Responsable<input className="champ mt-1 w-full" name="responsable_id" required placeholder="Identifiant du profil Responsable" /></label>
+      <label className="text-sm font-semibold">Responsable et pharmacie<select className="champ mt-1 w-full" name="responsable_id" required defaultValue="" disabled={!eligible.length}>
+      <option value="" disabled>Choisir une affectation</option>
+      {eligible.map(a=><option key={a.profile_id+":"+a.pharmacie_id} value={a.profile_id+":"+a.pharmacie_id}>{staffNames.get(a.profile_id)} · {pharmacyNames.get(a.pharmacie_id)}</option>)}
+      </select></label>
+      {(assignmentError||staffError)&&<p role="alert" className="text-sm">Impossible de charger les responsables. Réessayez.</p>}
+      {!assignmentError&&!staffError&&!eligible.length&&<p className="text-sm">Aucun responsable affecté à votre réseau.</p>}
       <label className="text-sm font-semibold">Plafond d’approbation (FCFA)<input className="champ mt-1 w-full" name="plafond_fcfa" type="number" min="0" step="1" required placeholder="Ex. 50000" /></label>
-      <button className="btn btn-vert sm:col-span-3" type="submit">Enregistrer le plafond délégué</button>
+      <button className="btn btn-vert sm:col-span-3" type="submit" disabled={!eligible.length}>Enregistrer le plafond délégué</button>
     </form>
   </section>
  {params.ok&&<p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm">{params.ok==="configuration"?"Plafond Client enregistré.":params.ok==="plafond_responsable"?"Plafond de décision Responsable enregistré.":params.ok==="approuvee"?"Décision enregistrée. Le parcours concerné peut reprendre.":"Demande refusée ; aucun stock n’a été débité."}</p>}
@@ -43,7 +59,7 @@ export default async function CreditsMarketplacePage({searchParams}:{searchParam
  {error&&<p role="alert" className="rounded-xl bg-red-50 p-3">Impossible de charger les demandes.</p>}
  {!error&&!requests.length&&<p className="rounded-xl border bg-white p-4">Aucune demande de crédit enregistrée.</p>}
  {requests.map(r=><article key={r.id} className="space-y-3 rounded-2xl border bg-white p-4">
- <div className="flex flex-wrap justify-between gap-3"><div><h2 className="font-black">Demande #{ref(r.id)}</h2><p className="text-sm">Pharmacie : {pharmacyNames.get(r.pharmacie_id)??"Pharmacie"}</p><p className="text-sm">Source : {r.origine==="caisse"?"Achat au comptoir":"Marketplace"} · Client #{ref(r.client_id)}</p>{r.telephone_demande&&<p className="text-sm">Téléphone : {r.telephone_demande}</p>}{r.date_remboursement&&<p className="text-sm">Échéance : {r.date_remboursement}</p>}{r.vente_id&&<p className="break-all text-sm">Vente POS liée : {r.vente_id}</p>}{r.motif&&<p className="text-sm">Motif : {r.motif}</p>}<p className="text-xs text-slate-500">Soumise le {new Date(r.created_at).toLocaleString("fr-FR")}</p></div><div className="text-right"><p className="text-xl font-black">{fcfa(r.montant)}</p><p className="text-sm font-bold">{r.statut}</p></div></div>
+ <div className="flex flex-wrap justify-between gap-3"><div><h2 className="font-black">Demande #{ref(r.id)}</h2><p className="text-sm">Pharmacie : {pharmacyNames.get(r.pharmacie_id)??"Pharmacie"}</p><p className="text-sm">Source : {r.origine==="caisse"?"Achat au comptoir":"Marketplace"} · Client #{ref(r.client_id)}</p>{r.telephone_demande&&<p className="text-sm">Téléphone : {r.telephone_demande}</p>}{r.date_remboursement&&<p className="text-sm">Échéance : {r.date_remboursement}</p>}{r.vente_id&&<p className="break-all text-sm">Vente au comptoir : {ref(r.vente_id)}</p>}{r.motif&&<p className="text-sm">Motif : {r.motif}</p>}<p className="text-xs text-slate-500">Soumise le {new Date(r.created_at).toLocaleString("fr-FR")}</p></div><div className="text-right"><p className="text-xl font-black">{fcfa(r.montant)}</p><p className="text-sm font-bold">{creditStatus[r.statut]??"État à vérifier"}</p></div></div>
  {(r.panier_items ?? []).length>0&&<div className="rounded-xl bg-slate-50 p-3"><p className="font-bold text-sm">Médicaments demandés</p><ul className="mt-2 space-y-1 text-sm">{(r.panier_items ?? []).map(i=><li key={i.produit_id}>{i.quantite} × {names.get(i.produit_id)??"Produit"}</li>)}</ul></div>}
  <p className="text-sm">{r.justificatif_path?<a className="font-bold underline" href={"/api/pharmacie/promoteur/credits/"+r.id+"/justificatif"}>Télécharger le justificatif sécurisé</a>:"Aucun justificatif référencé."}</p>
  {r.reservation_id&&<p className="text-sm">Commande de préparation : {ref(r.reservation_id)} · transmise à la Gestionnaire de stock.</p>}

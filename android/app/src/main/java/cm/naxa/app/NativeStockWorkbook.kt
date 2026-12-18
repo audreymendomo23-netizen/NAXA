@@ -31,7 +31,7 @@ internal object NativeStockWorkbook {
         if(bytes.size>=4&&bytes[0]==80.toByte()&&bytes[1]==75.toByte())return xlsx(bytes)
         require(!(bytes[0]==0xD0.toByte()&&bytes.size>1&&bytes[1]==0xCF.toByte())){"Format XLS ancien : enregistrez en XLSX ou CSV."}
         val text=bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
-        require(!text.contains('\u0000')&&!text.contains('\uFFFD')){"Encodage non pris en charge. Utilisez CSV UTF-8."}
+        require(!text.contains('\u0000')&&!text.contains('\uFFFD')){"Ce fichier ne peut pas être lu. Ouvrez-le dans Excel et enregistrez une nouvelle copie en CSV."}
         return listOf(StockSheet("Import",csv(text)))
     }
     internal fun csv(text:String):List<List<Any?>> {
@@ -51,7 +51,7 @@ internal object NativeStockWorkbook {
                 else->field.append(c)
             };require(field.length<=512){"Cellule trop longue."};i++
         }
-        require(!quoted){"Guillemet CSV non fermé."}
+        require(!quoted){"Le fichier CSV contient une cellule incomplète. Vérifiez le fichier, puis enregistrez une nouvelle copie."}
         if(field.isNotEmpty()||row.isNotEmpty())line()
         require(result.size>=2){"Aucune donnée importable."};return result
     }
@@ -80,7 +80,7 @@ internal object NativeStockWorkbook {
             }
         }
         val book=files["xl/workbook.xml"]?:error("Classeur XLSX invalide.")
-        val rel=files["xl/_rels/workbook.xml.rels"]?:error("Feuilles XLSX introuvables.")
+        val rel=files["xl/_rels/workbook.xml.rels"]?:error("Aucune feuille ne peut être lue dans ce classeur.")
         val targets=mutableMapOf<String,String>();val sheets=mutableListOf<Pair<String,String>>()
         var date1904=false
         xml(book,object:DefaultHandler(){
@@ -91,7 +91,7 @@ internal object NativeStockWorkbook {
                 }
             }
         })
-        require(!date1904){"Classeur utilisant les dates 1904 : exportez en CSV ou en dates ISO."}
+        require(!date1904){"Les dates de ce classeur ne peuvent pas être lues. Enregistrez une nouvelle copie en CSV."}
         xml(rel,object:DefaultHandler(){
             override fun startElement(uri:String,local:String,q:String,a:Attributes){
                 if(tag(local,q)=="Relationship"&&attr(a,"Type").orEmpty().endsWith("/worksheet")){
@@ -131,7 +131,7 @@ internal object NativeStockWorkbook {
                         "c"->{val v=value.toString()
                             require(!formula||v.isNotBlank()){"Formule sans résultat enregistré."}
                             val parsed:Any?=when(type){
-                                "s"->shared.getOrNull(v.toIntOrNull()?:-1)?:error("Texte XLSX invalide.")
+                                "s"->shared.getOrNull(v.toIntOrNull()?:-1)?:error("Une cellule du classeur ne peut pas être lue. Vérifiez le fichier.")
                                 "inlineStr","str","d"->v
                                 "b"->if(v=="1")"true" else "false"
                                 "e"->error("Cellule Excel en erreur.")

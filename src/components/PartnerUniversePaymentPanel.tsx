@@ -115,7 +115,7 @@ export function PartnerUniversePaymentPanel({
       if(!response.ok) throw new Error(result.error||"Coordonnées marchandes indisponibles.");
       setDetails(result);
     } catch(reason) {
-      setError(reason instanceof Error?reason.message:"Préparation du paiement impossible.");
+      setError("Impossible de préparer le paiement. Réessayez.");
       setCanal(null);
     } finally {setBusy(false);}
   }
@@ -132,9 +132,9 @@ export function PartnerUniversePaymentPanel({
       if(!response.ok) throw new Error(result.error||"Annulation du choix électronique impossible.");
       setDetails(null);setCanal(null);
       setConfirmation({status:"not_submitted"});
-      setMessage(result.message||"Choix de paiement électronique annulé.");
+      setMessage("Choix de paiement électronique annulé.");
     } catch(reason) {
-      setError(reason instanceof Error?reason.message:"Annulation impossible.");
+      setError("L’annulation n’a pas été confirmée. Vérifiez l’état du paiement.");
     } finally {setBusy(false);}
   }
 
@@ -165,7 +165,7 @@ export function PartnerUniversePaymentPanel({
     if(!canal||!details||busy) return;
     const numericAmount=Number(amount);
     if(reference.trim().length<5||!Number.isSafeInteger(numericAmount)||numericAmount<=0||!paidAt) {
-      setError("Complétez l'ID de transaction, le montant et la date du paiement.");
+      setError("Indiquez la référence, le montant et la date du paiement.");
       return;
     }
     setBusy(true);setError("");setMessage("");
@@ -185,11 +185,13 @@ export function PartnerUniversePaymentPanel({
       });
       const result=await response.json().catch(()=>({})) as {error?:string;message?:string;status?:string;receiptNumber?:string};
       if(!response.ok) throw new Error(result.error||"Déclaration non enregistrée.");
-      setMessage(result.message||"Déclaration transmise à NAXA.");
+      setMessage(result.status==="financially_confirmed"&&result.receiptNumber
+        ? "Paiement confirmé. Reçu : "+result.receiptNumber+"."
+        : "Paiement déclaré. Il reste à confirmer.");
       setDetails({...details,status:"submitted"});
       await refresh();
     } catch(reason) {
-      setError(reason instanceof Error?reason.message:"Déclaration non enregistrée.");
+      setError("La déclaration n’a pas pu être confirmée. Vérifiez son état avant de réessayer. Ne payez pas une deuxième fois.");
     } finally {setBusy(false);}
   }
 

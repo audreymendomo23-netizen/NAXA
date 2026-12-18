@@ -169,20 +169,24 @@ async function run(env = process.env) {
     process.stdout.write("PASS — HexaMotion canvas non-interactive, reduced motion static, no legacy universe card images.\n");
     await publicPage.locator('[data-universe-id="pharmacie"]').click();
     await publicPage.locator("[data-naxa-public-home]").waitFor({state:"visible"});
+    await publicPage.locator("[data-naxa-public-search]").waitFor({state:"visible"});
+    if(await publicPage.locator("[data-naxa-public-login]").count()) throw new Error("Public home contains sign-in form");
+    await publicPage.locator("[data-naxa-sign-in-link]").click();
+    await publicPage.waitForURL(u=>u.pathname==="/connexion");
     await publicPage.locator("[data-naxa-public-login] #username").waitFor({state:"visible"});
     await publicPage.locator("[data-naxa-public-login] #password").waitFor({state:"visible"});
-    await publicPage.locator("[data-naxa-public-search]").waitFor({state:"visible"});
-    process.stdout.write("PASS — recherche publique et formulaire de connexion partagent le portail.\n");
+    if(await publicPage.locator("[data-naxa-public-search]").count()) throw new Error("Sign-in contains public search");
+    process.stdout.write("PASS — accueil public et connexion sur deux écrans.\n");
     for (const [width,height] of [[320,568],[390,844],[768,1024],[1440,900],[1920,1080]]) {
       await publicPage.setViewportSize({width,height});
       const g=await publicPage.locator("[data-naxa-public-home]").evaluate(el=>{
         const rect=s=>el.querySelector(s).getBoundingClientRect().toJSON();
-        return {page:el.getBoundingClientRect().toJSON(),header:rect("header"),footer:rect("footer"),search:rect("[data-naxa-public-search]"),quick:rect("[data-naxa-public-quick]"),scroll:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth};
+        return {page:el.getBoundingClientRect().toJSON(),header:rect("header"),footer:rect("footer"),quick:rect("[data-naxa-public-quick]"),scroll:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth};
       });
       if(g.scroll>g.viewport+2||Math.abs(g.page.width-g.viewport)>2||g.page.height<height-2||Math.abs(g.header.width-g.page.width)>2||Math.abs(g.footer.width-g.page.width)>2)
         throw new Error("Home viewport "+width+"x"+height+": "+JSON.stringify(g));
-      if(width>=1024 ? g.quick.x<g.search.right-2 : g.quick.y<g.search.bottom-2)
-        throw new Error("Home column placement "+width+"x"+height);
+      if(g.quick.x<0||g.quick.right>g.viewport+2||g.quick.width<240)
+        throw new Error("Sign-in panel placement "+width+"x"+height);
       process.stdout.write("PASS — accueil responsive "+width+"x"+height+".\n");
     }
     await publicPage.close();

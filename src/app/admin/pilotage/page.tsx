@@ -49,10 +49,10 @@ export default function Page() {
         setD(null);
         setErr(
           error.code === "PGRST202" || error.code === "42883"
-            ? "Le service de statistiques est indisponible. La fonction Supabase attendue n’est pas accessible."
+            ? "Les statistiques sont momentanément indisponibles."
             : error.code === "42501" || error.message.toLowerCase().includes("accès")
               ? "Accès refusé : vérifie que ton compte possède toujours le rôle administrateur actif."
-              : "Impossible de charger les statistiques. Réessaie ; si le problème persiste, l’accès Supabase doit être vérifié."
+              : "Impossible de charger les statistiques. Réessayez ou contactez l’assistance."
         );
         return;
       }
@@ -69,7 +69,7 @@ export default function Page() {
       setD(null);
       setErr(
         cause instanceof Error && cause.message === "PILOTAGE_TIMEOUT"
-          ? "Le service de statistiques ne répond pas après 12 secondes. Vérifie la fonction Supabase stats_pilotage_scope et réessaie."
+          ? "Les statistiques mettent trop de temps à s’afficher. Réessayez."
           : "La connexion au service de statistiques a échoué. Vérifie ta connexion puis réessaie."
       );
     } finally {

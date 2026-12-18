@@ -78,7 +78,7 @@ internal fun JSONObject.clientTicket(id:String, pharmacy:String):ClientTicket {
             })
             field("Décision de l’officine",when(val status=it.valueOfField("statut_dossier")){
                 "accepte","clos" -> "Prise en charge confirmée"
-                else -> status.replace('_',' ')
+                else -> "État à vérifier"
             })
             field("Remboursement reçu",it.moneyField("montant_rembourse_fcfa"))
             field("État du remboursement",it.valueOfField("statut_remboursement").replace('_',' '))

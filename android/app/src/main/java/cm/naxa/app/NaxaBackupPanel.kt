@@ -22,6 +22,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
+internal enum class NaxaBackupDocument { RECEIPT, PRESCRIPTION, EXAM_FILE }
+internal data class NaxaBackupChoice(val id:String,val label:String)
+
 internal class NaxaBackupAccountMismatch:IllegalStateException("Compte Google différent")
 internal suspend fun verifyNaxaBackupIdentity(expected:String,validateSession:suspend ()->Unit,readAccount:suspend ()->String):String{
     validateSession()
@@ -61,6 +64,7 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
     receiptSnapshot=if(client){{id->validateSession();ops.backupPaidReceipt(id).also{validateSession()}}}else null,
     prescriptionSnapshot=if(client){{id->validateSession();ops.backupOriginalPrescription(id).also{validateSession()}}}else null,
     examFileSnapshot=if(client){{id->validateSession();ops.backupPublishedExamFile(id).also{validateSession()} }}else null,
+    documentChoices=if(client){{kind->validateSession();ops.backupDocumentChoices(kind).also{validateSession()}}}else null,
     allowSchedule=client,
     restoreNames=if(client){
         {first:String,last:String->validateSession();ops.rename(first,last)}
@@ -71,7 +75,7 @@ internal fun NaxaBackupPanel(ops:NativeOperations,back:()->Unit){
 internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspend ()->JSONObject,
     restoreNames:(suspend (String,String)->Unit)?=null,addressSnapshot:(suspend ()->JSONObject)?=null,
     addressCurrent:(suspend ()->JSONObject)?=null,restoreAddress:(suspend (JSONObject,JSONObject)->Unit)?=null,
-    indexSnapshot:(suspend (Boolean,Boolean)->JSONObject)?=null,receiptSnapshot:(suspend (String)->JSONObject)?=null,prescriptionSnapshot:(suspend (String)->JSONObject)?=null,examFileSnapshot:(suspend (String)->JSONObject)?=null,allowSchedule:Boolean=false,institution:()->Unit={},institutionAvailable:Boolean=false){
+    indexSnapshot:(suspend (Boolean,Boolean)->JSONObject)?=null,receiptSnapshot:(suspend (String)->JSONObject)?=null,prescriptionSnapshot:(suspend (String)->JSONObject)?=null,examFileSnapshot:(suspend (String)->JSONObject)?=null,allowSchedule:Boolean=false,documentChoices:(suspend (NaxaBackupDocument)->List<NaxaBackupChoice>)?=null,institution:()->Unit={},institutionAvailable:Boolean=false){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val drive=remember(owner){NaxaBackupDriveClient(owner)}
@@ -235,7 +239,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                 }
                 notice=when{
                     !revoked->"Session Drive fermée et planification désactivée. Révocation Google non confirmée ; vérifiez vos accès Google. Archive locale chiffrée conservée."
-                    !cacheCleared->"Accès Google révoqué ; nettoyage du cache Google non confirmé."
+                    !cacheCleared->"Accès à Google Drive retiré. La suppression des données temporaires Google n’a pas pu être confirmée."
                     else->"Accès Google révoqué."
                 }
             }}){Text("Déconnecter et révoquer")}
@@ -246,7 +250,7 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                         authorization.clearToken(ClearTokenRequest.builder().setToken(access).build()).naxaBackupAwait()
                         notice="Session Drive fermée. La planification éventuellement activée reste indépendante."
                     }catch(e:CancellationException){throw e}catch(_:Exception){
-                        notice="Session Drive fermée localement ; nettoyage du cache Google non confirmé."
+                        notice="Google Drive a été déconnecté dans NAXA+ sur cet appareil."
                     }
                 }
             }){Text("Fermer la session Drive")}
@@ -284,31 +288,29 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
                     Text("Inclure les références de mes demandes de crédit",Modifier.weight(1f))
                     Checkbox(checked=includeFinancialIndex,onCheckedChange={includeFinancialIndex=it},enabled=!busy)
                 }
-                Text("Index de 30 entrées par rubrique maximum, identifiants et statuts seulement. Consultation, pas restauration de transactions.")
+                Text("Jusqu’à 30 références par type. Vous pourrez les consulter, sans recréer les transactions.")
             }
             if(receiptSnapshot!=null){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     Text("Inclure un reçu de caisse personnel (peut révéler les achats)",Modifier.weight(1f))
                     Checkbox(checked=includeReceipt,onCheckedChange={includeReceipt=it},enabled=!busy&&!includeExamFile)
                 }
-                if(includeReceipt)OutlinedTextField(receiptId,{receiptId=it.take(36)},Modifier.fillMaxWidth(),
-                    enabled=!busy,singleLine=true,label={Text("Identifiant de la réservation (UUID)")})
+                if(includeReceipt&&documentChoices!=null)NaxaBackupDocumentPicker(NaxaBackupDocument.RECEIPT,"Choisir un reçu",receiptId,!busy,documentChoices){receiptId=it}
             }
             if(prescriptionSnapshot!=null){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     Text("Inclure une ordonnance originale personnelle (donnée médicale sensible)",Modifier.weight(1f))
                     Checkbox(checked=includePrescription,onCheckedChange={includePrescription=it},enabled=!busy&&!includeExamFile)
                 }
-                if(includePrescription)OutlinedTextField(prescriptionId,{prescriptionId=it.take(36)},Modifier.fillMaxWidth(),
-                    enabled=!busy,singleLine=true,label={Text("Identifiant de l’ordonnance (UUID), 3 Mio maximum")})
+                if(includePrescription&&documentChoices!=null)NaxaBackupDocumentPicker(NaxaBackupDocument.PRESCRIPTION,"Choisir une ordonnance",prescriptionId,!busy,documentChoices){prescriptionId=it}
             }
             if(examFileSnapshot!=null){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     Text("Inclure une pièce originale de mes résultats publiés (sensible)",Modifier.weight(1f))
                     Checkbox(checked=includeExamFile,onCheckedChange={includeExamFile=it},enabled=!busy&&!includeReceipt&&!includePrescription)
                 }
-                if(includeExamFile)OutlinedTextField(examFileId,{examFileId=it.take(36)},Modifier.fillMaxWidth(),enabled=!busy,singleLine=true,label={Text("Identifiant de la pièce (UUID), 10 Mio maximum")})
-                Text("Les pièces d’examen sont sauvegardées séparément des reçus et ordonnances pour respecter la limite chiffrée.")
+                if(includeExamFile&&documentChoices!=null)NaxaBackupDocumentPicker(NaxaBackupDocument.EXAM_FILE,"Choisir une pièce de résultat",examFileId,!busy,documentChoices){examFileId=it}
+                Text("Sauvegardez une pièce de résultat séparément des reçus et des ordonnances.")
             }
             OutlinedTextField(password,{password=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Phrase secrète de sauvegarde")},visualTransformation=PasswordVisualTransformation())
             OutlinedTextField(confirm,{confirm=it.take(256)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Confirmer la phrase secrète")},visualTransformation=PasswordVisualTransformation())
@@ -455,5 +457,42 @@ internal fun NaxaPersonalBackupScreen(owner:String,back:()->Unit,snapshot:suspen
             }
         }
         if(notice.isNotBlank())Text(notice)
+    }
+}
+
+
+@Composable
+private fun NaxaBackupDocumentPicker(
+    kind:NaxaBackupDocument,label:String,selected:String,enabled:Boolean,
+    load:suspend (NaxaBackupDocument)->List<NaxaBackupChoice>,select:(String)->Unit
+) {
+    var options by remember(kind){mutableStateOf<List<NaxaBackupChoice>?>(null)}
+    var failed by remember(kind){mutableStateOf(false)}
+    var open by remember(kind){mutableStateOf(false)}
+    var attempt by remember(kind){mutableIntStateOf(0)}
+    LaunchedEffect(kind,attempt) {
+        options=null
+        failed=false
+        try {
+            options=load(kind)
+            if(selected.isNotBlank()&&options?.none { it.id==selected }==true)select("")
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){failed=true}
+    }
+    val choices=options.orEmpty()
+    when {
+        failed -> TextButton({attempt++},enabled=enabled){Text("Documents indisponibles · Réessayer")}
+        options==null -> Text("Chargement des documents…")
+        choices.isEmpty() -> Text("Aucun document disponible pour cette sauvegarde.")
+        else -> Box(Modifier.fillMaxWidth()) {
+            OutlinedButton({open=true},enabled=enabled,modifier=Modifier.fillMaxWidth()){
+                Text(choices.firstOrNull{it.id==selected}?.label?:label)
+            }
+            DropdownMenu(expanded=open,onDismissRequest={open=false}){
+                choices.forEach { choice ->
+                    DropdownMenuItem(text={Text(choice.label)},onClick={select(choice.id);open=false},enabled=enabled)
+                }
+            }
+        }
     }
 }

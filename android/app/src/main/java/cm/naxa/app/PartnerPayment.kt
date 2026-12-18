@@ -93,7 +93,7 @@ internal fun PartnerPayment(ops: NativeOperations, receipt: JSONObject, refresh:
                             runCatching { context.startActivity(Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",d.getString("ussd"),null))) }
                                 .onFailure { notice="Composeur téléphonique indisponible." }
                         else refresh()
-                    }) { Text("Ouvrir le composeur") }
+                    }) { Text("Ouvrir le paiement sur ce téléphone") }
                     OutlinedTextField(reference,{ reference=it.take(120) },label={ Text("Référence de transaction") },enabled=!busy)
                     OutlinedTextField(date,{ date=it.take(16) },label={ Text("JJ/MM/AAAA HH:MM · Douala") },enabled=!busy)
                     val paidAt=appointmentInstant(date)

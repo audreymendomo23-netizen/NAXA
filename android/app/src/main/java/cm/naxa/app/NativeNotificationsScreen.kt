@@ -249,7 +249,7 @@ internal fun ServiceReportSummary(report:org.json.JSONObject) {
         if(metrics==null || metrics.isNull(key)) return@mapNotNull null
         val value=metrics.optString(key).trim()
         if(value.isEmpty()) return@mapNotNull null
-        label to when(value) { "a_realiser" -> "À réaliser"; "termine" -> "Terminé"; else -> value }
+        label to when(value) { "a_realiser" -> "À réaliser"; "termine" -> "Terminé"; else -> "État à vérifier" }
     }
     if(fields.isEmpty()) Text("Aucun indicateur disponible.") else DetailFields(fields)
 }

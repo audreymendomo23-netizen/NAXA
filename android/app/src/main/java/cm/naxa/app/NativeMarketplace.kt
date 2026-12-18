@@ -102,7 +102,7 @@ internal fun readableStatus(raw: String) = when(raw) {
     "published" -> "Publié"
     "unpaid" -> "Non réglé"
     "paid" -> "Réglé"
-    else -> raw.replace('_',' ')
+    else -> "État à vérifier"
 }
 
 private fun JSONObject.subtitle() = listOf("partner_name","category","brand","city","ville","quartier","service_area_label","address_label","adresse","pickup_code","status","payment_status")

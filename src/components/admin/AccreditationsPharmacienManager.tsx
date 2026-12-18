@@ -46,7 +46,7 @@ export function AccreditationsPharmacienManager({initialRows}:{initialRows:Accre
     setNotice(decision==="approved"
       ?"Agrément validé. L'affectation Pharmacien est maintenant activable dans le périmètre approuvé."
       :decision==="rejected"?"Proposition refusée. Aucun poste Pharmacien n'a été créé."
-      :"Agrément retiré. Le poste Pharmacien et ses RPC sont neutralisés.");
+      :"Agrément retiré. L’accès au poste Pharmacien est désactivé.");
   }
 
   const pending=rows.filter(row=>row.status==="pending_admin");

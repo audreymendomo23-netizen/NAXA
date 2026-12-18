@@ -56,7 +56,8 @@ internal object NaxaAppUpdate {
             !Regex("/downloads/android/naxa-[A-Za-z0-9._-]+\\.apk").matches(path)||notes.length() !in 1..12)return null
         val items=(0 until notes.length()).map{notes.opt(it) as? String?:return null}
         if(items.any{it.isBlank()||it.length>240})return null
-        return NaxaRelease(code,version,items,size,hash,path)
+        val highlights=items.map { naxaPushText(it,240,"") }.filter(String::isNotBlank)
+        return NaxaRelease(code,version,highlights.ifEmpty { listOf("Améliorations de l’application.") },size,hash,path)
     }
     @Suppress("DEPRECATION")
     private fun version(info:android.content.pm.PackageInfo):Long=if(Build.VERSION.SDK_INT>=28)info.longVersionCode else info.versionCode.toLong()

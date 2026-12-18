@@ -194,7 +194,7 @@ private fun page(title: String, vararg moduleLabels: String): NativeWorkspacePag
     })
 
 private fun nativeModuleDescription(label: String): String = when (label) {
-    "Tableau de bord du réseau" -> "Synthèse des établissements rattachés, avec les indicateurs permis par le périmètre Promoteur."
+    "Tableau de bord du réseau" -> "Consultez les résultats des établissements qui vous sont attribués."
     "Pharmacies et états d’activité" -> "Suivi des établissements du réseau sans ouvrir les données d’une pharmacie tierce."
     "Alertes et échéances" -> "Échéances d’abonnement et alertes opérationnelles à traiter."
     "Établissements rattachés" -> "Liste des pharmacies accessibles à partir des affectations et du réseau actif."
@@ -202,7 +202,7 @@ private fun nativeModuleDescription(label: String): String = when (label) {
     "Visibilité et état de chaque pharmacie" -> "État de publication et de fonctionnement de chaque établissement."
     "Responsables et collaborateurs" -> "Collaborateurs et responsables rattachés au périmètre autorisé."
     "Affectations et périmètres" -> "Une affectation explicite par établissement ; un seul poste reste actif à la fois."
-    "Délégations et fonctions autorisées" -> "Droits délégués et plafonds appliqués côté serveur."
+    "Délégations et fonctions autorisées" -> "Consultez les droits et les limites de vos délégations."
     "Abonnement NAXA" -> "État de l’abonnement professionnel et échéance connue."
     "Échéances et état de règlement" -> "État déclaré ou vérifié du paiement, sans confondre les deux."
     "Preuves et reçus de paiement" -> "Consultation des preuves et reçus accessibles au compte actif."
@@ -228,7 +228,7 @@ private fun nativeModuleDescription(label: String): String = when (label) {
     "Commandes et préparations" -> "Suivi des commandes et de leur état de préparation."
     "Stock et caisse" -> "Consultation selon les droits du rôle actif ; aucune élévation implicite."
     "Livraisons et incidents" -> "Suivi des missions et signalements selon le rôle actif."
-    "Indicateurs autorisés" -> "Indicateurs limités au périmètre et aux habilitations du Responsable."
+    "Indicateurs autorisés" -> "Consultez les résultats de votre établissement."
     "Session de caisse" -> "État de la session active et de son ouverture."
     "Ventes comptoir" -> "Vente au comptoir uniquement dans une session valide."
     "Panier et ticket" -> "Lignes de vente, totaux et justificatif associé."

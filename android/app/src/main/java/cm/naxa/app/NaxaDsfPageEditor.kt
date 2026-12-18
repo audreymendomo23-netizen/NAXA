@@ -116,7 +116,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
     OutlinedCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Rubriques DSF locales",style=MaterialTheme.typography.titleMedium)
-            if(!canEdit)Text("Lecture seule : droit d’écriture comptable non accordé.")
+            if(!canEdit)Text("Vous pouvez consulter ce dossier. Seul un comptable habilité peut le modifier.")
             Text("Préremplissage par défaut. Vérifiez les propositions et modifiez-les si nécessaire. Les rubriques sans source fiable restent à compléter.")
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(message.isNotBlank())Text(message)
@@ -129,11 +129,11 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
             val closureEvidence=catalog?.optJSONObject("accountingClosureEvidence")
             if(closureEvidence!=null)Text(if(closureEvidence.optBoolean("attested"))"Sept contrôles de clôture comptable attestés ; vérifier les valeurs fiscales." else "Contrôles comptables annuels non attestés : "+(closureEvidence.optJSONArray("missing")?.length()?:0))
             val inventory=catalog?.optJSONObject("mappingInventory")
-            if(inventory!=null)Text("Contrats documentés : "+inventory.optInt("documentedPages")+"/"+inventory.optInt("expectedPages")+" · "+(inventory.optJSONArray("missingContracts")?.length()?:0)+" contrats manquants")
+            if(inventory!=null)Text("Rubriques disponibles : "+inventory.optInt("documentedPages")+"/"+inventory.optInt("expectedPages"))
             val progress=catalog?.optJSONObject("coverage")
             if(progress!=null){
                 Text("Couverture des rubriques documentées : "+progress.optInt("fieldCount")+" champs · "+progress.optInt("missing")+" obligatoires manquants")
-                Text(if(progress.optBoolean("allKnownPagesReviewed"))"Toutes les rubriques connues sont relues localement ; catalogue DGI partiel." else "Relecture du catalogue local à compléter.")
+                Text(if(progress.optBoolean("allKnownPagesReviewed"))"Les rubriques disponibles ont été relues. Vérifiez les autres rubriques sur le portail DGI." else "Terminez la relecture des rubriques disponibles.")
                 val closure=progress.optJSONObject("closure")
                 val checks=closure?.optJSONArray("pages")
                 if(checks!=null){
@@ -141,7 +141,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
                     for(j in 0 until checks.length())missingEvidence+=checks.optJSONObject(j)?.optJSONArray("evidenceMissing")?.length()?:0
                     Text("Justificatifs de valeurs à compléter : "+missingEvidence)
                 }
-                Text("Soumission DGI verrouillée : catalogue, annexes, soldes d’ouverture et contrat de transmission à qualifier.")
+                Text("Vérifiez le dossier, les annexes et les soldes d’ouverture. Le dépôt se fait sur le portail DGI.")
             }
             val models=catalog?.optJSONArray("models")
             if(models==null)OutlinedButton(onClick={runAction("models")},enabled=!busy){Text("Charger les rubriques")}
@@ -297,7 +297,7 @@ internal fun NaxaDsfPageEditor(preparationId:String, canEdit:Boolean, accountant
             val year=page.getJSONObject("exerciseCalendar").getInt("year")
             AlertDialog(onDismissRequest={balanceDialog=false},title={Text("Rapprochement de balance")},text={
                 Column(Modifier.heightIn(max=460.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                    Text("Exercice "+year+" : sélectionnez la ligne JSON après vérification de son libellé dans le portail DGI. Aucun numéro de ligne n’est présumé.")
+                    Text("Exercice "+year+" : choisissez la rubrique dont le libellé correspond exactement à celui du portail DGI.")
                     for(i in 0 until (rows?.length()?:0)){
                         val id=rows?.optString(i).orEmpty()
                         Row{RadioButton(selected=row==id,onClick={row=id;verified=false});Text(id,Modifier.padding(top=12.dp))}

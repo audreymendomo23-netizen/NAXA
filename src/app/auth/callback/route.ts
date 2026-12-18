@@ -14,8 +14,8 @@ function safeNext(value: string | null) {
   }
 }
 
-function isExamStaffInvitation(value: string) {
-  return /^\/invitation\/personnel-examen\?token=[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+function isProfessionalInvitation(value: string) {
+  return /^\/invitation\/(?:personnel-examen|livreur)\?token=[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 export async function GET(request: Request) {
@@ -80,9 +80,9 @@ export async function GET(request: Request) {
 
   let destination = next;
   if (isGoogleUser) {
-    // Google reste un accès Client ; préserver également le retour sécurisé d'une invitation Examens.
-    const preserveExamInvitation = isExamStaffInvitation(next);
-    const clientDestination = next.startsWith("/client") || preserveExamInvitation ? next : "/client";
+    // Préserver le retour strict vers les invitations professionnelles sans élargir les destinations Google.
+    const preserveInvitation = isProfessionalInvitation(next);
+    const clientDestination = next.startsWith("/client") || preserveInvitation ? next : "/client";
     destination = incompleteGoogleClient
       ? "/completer-profil?next=" + encodeURIComponent(clientDestination)
       : clientDestination;

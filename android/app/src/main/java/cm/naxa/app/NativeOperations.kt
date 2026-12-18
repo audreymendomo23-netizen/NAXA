@@ -192,6 +192,34 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
             "user_id" to "eq."+scopeId()).singleOrNull() ?: JSONObject()
     }
 
+    /** Metadata only; the existing download methods re-check ownership and access. */
+    internal suspend fun backupDocumentChoices(kind:NaxaBackupDocument):List<NaxaBackupChoice> {
+        checkPatient()
+        require(profile.activeWorkspace=="client" && profile.effectiveRole=="client")
+        fun JSONObject.date(key:String) = optString(key).take(10).takeIf { it.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) }.orEmpty()
+        return when(kind) {
+            NaxaBackupDocument.RECEIPT -> lookup("client_achats","reservation_id,pharmacie,achat_le",
+                "order" to "achat_le.desc.nullslast","limit" to "100")
+                .map { NaxaBackupChoice(it.optString("reservation_id"), listOf(it.optString("pharmacie").ifBlank{"Reçu de caisse"},it.date("achat_le")).filter(String::isNotBlank).joinToString(" · ")) }
+            NaxaBackupDocument.PRESCRIPTION -> lookup("prescriptions","id,created_at,pharmacies(nom)",
+                "client_id" to "eq."+profile.userId,"source" to "eq.client","document_ref" to "not.is.null",
+                "order" to "created_at.desc","limit" to "30")
+                .map { NaxaBackupChoice(it.optString("id"),listOf(it.optJSONObject("pharmacies")?.optString("nom").orEmpty().ifBlank{"Ordonnance"},it.date("created_at")).filter(String::isNotBlank).joinToString(" · ")) }
+            NaxaBackupDocument.EXAM_FILE -> {
+                val results=lookup("exam_results","id,title,published_at","client_id" to "eq."+profile.userId,
+                    "status" to "eq.published","order" to "published_at.desc","limit" to "30")
+                    .filter { isNaxaUuid(it.optString("id")) }.associateBy { it.optString("id") }
+                if(results.isEmpty()) return emptyList()
+                lookup("exam_result_files","id,result_id,file_name,size_bytes","result_id" to "in.("+results.keys.joinToString(",")+")",
+                    "order" to "created_at.desc","limit" to "60").mapNotNull { row ->
+                    val result=results[row.optString("result_id")]?:return@mapNotNull null
+                    if(row.optLong("size_bytes") !in 1L..10_485_760L) return@mapNotNull null
+                    NaxaBackupChoice(row.optString("id"),listOf(result.optString("title").ifBlank{"Résultat d’examen"},row.optString("file_name").take(80),result.date("published_at")).filter(String::isNotBlank).joinToString(" · "))
+                }
+            }
+        }.filter { isNaxaUuid(it.id) }.distinctBy { it.id }.take(30)
+    }
+
     suspend fun backupOriginalPrescription(id:String):JSONObject {
         checkPatient()
         require(profile.activeWorkspace=="client" && profile.effectiveRole=="client" && isNaxaUuid(id))

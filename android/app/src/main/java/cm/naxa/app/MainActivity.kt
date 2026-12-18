@@ -191,7 +191,7 @@ private fun NaxaRoot(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: "Impossible de vérifier la session. Vérifiez votre connexion."
+            error = "Impossible de vérifier la connexion à votre compte. Réessayez."
         } finally {
             loading = false
         }
@@ -365,7 +365,7 @@ private fun NaxaRoot(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            error = e.message ?: "Connexion impossible."
+                            error = naxaPublicSignInError(e)
                         } finally {
                             signingIn = false
                         }
@@ -1054,7 +1054,7 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
                         "connected" -> {
                             if (eventOwner == ownerUserId) {
                                 connectedDevices = connectedDevices + (event.optString("deviceId") to event.optString("deviceKey"))
-                                status = "Connexion Bluetooth établie. Vérification des profils GATT en cours."
+                                status = "Appareil connecté. Vérification de la compatibilité…"
                             }
                         }
                         "profiles" -> {
@@ -1066,12 +1066,12 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
                                     trackingRepository.ensureNativeDevice(
                                         ownerUserId, deviceKey, deviceName, address, "Bluetooth SIG", deviceKey
                                     )
-                                    status = "Appareil enregistré. Profils GATT détectés; synchronisation active."
+                                    status = "Appareil associé. Les mesures sont en cours de synchronisation."
                                 } else {
                                     status = if (event.optInt("profileCount") > 0) {
                                         "Consentement retiré : la liaison Bluetooth est arrêtée."
                                     } else {
-                                        "Aucun profil GATT compatible avec cette famille. L’appareil va être déconnecté."
+                                        "Cet appareil ne peut pas transmettre ce type de mesure. Il va être déconnecté."
                                     }
                                     NaxaBleForegroundService.requestDisconnect(context, address)
                                     connectedDevices = connectedDevices - address
@@ -1080,7 +1080,7 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
                         }
                         "measurement" -> {
                             if (eventOwner == ownerUserId) {
-                                status = "Mesure reçue. La synchronisation réseau continue indépendamment de cet écran."
+                                status = "Mesure reçue. Vous pouvez quitter cet écran pendant l’envoi."
                             }
                         }
                         "reconnecting" -> status = "Reconnexion Bluetooth automatique en cours…"
@@ -1097,9 +1097,9 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
                                 val dropped = event.optInt("droppedCount", 1)
                                 val droppedMeasurements = event.optInt("droppedMeasurementCount", -1)
                                 status = if (droppedMeasurements >= 0) {
-                                    "File Bluetooth saturée : $dropped événement(s) refusé(s), dont $droppedMeasurements mesure(s). Synchronisez puis reconnectez les appareils."
+                                    "Certaines données n’ont pas été enregistrées, dont $droppedMeasurements mesure(s). Synchronisez puis reconnectez vos appareils."
                                 } else {
-                                    "Débordement Bluetooth historique : $dropped événement(s) non conservé(s), détail des mesures inconnu. Synchronisez puis reconnectez les appareils."
+                                    "Certaines données de l’appareil n’ont pas été conservées. Synchronisez puis reconnectez vos appareils."
                                 }
                                 lastOverflowEventId = eventId
                             }
@@ -1111,7 +1111,7 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
                     }
                 }
             } catch (_: Exception) {
-                status = "Lecture/synchronisation Bluetooth indisponible. Les événements non acquittés restent chiffrés dans la file."
+                status = "Les mesures en attente sont conservées sur cet appareil. Vérifiez votre connexion puis réessayez."
             }
             kotlinx.coroutines.delay(1500)
         }
@@ -1129,7 +1129,7 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
         }
         Spacer(Modifier.height(12.dp))
         Text("Appareils Bluetooth", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = NaxaInk)
-        Text("La connexion est gérée par Android et le service Bluetooth natif de NAXA.", color = NaxaMuted, fontSize = 13.sp)
+        Text("Associez votre appareil pour recevoir ses mesures dans NAXA+.", color = NaxaMuted, fontSize = 13.sp)
         Spacer(Modifier.height(18.dp))
         Card(colors = CardDefaults.cardColors(containerColor = NaxaCard), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(16.dp)) {
@@ -1245,7 +1245,7 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(device.name, fontWeight = FontWeight.SemiBold, color = NaxaInk)
-                            Text("Signal Bluetooth : ${device.rssi} dBm", color = NaxaMuted, fontSize = 12.sp)
+                            Text("Signal : ${if (device.rssi >= -70) "bon" else "faible"}", color = NaxaMuted, fontSize = 12.sp)
                         }
                         Button(
                             onClick = {
@@ -1261,20 +1261,20 @@ private fun NativeSuiviBluetoothScreen(ownerUserId: String, onBack: () -> Unit) 
         if (queueSaturated) {
             Spacer(Modifier.height(12.dp))
             Text(
-                "File Bluetooth pleine (300 événements). La recherche et les nouvelles connexions restent bloquées jusqu’à ce qu’une place soit libérée par la synchronisation.",
+                "Synchronisez vos mesures avant d’associer un autre appareil.",
                 color = NaxaOnAmber, fontSize = 12.sp
             )
         }
         if (pendingMeasurements > 0) {
             Spacer(Modifier.height(12.dp))
             Text(
-                "$pendingMeasurements événement(s) de mesure attendent une synchronisation confirmée.",
+                "$pendingMeasurements mesure(s) en attente d’envoi.",
                 color = NaxaOnAmber, fontSize = 12.sp
             )
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            "Android décode les profils GATT pris en charge, enregistre les appareils et synchronise les mesures après contrôle du consentement. En cas de panne réseau, les événements restent dans la file locale chiffrée.",
+            "Avec votre accord, NAXA+ reçoit les mesures de vos appareils compatibles. Sans connexion, les mesures en attente restent protégées sur cet appareil.",
             color = NaxaMuted, fontSize = 12.sp
         )
     }
@@ -1323,7 +1323,7 @@ private fun CatalogueScreen(
             throw e
         } catch (e: Exception) {
             medicines = emptyList()
-            error = e.message ?: "Recherche indisponible. Réessayez."
+            error = "Recherche indisponible. Réessayez."
         } finally {
             loading = false
         }
@@ -1522,7 +1522,7 @@ private fun PharmaciesScreen(repository: PharmacyRepository) {
                 }
             } catch (e: Exception) {
                 pharmacies = emptyList()
-                error = e.message ?: "Recherche des pharmacies impossible."
+                error = "Impossible de rechercher les pharmacies. Réessayez."
             } finally {
                 loading = false
             }
@@ -1686,14 +1686,14 @@ private fun registerFcmToken(
                     repository.register(token, user, explicit = true)
                     setMessage("Notifications activées sur cet appareil.")
                 } catch (e: Exception) {
-                    setMessage(e.message ?: "Enregistrement des notifications impossible.")
+                    setMessage("Impossible d’activer les notifications. Réessayez.")
                 } finally {
                     setBusy(false)
                 }
             }
         }
         .addOnFailureListener { error ->
-            setMessage(error.message ?: "Impossible d’obtenir le jeton Firebase.")
+            setMessage("Impossible d’activer les notifications sur cet appareil.")
             setBusy(false)
         }
 }
@@ -1724,7 +1724,7 @@ private fun UnsupportedNativeRoleScreen(
     ) {
         Text("Espace professionnel NAXA", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = NaxaInk)
         Spacer(Modifier.height(12.dp))
-        Text("Votre compte est authentifié avec le rôle « $role », mais cet espace professionnel n’est pas encore disponible dans cette version Android.", color = NaxaMuted)
+        Text("Cet espace professionnel n’est pas disponible dans l’application.", color = NaxaMuted)
         deepLinkNotice?.let {
             Spacer(Modifier.height(10.dp))
             Text(it, color = NaxaOnAmber, fontSize = 13.sp)

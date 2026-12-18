@@ -286,7 +286,7 @@ private fun ReviewAgreement(ops: NativeOperations, row: JSONObject, busy: Boolea
         if (valid) {
             Text(template.field("title"))
             Text(template.field("body"))
-            Text("SHA-256 · " + template.field("sha256"),style = MaterialTheme.typography.bodySmall)
+            Text("Version du document vérifiée",style = MaterialTheme.typography.bodySmall)
         } else Text("Le texte accepté ou son empreinte est invérifiable.",color = MaterialTheme.colorScheme.error)
         Decision(busy,submit,valid) { approve,reason ->
             val id = row.getString("id")

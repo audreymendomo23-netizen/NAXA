@@ -22,10 +22,10 @@ function dateLocaleISO() {
 
 function messageErreurSupabase(message: string, code?: string) {
   if (code === "42P01" || code === "PGRST205" || /naxa_favoris_rappels|schema cache|does not exist/i.test(message)) {
-    return "Le module de rappels n’est pas encore activé dans Supabase : la migration de favoris et rappels doit être appliquée.";
+    return "Les rappels sont momentanément indisponibles.";
   }
   if (code === "42501" || /row-level security|permission denied/i.test(message)) {
-    return "Supabase a refusé l’enregistrement. Vérifiez la session du compte et les autorisations RLS.";
+    return "Impossible d’enregistrer la modification. Vérifiez votre accès et réessayez.";
   }
   if (code === "23514" || /check constraint/i.test(message)) {
     return "Les données du rappel ne respectent pas les règles de validation. Vérifiez la date choisie.";

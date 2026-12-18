@@ -69,7 +69,7 @@ export function PhotoUpload({ produitId, photoUrl }: { produitId: string; photoU
           : <span className="flex h-16 w-16 items-center justify-center rounded-lg bg-naxa-green-100 text-xs">Aucune</span>}
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold">Photo du médicament</p>
-          <p className="text-xs text-slate-600">Stockée dans Supabase Storage après déclaration des droits.</p>
+          <p className="text-xs text-slate-600">Confirmez que vous avez le droit d’utiliser cette photo.</p>
         </div>
       </div>
       <label className="block text-sm font-semibold">

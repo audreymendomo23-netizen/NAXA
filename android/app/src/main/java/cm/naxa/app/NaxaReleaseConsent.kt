@@ -79,7 +79,7 @@ internal object NaxaReleaseConsent {
     var active by remember{mutableStateOf(NaxaReleaseConsent.enabled(context))}
     var message by remember{mutableStateOf("")}
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
-        if(granted){active=NaxaReleaseConsent.change(context,true);message=if(active)"Préférence enregistrée. Synchronisation Firebase automatique." else "Préférence non enregistrée."}
+        if(granted){active=NaxaReleaseConsent.change(context,true);message=if(active)"Préférence enregistrée sur cet appareil." else "Préférence non enregistrée."}
         else message="Autorisation Android refusée."
     }
     TextButton(onClick={active=NaxaReleaseConsent.enabled(context);message="";open=true},modifier=Modifier.fillMaxWidth()){Text("Mises à jour de l’application")}
@@ -90,10 +90,10 @@ internal object NaxaReleaseConsent {
                 Text("Notifications de version",modifier=Modifier.weight(1f))
                 Switch(checked=active,onCheckedChange={checked->
                     if(!checked){if(NaxaReleaseConsent.change(context,false))active=false;else message="Préférence non enregistrée."}
-                    else if(FirebaseApp.getApps(context).isEmpty())message="Firebase indisponible dans cette version."
+                    else if(FirebaseApp.getApps(context).isEmpty())message="Les notifications de mise à jour ne sont pas disponibles sur cet appareil."
                     else if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
                         permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else {active=NaxaReleaseConsent.change(context,true);message=if(active)"Préférence enregistrée. Synchronisation Firebase automatique." else "Préférence non enregistrée."}
+                    else {active=NaxaReleaseConsent.change(context,true);message=if(active)"Préférence enregistrée sur cet appareil." else "Préférence non enregistrée."}
                 })
             }
             if(active&&!NaxaReleaseConsent.allowed(context))Text("Vérifiez les autorisations Android.")

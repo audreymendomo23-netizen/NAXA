@@ -47,7 +47,7 @@ export function AdminRappelLotNotice() {
     try {
       const {data,error:e}=await sb.rpc("admin_avis_rappel_lot_diffuser",{p_produit_nom:product.trim(),p_numero_lot:lot.trim(),p_reference_avis:reference.trim()||null,p_motif:motif.trim(),p_consigne:consigne.trim()});
       if(e || typeof data !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data)) {
-        setError(e?.message || "La diffusion n’a pas été confirmée par Supabase.");
+        setError(e?.message || "La diffusion n’a pas été confirmée. Vérifiez son état avant de renvoyer.");
         return;
       }
       setMessage("Avis diffusé aux pharmacies actives. Aucun stock ni aucune vente n’a été consulté.");

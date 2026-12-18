@@ -238,7 +238,7 @@ export function SupportAudioCall({ ticketId, mode, initialCallId = null }: Props
 
   const startMedia = useCallback(async () => {
     if (stream.current) return stream.current;
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Accès microphone HTTPS indisponible.");
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Impossible d’accéder au microphone. Vérifiez les autorisations du navigateur.");
     const local = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     stream.current = local;
     return local;
@@ -327,7 +327,7 @@ export function SupportAudioCall({ ticketId, mode, initialCallId = null }: Props
         setRealtimeStatus("connecting");
         const response = await fetch("/api/support/calls/" + encodeURIComponent(callId) + "/ice", { cache: "no-store" });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Configuration TURN indisponible.");
+        if (!response.ok) throw new Error(data.error || "L’appel audio est momentanément indisponible.");
         if (!active) return;
 
         const pc = new RTCPeerConnection({ iceServers: data.iceServers as RTCIceServer[] });
@@ -397,7 +397,7 @@ export function SupportAudioCall({ ticketId, mode, initialCallId = null }: Props
             setNotice("Reconnexion audio en cours. Le chat écrit reste disponible.");
             if (mode === "requester") {
               void sendSignal({ kind: "restart-request" }).catch((cause) => {
-                setError(cause instanceof Error ? cause.message : "Relance ICE impossible.");
+                setError(cause instanceof Error ? cause.message : "Impossible de rétablir l’appel audio.");
               });
             }
             if (reconnectTimer === null) {
@@ -445,7 +445,7 @@ export function SupportAudioCall({ ticketId, mode, initialCallId = null }: Props
             } else if (signal.kind === "restart-request" && mode === "agent") {
               const iceResponse = await fetch("/api/support/calls/" + encodeURIComponent(callId) + "/ice", { cache: "no-store" });
               const iceData = await iceResponse.json();
-              if (!iceResponse.ok) throw new Error(iceData.error || "Renouvellement TURN impossible.");
+              if (!iceResponse.ok) throw new Error(iceData.error || "La connexion audio a été interrompue. Réessayez.");
               pc.setConfiguration({ iceServers: iceData.iceServers as RTCIceServer[] });
               const restartOffer = await pc.createOffer({ iceRestart: true });
               await pc.setLocalDescription(restartOffer);
@@ -710,7 +710,7 @@ export function SupportAudioCall({ ticketId, mode, initialCallId = null }: Props
       } else {
         const iceResponse = await fetch("/api/support/calls/" + encodeURIComponent(callId ?? "") + "/ice", { cache: "no-store" });
         const iceData = await iceResponse.json();
-        if (!iceResponse.ok) throw new Error(iceData.error || "Renouvellement TURN impossible.");
+        if (!iceResponse.ok) throw new Error(iceData.error || "La connexion audio a été interrompue. Réessayez.");
         if (!peer.current) throw new Error("La session audio n’est pas prête.");
         peer.current.setConfiguration({ iceServers: iceData.iceServers as RTCIceServer[] });
         const restartOffer = await peer.current.createOffer({ iceRestart: true });

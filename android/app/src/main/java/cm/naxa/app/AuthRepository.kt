@@ -42,6 +42,13 @@ private class NaxaHttpException(
     message: String
 ) : IOException(message)
 
+internal fun naxaPublicSignInError(error: Exception): String = when ((error as? NaxaHttpException)?.errorCode) {
+    "AUTH_REQUIRED", "AUTH_INVALID", "invalid_grant" -> "Identifiant ou mot de passe incorrect."
+    "PROFILE_INACTIVE" -> "Ce compte est inactif ou suspendu."
+    "AGE_VERIFICATION_REQUIRED", "PROFILE_INCOMPLETE" -> "Complétez la vérification de votre compte pour continuer."
+    else -> "Connexion indisponible. Réessayez."
+}
+
 class AuthRepository(private val tokenStore: SecureTokenStore) {
     // One encrypted session per app process: coordinate all repository instances.
     private companion object { val sessionMutex = Mutex() }

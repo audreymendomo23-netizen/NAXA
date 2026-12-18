@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { ConnexionFormulaire } from "@/components/auth/ConnexionFormulaire";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { EnTeteAccueil } from "@/components/EnTeteAccueil";
 import { HexaMotionBackground } from "@/components/HexaMotionBackground";
 import { NaxaBrandMark } from "@/components/NaxaBrandMark";
@@ -27,6 +28,7 @@ const puce =
   "inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-full border border-naxa-green-100 bg-white px-3 text-sm font-semibold text-naxa-green-900 hover:bg-naxa-green-100 lg:px-5 lg:text-base";
 
 export default function Accueil() {
+  const signInOnly = usePathname() === "/connexion";
   const [langue, setLangue] = useState<Langue>("fr");
   const [startupReady, setStartupReady] = useState(false);
   const startupStarted = useRef(false);
@@ -231,18 +233,15 @@ export default function Accueil() {
     <HexaMotionBackground active={startupReady && !ageGate} langue={langue} inlineControl={startupReady && !ageGate && !selectionEcosystemeVisible} />
     {startupReady && !ageGate && !selectionEcosystemeVisible && <main data-naxa-public-home className="flex min-h-screen min-h-[100dvh] w-full min-w-0 flex-col naxa-family-portal">
       <EnTeteAccueil langue={langue} setLangue={setLangue} publicWide />
-      <nav aria-label={langue === "en" ? "Skip to a section" : "Accès direct"} className="mx-auto flex w-full max-w-[1040px] flex-wrap gap-x-5 px-4 sm:px-8 lg:sr-only lg:focus-within:not-sr-only">
+      {!signInOnly && <nav aria-label={langue === "en" ? "Skip to a section" : "Accès direct"} className="mx-auto flex w-full max-w-[1040px] flex-wrap gap-x-5 px-4 sm:px-8 lg:sr-only lg:focus-within:not-sr-only">
         <a href="#recherche-pharmacie" className="inline-flex min-h-11 items-center text-sm font-semibold text-[#064B2A] underline underline-offset-4">
           {langue === "en" ? "Search medicines" : "Rechercher un médicament"}
         </a>
-        <a href="#connexion-naxa" className="inline-flex min-h-11 items-center text-sm font-semibold text-[#064B2A] underline underline-offset-4">
-          {langue === "en" ? "Sign in" : "Se connecter"}
-        </a>
-      </nav>
+      </nav>}
 
-      <div data-naxa-centered-workspace className="mx-auto grid w-full max-w-[1040px] min-w-0 flex-1 grid-cols-1 content-center items-start gap-5 px-4 py-5 sm:gap-7 sm:px-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-10 lg:px-10 lg:py-8">
+      <div data-naxa-centered-workspace className="mx-auto grid w-full max-w-[1040px] min-w-0 flex-1 grid-cols-1 content-center items-start gap-5 px-4 py-5 sm:gap-7 sm:px-8 lg:gap-10 lg:px-10 lg:py-8">
 
-      <div data-naxa-public-search className="relative z-10 w-full min-w-0" id="recherche-pharmacie" tabIndex={-1}>
+      {!signInOnly && <div data-naxa-public-search className="relative z-10 w-full min-w-0" id="recherche-pharmacie" tabIndex={-1}>
         <section aria-label={langue === "en" ? "Public search" : "Recherche publique"} className="min-w-0 py-4 sm:py-6 lg:py-8">
           <div className="mb-3 flex items-start gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center text-[#064B2A]" aria-hidden="true"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
@@ -277,15 +276,17 @@ export default function Accueil() {
         </p>
 
         </div>
-      </div>
+      </div>}
 
-      <div data-naxa-public-quick data-naxa-public-login className="relative z-10 w-full min-w-0 py-4 sm:py-6 lg:py-8">
+      {signInOnly ? <div data-naxa-public-quick data-naxa-public-login className="relative z-10 w-full min-w-0 py-4 sm:py-6 lg:py-8">
         <section aria-label={langue === "en" ? "Sign in" : "Connexion"} className="mx-auto w-full min-w-0 max-w-lg" id="connexion-naxa" tabIndex={-1}>
           <Suspense fallback={<p role="status">{langue === "en" ? "Loading sign-in…" : "Chargement de la connexion…"}</p>}>
             <ConnexionFormulaire langue={langue} />
           </Suspense>
         </section>
-      </div>
+      </div> : <div className="mx-auto w-full max-w-lg pb-5">
+        <Link href="/connexion" data-naxa-sign-in-link className="btn btn-vert inline-flex min-h-11 items-center justify-center">{langue === "en" ? "Sign in" : "Se connecter"}</Link>
+      </div>}
 
       </div>
       <div className="naxa-family-bottom-note mx-auto flex w-full max-w-[1040px] flex-wrap items-center justify-center gap-x-4 gap-y-2 px-4 pb-2 sm:px-8">

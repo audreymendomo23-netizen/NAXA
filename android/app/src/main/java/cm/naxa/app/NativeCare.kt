@@ -88,7 +88,7 @@ internal fun CareActions(ops: NativeOperations, row: JSONObject, busy: Boolean, 
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text(action.second+" ?") },
         text = { Text(row.optString("offer_name")+" "+time) },
         confirmButton = { Button(onClick = { confirm = false; save { ops.careAction(row.getString("id"),action.first,instant) } }) { Text("Confirmer") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Retour") } })
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Annuler") } })
 }
 
 @Composable
