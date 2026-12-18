@@ -1,0 +1,235 @@
+name: NAXA Support Android — owner PR Replay (no publication)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'scripts/e2e/naxa-support-native-android-e2e.cjs'
+      - 'scripts/e2e/run-native-android-emulator.sh'
+      - '.github/workflows/naxa-support-owner-pr-replay.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: naxa-native-support-android-e2e
+  cancel-in-progress: false
+
+jobs:
+  native-support-android:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'work/naxa-fiscal-drive-closure-20261215' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.author_association == 'OWNER'
+    name: Client Android API 35 ↔ Agent Support Chromium — Replay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      NAXA_STORAGE_E2E_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      NAXA_STORAGE_E2E_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      NAXA_STORAGE_E2E_ADMIN_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      SUPABASE_URL: ${{ secrets.NAXA_STORAGE_E2E_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.NAXA_STORAGE_E2E_ADMIN_KEY }}
+      SUPABASE_ANON_KEY: ${{ secrets.NAXA_STORAGE_E2E_ANON_KEY }}
+      NAXA_BASE_URL: http://10.0.2.2:3000
+      NAXA_E2E_WEB_BASE_URL: http://127.0.0.1:3000
+      NAXA_SUPPORT_E2E_STATE_FILE: /tmp/naxa-support-native-android-e2e.json
+    steps:
+      - name: Checkout owner qualification PR
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Installer Node.js 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Installer JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Installer Gradle 8.11.1 (AGP 8.10.1)
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Installer le SDK Android de compilation 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36"
+      - name: Vérifier secrets Replay et interdire Production
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$NAXA_STORAGE_E2E_URL" = "https://pwfftcsjyeibxxqhwysw.supabase.co"
+          test -n "$NAXA_STORAGE_E2E_ANON_KEY"
+          test -n "$NAXA_STORAGE_E2E_ADMIN_KEY"
+          test "$NAXA_BASE_URL" = "http://10.0.2.2:3000"
+      - name: Installer Node et Chromium
+        id: dependencies
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          bash scripts/e2e/install-playwright-isolated.sh --chromium
+      - name: Tester indépendamment les assertions RTP et leurs délais
+        run: node --test scripts/e2e/naxa-media-evidence.test.cjs
+      - name: Démarrer TURN éphémère accessible depuis l’émulateur
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y coturn
+          sudo systemctl stop coturn.service 2>/dev/null || true
+          sudo service coturn stop 2>/dev/null || true
+          sudo pkill -x turnserver 2>/dev/null || true
+          HOST_IP="$(ip route get 1.1.1.1 | awk '{print $7; exit}')"
+          test -n "$HOST_IP"
+          TURN_PORT=3478
+          TURN_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$TURN_SECRET"
+          {
+            echo "NAXA_TURN_URLS=turn:127.0.0.1:$TURN_PORT?transport=udp,turn:10.0.2.2:$TURN_PORT?transport=udp,turn:$HOST_IP:$TURN_PORT?transport=udp"
+            echo "NAXA_TURN_SHARED_SECRET=$TURN_SECRET"
+            echo "NAXA_TURN_CREDENTIAL_TTL_SECONDS=300"
+          } >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/coturn-native-support.conf" <<EOF
+          listening-ip=0.0.0.0
+          relay-ip=$HOST_IP
+          listening-port=$TURN_PORT
+          min-port=49160
+          max-port=49200
+          realm=naxa-native-support-e2e.local
+          fingerprint
+          use-auth-secret
+          static-auth-secret=$TURN_SECRET
+          allow-loopback-peers
+          no-multicast-peers
+          no-cli
+          no-tls
+          no-dtls
+          simple-log
+          log-file=$RUNNER_TEMP/coturn-native-support.log
+          EOF
+          turnserver -c "$RUNNER_TEMP/coturn-native-support.conf" > "$RUNNER_TEMP/coturn-native-support.stdout.log" 2>&1 &
+          TURN_PID=$!
+          echo "$TURN_PID" > "$RUNNER_TEMP/coturn-native-support.pid"
+          ready=0
+          for _ in $(seq 1 30); do
+            if kill -0 "$TURN_PID" 2>/dev/null && ss -H -lunp "sport = :$TURN_PORT" 2>/dev/null | grep -q "pid=$TURN_PID"; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/coturn-native-support.stdout.log" "$RUNNER_TEMP/coturn-native-support.log" 2>/dev/null || true
+            echo "::error::Coturn n’a pas démarré correctement."
+            exit 1
+          fi
+          echo "PASS — Coturn UDP prêt sur le runner $HOST_IP:$TURN_PORT."
+      - name: Préparer le secret de limitation éphémère
+        shell: bash
+        run: |
+          set -euo pipefail
+          SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$SECRET"
+          echo "NAXA_RATE_LIMIT_SECRET=$SECRET" >> "$GITHUB_ENV"
+      - name: Construire NAXA avec Replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SUPABASE_SECRET_KEY="$NAXA_STORAGE_E2E_ADMIN_KEY"
+          echo "::add-mask::$SUPABASE_SECRET_KEY"
+          npm run build
+      - name: Démarrer le serveur NAXA local pour Android et Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SUPABASE_SECRET_KEY="$NAXA_STORAGE_E2E_ADMIN_KEY"
+          npm start -- --hostname 0.0.0.0 > "$RUNNER_TEMP/naxa-native-support-server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/naxa-native-support-server.pid"
+          ready=0
+          for _ in $(seq 1 60); do
+            if curl --silent --show-error --fail http://127.0.0.1:3000/connexion >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            tail -n 160 "$RUNNER_TEMP/naxa-native-support-server.log" || true
+            echo "::error::Le serveur NAXA local ne démarre pas."
+            exit 1
+          fi
+      - name: Préparer Client, ticket et Agent Replay
+        run: node scripts/e2e/naxa-support-native-android-e2e.cjs --prepare
+      - name: Activer KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Préparer un volume de travail suffisant pour l’AVD
+        shell: bash
+        run: |
+          set -euo pipefail
+          available_mb() { df -Pm "$1" | awk 'NR==2 {print $4}'; }
+          # The system image download and Android's minimum userdata partition
+          # are larger than the requested AVD size on this runner.
+          minimum_mb=10500
+          avd_home="$RUNNER_TEMP/naxa-avd"
+          if (( $(available_mb "$RUNNER_TEMP") < minimum_mb )) && [[ -d /mnt ]] &&
+             (( $(available_mb /mnt) >= minimum_mb )); then
+            avd_home="/mnt/naxa-avd-$GITHUB_RUN_ID"
+            sudo install -d -o "$(id -u)" -g "$(id -g)" "$avd_home"
+          elif (( $(available_mb "$RUNNER_TEMP") < minimum_mb )); then
+            rm -rf "$GITHUB_WORKSPACE/.next/cache"
+            npm cache clean --force
+            # These preinstalled runner toolchains are not used by this job.
+            sudo rm -rf /usr/share/dotnet /opt/ghc
+          fi
+          mkdir -p "$avd_home"
+          if (( $(available_mb "$avd_home") < minimum_mb )); then
+            echo "::error::Volume AVD insuffisant avant installation de l’image Android."
+            df -Pm "$avd_home"
+            exit 1
+          fi
+          echo "ANDROID_AVD_HOME=$avd_home" >> "$GITHUB_ENV"
+      - name: Recette Android native ↔ Agent Support sur émulateur API 35
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disk-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -no-boot-anim
+          script: bash scripts/e2e/run-native-android-emulator.sh
+      - name: Nettoyer les fixtures Replay
+        if: always() && steps.dependencies.outcome == 'success'
+        run: node scripts/e2e/naxa-support-native-android-e2e.cjs --cleanup
+      - name: Logs serveur/TURN si échec
+        if: failure()
+        shell: bash
+        run: |
+          echo "::group::Serveur NAXA"
+          tail -n 160 "$RUNNER_TEMP/naxa-native-support-server.log" || true
+          echo "::endgroup::"
+          echo "::group::Coturn"
+          tail -n 160 "$RUNNER_TEMP/coturn-native-support.stdout.log" "$RUNNER_TEMP/coturn-native-support.log" 2>/dev/null || true
+          echo "::endgroup::"
+      - name: Arrêter les services temporaires
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/naxa-native-support-server.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/naxa-native-support-server.pid")" 2>/dev/null || true
+          fi
+          if [ -f "$RUNNER_TEMP/coturn-native-support.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/coturn-native-support.pid")" 2>/dev/null || true
+          fi

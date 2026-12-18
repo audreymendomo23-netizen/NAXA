@@ -57,7 +57,11 @@ internal fun NativeNotificationsScreen(
     var reportId by remember { mutableStateOf<String?>(null) }
     reportId?.let { id -> NativeServiceReportDialog(repository,id) { reportId=null } }
     val unread=messages.filter { it.readAt==null }
-    val visible=if(unreadOnly) unread else messages
+    var query by remember(currentUserId) { mutableStateOf("") }
+    val filtered=if(unreadOnly) unread else messages
+    val visible=if(query.isBlank()) filtered else filtered.filter {
+        it.title.matchesNaxaQuery(query) || it.body.matchesNaxaQuery(query)
+    }
 
     suspend fun refresh() {
         loading = true
@@ -71,7 +75,7 @@ internal fun NativeNotificationsScreen(
     Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=18.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Retour") }
-            Text("Notifications",style=MaterialTheme.typography.titleLarge)
+            Text("Notifications",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
             if (push != null) IconButton({ settings=true }) {
                 Icon(Icons.Rounded.Settings,"Régler les notifications")
             }
@@ -81,7 +85,8 @@ internal fun NativeNotificationsScreen(
         }
         if (loading && messages.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let {
-            Text(it,Modifier.semantics{liveRegion=LiveRegionMode.Polite},color=MaterialTheme.colorScheme.error)
+            if(!loading && marking==null && !attendanceBusy) RecoveryNotice(it) { scope.launch { refresh() } }
+            else RecoveryNotice(it)
         }
         LazyColumn(contentPadding=PaddingValues(bottom=24.dp)) {
             attendance?.let { state -> item {
@@ -105,7 +110,13 @@ internal fun NativeNotificationsScreen(
                     }
                 }
             } }
-            if (messages.isNotEmpty()) item { ReadingSummary(messages.size-unread.size,messages.size) }
+            if (messages.isNotEmpty()) item {
+                ReadingSummary(messages.size-unread.size,messages.size)
+                if(messages.size>4 || query.isNotEmpty()) {
+                    LocalSearch("Rechercher une notification",query) { query=it }
+                    if(query.isNotBlank()) ResultCount(visible.size,messages.size) { query="";unreadOnly=false }
+                }
+            }
             item {
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     FilterChip(!unreadOnly,{unreadOnly=false},label={Text("Toutes")})
@@ -114,6 +125,9 @@ internal fun NativeNotificationsScreen(
                 }
             }
             if (loading && messages.isEmpty()) item { NaxaLoadingRows() }
+            else if(visible.isEmpty() && error==null && query.isNotBlank() && messages.isNotEmpty()) item {
+                WorkEmpty("Aucun message pour cette recherche.")
+            }
             else if (visible.isEmpty() && error==null) item {
                 AccountBanner(R.drawable.naxa_alerts,if (unreadOnly) "Tout est lu" else "Aucune notification")
                 if(unreadOnly) TextButton({ unreadOnly=false }) { Text("Voir tous les messages") }
@@ -171,35 +185,71 @@ private fun NativeServiceReportDialog(repository:NativeNotificationsRepository,i
     var data by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var result by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var analysing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     var acknowledged by remember { mutableStateOf(false) }
-    LaunchedEffect(id) { try { val report=repository.serviceReport(id);data=report;result=report.optJSONObject("analysis");acknowledged=!report.isNull("acknowledged_at") } catch(e:CancellationException){throw e} catch(_:Exception){error="Rapport inaccessible."} }
-    val labels=mapOf("duree_minutes" to "Durée (minutes)","fond_initial_fcfa" to "Fond initial (FCFA)","total_theorique_fcfa" to "Total théorique (FCFA)","total_compte_fcfa" to "Total compté (FCFA)","ecart_fcfa" to "Écart (FCFA)","references_comptees" to "Références comptées","references_en_ecart" to "Références en écart","references_non_comptees" to "Références non comptées","inventaire_ouverture" to "Inventaire d’ouverture","poste" to "Poste","pauses_count" to "Nombre de pauses","pauses_minutes" to "Durée des pauses (minutes)","security_signals_site" to "Signaux techniques du site","security_pending_site" to "Signaux à vérifier sur le site")
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(id,reload) { error=null; try { val report=repository.serviceReport(id);data=report;result=report.optJSONObject("analysis");acknowledged=!report.isNull("acknowledged_at") } catch(e:CancellationException){throw e} catch(_:Exception){error="Rapport inaccessible."} }
+
     AlertDialog(onDismissRequest=onDismiss,title={Text("Rapport de service")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
+            error?.let { if(data==null) RecoveryNotice(it){reload++} else RecoveryNotice(it) }
             if(data==null&&error==null)CircularProgressIndicator()
             data?.let { report ->
-                Text(report.optString("pharmacie"))
-                Text(report.optString("personnel"))
-                val event=report.optString("occurred_at")
-                Text(runCatching{alertFormat.format(Instant.parse(event))}.getOrDefault(event))
-                Text(if(report.optString("source_kind")=="stock_inventory")"Inventaire de prise de service terminé" else if(report.optString("phase")=="opening")"Prise de service" else "Fin de service")
-                if(report.optString("source_kind")=="caisse")Text("Session de tiroir, pas pointage individuel.")
-                val metrics=report.optJSONObject("metrics")
-                labels.forEach { (k,label) -> if(metrics!=null&&metrics.has(k)&&!metrics.isNull(k))Text("$label : ${if(metrics.optString(k)=="a_realiser")"À réaliser" else if(metrics.optString(k)=="termine")"Terminé" else metrics.optString(k)}") }
+                ServiceReportSummary(report)
                 if(acknowledged)Text("Lecture confirmée.")
-                else TextButton(enabled=!busy,onClick={busy=true;error=null;scope.launch {try { check(repository.acknowledgeServiceReport(id));acknowledged=true } catch(e:CancellationException){throw e} catch(_:Exception){error="Confirmation non enregistrée."} finally{busy=false} }}) {Text("Confirmer la lecture")}
-                Button(enabled=!busy,onClick={busy=true;error=null;scope.launch {try { result=repository.serviceAnalysis(id) }
+                else TextButton(enabled=!busy,onClick={busy=true;error=null;scope.launch {try { check(repository.acknowledgeServiceReport(id));acknowledged=true } catch(e:CancellationException){throw e} catch(_:Exception){error="Confirmation non enregistrée."} finally{busy=false} }}) {Text(if(busy && !analysing) "Confirmation en cours…" else "Confirmer la lecture")}
+                Button(enabled=!busy,onClick={if(!busy) {busy=true;analysing=true;result=null;error=null;scope.launch {try { result=repository.serviceAnalysis(id) }
+                    catch(_:NativeNotificationsRepository.ServiceReportDenied){data=null;result=null;error="Accès au rapport interrompu. Vérifiez votre session."}
                     catch(e:CancellationException){throw e} catch(_:Exception){error="Analyse indisponible. Le rapport reste accessible."}
-                    finally {busy=false} }}) {Text(if(busy)"Analyse…" else "Analyser avec J’IA")}
-                result?.let { analysis ->
-                    Text("Actions à vérifier",fontWeight=FontWeight.Bold)
-                    listOf("actions","points").forEach { key -> val list=analysis.optJSONArray(key);if(list!=null)for(i in 0 until list.length())Text("• "+list.optString(i)) }
-                    if(analysis.optString("status")!="disponible")Text("Conseils locaux · IA non disponible ou données insuffisantes.")
-                }
+                    finally {analysing=false;busy=false} }} }) {Text(if(analysing)"Analyse…" else "Analyser avec J’IA")}
+                result?.let { ServiceAnalysisPanel(it) }
             }
         }
     },confirmButton={TextButton(onClick=onDismiss){Text("Fermer")}})
+}
+
+@Composable
+internal fun ServiceAnalysisPanel(analysis:org.json.JSONObject) {
+    fun lines(key:String):List<String> {
+        val list=analysis.optJSONArray(key) ?: return emptyList()
+        return (0 until list.length()).mapNotNull { (list.opt(it) as? String)?.trim()?.takeIf { line->line.isNotEmpty() } }.distinct()
+    }
+    val remote=analysis.optString("status")=="disponible"
+    val checks=lines("actions")
+    val facts=if(remote) lines("points") else emptyList()
+    Text(if(facts.isEmpty()) "Conseils locaux" else "J’IA · Observations à vérifier",
+        Modifier.semantics { heading(); liveRegion=LiveRegionMode.Polite },style=MaterialTheme.typography.titleMedium)
+    facts.forEach { Text("• $it") }
+    if(checks.isNotEmpty()) {
+        Text("Actions à vérifier",fontWeight=FontWeight.Bold)
+        checks.forEach { Text("• $it") }
+    }
+    if(facts.isEmpty() && checks.isEmpty()) Text("Aucun conseil disponible pour ce rapport.")
+}
+
+@Composable
+internal fun ServiceReportSummary(report:org.json.JSONObject) {
+    val labels=mapOf("duree_minutes" to "Durée (minutes)","fond_initial_fcfa" to "Fond initial (FCFA)","total_theorique_fcfa" to "Total théorique (FCFA)","total_compte_fcfa" to "Total compté (FCFA)","ecart_fcfa" to "Écart (FCFA)","references_comptees" to "Références comptées","references_en_ecart" to "Références en écart","references_non_comptees" to "Références non comptées","inventaire_ouverture" to "Inventaire d’ouverture","poste" to "Poste","pauses_count" to "Nombre de pauses","pauses_minutes" to "Durée des pauses (minutes)","security_signals_site" to "Signaux techniques du site","security_pending_site" to "Signaux à vérifier sur le site")
+    fun field(key:String)=if(report.isNull(key)) "" else report.optString(key).trim()
+    Text(field("pharmacie").ifBlank { "Rapport de service" },style=MaterialTheme.typography.titleMedium)
+    field("personnel").takeIf { it.isNotEmpty() }?.let { Text(it) }
+    val event=field("occurred_at")
+    if(event.isNotEmpty()) Text(runCatching{alertFormat.format(Instant.parse(event))}.getOrDefault(event))
+    Text(when {
+        field("source_kind")=="stock_inventory" -> "Inventaire de prise de service terminé"
+        field("phase")=="opening" -> "Prise de service"
+        field("phase")=="closing" -> "Fin de service"
+        else -> "Indicateurs du service"
+    })
+    if(field("source_kind")=="caisse") Text("Session de tiroir, pas pointage individuel.")
+    val metrics=report.optJSONObject("metrics")
+    val fields=labels.mapNotNull { (key,label) ->
+        if(metrics==null || metrics.isNull(key)) return@mapNotNull null
+        val value=metrics.optString(key).trim()
+        if(value.isEmpty()) return@mapNotNull null
+        label to when(value) { "a_realiser" -> "À réaliser"; "termine" -> "Terminé"; else -> value }
+    }
+    if(fields.isEmpty()) Text("Aucun indicateur disponible.") else DetailFields(fields)
 }

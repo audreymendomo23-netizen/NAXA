@@ -40,12 +40,15 @@ private fun reveal():State<Float> {
 internal fun FinanceTotals(title:String, amount:String, caption:String) {
     val colors=MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(colors.primaryContainer,colors.surfaceContainer)),
-        MaterialTheme.shapes.extraLarge).padding(20.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        Text(title,style=MaterialTheme.typography.labelLarge,color=colors.onPrimaryContainer)
-        AnimatedContent(amount,label="Montant affiché") { value ->
-            Text(value,style=MaterialTheme.typography.headlineMedium,color=NaxaInk)
+        MaterialTheme.shapes.extraLarge).padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.size(width=24.dp,height=6.dp).background(NaxaPalette.sun,MaterialTheme.shapes.large))
+            Text(title,style=MaterialTheme.typography.labelLarge,color=colors.onPrimaryContainer)
         }
-        Text(caption,style=MaterialTheme.typography.bodyMedium,color=NaxaInk)
+        // Only one value may be visible, including while updating the amount.
+        Text(amount,Modifier.animateContentSize(),
+            style=if(amount.length>15) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,color=NaxaInk)
+        if(caption.isNotBlank()) Text(caption,style=MaterialTheme.typography.bodyMedium,color=NaxaInk)
     }
 }
 
@@ -221,5 +224,33 @@ internal fun FinanceProvider(channel:String,label:String) {
         }
         Box(Modifier.size(14.dp).background(badge,MaterialTheme.shapes.extraSmall))
         Text(label,style=MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+internal fun NetworkAlerts(promoters: String, pharmacies: String) {
+    @Composable fun Indicator(title: String, count: String, note: String, modifier: Modifier, icon: ImageVector) {
+        Surface(modifier,shape=MaterialTheme.shapes.large,color=NaxaCard) {
+            Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Icon(icon,null,tint=NaxaGreen)
+                Text(title,style=MaterialTheme.typography.titleSmall)
+                Text(count,style=MaterialTheme.typography.headlineSmall)
+                Text(note,style=MaterialTheme.typography.bodySmall,color=NaxaMuted)
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val paired=maxWidth>=330.dp && LocalDensity.current.fontScale<=1.2f
+        if(paired) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Indicator("Échéances promoteurs",promoters,"Impayés ou échéances dépassées",Modifier.weight(1f).fillMaxHeight(),Icons.Rounded.Schedule)
+                Indicator("Pharmacies indisponibles",pharmacies,"Inactives ou masquées",Modifier.weight(1f).fillMaxHeight(),Icons.Rounded.LocalPharmacy)
+            }
+        } else {
+            Column {
+                FinanceRow("Échéances promoteurs",promoters,"Impayés ou échéances dépassées")
+                FinanceRow("Pharmacies indisponibles",pharmacies,"Inactives ou masquées")
+            }
+        }
     }
 }

@@ -1,0 +1,168 @@
+{
+  "desigEntite": "sample_value",
+  "numerodIdent": "sample_value",
+  "exerciceClos": "sample_value",
+  "dureeMois": 1234,
+  "livraisonDesBiens": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "livraisonASoiMeme": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "prestationDeService": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "prestationASoiMeme": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "travauxImmobiliers": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "cessionsElementsActifNonExoneres": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "locationTerrainsNonAmenages": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "locationsLocauxNus": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "exportationsDesProduitsTaxables": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "autresOperationsTaxables": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "operationsExoneres": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "totalDesOperations": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "droitsDaccises": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "totalDeLaBaseTaxable": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "montantDeLaTaxe": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "centimesAdditionels": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "totalTvaBrute": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "caOuvrantDroitADeduction": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "caTotal": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "prorotaDeReguliarisation": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "surBiensEtServices": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "surBienEtServiceImmobilisation": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "surBiensEtServices2": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "surBiensEtServiceImmobilisation2": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "complementDeTva": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "reportCreditTva": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  },
+  "totalDesDeductions": {
+    "tauxGeneral": 1234,
+    "tauxZero": 1234,
+    "basesNonTaxables": 1234,
+    "cummul": 1234
+  }
+}

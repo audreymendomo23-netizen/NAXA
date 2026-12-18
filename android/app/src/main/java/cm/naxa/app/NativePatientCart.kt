@@ -402,9 +402,7 @@ internal fun NativePatientCartScreen(
                                     },
                                     enabled = !sending && !pending && line.quantity < line.maxQuantity, modifier = Modifier.heightIn(min = 48.dp)
                                 ) { Text("+", modifier = Modifier.cartActionLabel("Augmenter la quantité de ${line.productName}")) }
-                                IconButton(onClick={ removing=line },enabled=!pending && !sending) {
-                                    Icon(Icons.Rounded.DeleteOutline,"Retirer "+line.productName,tint=MaterialTheme.colorScheme.error)
-                                }
+                                CartRemovalButton("Retirer "+line.productName,enabled=!pending && !sending) { removing=line }
                             }
                         }
                         }

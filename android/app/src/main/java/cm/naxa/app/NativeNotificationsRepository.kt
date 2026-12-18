@@ -146,14 +146,20 @@ class NativeNotificationsRepository(private val tokenStore: SecureTokenStore) {
         require(isNaxaUuid(id))
         return JSONObject(serviceRpc("naxa_service_report_read",JSONObject().put("p_report",id)))
     }
+    internal class ServiceReportDenied : IOException("Rapport inaccessible.")
+
     suspend fun serviceAnalysis(id:String):JSONObject=withContext(Dispatchers.IO) {
         require(isNaxaUuid(id))
+        val ownerToken=accessToken()
         val request=Request.Builder().url(BuildConfig.NAXA_BASE_URL.trimEnd('/')+"/api/rapports/service/analyse")
-            .header("Authorization","Bearer ${accessToken()}").header("Cache-Control","no-store")
+            .header("Authorization","Bearer $ownerToken").header("Cache-Control","no-store")
             .post(JSONObject().put("id",id).toString().toRequestBody(JSON_MEDIA_TYPE)).build()
         http.newCall(request).execute().use { response ->
+            if(response.code==401 || response.code==403)throw ServiceReportDenied()
             if(!response.isSuccessful)throw IOException("Analyse indisponible.")
-            JSONObject(response.body?.string().orEmpty())
+            val analysis=JSONObject(response.body?.string().orEmpty())
+            if(tokenStore.read()?.first!=ownerToken)throw ServiceReportDenied()
+            analysis
         }
     }
 

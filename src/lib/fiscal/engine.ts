@@ -34,3 +34,32 @@ export function fiscalOcrCandidates(text:string){
  } ).map(x=>JSON.stringify(x)))).slice(0,30).map(x=>JSON.parse(x));
  return {status:"human_review_required",authenticityVerified:false,candidates};
 }
+
+
+export const fiscalDocumentKinds=["niu","registre_commerce","attestation_non_redevance","existence_legale","plan_localisation"] as const;
+type FiscalDocumentKind=typeof fiscalDocumentKinds[number];
+type FiscalDocumentMetadata={id:string;type_document:string;statut_validation:unknown;recu_le:unknown;valide_le:unknown;version:unknown};
+// Administrative evidence only. Never infer a legally valid NIU or an ACF from a
+// document label, OCR result, or administrative review.
+export function summarizeFiscalEvidence(rows:FiscalDocumentMetadata[],complete:boolean){
+ if(!Array.isArray(rows)||rows.length>101||typeof complete!=="boolean")throw Error("FISCAL_INVALID_EVIDENCE");
+ const evidence=fiscalDocumentKinds.map(kind=>{
+  const matches=rows.filter(r=>r.type_document===kind);
+  const valid=matches.filter(r=>uuid.test(r.id)&&typeof r.version==="number"&&Number.isSafeInteger(r.version)&&r.version>0);
+  const base={kind,sourceCount:matches.length,officialAuthenticityVerified:false,expiryVerified:false};
+  if(!complete)return {...base,state:"incomplete_source",documentId:null,version:null};
+  if(matches.length===0)return {...base,state:"missing",documentId:null,version:null};
+  if(valid.length!==matches.length)return {...base,state:"review_required",documentId:null,version:null};
+  // Different IDs may denote independently deposited originals, not versions of
+  // a single document. Never choose by version across unrelated IDs.
+  if(new Set(valid.map(r=>r.id.toLowerCase())).size!==1)return {...base,state:"ambiguous",documentId:null,version:null};
+  const highest=Math.max(...valid.map(r=>r.version as number));
+  const latest=valid.filter(r=>r.version===highest);
+  if(latest.length!==1)return {...base,state:"ambiguous",documentId:null,version:null};
+  const row=latest[0];
+  const status=row.statut_validation;
+  const state=status==="valide"&&typeof row.valide_le==="string"&&Number.isFinite(Date.parse(row.valide_le))?"administrative_validated":status==="rejete"?"rejected":status==="en_attente"?"pending":"review_required";
+  return {...base,state,documentId:row.id,version:highest};
+ });
+ return {evidence,sourceComplete:complete,officialFiscalCompliance:false,identityValidated:false};
+}

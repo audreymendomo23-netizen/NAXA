@@ -49,6 +49,10 @@ internal fun NativeCourierWorkspaceScreen(
     var busyMission by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var includeHistory by rememberSaveable { mutableStateOf(false) }
+    var missionFilter by remember(includeHistory) { mutableStateOf<String?>(null) }
+    val labels=missions.map { courierStatus(it.status) }
+    val activeFilter=missionFilter?.takeIf { it in labels }
+    val shown=missions.filter { activeFilter==null || courierStatus(it.status)==activeFilter }
     var handoverId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -140,9 +144,12 @@ internal fun NativeCourierWorkspaceScreen(
                 if (includeHistory) item { CourierPerformance(repository) }
                 if (loading) item { NaxaLoadingRows(Modifier.fillMaxWidth()) }
                 if (!loading && missions.isEmpty() && error == null) {
-                    item { Text(if (includeHistory) "Aucune course dans l’historique." else "Aucune course disponible.") }
+                    item { WorkEmpty(if (includeHistory) "Aucune course dans l’historique." else "Aucune course disponible.") }
                 }
-                items(missions, key = { it.id }) { mission ->
+                if(labels.distinct().size>1) item {
+                    TaskFilters(labels,activeFilter) { if(!loading && busyMission==null) missionFilter=it }
+                }
+                items(shown, key = { it.id }) { mission ->
                     CourierMissionCard(
                         mission = mission,
                         enabled = busyMission == null && !loading,
@@ -277,6 +284,8 @@ private fun CourierCashForm(due: Long, enabled: Boolean, onDeclare: (Long) -> Un
         modifier = Modifier.fillMaxWidth()
     )
     if(amount!=null) Text("Monnaie à rendre · ${money(amount-due)}",style=MaterialTheme.typography.titleMedium)
+    else if(received.isNotBlank()) Text("Montant insuffisant pour cette remise.",color=MaterialTheme.colorScheme.error)
+    else Text("Indiquez le montant reçu.",style=MaterialTheme.typography.bodySmall,color=NaxaMuted)
     CourierAction("Déclarer les espèces reçues", enabled && amount != null) {
         amount?.let(onDeclare)
     }

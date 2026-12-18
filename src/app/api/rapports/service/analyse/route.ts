@@ -16,13 +16,15 @@ export async function POST(request:NextRequest){
  if(error||!data)return NextResponse.json({error:"Rapport inaccessible."},{status:403});
  const headers={"Cache-Control":"no-store"};
  if(data.analysis)return NextResponse.json(data.analysis,{headers});
+ // The worker can outlive the reader's assignment. Never return the admin
+ // worker's private result directly, including during queue failures.
+ try{await processServiceAnalysis(id);}catch{/* the reader may still have local advice */}
  try{
-  const result=await processServiceAnalysis(id);
-  if(result)return NextResponse.json(result,{headers});
-  const {data:latest}=await sb.rpc("naxa_service_report_read",{p_report:id});
-  if(!latest)return NextResponse.json({error:"Rapport inaccessible."},{status:403,headers});
+  const {data:latest,error:readError}=await sb.rpc("naxa_service_report_read",{p_report:id});
+  if(readError||!latest)return NextResponse.json({error:"Rapport inaccessible."},{status:403,headers});
   if(latest.analysis)return NextResponse.json(latest.analysis,{headers});
- }catch{/* le rapport reste accessible même si la file est indisponible */}
- const result={status:"local",actions:deterministicServiceAdvice(serviceAnalysisInput(data)),points:[]};
- return NextResponse.json(result,{headers:{"Cache-Control":"no-store"}});
+  return NextResponse.json({status:"local",actions:deterministicServiceAdvice(serviceAnalysisInput(latest)),points:[]},{headers});
+ }catch{
+  return NextResponse.json({error:"Relecture indisponible."},{status:503,headers});
+ }
 }

@@ -25,15 +25,7 @@ internal typealias FollowAction = (suspend () -> String) -> Unit
 
 @Composable
 internal fun FollowChoice(options: Map<String,String>, selected: String, choose: (String)->Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton({ expanded=true }) { Text((options[selected] ?: "Choisir")+" ▾") }
-        DropdownMenu(expanded,{ expanded=false }) {
-            options.forEach { (id,label) ->
-                DropdownMenuItem({ Text(label) },{ choose(id); expanded=false })
-            }
-        }
-    }
+    OptionPicker(options,selected,choose)
 }
 
 private val professions=mapOf("medecin" to "Médecin","pharmacien" to "Pharmacien","infirmier" to "Infirmier",
@@ -78,6 +70,12 @@ internal fun FollowApplication(ops: NativeOperations, existing: JSONObject?, sub
             OutlinedTextField(value(k),{ fields[k]=it.take(if(k=="registration_number")120 else 160) },
                 Modifier.fillMaxWidth(),label={ Text(label) })
         }
+        if(!ready) Text(when {
+            role !in professions -> "Choisissez votre profession."
+            value("display_name").trim().length<2 -> "Nom professionnel attendu (2 caractères minimum)."
+            value("registration_number").trim().length<3 -> "Numéro d’inscription attendu (3 caractères minimum)."
+            else -> "Précisez l’autorité émettrice (2 caractères minimum)."
+        },style=MaterialTheme.typography.bodySmall,color=NaxaMuted)
         Button({ second=true },enabled=ready,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text("Continuer") }
         return
     }

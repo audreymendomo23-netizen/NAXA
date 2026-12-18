@@ -33,14 +33,14 @@ internal fun PharmacyPicker(ops: NativeOperations, select: (JSONObject) -> Unit)
     }
     var query by remember(ops) { mutableStateOf("") }
     val filtered=rows.orEmpty().filter { office ->
-        listOf("nom","ville","quartier").any { office.valueOfField(it).contains(query.trim(),true) }
+        listOf("nom","ville","quartier").any { office.valueOfField(it).matchesNaxaQuery(query) }
     }
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             WorkHeadline("Mes pharmacies","Choisir une officine")
             if (!rows.isNullOrEmpty()) {
-                OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
-                    label={Text("Nom, ville ou quartier")},leadingIcon={Icon(Icons.Rounded.Search,null)})
+                LocalSearch("Nom, ville ou quartier",query) { query=it }
+                if(query.isNotBlank()) ResultCount(filtered.size,rows.orEmpty().size) {query=""}
                 if(filtered.isEmpty()) WorkEmpty("Aucun résultat")
             }
             if (failed) TextButton({ reload++ }) { Text("Réessayer") }

@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
@@ -32,7 +34,9 @@ import kotlin.math.sin
 internal fun AccountBanner(image:Int, title:String) {
     val base=MaterialTheme.colorScheme.surface
     Box(Modifier.fillMaxWidth().heightIn(min=166.dp).clip(RoundedCornerShape(28.dp))) {
-        Image(painterResource(image),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+        val photo=editorialPhoto(image)
+        val ready=if(photo is BitmapPainter) Modifier.testTag("account_banner_ready") else Modifier
+        Image(photo,null,Modifier.matchParentSize().then(ready),contentScale=ContentScale.Crop)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to base.copy(alpha=0f),
             .48f to base.copy(alpha=.13f),.82f to base.copy(alpha=.96f),1f to base)))
         Text(title,Modifier.align(Alignment.BottomStart).padding(horizontal=12.dp,vertical=8.dp).semantics { heading() },
@@ -70,12 +74,13 @@ internal fun AccountStages(position:Int, total:Int) {
 internal fun AccountOtp(code:String,busy:Boolean,failed:Boolean,change:(String)->Unit) {
     val haptic=LocalHapticFeedback.current
     val motion=android.animation.ValueAnimator.areAnimatorsEnabled()
-    val collapse by animateFloatAsState(if (busy && motion) 1f else 0f,tween(320),label="Vérification")
-    val spin=if (busy && motion) {
-        val transition=rememberInfiniteTransition(label="Code")
-        val angle by transition.animateFloat(0f,6.2831855f,infiniteRepeatable(tween(1700,easing=LinearEasing)),label="Rotation")
-        angle
-    } else 0f
+    val verifying = busy && code.length == 6 && motion
+    val collapse by animateFloatAsState(if (verifying) 1f else 0f,tween(280),label="Vérification")
+    val turn = remember { Animatable(0f) }
+    LaunchedEffect(verifying) {
+        if (verifying) turn.animateTo(1f,tween(860,easing=FastOutSlowInEasing))
+        else turn.snapTo(0f)
+    }
     BasicTextField(value=code,onValueChange={ input ->
         val clean=input.filter { it in '0'..'9' }.take(6)
         if(clean.length!=code.length) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -83,6 +88,7 @@ internal fun AccountOtp(code:String,busy:Boolean,failed:Boolean,change:(String)-
     },enabled=!busy,modifier=Modifier.fillMaxWidth().semantics {
         contentDescription="Code de vérification"
         stateDescription=if(busy)"Vérification en cours" else "${code.length} chiffres sur 6"
+        if(failed) error("Échec de la vérification du code")
         password()
     },singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),
         visualTransformation=PasswordVisualTransformation(),decorationBox={ inner ->
@@ -96,11 +102,18 @@ internal fun AccountOtp(code:String,busy:Boolean,failed:Boolean,change:(String)-
                         index==code.length || entered -> NaxaGreen
                         else -> MaterialTheme.colorScheme.outlineVariant
                     },tween(140), label="Saisie")
-                    val theta=spin+index*1.0471976f
                     val scale by animateFloatAsState(if(entered)1f else .95f,spring(.8f),label="Chiffre")
-                    Box(Modifier.offset(x=slot*(index-2.5f)*(1f-collapse)+31.dp*cos(theta)*collapse,
-                        y=31.dp*sin(theta)*collapse).width((slot-5.dp).coerceIn(10.dp,56.dp)).height(58.dp)
-                        .graphicsLayer { scaleX=scale*(1f-collapse*.68f); scaleY=scaleX }
+                    Box(Modifier.width((slot-5.dp).coerceIn(10.dp,56.dp)).height(58.dp)
+                        .graphicsLayer {
+                            val phase=turn.value
+                            val theta=phase*2.5f*kotlin.math.PI.toFloat()+index*1.0471976f
+                            val radius=(31f-12f*phase).dp.toPx()
+                            val progress=collapse
+                            translationX=slot.toPx()*(index-2.5f)*(1f-progress)+radius*cos(theta)*progress
+                            translationY=radius*sin(theta)*progress
+                            scaleX=scale*(1f-progress*.68f)
+                            scaleY=scaleX
+                        }
                         .background(if(entered) MaterialTheme.colorScheme.primaryContainer else NaxaCard,RoundedCornerShape(16.dp))
                         .border(if(index==code.length)2.dp else 1.dp,edge,RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){
                         if(entered) Spacer(Modifier.size(11.dp).background(NaxaInk,CircleShape))

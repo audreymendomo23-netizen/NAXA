@@ -2,7 +2,8 @@ package cm.naxa.app
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -154,11 +155,22 @@ internal fun NaxaTheme(content: @Composable () -> Unit) {
             LaunchedEffect(dark) {
                 if (rendered != dark) {
                     rendered=dark
-                    lift.snapTo(.88f)
-                    lift.animateTo(1f,tween(210))
+                    if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                        lift.snapTo(0f)
+                        lift.animateTo(1f,tween(360))
+                    } else lift.snapTo(1f)
                 }
             }
-            Box(Modifier.graphicsLayer { alpha=lift.value },propagateMinConstraints=true) { content() }
+            // Single composition keeps forms, focus and navigation alive across a theme switch.
+            val veil = if (dark) Light.background else Dark.background
+            Box(Modifier.drawWithContent {
+                drawContent()
+                if (lift.value < 1f && size.width > 0f) {
+                    val edge = size.width * (1.32f * lift.value - .32f)
+                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, veil.copy(alpha=.72f)),
+                        startX=edge, endX=edge+size.width*.32f))
+                }
+            },propagateMinConstraints=true) { content() }
         }
     )
     }

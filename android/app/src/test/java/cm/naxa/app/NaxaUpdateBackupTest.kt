@@ -45,6 +45,17 @@ class NaxaUpdateBackupTest {
         tampered.put("ciphertext",java.util.Base64.getEncoder().encodeToString(bytes))
         assertTrue(runCatching{NaxaPersonalArchive.open(tampered.toString().toByteArray(),phrase)}.isFailure)
     }
+    @Test fun foreignApplicationAndForeignEnvelopeAreRejected(){
+        val owner="f21d9ad2-9c94-48ed-96bf-27cdb7891788"
+        val phrase="synthetic phrase 123"
+        val snapshot=NaxaPersonalArchive.snapshot(JSONObject().put("id",owner),owner)
+        val foreign=JSONObject(snapshot.toString()).put("application","LOYABLE")
+        assertTrue(runCatching{NaxaPersonalArchive.verifyOwner(foreign,owner)}.isFailure)
+        assertTrue(runCatching{NaxaPersonalArchive.seal(foreign,phrase)}.isFailure)
+        val archive=JSONObject(NaxaPersonalArchive.seal(snapshot,phrase).toString(Charsets.UTF_8))
+        archive.put("format","LOYABLE-PERSONAL-1")
+        assertTrue(runCatching{NaxaPersonalArchive.open(archive.toString().toByteArray(),phrase)}.isFailure)
+    }
     @Test fun personalAddressIsOptInAndStripsCoordinatesAndThirdPartyFields(){
         val profile=JSONObject().put("id",owner).put("first_name","Fixture")
         val address=JSONObject().put("adresse_defaut","Rue test").put("ville_defaut","Douala")
@@ -71,6 +82,48 @@ class NaxaUpdateBackupTest {
         assertTrue(runCatching{driveScheduleDays(2)}.isFailure)
         assertTrue(institutionLocalKey(owner,"pharmacy",owner).contains(owner))
         assertTrue(runCatching{institutionLocalKey(owner,"client",owner)}.isFailure)
+    }
+    @Test fun examTenMiBBoundaryFitsEncryptedEnvelopeAndPrescriptionsStayBounded(){
+        assertEquals(10*1024*1024,NaxaBackupExamFile.MAX)
+        val pdf=ByteArray(NaxaBackupExamFile.MAX){32}
+        "%PDF-1.4\n".toByteArray().copyInto(pdf)
+        "%%EOF".toByteArray().copyInto(pdf,pdf.size-5)
+        assertTrue(runCatching{NaxaBackupPrescription.pack(owner,"application/pdf",pdf)}.isFailure)
+        val doc=NaxaBackupExamFile.pack(owner,owner,"application/pdf",pdf)
+        val archive=NaxaPersonalArchive.snapshot(JSONObject().put("id",owner),owner,examFile=doc)
+        val phrase="synthetic passphrase 123"
+        val sealed=NaxaPersonalArchive.seal(archive,phrase)
+        assertTrue(sealed.size>15_000_000)
+        assertTrue(sealed.size<=NaxaPersonalArchive.MAX_ENVELOPE_BYTES)
+        assertTrue(((sealed.size+2)/3)*4<=NaxaPersonalArchive.MAX_QUEUE_BASE64_CHARS)
+        val restored=NaxaPersonalArchive.verifyOwner(NaxaPersonalArchive.open(sealed,phrase),owner)
+        assertArrayEquals(pdf,NaxaBackupExamFile.bytes(restored.getJSONObject("personal_exam_file")))
+        val tooLarge=pdf.copyOf(pdf.size+1)
+        "%%EOF".toByteArray().copyInto(tooLarge,tooLarge.size-5)
+        assertTrue(runCatching{NaxaBackupExamFile.pack(owner,owner,"application/pdf",tooLarge)}.isFailure)
+    }
+    @Test fun publishedExamAttachmentRequiresExactOwnerScopeAndOriginalBytes(){
+        val other="00000000-0000-4000-8000-000000000009"
+        val pdf="%PDF-1.4\nfixture\n%%EOF".toByteArray()
+        val file=JSONObject().put("id",owner).put("result_id",other).put("center_id",owner)
+            .put("storage_path","$owner/$other/${owner}_fixture.pdf").put("content_type","application/pdf").put("size_bytes",pdf.size)
+        val result=JSONObject().put("id",other).put("center_id",owner).put("client_id",owner).put("status","published")
+        assertEquals(3,NaxaBackupExamFile.authorize(file,result,owner,owner).size)
+        for(status in listOf("draft","validated","withdrawn"))
+            assertTrue(runCatching{NaxaBackupExamFile.authorize(file,JSONObject(result.toString()).put("status",status),owner,owner)}.isFailure)
+        assertTrue(runCatching{NaxaBackupExamFile.authorize(file,result,owner,other)}.isFailure)
+        assertTrue(runCatching{NaxaBackupExamFile.authorize(JSONObject(file.toString()).put("storage_path","$other/$other/${owner}_fixture.pdf"),result,owner,owner)}.isFailure)
+        val doc=NaxaBackupExamFile.pack(owner,other,"application/pdf",pdf)
+        val profile=JSONObject().put("id",owner)
+        val archive=NaxaPersonalArchive.snapshot(profile,owner,examFile=doc)
+        assertEquals(6,archive.getInt("format"))
+        val phrase="synthetic passphrase 123"
+        val restored=NaxaPersonalArchive.verifyOwner(NaxaPersonalArchive.open(NaxaPersonalArchive.seal(archive,phrase),phrase),owner)
+        assertArrayEquals(pdf,NaxaBackupExamFile.bytes(restored.getJSONObject("personal_exam_file")))
+        assertTrue(runCatching{NaxaPersonalArchive.verifyOwner(restored,other)}.isFailure)
+        assertTrue(runCatching{NaxaPersonalArchive.snapshot(profile,owner,receipt=NaxaBackupReceipt.pack(owner,pdf),examFile=doc)}.isFailure)
+        doc.put("sha256","0".repeat(64))
+        assertTrue(runCatching{NaxaPersonalArchive.seal(archive,phrase)}.isFailure)
     }
     @Test fun prescriptionV5PreservesOriginalAndRefusesCrossOwnerPath(){
         val pdf="%PDF-1.4\nfixture\n%%EOF".toByteArray()

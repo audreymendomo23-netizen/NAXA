@@ -1,0 +1,119 @@
+{
+  "desigEntite": "sample_value",
+  "numerodIdent": "sample_value",
+  "exerciceClos": "sample_value",
+  "dureeMois": 1234,
+  "reportBenFiscal": {
+    "montant": 1234
+  },
+  "r1": {
+    "anneenmin3": 1234,
+    "anneenmin2": 1234,
+    "anneenmin1": 1234
+  },
+  "r2": {
+    "anneenmin3": 1234,
+    "anneenmin2": 1234,
+    "anneenmin1": 1234
+  },
+  "r3": {
+    "anneenmin3": 1234,
+    "anneenmin2": 1234,
+    "anneenmin1": 1234,
+    "sum": 1234
+  },
+  "r4": {
+    "anneenmin3": 1234,
+    "anneenmin2": 1234,
+    "anneenmin1": 1234
+  },
+  "r20": {
+    "blnk6": 1234
+  },
+  "r21": {
+    "blnk6": 1234
+  },
+  "r22": {
+    "blnk6": 1234,
+    "blnk8": 1234
+  },
+  "r23": {
+    "blnk6": 1234
+  },
+  "r30": {
+    "anneenmin4": 1234,
+    "anneemin32": 1234,
+    "anneenmin22": 1234,
+    "anneenmin12": 1234
+  },
+  "r31": {
+    "anneenmin4": 1234,
+    "anneemin32": 1234,
+    "anneenmin22": 1234,
+    "anneenmin12": 1234,
+    "blnk12": 1234
+  },
+  "r32": {
+    "anneenmin4": 1234,
+    "anneemin32": 1234,
+    "anneenmin22": 1234,
+    "anneenmin12": 1234
+  },
+  "r33": {
+    "anneenmin4": 1234,
+    "anneemin32": 1234,
+    "anneenmin22": 1234,
+    "anneenmin12": 1234,
+    "blnk12": 1234
+  },
+  "r40": {
+    "base4": 1234,
+    "montant4": 1234
+  },
+  "r41": {
+    "base4": 1234,
+    "montant4": 1234
+  },
+  "r42": {
+    "base4": 1234,
+    "montant4": 1234
+  },
+  "r43": {
+    "base4": 1234,
+    "montant4": 1234
+  },
+  "r44": {
+    "montant4": 1234
+  },
+  "r45": {
+    "montant4": 1234
+  },
+  "r46": {
+    "montant4": 1234
+  },
+  "r47": {
+    "montant4": 1234
+  },
+  "r48": {
+    "montant4": 1234
+  },
+  "r49": {
+    "montant4": 1234
+  },
+  "r50": {
+    "montantlast": 1234
+  },
+  "r51": {
+    "montantlast": 1234
+  },
+  "r52": {
+    "montantlast": 1234
+  },
+  "r53": {
+    "montantlast": 1234
+  },
+  "r54": {
+    "montantlast": 1234
+  },
+  "piece": "sample_value"
+}

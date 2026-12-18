@@ -1,0 +1,92 @@
+name: NAXA JIA partner role and suspension qualification
+on:
+  push:
+    branches: [work/naxa-fiscal-drive-closure-20261215, work/naxa-android-rights-20261218]
+    paths: [.github/workflows/naxa-jia-partner-entitlements.yml, supabase/qualification/naxa_jia_partner_dependencies.sql, supabase/qualification/naxa_jia_report_partner_entitlements_candidate.sql]
+permissions:
+  contents: read
+jobs:
+  isolated-database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17.5
+        env:
+          POSTGRES_PASSWORD: isolated_lab
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify scoped partner rights using synthetic records only
+        env:
+          PGPASSWORD: isolated_lab
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -Xq <<'SQL'
+          \set ON_ERROR_STOP on
+          create role anon nologin;
+          create role authenticated nologin;
+          create role service_role nologin;
+          create schema private;
+          create table public.profiles(id uuid primary key,actif boolean not null);
+          create table public.partners(id uuid primary key,partner_type text,status text);
+          create table public.partner_members(partner_id uuid,user_id uuid,member_role text);
+          create table public.partner_universes(partner_id uuid,universe_slug text,enabled boolean);
+          create table public.naxa_roles(code text primary key,libelle text,description text,categorie text,portee text,assignable boolean,actif boolean);
+          insert into public.naxa_roles(code) values ('responsable');
+          create table public.naxa_profile_active_roles(profile_id uuid primary key,pharmacie_id uuid,role_code text references public.naxa_roles(code),constraint naxa_profile_active_roles_scope_ck check(role_code in ('client','admin','promoteur') or pharmacie_id is not null));
+          \i supabase/qualification/naxa_jia_partner_dependencies.sql
+          create table public.admin_partner_dossiers(partner_id uuid,promoteur_id uuid,universe_slug text,dossier_status text);
+          create table public.partner_subscriptions(partner_id uuid,universe_slug text,status text,first_confirmed_payment_at timestamptz,period_start date,due_date date,legacy_access_until date);
+          \i supabase/qualification/naxa_jia_report_partner_entitlements_candidate.sql
+          insert into public.profiles values ('10000000-0000-4000-8000-000000000001',true),('10000000-0000-4000-8000-000000000002',true),('10000000-0000-4000-8000-000000000003',true);
+          insert into public.partners values ('20000000-0000-4000-8000-000000000001','parapharmacie','active'),('20000000-0000-4000-8000-000000000002','professionnel_domicile','active');
+          insert into public.admin_partner_dossiers values ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','parapharmacie','validated'),('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000003','prestations','validated');
+          insert into public.partner_universes values ('20000000-0000-4000-8000-000000000001','parapharmacie',true),('20000000-0000-4000-8000-000000000001','prestations',true),('20000000-0000-4000-8000-000000000002','prestations',true);
+          insert into public.partner_subscriptions values ('20000000-0000-4000-8000-000000000001','prestations','active',now(),current_date-5,current_date+5,null),('20000000-0000-4000-8000-000000000002','prestations','pending_payment',null,null,null,current_date+5);
+          insert into public.naxa_profile_active_roles(profile_id,partner_id,pharmacie_id,role_code) values ('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001',null,'responsable'),('10000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000002',null,'prestations');
+          insert into public.naxa_professional_account_domains(profile_id,domain_code) values ('10000000-0000-4000-8000-000000000002','PARAPHARMACIE');
+          insert into public.naxa_partner_architectures(partner_id,active,architecture_code) values ('20000000-0000-4000-8000-000000000001',true,'HYBRIDE');
+          insert into public.partner_members values ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000003','operator');
+          insert into public.naxa_partner_professional_assignments(profile_id,partner_id,role_code,fonction,statut,motif,commence_at,accorde_par) values ('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','responsable','responsable','active','Test isolé',now()-interval '1 day','10000000-0000-4000-8000-000000000001');
+          do $case$ begin
+           if private.naxa_reports_partner_has_current_entitlement('20000000-0000-4000-8000-000000000002','prestations') then raise exception 'MISSING_SUSPENSION_LEDGER_MUST_FAIL_CLOSED';end if;
+           if has_function_privilege('authenticated','private.naxa_reports_partner_business_function(uuid)','execute') or has_function_privilege('service_role','private.naxa_reports_partner_has_current_entitlement(uuid,text)','execute') or has_function_privilege('anon','private.naxa_reports_owner_clear_for_access(uuid)','execute') then raise exception 'HELPER_ACL'; end if;
+          end $case$;
+          create table public.promoteur_suspensions_disciplinaires(promoteur_id uuid,statut text);
+          do $empty$ begin
+           if private.naxa_reports_partner_has_current_entitlement('20000000-0000-4000-8000-000000000002','prestations') then raise exception 'EMPTY_LEDGER_FAIL_OPEN'; end if;
+          end $empty$;
+          insert into public.promoteur_suspensions_disciplinaires values ('10000000-0000-4000-8000-000000000003','closed');
+          do $case$ begin
+           if private.naxa_reports_partner_has_current_entitlement('20000000-0000-4000-8000-000000000001','parapharmacie') then raise exception 'WRONG_UNIVERSE_SUBSCRIPTION';end if;
+           if private.naxa_reports_partner_business_function('10000000-0000-4000-8000-000000000003') is distinct from 'prestations' then raise exception 'VALID_LEGACY_ACCESS_LOST';end if;
+          end $case$;
+          insert into public.partner_subscriptions values ('20000000-0000-4000-8000-000000000001','parapharmacie','active',now(),current_date-5,current_date+5,null);
+          do $case$ begin
+           if private.naxa_reports_partner_business_function('10000000-0000-4000-8000-000000000002') is distinct from 'responsable' then raise exception 'ACTIVE_ASSIGNMENT_NOT_ALLOWED'; end if;
+          end $case$;
+          insert into public.promoteur_suspensions_disciplinaires values ('10000000-0000-4000-8000-000000000001','active');
+          do $case$ begin
+           if private.naxa_reports_partner_business_function('10000000-0000-4000-8000-000000000002') is not null then raise exception 'SUSPENDED_OWNER_ALLOWED';end if;
+          end $case$;
+          update public.promoteur_suspensions_disciplinaires set statut='closed';
+          update public.partner_subscriptions set due_date=current_date-2 where universe_slug='parapharmacie';
+          do $case$ begin
+           if private.naxa_reports_partner_business_function('10000000-0000-4000-8000-000000000002') is not null then raise exception 'EXPIRED_PAYMENT_ALLOWED';end if;
+          end $case$;
+          update public.partner_subscriptions set due_date=current_date+10 where universe_slug='parapharmacie';
+          update public.naxa_partner_professional_assignments set statut='revoked',revoque_par='10000000-0000-4000-8000-000000000001',revoque_at=now();
+          do $case$ begin
+           if private.naxa_reports_partner_business_function('10000000-0000-4000-8000-000000000002') is not null then raise exception 'REVOKED_ASSIGNMENT_ALLOWED';end if;
+          end $case$;
+          update public.partner_subscriptions set legacy_access_until=current_date-2 where partner_id='20000000-0000-4000-8000-000000000002';
+          do $case$ begin
+           if private.naxa_reports_partner_business_function('10000000-0000-4000-8000-000000000003') is not null then raise exception 'EXPIRED_LEGACY_ACCESS_ALLOWED';end if;
+          end $case$;
+          select 'NAXA_JIA_PARTNER_ENTITLEMENT_UNIVERSE_SUSPENSION_AND_ROLE_PASS';
+          SQL

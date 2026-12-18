@@ -45,10 +45,12 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
     var archived by remember(selected){mutableStateOf<List<JSONObject>>(emptyList())}
     var nextOffset by remember(selected){mutableStateOf<Int?>(null)}
     var chosenArchive by remember(selected){mutableStateOf<JSONObject?>(null)}
+    var restorePlan by remember(selected,chosenArchive?.optString("operation"),phrase){mutableStateOf<JSONObject?>(null)}
+    var restoreConsent by remember(restorePlan){mutableStateOf(false)}
     suspend fun ensureSession(){
         val p=requireNotNull(ops.auth.restoreSession())
         require(p.userId==ops.profile.userId&&p.activeWorkspace==ops.profile.activeWorkspace&&p.effectiveRole==ops.profile.effectiveRole)
-        require(p.activePartnerId==ops.profile.activePartnerId&&p.activeCenterId==ops.profile.activeCenterId)
+        require(p.activePharmacyId==ops.profile.activePharmacyId&&p.activePartnerId==ops.profile.activePartnerId&&p.activeCenterId==ops.profile.activeCenterId)
     }
     fun run(block:suspend ()->Unit){
         if(busy)return
@@ -57,16 +59,17 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
             catch(_:Exception){notice="Opération non confirmée. Vérifiez l’autorisation institutionnelle ou réessayez."}
             finally{busy=false}}
     }
-    suspend fun request(action:String,organization:String,op:String?=null,fileId:String?=null,offset:Int?=null):JSONObject{
+    suspend fun request(action:String,organization:String,op:String?=null,fileId:String?=null,offset:Int?=null,planHash:String?=null):JSONObject{
         ensureSession()
         val data=JSONObject().put("action",action).put("kind",kind).put("organization",organization)
         if(op!=null)data.put("operation",op)
         if(offset!=null)data.put("offset",offset)
+        if(planHash!=null){data.put("planSha256",planHash);data.put("consent",true)}
         data.put("backend","private")
         if(fileId!=null)data.put("fileId",fileId)
         if(action!="prepare"&&action!="list")data.put("phrase",phrase)
         val token=ops.auth.currentAccessToken()
-        return withContext(Dispatchers.IO){
+        val response=withContext(Dispatchers.IO){
             val req=Request.Builder().url(BuildConfig.NAXA_BASE_URL.trimEnd('/')+"/api/v1/backup/institutional")
                 .header("Authorization","Bearer "+token).header("Cache-Control","no-store")
                 .post(data.toString().toRequestBody("application/json".toMediaType())).build()
@@ -75,6 +78,9 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
                 JSONObject(requireNotNull(r.body).string())
             }
         }
+        ensureSession()
+        require(selected==organization)
+        return response
     }
     LaunchedEffect(kind,ops.profile.userId){
         run{
@@ -157,6 +163,64 @@ internal fun NaxaInstitutionBackupScreen(ops:NativeOperations,kind:String,back:(
                 val diff=result.getJSONObject("diff")
                 notice="Archive authentifiée : "+result.getInt("rows")+" ligne(s). Identiques : "+diff.getInt("unchanged")+", modifiées : "+diff.getInt("changed")+", absentes : "+diff.getInt("missing")+", nouvelles : "+diff.getInt("added")+". Aucune écriture."
             }}){Text("Vérifier cette ancienne archive")}}
+            if(kind=="medical_exams"){
+                chosenArchive?.let{item->
+                    OutlinedButton(enabled=!busy&&phrase.length>=16,onClick={run{
+                        restorePlan=null
+                        val id=item.getString("operation")
+                        val response=request("restore_plan",org,id,id)
+                        require(response.getString("organization")==org&&response.getString("operation")==id)
+                        val plan=response.getJSONObject("plan")
+                        require(plan.getString("mode")=="existing_exam_metadata_only")
+                        require(plan.getString("planSha256").matches(Regex("[a-f0-9]{64}")))
+                        restorePlan=plan
+                    }}){Text("Préparer la restauration des métadonnées")}
+                }
+                restorePlan?.let{plan->
+                    val changes=plan.getJSONArray("changes").marketRecords()
+                    Text("Restauration limitée aux noms et catégories des services existants. Aucun tarif, durée, statut, stock ni transaction modifié.")
+                    Text("Services absents non recréés : "+plan.getInt("missing"))
+                    changes.forEach{change->
+                        val before=change.getJSONObject("expected")
+                        val target=change.getJSONObject("target")
+                        OutlinedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+                            Text("Actuel : "+before.getString("name")+" · "+before.getString("category"))
+                            Text("Restauré : "+target.getString("name")+" · "+target.getString("category"))
+                        }}
+                    }
+                    if(changes.isEmpty())Text("Aucune modification proposée.")
+                    else{
+                        Row(Modifier.fillMaxWidth()){
+                            Checkbox(checked=restoreConsent,onCheckedChange={restoreConsent=it},enabled=!busy)
+                            Text("Je confirme exactement les modifications affichées.")
+                        }
+                        Button(enabled=!busy&&restoreConsent&&chosenArchive!=null,onClick={run{
+                            val id=requireNotNull(chosenArchive).getString("operation")
+                            val hash=plan.getString("planSha256")
+                            restorePlan=null
+                            val response=request("restore_apply",org,id,id,planHash=hash)
+                            require(response.getString("organization")==org&&response.getString("operation")==id)
+                            require(response.getString("mode")=="existing_exam_metadata_only")
+                            val updated=response.getInt("updated")
+                            require(updated in 0..changes.size)
+                            try{
+                                val checked=request("restore_plan",org,id,id)
+                                require(checked.getString("organization")==org&&checked.getString("operation")==id)
+                                val remaining=checked.getJSONObject("plan")
+                                require(remaining.getString("archiveSha256")==plan.getString("archiveSha256"))
+                                require(remaining.getString("mode")=="existing_exam_metadata_only")
+                                val count=remaining.getJSONArray("changes").length()
+                                val missing=remaining.getInt("missing")
+                                notice=if(count==0&&missing==0)
+                                    "Restauration vérifiée par relecture · $updated service(s) modifié(s)."
+                                else "Écriture enregistrée · $count différence(s), $missing service(s) absent(s). Relisez le plan avant toute nouvelle opération."
+                            }catch(e:CancellationException){throw e}
+                            catch(_:Exception){notice="Écriture enregistrée, contrôle final indisponible. Relisez le plan avant de réessayer."}
+                        }}){Text("Confirmer la restauration")}
+                    }
+                    TextButton(enabled=!busy,onClick={restorePlan=null}){Text("Annuler la restauration")}
+                }
+            }
             operation?.let{current->
                 OutlinedButton(enabled=!busy&&phrase.length>=16,onClick={run{
                     val result=request("preview",org,current.getString("operation"),current.getString("fileId")).getJSONObject("verified")

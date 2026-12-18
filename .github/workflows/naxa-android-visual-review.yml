@@ -1,0 +1,182 @@
+name: NAXA Android visual review
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/app/src/visualTest/**"
+      - "docs/android-design/**"
+      - ".github/workflows/naxa-android-visual-review.yml"
+permissions:
+  contents: read
+jobs:
+  renders:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'work/naxa-fiscal-drive-closure-20261215'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NAXA_BASE_URL: https://naxa.invalid
+      SUPABASE_URL: https://replay.invalid
+      SUPABASE_ANON_KEY: local-test-only
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "8.11.1"
+      - name: Render access and isolated business screens on API 35
+        working-directory: android
+        run: |
+          render() {
+            gradle --no-daemon --max-workers=2 -PNAXA_PARALLEL_ALPHA=true -PNAXA_VISUAL_TESTS=true :app:testDebugUnitTest --tests 'cm.naxa.app.RendersTest' --tests 'cm.naxa.app.BusinessRendersTest'
+          }
+          if ! render; then
+            grep -q 'MavenArtifactFetcher' app/build/test-results/testDebugUnitTest/TEST-*.xml || exit 1
+            sleep 12
+            render
+          fi
+      - name: Verify registered Android targets in the debug APK
+        run: |
+          cd android
+          gradle --no-daemon --max-workers=2 -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug
+          cd ..
+          python3 docs/android-design/catalogue.py /tmp/naxa-register --registry-only
+          python3 docs/android-design/verify_routes.py /tmp/verified-routes.csv android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Check both visual suites and publish the register
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          out = Path('android/app/build/reports/naxa')
+          suites = Path('android/app/build/test-results/testDebugUnitTest')
+          names = []
+          for suite, minimum in [('RendersTest',9),('BusinessRendersTest',25)]:
+              root = ET.parse(suites / ('TEST-cm.naxa.app.' + suite + '.xml')).getroot()
+              cases = root.findall('testcase')
+              assert len(cases) >= minimum and all(c.find(x) is None for c in cases for x in ('failure','error','skipped'))
+              names.extend(suite+'.'+c.attrib['name'] for c in cases)
+          assert len(list(out.glob('fixture-phone-*.png'))) == 11
+          assert len(list(out.glob('fixture-rail-*.png'))) == 11
+          print(len(names),'scénarios validés')
+          (out/'scenarios.txt').write_text('\n'.join(names)+'\n')
+          PY
+          cp /tmp/naxa-register/registre.csv /tmp/verified-routes.csv android/app/build/reports/naxa/
+      - name: Collect isolated guest captures
+        if: success() || failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: naxa-guest-api35
+          path: |
+            android/app/build/reports/naxa/*.png
+            android/app/build/reports/naxa/*.csv
+            android/app/build/reports/naxa/scenarios.txt
+          if-no-files-found: error
+          retention-days: 5
+
+  motion:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'work/naxa-fiscal-drive-closure-20261215'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NAXA_BASE_URL: https://naxa.invalid
+      SUPABASE_URL: https://replay.invalid
+      SUPABASE_ANON_KEY: local-test-only
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "8.11.1"
+      - name: Build isolated Android instrumentation
+        id: apk
+        working-directory: android
+        run: gradle --no-daemon --max-workers=2 -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare API 35 once for the three isolated runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0 xvfb xauth libgl1-mesa-dri mesa-utils
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          for attempt in 1 2 3; do
+            if "$manager" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' &&
+               test -s "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/system.img" &&
+               "$ANDROID_HOME/emulator/emulator" -version; then break; fi
+            test "$attempt" -lt 3 || exit 1
+            sleep 8
+          done
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/naxa-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo "no" | "$(dirname "$manager")/avdmanager" create avd --force --name naxamotion --path "$ANDROID_AVD_HOME/naxamotion.avd" --package 'system-images;android-35;google_apis;x86_64' --device pixel_2
+          test -s "$ANDROID_AVD_HOME/naxamotion.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/naxamotion.avd" > "$ANDROID_AVD_HOME/naxamotion.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx naxamotion
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sha256sum android/app/build/outputs/apk/{debug/app-debug,androidTest/debug/app-debug-androidTest}.apk > "$RUNNER_TEMP/apks.sha256"
+      - name: Record both guest journeys and measure twice
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          GALLIUM_DRIVER: llvmpipe
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" bash docs/android-design/run_motion.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success() || failure()
+        with:
+          name: naxa-guest-motion-api35
+          path: guest-proof/
+          if-no-files-found: error
+          retention-days: 5
+
+  studies:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'work/naxa-fiscal-drive-closure-20261215'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NAXA_BASE_URL: https://naxa.invalid
+      SUPABASE_URL: https://replay.invalid
+      SUPABASE_ANON_KEY: local-test-only
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Check public AI contract only (no token or model call)
+        run: |
+          python3 - <<'PY'
+          import urllib.request,urllib.error,json
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args): return None
+          try:
+              with urllib.request.build_opener(NoRedirect).open("https://naxa-plus.naxa-home.workers.dev/api/cron/ai/probe",timeout=8) as response:
+                  print("Contract not verified",response.status)
+          except urllib.error.HTTPError as e:
+              match=e.code==401 and b'naxa-ai-probe-v2' in e.read(512)
+              print("Public AI marker",e.code,"v2" if match else "unverified")
+          except OSError:
+              print("Public AI marker unavailable")
+          PY
+      - name: Export Android design studies in both themes
+        run: |
+          mkdir -p node_modules
+          bash scripts/e2e/install-playwright-isolated.sh --modules-only
+          python3 docs/android-design/catalogue.py /tmp/naxa-studies
+          CHROME_BIN="$(which google-chrome)" node docs/android-design/export_studies.cjs /tmp/naxa-studies
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: naxa-design-studies
+          path: /tmp/naxa-studies/
+          if-no-files-found: error
+          retention-days: 5

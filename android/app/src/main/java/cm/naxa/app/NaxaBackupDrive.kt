@@ -27,10 +27,12 @@ internal suspend fun <T> Task<T>.naxaBackupAwait():T = suspendCancellableCorouti
         }
     }
 }
-internal fun naxaBackupDriveToken(result:AuthorizationResult):String {
-    require(!result.hasResolution() && result.grantedScopes.contains(naxaBackupDriveScope))
-    return requireNotNull(result.accessToken).also { require(it.isNotBlank()&&it.length<=8192&&!it.any{c->c.isWhitespace()}) }
+internal fun validateNaxaDriveGrant(needsResolution:Boolean,scopes:Collection<String>,accessToken:String?):String {
+    require(!needsResolution && scopes.contains(naxaBackupDriveScope)) { "Google Drive consent required" }
+    return requireNotNull(accessToken).also { require(it.isNotBlank()&&it.length<=8192&&!it.any{c->c.isWhitespace()}) }
 }
+internal fun naxaBackupDriveToken(result:AuthorizationResult):String =
+    validateNaxaDriveGrant(result.hasResolution(),result.grantedScopes,result.accessToken)
 internal data class NaxaBackupDriveFile(val id:String,val name:String,val size:Long,val created:String)
 internal class NaxaBackupDriveExpired:IllegalStateException("Google authorization expired")
 internal class NaxaBackupDriveQuota:IllegalStateException("Google Drive quota")
@@ -45,7 +47,7 @@ internal open class NaxaBackupDriveClient(owner:String,private val connection:(U
     private val archiveMarker="encrypted-archive-v1-"+namespace
     private val base="https://www.googleapis.com/drive/v3/files"
     private val upload="https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime"
-    private val limit=15000000
+    private val limit=NaxaPersonalArchive.MAX_ENVELOPE_BYTES
     private val folderQuery="trashed = false and mimeType = 'application/vnd.google-apps.folder' and appProperties has { key='naxa_plus' and value='$folderMarker' }"
     internal fun safeId(id:String):String { require(id.matches(Regex("[A-Za-z0-9_-]{1,200}")));return id }
     private fun enc(s:String)=URLEncoder.encode(s,"UTF-8")

@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.core.content.ContextCompat
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -35,6 +36,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -428,6 +432,7 @@ private fun NaxaRoot(
                                 role = currentProfile.effectiveRole,
                                 deepLinkNotice = deepLinkNotice,
                                 onOpenNotifications = { open(NotificationsRoute) },
+                                onOpenBackup = if(naxaDriveProfileAccess(currentProfile)!=null) { { open(BackupRoute) } } else null,
                                 onLogout = ::logout
                             )
                         else -> NativeHome(
@@ -439,7 +444,7 @@ private fun NaxaRoot(
                             },
                             profile = profile,
                             onOpenFile = { open(PatientFileRoute(it)) },
-                            onOpenBackup = { if(currentProfile!=null) open(BackupRoute) },
+                            onOpenBackup = { if(naxaDriveProfileAccess(currentProfile)!=null) open(BackupRoute) },
                             clientHistory = clientHistory,
                             creditRepository = remember(repository) { NativePatientCreditRepository(repository) },
                             catalogue = catalogue,
@@ -504,7 +509,8 @@ private fun NaxaRoot(
                                 entry<WorkspaceRoute> {
                                     val links = availableModules(currentProfile).map { (id, label) ->
                                         WorkspaceAction(label) { open(ModuleRoute(id)) }
-                                    } + WorkspaceAction("Sauvegarde Google Drive") { open(BackupRoute) }
+                                    } + listOfNotNull(if(naxaDriveProfileAccess(currentProfile)!=null)
+                                        WorkspaceAction("Sauvegarde Google Drive") { open(BackupRoute) } else null)
                                     androidx.compose.runtime.CompositionLocalProvider(LocalModules provides links) {
                                         workspace(patientCart)
                                     }
@@ -516,8 +522,10 @@ private fun NaxaRoot(
                                 }
                                 entry<HelpRoute> { NativeHelp(::goBack) }
                                 entry<BackupRoute> {
-                                    val ops=remember(repository,currentProfile){NativeOperations(repository,currentProfile)}
-                                    NaxaBackupPanel(ops,::goBack)
+                                    if(naxaDriveProfileAccess(currentProfile)!=null){
+                                        val ops=remember(repository,currentProfile){NativeOperations(repository,currentProfile)}
+                                        NaxaBackupPanel(ops,::goBack)
+                                    }else TextButton(::goBack){Text("Accès restreint · Retour")}
                                 }
                                 entry<DisplayRoute> {
                                     Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -593,7 +601,9 @@ private fun NaxaRoot(
                                 entry<StaffProfileRoute> {
                                     val ops = remember(repository,currentProfile) { NativeOperations(repository,currentProfile) }
                                     Column(Modifier.fillMaxSize()) {
-                                        TextButton({open(BackupRoute)},modifier=Modifier.fillMaxWidth()){Text("Sauvegarde Google Drive")}
+                                        if(naxaDriveProfileAccess(currentProfile)!=null){
+                                            TextButton({open(BackupRoute)},modifier=Modifier.fillMaxWidth()){Text("Sauvegarde Google Drive")}
+                                        }
                                         NativeReleaseSettingsButton()
                                         Box(Modifier.weight(1f)){ProfessionalProfile(ops,::goBack)}
                                     }
@@ -656,7 +666,7 @@ private fun LoginScreen(
         }
         return
     }
-    var accountMode by remember { mutableStateOf<Boolean?>(null) }
+    var accountMode by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var staff by rememberSaveable { mutableStateOf(false) }
     var professionalActivation by remember { mutableStateOf(false) }
     var professionalAvailable by remember { mutableStateOf(false) }
@@ -673,26 +683,32 @@ private fun LoginScreen(
         }
         return
     }
+    var email by rememberSaveable { mutableStateOf("") }
     val signup = accountMode
     if (signup != null) {
         Box(Modifier.statusBarsPadding()) { NativeAccountFlow(signup, auth) { accountMode = null }
         }
         return
     }
-    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
     val termsContext = LocalContext.current
     var showTerms by rememberSaveable { mutableStateOf(false) }
     if (showTerms) NativeTermsSheet(onDismiss = { showTerms = false })
+    val loginFocus = androidx.compose.ui.platform.LocalFocusManager.current
     EntryScene(age=false) {
-        Text("Me connecter",style=MaterialTheme.typography.headlineLarge,color=NaxaInk)
+        Text("Me connecter",Modifier.semantics { heading() },style=MaterialTheme.typography.headlineLarge,color=NaxaInk)
         Spacer(Modifier.height(8.dp))
         Text("Retrouvez votre espace NAXA+",color=NaxaMuted)
         Spacer(Modifier.height(14.dp))
-        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), leadingIcon={Icon(Icons.Rounded.Email,null)},label = { Text("Adresse e-mail ou identifiant professionnel") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text))
+        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), leadingIcon={Icon(Icons.Rounded.Email,null)},label = {
+                val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400 ||
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+                Text(if (compact) "E-mail ou identifiant pro" else "Adresse e-mail ou identifiant professionnel")
+            }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text,imeAction=ImeAction.Next),
+            keyboardActions=KeyboardActions(onNext={loginFocus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)}))
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp), leadingIcon={Icon(Icons.Rounded.Lock,null)},label = { Text("Mot de passe") },
             singleLine = true, visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
@@ -702,10 +718,11 @@ private fun LoginScreen(
                         if (showPassword) "Masquer le mot de passe" else "Afficher le mot de passe")
                 }
             },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password,imeAction=ImeAction.Done),
+            keyboardActions=KeyboardActions(onDone={loginFocus.clearFocus()}))
         if (error != null) {
             Spacer(Modifier.height(12.dp))
-            Text(error, color = MaterialTheme.colorScheme.error)
+            Text(error, Modifier.semantics { liveRegion=LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
         }
         TextButton({ accountMode=false },enabled=!busy,modifier=Modifier.align(Alignment.End)) { Text("Mot de passe oublié") }
         NativeTermsNotice(onOpen = { showTerms = true })
@@ -713,7 +730,7 @@ private fun LoginScreen(
             enabled=!busy && email.trim().length >= 3 && password.isNotBlank(),
             modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)) {
             androidx.compose.animation.AnimatedContent(busy,label="Connexion") { pending ->
-                if(pending) CircularProgressIndicator(Modifier.size(22.dp),strokeWidth=2.dp)
+                if(pending) CircularProgressIndicator(Modifier.size(22.dp).semantics { stateDescription="Connexion en cours" },strokeWidth=2.dp)
                 else Text("Se connecter")
             }
         }
@@ -721,9 +738,15 @@ private fun LoginScreen(
         OutlinedButton({recordNativeTermsContinuation(termsContext); google=true},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)) {
             Text("Continuer avec Google")
         }
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            TextButton({accountMode=true},enabled=!busy,modifier=Modifier.weight(1f)) { Text("Créer mon compte") }
-            TextButton({ recordNativeTermsContinuation(termsContext); onGuest() },enabled=!busy,modifier=Modifier.weight(1f)) { Text("Continuer en visiteur") }
+        val stacked=androidx.compose.ui.platform.LocalDensity.current.fontScale>1.2f
+        val signupClick = { accountMode=true }
+        val guestClick = { recordNativeTermsContinuation(termsContext); onGuest() }
+        if(stacked) {
+            TextButton(signupClick,enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("Créer mon compte") }
+            TextButton(guestClick,enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("Continuer en visiteur") }
+        } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            TextButton(signupClick,enabled=!busy,modifier=Modifier.weight(1f)) { Text("Créer mon compte") }
+            TextButton(guestClick,enabled=!busy,modifier=Modifier.weight(1f)) { Text("Continuer en visiteur") }
         }
         NativeReleaseSettingsButton()
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
@@ -855,17 +878,7 @@ private fun NativeHome(
                         }
                     }
                     Text("Nos univers",style=MaterialTheme.typography.titleLarge)
-                    NaxaActionTile("Pharmacie", "Médicaments et pharmacies", Icons.Rounded.LocalPharmacy,
-                        Modifier.fillMaxWidth(), onClick = { selected=1; showBar=true })
-                    publicMarketUniverses.forEach { market ->
-                        val icon = when(market) {
-                            Market.PARA -> Icons.Rounded.Spa
-                            Market.BABY -> Icons.Rounded.ChildCare
-                            Market.EXAMS -> Icons.Rounded.Science
-                            else -> Icons.Rounded.Home
-                        }
-                        NaxaActionTile(market.label, "", icon, Modifier.fillMaxWidth(), onClick = { onMarket(market) })
-                    }
+                    UniverseBoard(onPharmacy = { selected=1; showBar=true }, onMarket = { onMarket(it) })
                     PharmaciesScreen(pharmacies)
                     NaxaActionTile("Dispositifs connectés", "Associer un dispositif Bluetooth.", Icons.Rounded.MonitorHeart,
                         Modifier.fillMaxWidth(), onClick = onOpenSuiviBluetooth)
@@ -917,7 +930,9 @@ private fun NativeHome(
                     } else {
                         Text("Votre compte", style = MaterialTheme.typography.titleLarge)
                         PatientShortcuts(onOpenFile)
-                        OutlinedButton(onClick=onOpenBackup,modifier=Modifier.fillMaxWidth()){Text("Sauvegarde Google Drive")}
+                        if(naxaDriveProfileAccess(profile)!=null){
+                            OutlinedButton(onClick=onOpenBackup,modifier=Modifier.fillMaxWidth()){Text("Sauvegarde Google Drive")}
+                        }
                         AppearanceButton(expanded = true)
                         NativeNotificationSettings(fcmRegistration, profile.userId)
                         NativeReleaseSettingsButton()
@@ -1329,8 +1344,8 @@ private fun CatalogueScreen(
         SearchHeader(editing || submittedQuery != null, submittedQuery != null)
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it; error = null },
-            modifier = Modifier.fillMaxWidth().onFocusChanged { editing = it.isFocused },
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().testTag("catalogue_query").onFocusChanged { editing = it.isFocused },
             label = { Text("Nom ou substance") },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = {
@@ -1347,25 +1362,32 @@ private fun CatalogueScreen(
             keyboardActions = KeyboardActions(onSearch = { search() }),
             singleLine = true
         )
-        Button(onClick = ::search, enabled = ready,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Rechercher") }
+        CatalogueSearchAction(loading,ready,::search)
         if (submittedQuery != null && query.trim() != submittedQuery) {
             Text("Dernière recherche · $submittedQuery", style = MaterialTheme.typography.labelLarge)
         }
-        if (loading) NaxaLoadingRows(Modifier.fillMaxWidth(), label = "Recherche en cours")
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (submittedQuery != null && !loading && error == null && medicines.isEmpty()) {
-            Text("Aucun résultat pour cette recherche.", color = NaxaMuted)
+        if (loading) NaxaLoadingRows(Modifier.fillMaxWidth(), label = "Recherche de médicaments")
+        if(query.trim()==submittedQuery) error?.let { message ->
+            if(ready && message!="Pour un code-barres, ouvrez le scanner.")
+                RecoveryNotice(message,::search)
+            else RecoveryNotice(message)
+        }
+        if (submittedQuery != null && query.trim()==submittedQuery && !loading && error == null && medicines.isEmpty()) {
+            Text("Aucun résultat pour cette recherche.", Modifier.semantics { liveRegion=LiveRegionMode.Polite }, color = NaxaMuted)
         }
         if (medicines.isNotEmpty()) {
             val selected = medicines.firstOrNull { it.id == selectedId }
+            val feedback=androidx.compose.ui.platform.LocalHapticFeedback.current
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val expanded = maxWidth >= 650.dp
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         medicines.forEach { medicine ->
                             Card(
-                                onClick = { selectedId = medicine.id },
+                                onClick = {
+                                    if(selectedId!=medicine.id) feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    selectedId = medicine.id
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(containerColor = if (selectedId == medicine.id) {
                                     MaterialTheme.colorScheme.primaryContainer
@@ -1379,6 +1401,7 @@ private fun CatalogueScreen(
                         }
                     }
                     if (expanded) {
+                        androidx.activity.compose.BackHandler(selected!=null) { selectedId=null }
                         Column(Modifier.weight(.9f)) {
                             if (selected != null) {
                                 MedicineCard(selected)
@@ -1403,6 +1426,29 @@ private fun CatalogueScreen(
                 }
             }
             notice?.let { Text(it, color = NaxaMuted, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+internal fun CatalogueSearchAction(loading:Boolean,ready:Boolean,submit:()->Unit) {
+    val motion=android.animation.ValueAnimator.areAnimatorsEnabled()
+    val width by androidx.compose.animation.core.animateFloatAsState(
+        if(loading) .42f else 1f,
+        animationSpec=androidx.compose.animation.core.tween(if(motion) 210 else 0),
+        label="Largeur de la recherche")
+    Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+        Button(onClick=submit,enabled=ready && !loading,
+            modifier=Modifier.fillMaxWidth(width).heightIn(min=52.dp)) {
+            androidx.compose.animation.AnimatedContent(loading,label="Recherche du médicament") { waiting ->
+                if(waiting) CircularProgressIndicator(
+                    Modifier.size(22.dp).semantics { stateDescription="Recherche en cours" },
+                    color=NaxaGreen,strokeWidth=2.dp)
+                else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Search,null)
+                    Text("Rechercher")
+                }
+            }
         }
     }
 }
@@ -1444,7 +1490,7 @@ private fun MedicineCard(medicine: NativeMedicine) {
             }
             if (priceLabel != null && medicine.availability == "disponible") {
                 Spacer(Modifier.height(4.dp))
-                Text(priceLabel, color = NaxaGreen, style = MaterialTheme.typography.titleMedium)
+                Text(priceLabel, color = NaxaGreen, style = MaterialTheme.typography.headlineSmall)
             }
         }
     }
@@ -1669,6 +1715,7 @@ private fun UnsupportedNativeRoleScreen(
     role: String,
     deepLinkNotice: String?,
     onOpenNotifications: () -> Unit,
+    onOpenBackup: (() -> Unit)?,
     onLogout: () -> Unit
 ) {
     Column(
@@ -1687,6 +1734,12 @@ private fun UnsupportedNativeRoleScreen(
         Spacer(Modifier.height(24.dp))
         OutlinedButton(onClick = onOpenNotifications, modifier = Modifier.fillMaxWidth()) {
             Text("Ouvrir les notifications")
+        }
+        if(onOpenBackup!=null){
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick=onOpenBackup,modifier=Modifier.fillMaxWidth()){
+                Text("Sauvegarde Google Drive · Mon profil")
+            }
         }
         Spacer(Modifier.height(8.dp))
         Button(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp)) {

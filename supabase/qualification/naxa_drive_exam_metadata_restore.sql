@@ -1,0 +1,59 @@
+-- Qualification candidate ONLY; not a migration. The HTTP archive adapter
+-- verifies the original encrypted archive and consent. Direct RPC callers still have existing RLS rights.
+-- Existing RLS remains authoritative; no service_role bypass, stock or money writes.
+begin;
+create function public.naxa_drive_restore_exam_service_metadata(p_center uuid,p_changes jsonb)
+returns integer language plpgsql security invoker set search_path='' as $restore$
+declare
+ actor uuid:=auth.uid();
+ item jsonb;
+ current_row public.exam_services%rowtype;
+ target_row public.exam_services%rowtype;
+ seen uuid[]:=array[]::uuid[];
+ row_id uuid;
+ updated integer:=0;
+begin
+ if actor is null or p_center is null or public.naxa_business_function() is distinct from 'client'
+ or not exists(select 1 from public.exam_staff_assignments where user_id=actor and center_id=p_center and role_key='directeur' and is_active and active_role and revoked_at is null)
+ or not exists(select 1 from public.exam_centers where id=p_center and status='active') then raise exception 'DRIVE_RESTORE_DENIED'; end if;
+ if p_changes is null or jsonb_typeof(p_changes)<>'array' or octet_length(p_changes::text)>262144 then raise exception 'DRIVE_RESTORE_INVALID'; end if;
+ if jsonb_array_length(p_changes) not between 1 and 100 then raise exception 'DRIVE_RESTORE_INVALID'; end if;
+ -- Stable lock ordering; all changes are in the caller's one transaction.
+ for item in select value from pg_catalog.jsonb_array_elements(p_changes) order by lower(value->>'id') loop
+   if jsonb_typeof(item)<>'object' or not(item ?& array['id','expected','target']) or (item-array['id','expected','target'])<>'{}'::jsonb
+     or jsonb_typeof(item->'id') is distinct from 'string'
+     or coalesce(item->>'id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+     or jsonb_typeof(item->'expected') is distinct from 'object'
+     or jsonb_typeof(item->'target') is distinct from 'object'
+     or ((item->'expected')-array['name','category'])<>'{}'::jsonb
+     or ((item->'target')-array['name','category'])<>'{}'::jsonb
+     or not((item->'expected') ?& array['name','category'])
+     or not((item->'target') ?& array['name','category'])
+     or jsonb_typeof(item->'expected'->'name') is distinct from 'string'
+     or jsonb_typeof(item->'expected'->'category') is distinct from 'string'
+     or jsonb_typeof(item->'target'->'name') is distinct from 'string'
+     or jsonb_typeof(item->'target'->'category') is distinct from 'string'
+     or length(btrim(item->'target'->>'name')) not between 2 and 180
+     or length(coalesce(item->'target'->>'category',''))>256 then raise exception 'DRIVE_RESTORE_INVALID'; end if;
+   row_id:=(item->>'id')::uuid;
+   if row_id=any(seen) then raise exception 'DRIVE_RESTORE_DUPLICATE'; end if;
+   seen:=array_append(seen,row_id);
+   select * into current_row from public.exam_services where id=row_id and center_id=p_center for update;
+   if not found then raise exception 'DRIVE_RESTORE_MISSING_OR_DENIED'; end if;
+   -- Idempotent retry: exact target is already installed. Otherwise compare the
+   -- complete selected metadata against the previously reviewed live snapshot.
+   if jsonb_build_object('name',current_row.name,'category',current_row.category)=item->'target' then continue; end if;
+   if jsonb_build_object('name',current_row.name,'category',current_row.category) is distinct from item->'expected' then raise exception 'DRIVE_RESTORE_CONFLICT'; end if;
+   select * into target_row from pg_catalog.jsonb_populate_record(null::public.exam_services,item->'target');
+   update public.exam_services set name=target_row.name,category=target_row.category where id=row_id and center_id=p_center;
+   if not found then raise exception 'DRIVE_RESTORE_DENIED'; end if;
+   updated:=updated+1;
+ end loop;
+ if not exists(select 1 from public.exam_staff_assignments where user_id=actor and center_id=p_center and role_key='directeur' and is_active and active_role and revoked_at is null)
+ or public.naxa_business_function() is distinct from 'client'
+ or not exists(select 1 from public.exam_centers where id=p_center and status='active') then raise exception 'DRIVE_RESTORE_DENIED'; end if;
+ return updated;
+end $restore$;
+revoke all on function public.naxa_drive_restore_exam_service_metadata(uuid,jsonb) from public,anon,service_role;
+grant execute on function public.naxa_drive_restore_exam_service_metadata(uuid,jsonb) to authenticated;
+commit;

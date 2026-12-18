@@ -24,7 +24,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 
 internal const val NATIVE_TERMS_ASSET = "conditions-utilisation.txt"
-internal const val NATIVE_TERMS_TITLE = "Conditions Générales d'Utilisations"
+internal const val NATIVE_TERMS_TITLE = "Conditions Générales d'Utilisation"
 internal const val NATIVE_TERMS_NOTICE = "En continuant, j'accepte les "
 internal const val NATIVE_TERMS_VERSION = "1.1-android-20261214"
 

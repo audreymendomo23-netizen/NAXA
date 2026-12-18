@@ -156,7 +156,7 @@ private fun ToolsContent(ops:NativeOperations,back:()->Unit,tools:List<PharmacyT
                 catch(e:CancellationException){ throw e } catch(_:Exception){ error=true }
             }
             val rows=data
-            if(error) Text("Données indisponibles ou accès expiré. Vérifiez votre affectation et actualisez.")
+            if(error) RecoveryNotice("Données indisponibles ou accès expiré. Vérifiez votre affectation et actualisez.") { if(!busy) version++ }
             else if(rows==null) NaxaLoadingRows(Modifier.fillMaxWidth())
             else {
                 if(tool==PharmacyTool.INBOX && item!=null) {

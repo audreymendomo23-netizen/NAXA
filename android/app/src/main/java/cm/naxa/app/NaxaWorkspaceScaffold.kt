@@ -28,6 +28,8 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,6 +49,7 @@ internal data class WorkspaceDestination(
 
 internal data class WorkspaceAction(val label: String, val onClick: () -> Unit)
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun NaxaWorkspaceScaffold(
     title: String,
@@ -69,7 +72,9 @@ internal fun NaxaWorkspaceScaffold(
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val workspaceFocus = LocalFocusManager.current
     fun select(index: Int) {
+        workspaceFocus.clearFocus()
         if (index != selected) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
         onSelect(index)
     }
@@ -81,8 +86,8 @@ internal fun NaxaWorkspaceScaffold(
         // Leave the system edge free for predictive back.
         gesturesEnabled = drawer.isOpen,
         drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = NaxaBackground) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            ModalDrawerSheet(drawerState=drawer,modifier=Modifier.testTag("workspace_drawer").semantics { paneTitle="Menu de navigation" },drawerContainerColor = NaxaBackground) {
+                Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (title == "NAXA+") NaxaBrandWordmark() else Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.weight(0.1f))
@@ -92,33 +97,58 @@ internal fun NaxaWorkspaceScaffold(
                     val actions=LocalModules.current + drawerActions
                     var filter by remember { mutableStateOf("") }
                     val focus=LocalFocusManager.current
-                    LaunchedEffect(drawer.isOpen) { if(!drawer.isOpen) { filter=""; focus.clearFocus() } }
-                    fun matches(label:String) = label.contains(filter.trim(), ignoreCase=true)
-                    if (secondary.size+actions.size>5) {
+                    var opened by remember { mutableStateOf(false) }
+                    LaunchedEffect(drawer.isOpen) {
+                        if(drawer.isOpen) opened=true
+                        else if(opened) { filter=""; focus.clearFocus(); opened=false }
+                    }
+                    fun matches(label:String) = label.matchesNaxaQuery(filter)
+                    if (secondary.size+actions.size+menuActions.size>5) {
                         OutlinedTextField(filter,{filter=it.take(80)},Modifier.fillMaxWidth().padding(bottom=12.dp),
                             label={ Text("Trouver un service") },singleLine=true,shape=MaterialTheme.shapes.extraLarge,
+                            keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(imeAction=androidx.compose.ui.text.input.ImeAction.Done),
                             keyboardActions=KeyboardActions(onDone={focus.clearFocus()}),
                             leadingIcon={Icon(Icons.Rounded.Search,null)},
                             trailingIcon={if(filter.isNotEmpty()) IconButton({filter=""}) {Icon(Icons.Rounded.Close,"Effacer")}})
                     }
-                    if(secondary.none {matches(it.label)} && actions.none {matches(it.label)} && !matches("Centre d’aide"))
+                    // Search also reaches primary destinations and overflow actions.
+                    val extraActions = menuActions.filter { candidate ->
+                        actions.none { it.label==candidate.label } && destinations.none { it.label==candidate.label }
+                    }
+                    if(filter.isNotBlank()) {
+                        primary.forEachIndexed { index,destination ->
+                            if(matches(destination.label)) NavigationDrawerItem(
+                                label={ Text(destination.label) },selected=selected==index,
+                                icon={ Icon(destination.icon(index==selected),null) },
+                                onClick={ select(index);scope.launch {drawer.close()} })
+                        }
+                        extraActions.filter {matches(it.label)}.forEach { action ->
+                            NavigationDrawerItem(label={Text(action.label)},selected=false,
+                                onClick={scope.launch {drawer.close();action.onClick()}})
+                        }
+                    }
+                    if(destinations.none {matches(it.label)} && extraActions.none {matches(it.label)} &&
+                        actions.none {matches(it.label)} && !matches("Centre d’aide"))
                         WorkEmpty("Aucun service trouvé")
                     secondary.forEachIndexed { offset, destination ->
                         if(!matches(destination.label)) return@forEachIndexed
                         val index = offset + primary.size
                         NavigationDrawerItem(
+                            modifier=Modifier.testTag("workspace_more_$index"),
                             label = { Text(destination.label) },
                             icon = { Icon(destination.icon(index == selected), null) },
                             selected = index == selected,
                             onClick = { select(index); scope.launch { drawer.close() } }
                         )
                     }
-                    if(matches("Centre d’aide")) NavigationDrawerItem(label = { Text("Centre d’aide") },
+                    if(matches("Centre d’aide") && actions.none { it.label=="Centre d’aide" } &&
+                        secondary.none { it.label=="Centre d’aide" }) NavigationDrawerItem(label = { Text("Centre d’aide") },
                         icon = { Icon(Icons.Rounded.HelpOutline, null) }, selected = false,
                         onClick = { scope.launch { drawer.close(); help = true } })
                     actions.filter {matches(it.label)}.forEach { action ->
                         NavigationDrawerItem(
                             label = { Text(action.label) },
+                            icon = if(action.label=="Centre d’aide") { { Icon(Icons.Rounded.HelpOutline,null) } } else null,
                             selected = false,
                             onClick = { scope.launch { drawer.close(); action.onClick() } }
                         )
@@ -128,10 +158,13 @@ internal fun NaxaWorkspaceScaffold(
         }
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val useRail = maxWidth >= 720.dp
+            val useRail = maxWidth >= 720.dp && maxHeight >= 410.dp
             val tight = maxWidth < 360.dp
             val iconsOnly = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
             Scaffold(
+                modifier=Modifier.imePadding().semantics {
+                    paneTitle = destinations.getOrNull(selected)?.label ?: title
+                },
                 containerColor = NaxaBackground,
                 topBar = {
                     Row(
@@ -172,7 +205,7 @@ internal fun NaxaWorkspaceScaffold(
                         // Keep system padding while the navigation itself is retracted.
                         Box(Modifier.navigationBarsPadding()) {
                             AnimatedVisibility(
-                                visible = showBottomBar,
+                                visible = showBottomBar && !WindowInsets.isImeVisible,
                                 enter = slideInVertically(navigationSpring()) { it },
                                 exit = slideOutVertically(navigationSpring()) { it }
                             ) {
@@ -188,6 +221,7 @@ internal fun NaxaWorkspaceScaffold(
                                     ) {
                                         primary.forEachIndexed { index, destination ->
                                             NavigationBarItem(
+                                                modifier=Modifier.testTag("workspace_tab_$index"),
                                                 selected = selected == index,
                                                 onClick = { select(index) },
                                                 icon = {
@@ -217,10 +251,11 @@ internal fun NaxaWorkspaceScaffold(
                         NavigationRail(containerColor = NaxaCard, windowInsets = WindowInsets(0, 0, 0, 0)) {
                             primary.forEachIndexed { index, destination ->
                                 NavigationRailItem(
+                                    modifier=Modifier.testTag("workspace_tab_$index"),
                                     selected = selected == index,
                                     onClick = { select(index) },
-                                    icon = { Icon(destination.icon(selected == index), null) },
-                                    label = { Text(destination.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    icon = { Icon(destination.icon(selected == index), if(iconsOnly) destination.label else null) },
+                                    label = if(iconsOnly) null else ({ Text(destination.label, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                                 )
                             }
                         }
@@ -265,7 +300,11 @@ internal fun NaxaActionTile(
             }.padding(horizontal=16.dp,vertical=12.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment=Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null, tint = NaxaGreen)
+            Surface(shape = RoundedCornerShape(15.dp),
+                color = if (highlighted) NaxaPalette.sun else MaterialTheme.colorScheme.primaryContainer) {
+                Icon(icon, contentDescription = null, modifier = Modifier.padding(9.dp),
+                    tint = if (highlighted) NaxaPalette.ink else NaxaGreen)
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = NaxaInk)
                 if(subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = NaxaMuted)
@@ -289,7 +328,7 @@ internal fun NaxaLoadingRows(modifier: Modifier = Modifier, label: String = "Cha
         pulse
     } else 0.75f
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
+        Text(label, Modifier.semantics { liveRegion=LiveRegionMode.Polite; progressBarRangeInfo=ProgressBarRangeInfo.Indeterminate }, style = MaterialTheme.typography.labelLarge)
         Surface(
             Modifier.fillMaxWidth().height(64.dp),
             shape = MaterialTheme.shapes.large,

@@ -226,6 +226,8 @@ class NativeSupportRepository(
             JSONObject()
         }
         if (!response.isSuccessful) {
+            if (request.url.encodedPath.startsWith("/api/v1/support/calls"))
+                android.util.Log.i("NaxaSupportStage","SUPPORT_HTTP_FAILED "+request.method+" "+response.code)
             val code = (parsed as? JSONObject)?.optString("code").orEmpty()
             val message = (parsed as? JSONObject)?.optString("message").orEmpty()
             throw NativeSupportApiException(

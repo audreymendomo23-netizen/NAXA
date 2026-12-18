@@ -1,0 +1,77 @@
+{
+  "descrSpcEnter": "sample_value",
+  "Siège social": "sample_value",
+  "numIdentFisc": "sample_value",
+  "exerClos": "2018-11-21",
+  "exerComptable": {
+    "du": "sample_value",
+    "au": "sample_value"
+  },
+  "dateArreteEffectifComptes": "2018-11-21",
+  "exerPrecedClos": "sample_value",
+  "dureeExerPrecedentMois": "sample_value",
+  "zd_1": {
+    "greffe": "sample_value",
+    "nregistre": "sample_value",
+    "nrepetoire": "sample_value"
+  },
+  "ze_1": {
+    "nCaisseSoc": "sample_value",
+    "nCodeImport": "sample_value",
+    "codActivPrincip": "sample_value"
+  },
+  "zf_row": {
+    "zf_1": "sample_value",
+    "zf_2": "sample_value"
+  },
+  "zg_row": {
+    "numDeTel": 1234,
+    "email": "sample_value",
+    "code": "sample_value",
+    "bp": "sample_value",
+    "ville": "sample_value"
+  },
+  "addressGeogrComplete": "sample_value",
+  "designPreciseDeActivit": "sample_value",
+  "nomAddressEtQualite": "sample_value",
+  "nomDuProfessionSalarie": "sample_value",
+  "visaDexept": "sample_value",
+  "non": true,
+  "oui": true,
+  "r1b": {
+    "banque": "sample_value",
+    "numbero": "sample_value"
+  },
+  "r2b": {
+    "banque": "sample_value",
+    "numbero": "sample_value"
+  },
+  "r3b": {
+    "banque": "sample_value",
+    "numbero": "sample_value"
+  },
+  "r4b": {
+    "banque": "sample_value",
+    "numbero": "sample_value"
+  },
+  "r5b": {
+    "banque": "sample_value",
+    "numbero": "sample_value"
+  },
+  "r6b": {
+    "banque": "sample_value",
+    "numbero": "sample_value"
+  },
+  "r7b": {
+    "banque": "sample_value",
+    "numbero": "sample_value"
+  },
+  "r8b": {
+    "banque": "sample_value",
+    "numbero": "sample_value"
+  },
+  "r5": "sample_value",
+  "r2": "sample_value",
+  "r3": "sample_value",
+  "r4": "sample_value"
+}

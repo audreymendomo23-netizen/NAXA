@@ -173,8 +173,8 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
                     AccountStep.DETAILS -> {
                         if (!signup) AccountField("Adresse e-mail", email, busy, KeyboardType.Email) { email = it }
                         if (signup && !contact) {
-                            AccountField("Prénom", first, busy) { first = it }
-                            AccountField("Nom", last, busy) { last = it }
+                            AccountField("Prénom", first, busy,next=true) { first = it }
+                            AccountField("Nom", last, busy,next=true) { last = it }
                             AccountField("Naissance (AAAA-MM-JJ)", birth, busy) { birth = it }
                             Button({
                                 if (runCatching { LocalDate.parse(birth).plusYears(18) <= LocalDate.now() }.getOrDefault(false)) {
@@ -185,7 +185,7 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
                             }
                         }
                         if (signup && contact) {
-                            AccountField("Adresse e-mail", email, busy, KeyboardType.Email) { email = it }
+                            AccountField("Adresse e-mail", email, busy, KeyboardType.Email,next=true) { email = it }
                             AccountField("Téléphone avec indicatif", phone, busy, KeyboardType.Phone) { phone = it.filterNot(Char::isWhitespace) }
                             TextButton({ document = "politique-confidentialite.txt" }) { Text("Politique de confidentialité") }
                             Row {
@@ -218,7 +218,7 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
                     AccountStep.PASSWORD, AccountStep.FINALIZE -> {
                         if (step == AccountStep.PASSWORD) {
                             Text("Au moins six caractères avec une majuscule, un chiffre et un caractère spécial.")
-                            AccountField("Mot de passe", password, busy, KeyboardType.Password) { password = it }
+                            AccountField("Mot de passe", password, busy, KeyboardType.Password,next=true) { password = it }
                             AccountField("Confirmation", confirmation, busy, KeyboardType.Password) { confirmation = it }
                         } else Text("Mot de passe enregistré. Finalisez votre profil.")
                         Button({
@@ -251,8 +251,12 @@ internal fun NativeAccountFlow(signup: Boolean, auth: AuthRepository, exit: () -
 }
 
 @Composable
-private fun AccountField(label: String, value: String, busy: Boolean, type: KeyboardType = KeyboardType.Text, update: (String) -> Unit) {
+private fun AccountField(label: String, value: String, busy: Boolean, type: KeyboardType = KeyboardType.Text, next: Boolean = false, update: (String) -> Unit) {
+    val focus=androidx.compose.ui.platform.LocalFocusManager.current
     OutlinedTextField(value, update, Modifier.fillMaxWidth(), label = { Text(label) }, enabled = !busy,
-        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = type),
+        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = type,
+            imeAction=if(next) androidx.compose.ui.text.input.ImeAction.Next else androidx.compose.ui.text.input.ImeAction.Done),
+        keyboardActions=androidx.compose.foundation.text.KeyboardActions(
+            onNext={ focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) },onDone={ focus.clearFocus() }),
         visualTransformation = if (type == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None)
 }

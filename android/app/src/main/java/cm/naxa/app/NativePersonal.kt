@@ -98,9 +98,15 @@ internal fun ScheduleForm(ops: NativeOperations, row: JSONObject?, busy: Boolean
             OutlinedTextField(dose,{dose=it.take(40)},label={ Text("Dose prescrite") })
             OutlinedTextField(unit,{unit=it.take(40)},label={ Text("Unité") })
             OutlinedTextField(times,{times=it},label={ Text("Heures de Douala · HH:MM, HH:MM") },isError=times.isNotEmpty() && !validHours(hours))
-            Text("De 1 à 8 horaires distincts, séparés par des virgules.")
+            Text(when {
+                times.isBlank() -> "De 1 à 8 horaires distincts, séparés par des virgules."
+                hours.size>8 -> "Vous pouvez indiquer huit horaires au maximum."
+                hours.distinct().size!=hours.size -> "Un horaire est répété. Supprimez le doublon."
+                !validHours(hours) -> "Saisissez chaque horaire au format HH:MM, avec deux chiffres pour les heures et les minutes."
+                else -> "Horaires de Douala"
+            },style=MaterialTheme.typography.bodyMedium)
             if(validHours(hours)) {
-                hours.sorted().chunked(3).forEach { group ->
+                hours.sorted().chunked(if(androidx.compose.ui.platform.LocalDensity.current.fontScale>1.2f) 2 else 3).forEach { group ->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         group.forEach { hour ->
                             Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=MaterialTheme.shapes.large,modifier=Modifier.weight(1f)) {

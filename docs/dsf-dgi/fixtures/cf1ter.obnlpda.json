@@ -1,0 +1,155 @@
+{
+  "desigEntite": "sample_value",
+  "numerodIdent": "sample_value",
+  "exerciceClos": "sample_value",
+  "dureeMois": 1234,
+  "r1": {
+    "montants": 1234
+  },
+  "r2": {
+    "reinverst": 1234,
+    "base50": 1234,
+    "baseeffective": 1234,
+    "reinvesreport": 1234
+  },
+  "r3": {
+    "reinverst": 1234,
+    "base50": 1234,
+    "baseeffective": 1234,
+    "reinvesreport": 1234
+  },
+  "r4": {
+    "reinverst": 1234,
+    "base50": 1234,
+    "baseeffective": 1234,
+    "reinvesreport": 1234
+  },
+  "r5": {
+    "reinverst": 1234,
+    "base50": 1234,
+    "baseeffective": 1234,
+    "reinvesreport": 1234
+  },
+  "r6": {
+    "montants2": 1234
+  },
+  "r7": {
+    "blnk5": 1234
+  },
+  "r8": {
+    "blnk5": 1234
+  },
+  "r9": {
+    "blnk5": 1234,
+    "montants3": 1234
+  },
+  "r10": {
+    "blnk5": 1234
+  },
+  "r11": {
+    "blnk11": 1234,
+    "montant5": 1234
+  },
+  "r12": {
+    "blnk11": 1234,
+    "montant5": 1234
+  },
+  "r13": {
+    "blnk11": 1234,
+    "montant5": 1234
+  },
+  "r14": {
+    "blnk11": 1234,
+    "montant5": 1234
+  },
+  "r15": {
+    "blnk11": 1234,
+    "montant5": 1234
+  },
+  "r16": {
+    "blnk11": 1234,
+    "montant5": 1234
+  },
+  "r17": {
+    "base3": 1234,
+    "montants3": 1234
+  },
+  "r18": {
+    "base3": 1234,
+    "montants3": 1234
+  },
+  "r19": {
+    "base3": 1234,
+    "montants3": 1234
+  },
+  "r20": {
+    "base3": 1234,
+    "montants3": 1234
+  },
+  "r21": {
+    "base3": 1234,
+    "montants3": 1234
+  },
+  "r22": {
+    "montants3": 1234
+  },
+  "r23": {
+    "montants3": 1234
+  },
+  "r24": {
+    "montants3": 1234
+  },
+  "r25": {
+    "montants3": 1234
+  },
+  "r26": {
+    "montants3": 1234
+  },
+  "r27": {
+    "montants3": 1234
+  },
+  "r28": {
+    "montants23": 1234,
+    "nmin4": 1234,
+    "nmin3": 1234,
+    "nmin2": 1234,
+    "nmin1": 1234,
+    "montants40": 1234
+  },
+  "r29": {
+    "montants23": 1234,
+    "nmin4": 1234,
+    "nmin3": 1234,
+    "nmin2": 1234,
+    "nmin1": 1234,
+    "montants40": 1234
+  },
+  "r30": {
+    "nmin4": 1234,
+    "nmin3": 1234,
+    "nmin2": 1234,
+    "nmin1": 1234,
+    "montants40": 1234
+  },
+  "r31": {
+    "montants40": 1234
+  },
+  "r32": {
+    "montants40": 1234
+  },
+  "r33": {
+    "montants50": 1234
+  },
+  "r34": {
+    "montants50": 1234
+  },
+  "r35": {
+    "montants50": 1234
+  },
+  "r36": {
+    "montants50": 1234
+  },
+  "r37": {
+    "montants50": 1234
+  }
+}

@@ -98,6 +98,9 @@ class NaxaSupportRealtime(
                     }
                     "phx_error", "phx_close" -> {
                         connected = false
+                        joinResult?.completeExceptionally(IllegalStateException("Canal privé fermé."))
+                        pending.values.forEach { it.complete(false) }
+                        pending.clear()
                         onStatus("error")
                     }
                 }
@@ -113,6 +116,9 @@ class NaxaSupportRealtime(
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 connected = false
+                joinResult?.completeExceptionally(IllegalStateException("Canal privé fermé."))
+                pending.values.forEach { it.complete(false) }
+                pending.clear()
                 onStatus("closed")
             }
         })
@@ -134,8 +140,12 @@ class NaxaSupportRealtime(
             pending.remove(ref)
             throw IllegalStateException("La signalisation privée n’a pas pu être envoyée.")
         }
-        if (!withTimeout(7_000) { response.await() }) {
-            throw IllegalStateException("La signalisation privée a été refusée.")
+        try {
+            if (!withTimeout(7_000) { response.await() }) {
+                throw IllegalStateException("La signalisation privée a été refusée.")
+            }
+        } finally {
+            pending.remove(ref, response)
         }
     }
 

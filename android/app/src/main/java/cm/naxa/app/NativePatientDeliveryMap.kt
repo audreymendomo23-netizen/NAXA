@@ -116,6 +116,7 @@ private data class DeliveryMapFrame(val tiles: List<Pair<DeliveryTile, ImageBitm
 @Composable
 internal fun NativePatientDeliveryMap(lat: Double, lng: Double, orderId: String) {
     val context = LocalContext.current
+    var expanded by remember(orderId) { mutableStateOf(false) }
     var enabled by remember(orderId) { mutableStateOf(false) }
     var zoom by remember(orderId) { mutableIntStateOf(16) }
     var retry by remember(orderId) { mutableIntStateOf(0) }
@@ -158,7 +159,10 @@ internal fun NativePatientDeliveryMap(lat: Double, lng: Double, orderId: String)
                     halo.animateTo(1f,tween(460))
                 }
             }
-            Box(Modifier.fillMaxWidth().height(300.dp).clip(MaterialTheme.shapes.large)) {
+            // Resize only on demand. Animated tile viewport changes would restart the network load on each frame.
+            val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+            val mapHeight = if (expanded) (screenHeight * .66f).coerceIn(360f,620f).dp else 300.dp
+            Box(Modifier.fillMaxWidth().height(mapHeight).clip(MaterialTheme.shapes.large)) {
             Canvas(Modifier.fillMaxSize().clipToBounds().onSizeChanged { viewport = it }
                 .semantics { contentDescription = description }) {
                 drawRect(paper)
@@ -194,7 +198,12 @@ internal fun NativePatientDeliveryMap(lat: Double, lng: Double, orderId: String)
                 OutlinedButton(enabled = zoom > 14, onClick = { zoom-- }) { Text("Zoom −") }
                 OutlinedButton(enabled = zoom < 18, onClick = { zoom++ }) { Text("Zoom +") }
             }
-            TextButton(onClick = { enabled = false }) { Text("Masquer la carte") }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                TextButton(onClick = { expanded = !expanded },modifier=Modifier.weight(1f)) {
+                    Text(if(expanded) "Réduire la carte" else "Agrandir la carte")
+                }
+                TextButton(onClick = { enabled = false; expanded=false },modifier=Modifier.weight(1f)) { Text("Masquer la carte") }
+            }
         }
     }
 }

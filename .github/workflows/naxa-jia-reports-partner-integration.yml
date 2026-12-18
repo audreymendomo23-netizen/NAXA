@@ -1,0 +1,198 @@
+name: NAXA JIA reports integrated partner rights
+on:
+  push:
+    branches: [work/naxa-fiscal-drive-closure-20261215, work/naxa-android-rights-20261218]
+    paths: [.github/workflows/naxa-jia-reports-partner-integration.yml, supabase/qualification/naxa_jia_reports_entitlements_integrated_candidate.sql, supabase/qualification/naxa_jia_partner_dependencies.sql]
+permissions:
+  contents: read
+jobs:
+  migration-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17.5
+        env:
+          POSTGRES_PASSWORD: isolated_lab
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install all seven migrations and prove scoped reports without provider or production traffic
+        env:
+          PGPASSWORD: isolated_lab
+        run: |
+          set -euo pipefail
+          sql=supabase/qualification/naxa_jia_reports_entitlements_integrated_candidate.sql
+          test "$(grep -c '^-- Replay:' "$sql")" = 7
+          if grep -Ei '^insert into private.naxa_service_ai_jobs\(report_id\) select id from private.naxa_service_reports' "$sql"; then
+            echo 'Unexpected historical backfill' >&2
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -Xq <<'FIXTURE'
+          \set ON_ERROR_STOP on
+          create role anon nologin;
+          create role authenticated nologin;
+          create role service_role nologin;
+          create schema auth;
+          create schema private;
+          create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+          grant usage on schema auth to authenticated,service_role;
+          create table public.pharmacies(id uuid primary key,nom text,actif boolean);
+          create table public.profiles(id uuid primary key,actif boolean,role text,fonction_interne text,pharmacie_id uuid,first_name text,last_name text,username text);
+          create table public.promoteur_pharmacies(promoteur_id uuid,pharmacie_id uuid,actif boolean);
+          create table public.naxa_professional_assignments(profile_id uuid,pharmacie_id uuid,role_code text,fonction text,statut text,commence_at timestamptz,expire_at timestamptz);
+          create table public.partners(id uuid primary key,name text,status text);
+          create table public.partner_members(user_id uuid,partner_id uuid,member_role text);
+          create table public.exam_centers(id uuid primary key,status text,partner_id uuid,display_name text);
+          create table public.exam_staff_assignments(user_id uuid,center_id uuid,is_active boolean,active_role boolean,revoked_at timestamptz,role_key text);
+          create table public.naxa_roles(code text primary key,libelle text,description text,categorie text,portee text,assignable boolean,actif boolean);
+          insert into public.naxa_roles(code) values ('responsable');
+          create table public.naxa_profile_active_roles(profile_id uuid primary key,pharmacie_id uuid,role_code text references public.naxa_roles(code),constraint naxa_profile_active_roles_scope_ck check(role_code in ('client','admin','promoteur') or pharmacie_id is not null));
+          create table public.caisses(id uuid primary key,pharmacie_id uuid);
+          create table public.caisses_sessions(id uuid primary key,caisse_id uuid,ouvert_par uuid,ouvert_at timestamptz,cloture_at timestamptz,fond_initial bigint,total_theorique bigint,total_compte bigint,ecart bigint);
+          create table public.pharmacien_service_sessions(id uuid primary key,pharmacie_id uuid,pharmacien_id uuid,started_at timestamptz,ended_at timestamptz);
+          create table public.comptable_service_sessions(id uuid primary key,pharmacie_id uuid,comptable_id uuid,started_at timestamptz,ended_at timestamptz);
+          create table public.stock_service_sessions(id uuid primary key,pharmacie_id uuid,gestionnaire_id uuid,opened_at timestamptz,closed_at timestamptz,status text);
+          create table public.stock_service_inventory_counts(session_id uuid,phase text,produit_id uuid,expected_quantity integer,counted_quantity integer,counted_by uuid,counted_at timestamptz,variance integer,primary key(session_id,phase,produit_id));
+          create table public.stocks(pharmacie_id uuid,produit_id uuid,quantite integer);
+          create table public.notifications(id uuid primary key default gen_random_uuid(),user_id uuid,type text,titre text,corps text,related_entity_id uuid);
+          create table private.notification_push_outbox(notification_id uuid,recipient_user_id uuid,status text);
+          create table public.naxa_security_events(pharmacie_id uuid,detected_at timestamptz,status text);
+          create table public.naxa_security_installations(pharmacie_id uuid,status text,legal_review_status text,privacy_notice_status text);
+          create function private.naxa_active_role_pharmacy(u uuid) returns uuid language sql stable as $$ select pharmacie_id from public.profiles where id=u and actif $$;
+          create function private.naxa_business_function(u uuid) returns text language sql stable as $$ select coalesce(fonction_interne,role) from public.profiles where id=u and actif $$;
+          create function private.naxa_scope_allows(u uuid,p uuid,k text) returns boolean language sql stable as $$ select exists(select 1 from public.profiles a join public.pharmacies ph on ph.id=a.pharmacie_id where a.id=u and a.actif and ph.id=p and ph.actif) and k='PHARMACIE' $$;
+          create function private.naxa_promoteur_valide(u uuid) returns boolean language sql stable as $$ select exists(select 1 from public.profiles where id=u and actif and role='promoteur') $$;
+          create function private.naxa_partner_business_function(u uuid) returns text language sql stable as $$ select null::text $$;
+          create table private.fixture_entitlements(partner_id uuid primary key,allowed boolean);
+          create function private.naxa_partner_has_confirmed_payment(u uuid) returns boolean language sql stable as $$ select coalesce((select allowed from private.fixture_entitlements where partner_id=u),false) $$;
+          create function private.is_admin() returns boolean language sql stable as $$ select false $$;
+          create function public.naxa_has_active_professional_assignment(u uuid,p uuid,k text) returns boolean language sql stable as $$ select exists(select 1 from public.naxa_professional_assignments where profile_id=u and pharmacie_id=p and role_code=k and statut='active') $$;
+          insert into public.pharmacies values ('20000000-0000-4000-8000-000000000001','A',true),('20000000-0000-4000-8000-000000000002','B',true);
+          insert into public.profiles values
+           ('10000000-0000-4000-8000-000000000001',true,'client','comptable','20000000-0000-4000-8000-000000000001','Test','Comptable','fixture1'),
+           ('10000000-0000-4000-8000-000000000002',true,'client','responsable','20000000-0000-4000-8000-000000000001','Test','Responsable','fixture2'),
+           ('10000000-0000-4000-8000-000000000003',true,'client','responsable','20000000-0000-4000-8000-000000000002','Test','HorsSite','fixture3');
+          insert into public.naxa_professional_assignments values
+           ('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','responsable','responsable','active',now()-interval '1 day',null),
+           ('10000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000002','responsable','responsable','active',now()-interval '1 day',null);
+          insert into public.comptable_service_sessions values ('30000000-0000-4000-8000-000000000009','20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001',now()-interval '5 days',now()-interval '4 days');
+          alter table public.partners add column partner_type text;
+          create table public.partner_universes(partner_id uuid,universe_slug text,enabled boolean);
+          \i supabase/qualification/naxa_jia_partner_dependencies.sql
+          create table public.admin_partner_dossiers(partner_id uuid,promoteur_id uuid,universe_slug text,dossier_status text);
+          create table public.partner_subscriptions(partner_id uuid,universe_slug text,status text,first_confirmed_payment_at timestamptz,period_start date,due_date date,legacy_access_until date);
+          create table public.promoteur_suspensions_disciplinaires(promoteur_id uuid,statut text);
+          FIXTURE
+          # Inject one synthetic historical report between source and queue components.
+          awk '/^-- Replay: naxa_service_ai_queue_receipts$/ { print "insert into private.naxa_service_reports(source_kind,source_id,phase,pharmacie_id,owner_id,started_at,occurred_at,metrics) values (\047comptable\047,\04730000000-0000-4000-8000-000000000008\047,\047closing\047,\04720000000-0000-4000-8000-000000000001\047,\04710000000-0000-4000-8000-000000000001\047,now(),now(),\047{}\047);"; h++ } { print } END { if(h!=1)exit 1 }' "$sql" > /tmp/jia-report-lab.sql
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -Xq -f /tmp/jia-report-lab.sql
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -Xq <<'ASSERTIONS'
+          \set ON_ERROR_STOP on
+          do $check$ begin
+           if (select count(*) from private.naxa_service_reports)<>1
+           or exists(select from private.naxa_service_reports where source_id='30000000-0000-4000-8000-000000000009')
+           or exists(select from private.naxa_service_ai_jobs)
+           or exists(select from public.notifications) then raise exception 'PROHIBITED_HISTORICAL_BACKFILL';end if;
+          end $check$;
+          insert into public.comptable_service_sessions values ('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001',now()-interval '30 minutes',null);
+          update public.comptable_service_sessions set ended_at=now() where id='30000000-0000-4000-8000-000000000001';
+          update public.comptable_service_sessions set ended_at=ended_at where id='30000000-0000-4000-8000-000000000001';
+          do $check$ begin
+           if (select count(*) from private.naxa_service_ai_jobs)<>2
+           or (select count(*) from private.naxa_service_reports where source_id='30000000-0000-4000-8000-000000000001')<>2
+           or (select count(*) from public.notifications)<>4
+           or exists(select from public.notifications where user_id='10000000-0000-4000-8000-000000000003') then raise exception 'NEW_REPORT_SCOPE_OR_DUPLICATE';end if;
+          end $check$;
+          select id as report_id from private.naxa_service_reports where source_id='30000000-0000-4000-8000-000000000001' and phase='closing' \gset
+          select set_config('fixture.report_id',:'report_id',false);
+          set role service_role;
+          do $check$ declare i uuid:=current_setting('fixture.report_id')::uuid; c jsonb; token uuid; v jsonb:='{"status":"disponible","actions":["Contrôler le rapport."],"points":["Rapport de test."],"provider":"gemini"}'; begin
+           c:=public.naxa_service_ai_claim(i); token:=(c->>'claim_token')::uuid;
+           if token is null or c#>>'{report,phase}' is distinct from 'closing' or c::text like '%TestComptable%' or public.naxa_service_ai_claim(i) is not null then raise exception 'ATOMIC_CLAIM_FAILED'; end if;
+           if not public.naxa_service_ai_finish(i,token,v) or public.naxa_service_ai_finish(i,token,v) then raise exception 'FINISH_NOT_IDEMPOTENT'; end if;
+          end $check$;
+          reset role;
+          set role authenticated;
+          select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',false);
+          do $check$ declare i uuid:=current_setting('fixture.report_id')::uuid; begin
+           if public.naxa_service_report_read(i)#>>'{analysis,provider}' is distinct from 'gemini' then raise exception 'RECIPIENT_CANNOT_READ_RESULT'; end if;
+           if not public.naxa_service_report_ack(i) then raise exception 'RECIPIENT_CANNOT_ACK'; end if;
+          end $check$;
+          -- Separate statement: STABLE report reader sees the committed ack.
+          do $check$ declare i uuid:=current_setting('fixture.report_id')::uuid; begin
+           if public.naxa_service_report_read(i)->>'acknowledged_at' is null then raise exception 'ACK_NOT_PERSISTED';end if;
+          end $check$;
+          select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',false);
+          do $check$ declare i uuid:=current_setting('fixture.report_id')::uuid; begin
+           if public.naxa_service_report_read(i) is not null or public.naxa_service_report_ack(i) then raise exception 'CROSS_SITE_SCOPE_FAILED';end if;
+          end $check$;
+          reset role;
+          update public.naxa_professional_assignments set statut='revoked' where profile_id='10000000-0000-4000-8000-000000000002';
+          set role authenticated;
+          select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',false);
+          do $check$ declare i uuid:=current_setting('fixture.report_id')::uuid; begin
+           if public.naxa_service_report_read(i) is not null or public.naxa_service_report_ack(i) then raise exception 'REVOKED_RECIPIENT_SCOPE_FAILED';end if;
+          end $check$;
+          reset role;
+          select 'NAXA_JIA_REPORT_MIGRATION_FRESH_EVENTS_SCOPED_CLAIM_NO_BACKFILL_PASS';
+          
+          -- New cases: exercise the reports and queue with a partner and a real state change in the disposable ledger.
+          insert into public.profiles values ('10000000-0000-4000-8000-000000000004',true,'client',null,null,'Pilot','Partner','fixture4');
+          insert into public.partners(id,name,partner_type,status) values ('40000000-0000-4000-8000-000000000001','Test Services','professionnel_domicile','active');
+          insert into public.admin_partner_dossiers values ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000004','prestations','validated');
+          insert into public.partner_universes values ('40000000-0000-4000-8000-000000000001','prestations',true);
+          insert into public.partner_subscriptions values ('40000000-0000-4000-8000-000000000001','prestations','active',now(),current_date-3,current_date+3,null);
+          insert into public.naxa_profile_active_roles(profile_id,partner_id,role_code) values ('10000000-0000-4000-8000-000000000004','40000000-0000-4000-8000-000000000001','prestations');
+          insert into public.partner_members values ('10000000-0000-4000-8000-000000000004','40000000-0000-4000-8000-000000000001','operator');
+          do $empty$ begin
+           if private.naxa_reports_partner_has_current_entitlement('40000000-0000-4000-8000-000000000001','prestations') then raise exception 'EMPTY_LEDGER_FAIL_OPEN'; end if;
+          end $empty$;
+          insert into public.promoteur_suspensions_disciplinaires values ('10000000-0000-4000-8000-000000000004','closed');
+          set role authenticated;
+          select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',false);
+          select public.naxa_personal_attendance_start() as attendance \gset
+          reset role;
+          select id as partner_report from private.naxa_service_reports where source_id=:'attendance'::uuid and phase='opening' \gset
+          select set_config('fixture.partner_report',:'partner_report',false);
+          set role authenticated;
+          do $q$ begin
+           if public.naxa_service_report_read(current_setting('fixture.partner_report')::uuid)->>'scope_kind' is distinct from 'partner' then raise exception 'ELIGIBLE_OWNER_CANNOT_READ'; end if;
+          end $q$;
+          reset role;
+          set role service_role;
+          select public.naxa_service_ai_claim(current_setting('fixture.partner_report')::uuid)->>'claim_token' as active_claim \gset
+          select set_config('fixture.active_claim',:'active_claim',false);
+          reset role;
+          insert into public.promoteur_suspensions_disciplinaires values ('10000000-0000-4000-8000-000000000004','active');
+          set role authenticated;
+          do $q$ begin
+           if public.naxa_service_report_read(current_setting('fixture.partner_report')::uuid) is not null or public.naxa_service_report_ack(current_setting('fixture.partner_report')::uuid) then raise exception 'SUSPENDED_PARTNER_RETAINED_ACCESS'; end if;
+          end $q$;
+          reset role;
+          set role service_role;
+          do $q$ begin
+           if public.naxa_service_ai_finish(current_setting('fixture.partner_report')::uuid,current_setting('fixture.active_claim')::uuid,'{"status":"local","actions":["test"],"points":[]}'::jsonb) then raise exception 'LATE_ANALYSIS_ACCEPTED_AFTER_SUSPENSION'; end if;
+          end $q$;
+          reset role;
+          update public.promoteur_suspensions_disciplinaires set statut='closed';
+          set role authenticated;
+          do $q$ begin
+           if public.naxa_service_report_read(current_setting('fixture.partner_report')::uuid)->>'scope_kind' is distinct from 'partner' then raise exception 'AUTHORIZED_RESTORE_FAILED'; end if;
+          end $q$;
+          reset role;
+          drop table public.promoteur_suspensions_disciplinaires;
+          set role authenticated;
+          do $q$ begin
+           if public.naxa_service_report_read(current_setting('fixture.partner_report')::uuid) is not null then raise exception 'MISSING_LEDGER_FAIL_OPEN'; end if;
+          end $q$;
+          reset role;
+          select 'NAXA_JIA_REPORTS_PARTNER_RIGHTS_INTEGRATED_PASS';
+          ASSERTIONS

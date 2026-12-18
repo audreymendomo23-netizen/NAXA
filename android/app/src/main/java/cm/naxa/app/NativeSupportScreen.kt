@@ -101,6 +101,7 @@ internal fun NativeSupportScreen(
     var rtcRetryNonce by remember { mutableIntStateOf(0) }
     var screenShareConsent by remember { mutableStateOf(false) }
     var screenShareActive by remember { mutableStateOf(false) }
+    var screenShareStopped by remember { mutableStateOf(false) }
     var pendingShareSessionId by remember { mutableStateOf<String?>(null) }
     var shareBusy by remember { mutableStateOf(false) }
     var pendingMicrophoneTicketId by remember { mutableStateOf<String?>(null) }
@@ -120,11 +121,14 @@ internal fun NativeSupportScreen(
         callError = null
         try {
             val call = repository.requestCall(ticketId)
+            android.util.Log.i("NaxaSupportStage","CALL_REQUEST_OK "+call.status)
             currentCall = call
             lastCallMessage = null
+            screenShareStopped = false
             attemptedRtcCallId = null
             rtcStatus = "connecting"
         } catch (error: Exception) {
+            android.util.Log.i("NaxaSupportStage", "CALL_REQUEST_FAILED "+(if(error is NativeSupportApiException) error.statusCode.toString() else error.javaClass.simpleName))
             callError = error.message ?: "La demande d’appel audio n’a pas été créée."
         } finally {
             openingTicket = false
@@ -169,6 +173,7 @@ internal fun NativeSupportScreen(
                 try {
                     val rtc = rtcState ?: throw IllegalStateException("La connexion audio n’est pas prête.")
                     rtc.startScreenShare(result.data!!, sessionId)
+                    screenShareStopped = false
                     screenShareActive = true
                 } catch (error: Exception) {
                     callError = error.message ?: "Le partage d’écran n’a pas pu démarrer."
@@ -211,6 +216,7 @@ internal fun NativeSupportScreen(
                 rtc.stopScreenShare("user_stopped", audit = true)
                 screenShareActive = false
                 screenShareConsent = false
+                screenShareStopped = true
             } catch (error: Exception) {
                 callError = error.message ?: "L’arrêt du partage d’écran n’a pas été confirmé."
             } finally {
@@ -225,7 +231,9 @@ internal fun NativeSupportScreen(
             openingTicket = true
             try {
                 val action = if (call.status == "accepted") "end" else "cancel"
-                currentCall = repository.transition(call.id, action)
+                val terminal = repository.transition(call.id, action)
+                currentCall = terminal
+                if (terminal.status in TerminalCallStates) lastCallMessage = supportCallStatus(terminal.status)
                 // The server trigger records call_ended when an active share is
                 // open. Do not write a competing manual stop event here.
                 rtcState?.close()
@@ -296,16 +304,19 @@ internal fun NativeSupportScreen(
                             currentCall = latest
 
                             if (latest.status == "accepted" && attemptedRtcCallId != callId) {
+                                android.util.Log.i("NaxaSupportStage","CALL_ACCEPTED")
                             attemptedRtcCallId = callId
                             try {
                                 val iceServers = repository.iceServers(callId)
                                 lateinit var rtc: NativeSupportRtcClient
                                 rtc = NativeSupportRtcClient(context, repository) { status ->
                                     scope.launch(Dispatchers.Main) {
-                                        rtcStatus = status
                                         if (status == "screen_stopped") {
                                             screenShareActive = false
                                             screenShareConsent = false
+                                            screenShareStopped = true
+                                        } else if (status != "screen_sharing") {
+                                            rtcStatus = status
                                         }
                                     }
                                 }
@@ -321,11 +332,17 @@ internal fun NativeSupportScreen(
                                 )
                                 rtcState = rtc
                                 realtimeState = realtime
-                                rtc.prepare(callId, iceServers, realtime)
-                                realtime.connect(callId, repository.accessToken())
-                                realtime.broadcastSignal(JSONObject().put("kind", "ready"))
                                 rtcStatus = "connecting"
+                                rtc.prepare(callId, iceServers, realtime)
+                                android.util.Log.i("NaxaSupportStage","RTC_PREPARED")
+                                realtime.connect(callId, repository.accessToken())
+                                android.util.Log.i("NaxaSupportStage","REALTIME_JOINED")
+                                realtime.broadcastSignal(JSONObject().put("kind", "ready"))
+                                android.util.Log.i("NaxaSupportStage","READY_SENT")
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
+                                android.util.Log.i("NaxaSupportStage","RTC_SETUP_FAILED "+error.javaClass.simpleName)
                                 closeMediaSession()
                                 attemptedRtcCallId = callId
                                 callError = error.message ?: "La connexion audio sécurisée n’a pas abouti."
@@ -431,14 +448,14 @@ internal fun NativeSupportScreen(
                                 when (rtcStatus) {
                                     "connected" -> "Audio connecté via le canal sécurisé."
                                     "connecting" -> "Connexion audio sécurisée en cours…"
-                                    "screen_sharing" -> "Votre écran est partagé avec l’Agent."
                                     "reconnecting" -> "Reconnexion audio en cours."
-                                    "screen_stopped" -> "Le partage d’écran a été arrêté."
                                     else -> "L’appel est accepté ; préparation du canal audio."
                                 },
                                 color = NaxaInk.copy(alpha = .72f),
                                 fontSize = 12.sp
                             )
+                            if (screenShareActive) Text("Votre écran est partagé avec l’Agent.", color = NaxaInk, fontSize = 12.sp)
+                            if (screenShareStopped && !screenShareActive) Text("Le partage d’écran a été arrêté.", color = NaxaInk, fontSize = 12.sp)
                             if (rtcState == null || rtcStatus in setOf("disconnected", "reconnecting", "error")) {
                                 OutlinedButton(
                                     onClick = {

@@ -55,6 +55,17 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             test "$SUPABASE_URL" = "http://10.0.2.2:8765" && test "$NAXA_BASE_URL" = "$SUPABASE_URL" && test -f android/settings.gradle.kts && gradle -p android --no-daemon --max-workers=2 --stacktrace :app:testDebugUnitTest :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativePatientBulk02TransportTest
+      - name: Require all four transport instrumentation results
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as E
+          roots=[E.parse(p).getroot() for p in pathlib.Path("android/app/build/outputs/androidTest-results/connected").rglob("*.xml")]
+          cases=[t for r in roots for t in r.iter("testcase")]
+          expected={"paymentTrackingAndReceipt","invalidBearerAndFalseMutationRejected","embeddedMapUrlPrivacyAndBounds","actualProofBytesAndRecovery"}
+          assert {t.get("name") for t in cases}==expected
+          assert all(not any(t.find(tag) is not None for tag in ("failure","error","skipped")) for t in cases)
+          print("NAXA_BULK02_TRANSPORT_4_PASS")
+          PY
       - name: Diagnose synthetic transport failures
         if: failure()
         run: |

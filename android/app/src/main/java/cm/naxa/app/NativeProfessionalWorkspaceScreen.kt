@@ -358,19 +358,22 @@ internal fun NativeProfessionalWorkspaceScreen(
         (if (plan) listOf(NativeWorkspacePage("Plan comptable",emptyList())) else emptyList()) +
         (if (subscriptions) listOf(NativeWorkspacePage("Mon abonnement",emptyList())) else emptyList()) +
         (if (fiscal) listOf(NativeWorkspacePage("Fiscalité",emptyList())) else emptyList()))
-    var selectedPage by rememberSaveable { mutableIntStateOf(0) }
+    var selectedPage by rememberSaveable(profile.userId,profile.effectiveRole,workspace,profile.activePharmacyId) { mutableIntStateOf(0) }
     val pageIndex = selectedPage.coerceIn(0, definition.pages.lastIndex)
     val page = definition.pages[pageIndex]
     val activePharmacy = profile.activePharmacyId
     val stock = remember(authRepository) { NativeStockRepository(authRepository) }
     val showStock = workspace == "pharmacy" && profile.effectiveRole == "gestionnaire_stock" &&
         page.title == "Stock" && activePharmacy != null && isNaxaUuid(activePharmacy)
-    val sectionState = rememberSaveableStateHolder()
     val operations = remember(authRepository, profile) { NativeOperations(authRepository, profile) }
-    var chosenOffice by remember(profile.userId) { mutableStateOf<org.json.JSONObject?>(null) }
+    var chosenOffice by remember(profile.userId,profile.effectiveRole,workspace,profile.activePharmacyId) { mutableStateOf<org.json.JSONObject?>(null) }
+    // Dispose saved form and scroll state when the active office or role changes.
+    val sectionState = key(profile.userId,profile.effectiveRole,workspace,profile.activePharmacyId,chosenOffice?.optString("id")) {
+        rememberSaveableStateHolder()
+    }
     val promoter = workspace == "pharmacy" && profile.effectiveRole == "promoteur"
     val actions = buildList {
-        if (promoter && chosenOffice != null) add(WorkspaceAction("Changer de pharmacie") { chosenOffice = null })
+        if (promoter && chosenOffice != null) add(WorkspaceAction("Changer de pharmacie") { chosenOffice = null; selectedPage = 0 })
         add(WorkspaceAction("Mon profil",onProfile))
         add(WorkspaceAction("Notifications", onOpenNotifications))
         add(WorkspaceAction("Assistance", onOpenSupport))

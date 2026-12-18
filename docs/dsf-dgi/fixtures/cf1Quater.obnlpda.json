@@ -1,0 +1,111 @@
+{
+  "desigEntite": "sample_value",
+  "numerodIdent": "sample_value",
+  "exerciceClos": "sample_value",
+  "dureeMois": 1234,
+  "janvier": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "fevrier": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "mars": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "avril": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "mai": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "juin": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "juillet": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "aout": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "septembre": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "octobre": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "novembre": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "decembre": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "totaux": {
+    "precomptesSurAchats": 1234,
+    "principal": 1234,
+    "ccx": 1234,
+    "retenuesALaSource": 1234,
+    "autresPrelevements": 1234,
+    "total": 1234
+  },
+  "piece": "sample_value"
+}

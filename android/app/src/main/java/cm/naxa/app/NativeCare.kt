@@ -34,16 +34,26 @@ internal fun CareForm(offer: JSONObject, busy: Boolean, send: (String,String,Str
         return
     }
     ModalBottomSheet(onDismissRequest={ if(!busy) open=false }) {
-        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text("Lieu de l’intervention",style=MaterialTheme.typography.headlineSmall)
-            Text(offer.valueOfField("partner_name"),style=MaterialTheme.typography.titleMedium,color=NaxaGreen)
-            OutlinedTextField(area,{ area=it.take(180) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Quartier ou zone") })
-            OutlinedTextField(address,{ address=it.take(500) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Adresse précise") })
-            OutlinedTextField(phone,{ phone=it.take(40) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Téléphone") },
-                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone))
-            OutlinedTextField(note,{ note=it.take(500) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Précisions facultatives") })
-            Text("Le professionnel confirmera l’horaire. Aucun paiement en ligne.")
+        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal=20.dp)) {
+            Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Text("Lieu de l’intervention",style=MaterialTheme.typography.headlineSmall)
+                Text(offer.valueOfField("partner_name"),style=MaterialTheme.typography.titleMedium,color=NaxaGreen)
+                OutlinedTextField(area,{ area=it.take(180) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Quartier ou zone") })
+                OutlinedTextField(address,{ address=it.take(500) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Adresse précise") })
+                OutlinedTextField(phone,{ phone=it.take(40) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Téléphone") },
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone))
+                OutlinedTextField(note,{ note=it.take(500) },Modifier.fillMaxWidth(),enabled=!busy,label={ Text("Précisions facultatives") })
+                val remaining=when {
+                    area.trim().length<2 -> "Précisez le quartier ou la zone."
+                    address.trim().length<5 -> "Précisez l’adresse de l’intervention."
+                    phone.trim().length<7 -> "Complétez le numéro de téléphone."
+                    else -> null
+                }
+                if(remaining!=null) Text(remaining,style=MaterialTheme.typography.bodyMedium,color=NaxaMuted)
+                Text("Le professionnel confirmera l’horaire. Aucun paiement en ligne.")
+                Spacer(Modifier.height(8.dp))
+            }
             Button(enabled=!busy && area.trim().length>=2 && address.trim().length>=5 && phone.trim().length>=7,
                 modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),onClick={ open=false; send(area,address,phone,note) }) {
                 Text("Envoyer la demande")
@@ -83,13 +93,7 @@ internal fun CareActions(ops: NativeOperations, row: JSONObject, busy: Boolean, 
 
 @Composable
 internal fun Choice(options: Map<String,String>, current: String, select: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { open = true }) { Text(options.getValue(current)) }
-        DropdownMenu(expanded = open,onDismissRequest = { open = false }) {
-            options.forEach { (key,label) -> DropdownMenuItem(text = { Text(label) },onClick = { select(key); open = false }) }
-        }
-    }
+    OptionPicker(options,current,select)
 }
 
 @Composable

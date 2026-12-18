@@ -168,9 +168,15 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
             val lines = draft.getJSONArray("vente_lignes")
             val total = draft.getLong("total_net")
             Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=MaterialTheme.shapes.large,modifier=Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp).animateContentSize(),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                    Text("Total du panier · "+lines.length()+" ligne"+(if(lines.length()>1)"s" else ""),style=MaterialTheme.typography.labelLarge)
-                    Text(fcfa(total), style=MaterialTheme.typography.headlineMedium)
+                Row(Modifier.padding(16.dp).animateContentSize(),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Surface(shape=MaterialTheme.shapes.medium,color=NaxaPalette.sun) {
+                        Icon(Icons.Rounded.ReceiptLong,null,Modifier.padding(10.dp),tint=NaxaPalette.ink)
+                    }
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text("Total du panier · "+lines.length()+" ligne"+(if(lines.length()>1)"s" else ""),style=MaterialTheme.typography.labelLarge)
+                        Text(fcfa(total), style=MaterialTheme.typography.headlineMedium)
+                    }
                 }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {

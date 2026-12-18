@@ -1,0 +1,21 @@
+{
+	"republique": "sample_value",
+	"ministere": "sample_value",
+	"direction": "sample_value",
+	"centreDeDepot": "sample_value",
+	"exerClosLe": "sample_value",
+	"denomSoc": "sample_value",
+	"siglUsuel": "sample_value",
+	"addrComp": "sample_value",
+	"numIdentFiscal": "sample_value",
+	"ficDide": true,
+	"bilan": true,
+	"comptRes": true,
+	"tabDesFluxTreso": true,
+	"notAnnex": true,
+	"nombreDePages": "sample_value",
+	"nombreDexamplaire": "sample_value",
+	"dateDepot": "2018-11-21",
+	"nomDeAgent": "sample_value",
+	"signDeLagent": "sample_value"
+}

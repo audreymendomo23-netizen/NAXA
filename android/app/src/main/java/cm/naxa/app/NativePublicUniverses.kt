@@ -2,6 +2,10 @@ package cm.naxa.app
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -117,33 +121,61 @@ internal fun NativePublicUniversePage(market: Market?, back: () -> Unit, signIn:
             Text(market?.label ?: "Dispositifs connectés", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
         }
         if (market == null) {
-            CareHero(R.drawable.naxa_record, "Suivi de santé connecté", "NAXA+")
-            Text("Retrouvez votre suivi et associez vos appareils depuis votre espace personnel.")
-            Button(signIn, Modifier.fillMaxWidth()) { Text("Se connecter") }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                CareHero(R.drawable.naxa_record, "Suivi de santé connecté", "NAXA+")
+                Text("Retrouvez votre suivi et associez vos appareils depuis votre espace personnel.")
+            }
+            Button(signIn, Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text("Se connecter") }
         } else {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Rechercher") }, singleLine = true)
-            if (closed) Text("Cet univers est temporairement indisponible.")
-            else if (unavailable) OutlinedButton(onClick = { reload++ }) { Text("Réessayer") }
-            else if (rows == null) CircularProgressIndicator()
-            else {
-                val visible = rows.orEmpty().filter { row ->
-                    listOf("name", "category", "partner_name", "city").joinToString(" ") { row.optString(it) }.contains(query.trim(), true)
-                }
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (visible.isEmpty()) item { Text("Aucune offre disponible actuellement.") }
-                    items(visible) { row ->
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(row.optString("name"), style = MaterialTheme.typography.titleMedium)
-                                Text(listOf("partner_name", "city").map { row.optString(it) }.filter { it.isNotBlank() }.joinToString(" · "))
-                                if (!row.isNull("price_fcfa")) Text(nativeCartMoney(row.optLong("price_fcfa")))
-                                if (!row.isNull("description")) Text(row.optString("description"))
-                            }
-                        }
-                    }
+            val list = rememberLazyListState()
+            LaunchedEffect(query, market) { list.scrollToItem(0) }
+            val visible = remember(rows,query) {
+                rows.orEmpty().filter { row ->
+                    listOf("name","category","partner_name","city").joinToString(" ") { row.optString(it) }.matchesNaxaQuery(query)
                 }
             }
-            Button(signIn, Modifier.fillMaxWidth()) { Text("Se connecter pour poursuivre") }
+            LocalSearch("Rechercher",query) { query=it }
+            LazyColumn(Modifier.weight(1f),state=list,verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                if(query.isBlank()) item {
+                    val (photo,headline) = when(market) {
+                        Market.EXAMS -> R.drawable.naxa_record to "Choisir mon examen"
+                        Market.HOME -> R.drawable.naxa_welcome to "Des soins chez vous"
+                        Market.BABY -> R.drawable.naxa_cart to "Bébé & Maman"
+                        else -> R.drawable.naxa_market to "Parapharmacie"
+                    }
+                    CareHero(photo,headline,"NAXA+") { list.firstVisibleItemScrollOffset }
+                }
+                when {
+                    closed -> item { CareNotice("Cet univers est temporairement indisponible.") }
+                    unavailable -> item {
+                        RecoveryNotice("Catalogue indisponible. Vérifiez votre connexion.") { reload++ }
+                    }
+                    rows==null -> item { NaxaLoadingRows(Modifier.fillMaxWidth(),label="Recherche des offres") }
+                    visible.isEmpty() -> item {
+                        WorkEmpty(if(query.isBlank()) "Aucune offre disponible actuellement." else "Aucun résultat pour cette recherche.")
+                        if(query.isNotBlank()) TextButton({query=""}) { Text("Effacer la recherche") }
+                    }
+                    else -> items(visible) { row -> PublicOfferSummary(row) }
+                }
+            }
+            Button(signIn, Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text("Se connecter pour poursuivre") }
         }
     }
+}
+
+@Composable
+internal fun PublicOfferSummary(row: JSONObject) {
+    val provider = listOf("partner_name","city").map { row.valueOfField(it) }.filter { it.isNotBlank() }.joinToString(" · ")
+    val price = row.valueOfField("price_fcfa").toLongOrNull()?.takeIf { it>=0L }
+    Column(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        if(provider.isNotBlank()) Text(provider,style=MaterialTheme.typography.labelLarge,color=NaxaGreen)
+        Text(row.valueOfField("name"),style=MaterialTheme.typography.titleLarge)
+        row.valueOfField("description").takeIf { it.isNotBlank() }?.let { Text(it,style=MaterialTheme.typography.bodyMedium) }
+        if(price!=null) {
+            Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.primaryContainer) {
+                Text(nativeCartMoney(price),Modifier.padding(horizontal=12.dp,vertical=6.dp),style=MaterialTheme.typography.titleMedium)
+            }
+        } else Text("Tarif à confirmer",color=NaxaMuted,style=MaterialTheme.typography.bodyMedium)
+    }
+    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
 }

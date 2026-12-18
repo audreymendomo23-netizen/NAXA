@@ -138,8 +138,7 @@ private fun Indicators(ops: NativeOperations, reload: Int, report: Boolean, admi
 @Composable
 private fun Archive(ops: NativeOperations, reload: Int, terms: Boolean) {
     var search by remember { mutableStateOf("") }
-    OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text(if (terms) "Promoteur ou pharmacie" else "Période ou contenu") })
+    LocalSearch(if(terms) "Promoteur ou pharmacie" else "Période ou contenu",search) { search=it }
     LoadPanel(reload, {
         if (terms) ops.contracts().marketRecords()
         else ops.lookup("rapports", "id,periode,du,au,texte,pharmacies(nom)", "portee" to "eq.admin",
@@ -148,7 +147,7 @@ private fun Archive(ops: NativeOperations, reload: Int, terms: Boolean) {
         val filtered = rows.filter { row ->
             val text = if (terms) row.pilotValue("promoteur_nom") + " " + row.pilotValue("pharmacies_noms")
                 else row.pilotValue("periode") + " " + row.pilotValue("texte")
-            text.contains(search.trim(), true)
+            text.matchesNaxaQuery(search)
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (terms && rows.isNotEmpty()) item {
@@ -184,12 +183,11 @@ private fun Orders(ops: NativeOperations, reload: Int) {
     fun label(s: String) = s.replace('_', ' ').ifBlank { "Tous" }
     Choices(pilotStatuses.map(::label), label(status)) { s -> status = pilotStatuses.first { label(it) == s } }
     Choices(pilotModes.map(::label), label(mode)) { s -> mode = pilotModes.first { label(it) == s } }
-    OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text("Référence, pharmacie ou produit") })
+    LocalSearch("Référence, pharmacie ou produit",search) { search=it }
     key(status, mode, reload) {
         LoadPanel(reload, { ops.marketplacePilotage(status, mode) }) { rows ->
             val filtered = rows.filter { row ->
-                listOf("id", "pharmacies", "reservation_items").any { row.optString(it).contains(search.trim(), true) }
+                listOf("id", "pharmacies", "reservation_items").any { row.optString(it).matchesNaxaQuery(search) }
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {

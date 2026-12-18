@@ -1,0 +1,82 @@
+name: NAXA+ DSF — application, workbook and accounting workflow
+on:
+  push:
+    branches: [work/naxa-fiscal-drive-closure-20261215]
+    paths:
+      - '.github/workflows/naxa-dsf-manual-chain-qualification.yml'
+      - 'android/app/src/visualTest/java/cm/naxa/app/NaxaDsfManualHandoffVisualTest.kt'
+permissions:
+  contents: read
+jobs:
+  application:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.11.1'
+      - name: Use the actual Compose controls for the two templates and the DGI hand-off
+        working-directory: android
+        run: gradle --no-daemon --max-workers=2 -PNAXA_VISUAL_TESTS=true :app:testDebugUnitTest --tests cm.naxa.app.NaxaDsfManualHandoffVisualTest
+  workbook:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Verify the Android originals and the Excel workbook safeguards at the same SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir=android/app/src/main/assets/dsf
+          printf '%s  %s\n' '62ab79a85e4e8fc0681c0be3a3b20dbb31304e8eeb28dd2b6e2eae43a26e220a' "$dir/DSF_Normal_VEROUILLE-09-03-2021.xlsx" 'ae9715e11e629ba3212f3a9215a8875d51d64488f4457bd7e06a44e085ba8204' "$dir/DSF_SMT_VEROUILLE-09-03-2021.xlsx" | sha256sum -c -
+          npm ci --ignore-scripts
+          mapfile -t tests < <(git ls-files 'scripts/test-*.cjs' | grep -Ei '(dsf|fiscal)')
+          test "${#tests[@]}" -gt 0
+          node --test "${tests[@]}"
+          echo DSF_ANDROID_ASSET_AND_WORKBOOK_PROOF_NO_CURRENT_YEAR_CERTIFICATION
+  functional:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17.5
+        env:
+          POSTGRES_PASSWORD: isolated_dsf
+          POSTGRES_DB: dsf_chain
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Prepare review and close two isolated accounting dossiers without sending them
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "postgresql://postgres:isolated_dsf@127.0.0.1:5432/dsf_chain" -X -v ON_ERROR_STOP=1 -f scripts/e2e/dsf-local-registry-lab.sql | tee "$RUNNER_TEMP/dsf.sql.out"
+          npm ci --ignore-scripts
+          mapfile -t tests < <(git ls-files 'scripts/test-*.cjs' | grep -Ei '(dsf|fiscal)')
+          test "${#tests[@]}" -gt 0
+          node --test --test-name-pattern='DSF HTTP handler completes delegated accountant preparation|DSF portal evidence never asserts official submission' "${tests[@]}" | tee "$RUNNER_TEMP/dsf.func.out"
+          grep -Eq '^ok [0-9]+ - DSF HTTP handler completes delegated accountant preparation' "$RUNNER_TEMP/dsf.func.out"
+          grep -Eq '^ok [0-9]+ - DSF portal evidence never asserts official submission' "$RUNNER_TEMP/dsf.func.out"
+          echo DSF_FUNCTIONAL_REVIEW_EXPORT_NO_FILING_PASS

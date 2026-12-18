@@ -1,0 +1,134 @@
+{
+  "desigEntite": "sample_value",
+  "numerodIdent": "sample_value",
+  "exerciceClos": "sample_value",
+  "dureeMois": 1234,
+  "soldeDuResultatNetAvantImpots": {
+    "montants": 1234
+  },
+  "perteNetteComptableAvantImpots": {
+    "montants": 1234
+  },
+  "amortissementNonDeductible": {
+    "montants": 1234
+  },
+  "amortissementCompatabilites": {
+    "montants": 1234
+  },
+  "provisionsNonDeductible": {
+    "montants": 1234
+  },
+  "interetExcedentaires": {
+    "montants": 1234
+  },
+  "fraisDeSiegeEtAssistanceTechnique": {
+    "montants": 1234
+  },
+  "impotNonDeductiblesAutresImpotSurLeResultat": {
+    "montants": 1234
+  },
+  "amendesEtPenalites": {
+    "montants": 1234
+  },
+  "pourboiresEtDonsNonDeductible": {
+    "montants": 1234
+  },
+  "retenueALaSource": {
+    "montants": 1234
+  },
+  "divers1": {
+    "montants": 1234
+  },
+  "divers2": {
+    "montants": 1234
+  },
+  "divers3": {
+    "montants": 1234
+  },
+  "reintegrationsTotaux": {
+    "montants": 1234
+  },
+  "totalIntermediairePositif": {
+    "montants": 1234
+  },
+  "totalIntermediaireNegatif": {
+    "montants": 1234
+  },
+  "amortissementAnterieursDifferents": {
+    "montants": 1234
+  },
+  "provisionsAnterieurementTaxes": {
+    "montants": 1234
+  },
+  "fractionNonImposable": {
+    "montants": 1234
+  },
+  "produitsNetsDesFiliales": {
+    "montants": 1234
+  },
+  "autresRevenusMobiliersDeductible": {
+    "montants": 1234
+  },
+  "fraisDeSiegeEtAssistance": {
+    "montants": 1234
+  },
+  "divers12": {
+    "montants": 1234
+  },
+  "divers22": {
+    "montants": 1234
+  },
+  "divers32": {
+    "montants": 1234
+  },
+  "deductionTotaux": {
+    "montants": 1234
+  },
+  "r28": {
+    "montants": 1234
+  },
+  "r29": {
+    "montants": 1234
+  },
+  "minimumDePerception": {
+    "bases": 1234,
+    "principalDeImpot": 1234
+  },
+  "impotSurLesSocietes": {
+    "bases": 1234,
+    "principalDeImpot": 1234
+  },
+  "bicEtBnc": {
+    "bases": 1234,
+    "principalDeImpot": 1234
+  },
+  "ligne33": {
+    "bases": 1234,
+    "principalDeImpot": 1234
+  },
+  "beneficeArtisanaux": {
+    "bases": 1234,
+    "principalDeImpot": 1234
+  },
+  "ligne35": {
+    "bases": 1234,
+    "principalDeImpot": 1234
+  },
+  "ligne36": {
+    "bases": 1234,
+    "principalDeImpot": 1234
+  },
+  "beneficiairesAgricoles": {
+    "bases": 1234,
+    "principalDeImpot": 1234
+  },
+  "ir": {
+    "bases": 1234,
+    "principalDeImpot": 1234
+  },
+  "totalLignes32A36": {
+    "bases": 1234,
+    "principalDeImpot": 1234
+  },
+  "piece": "sample_value"
+}

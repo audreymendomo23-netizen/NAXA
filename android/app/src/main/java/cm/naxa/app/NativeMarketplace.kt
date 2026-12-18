@@ -267,13 +267,27 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
                                         if (slots.isEmpty()) Text("Aucun créneau libre")
                                         LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                             items(slots,key={it.getString("id")}) { s ->
-                                                FilterChip(selected = slot == s.getString("id"), enabled=!busy,onClick = {
+                                                FilterChip(selected = slot == s.getString("id"), enabled=!busy,
+                                                    modifier=Modifier.heightIn(min=56.dp),shape=RoundedCornerShape(18.dp),
+                                                    leadingIcon={ if(slot==s.getString("id")) Icon(Icons.Rounded.Check,null) },
+                                                    onClick = {
                                                     slot = s.getString("id")
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 },label = { Text(dateText(s.getString("starts_at"))) })
                                             }
                                         }
-                                        Button(enabled = !busy && slots.any { it.getString("id") == slot }, onClick = {
+                                        val chosenSlot = slots.firstOrNull { it.getString("id") == slot }
+                                        if (chosenSlot != null) {
+                                            Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,
+                                                color=MaterialTheme.colorScheme.primaryContainer) {
+                                                Column(Modifier.padding(16.dp)) {
+                                                    Text(row.headline(),style=MaterialTheme.typography.labelLarge)
+                                                    Text(dateText(chosenSlot.getString("starts_at")),style=MaterialTheme.typography.titleLarge)
+                                                }
+                                            }
+                                        }
+                                        Button(modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),
+                                            enabled = !busy && slots.any { it.getString("id") == slot }, onClick = {
                                             submit {
                                                 ops.bookExam(row,slot)
                                                 notice = "Rendez-vous enregistré"

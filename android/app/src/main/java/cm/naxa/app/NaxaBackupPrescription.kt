@@ -14,8 +14,9 @@ internal object NaxaBackupPrescription {
         require(parts[2].matches(Regex("[A-Za-z0-9_-]{1,120}\\.(pdf|jpg|jpeg|png)",RegexOption.IGNORE_CASE)))
         return parts
     }
-    private fun check(bytes:ByteArray,mime:String) {
-        require(bytes.size in 12..MAX)
+    private fun check(bytes:ByteArray,mime:String,max:Int) {
+        require(max in MAX..NaxaBackupExamFile.MAX)
+        require(bytes.size in 12..max)
         when(mime){
             "application/pdf"->{
                 require(bytes.copyOfRange(0,5).contentEquals("%PDF-".toByteArray(Charsets.US_ASCII)))
@@ -26,18 +27,19 @@ internal object NaxaBackupPrescription {
             else->error("Unsupported original document")
         }
     }
-    fun pack(id:String,mime:String,bytes:ByteArray):JSONObject {
-        require(isNaxaUuid(id));check(bytes,mime)
+    fun pack(id:String,mime:String,bytes:ByteArray,max:Int=MAX):JSONObject {
+        require(isNaxaUuid(id));check(bytes,mime,max)
         return JSONObject().put("prescription_id",id).put("mime",mime).put("size",bytes.size).put("sha256",sha(bytes)).put("data",Base64.getEncoder().encodeToString(bytes))
     }
-    fun bytes(doc:JSONObject):ByteArray {
+    fun bytes(doc:JSONObject,max:Int=MAX):ByteArray {
+        require(max in MAX..NaxaBackupExamFile.MAX)
         require(doc.keys().asSequence().toSet()==setOf("prescription_id","mime","size","sha256","data"))
         require(isNaxaUuid(doc.getString("prescription_id")))
-        val size=doc.getInt("size");require(size in 12..MAX)
-        val raw=doc.getString("data");require(raw.length<=((MAX+2)/3)*4)
+        val size=doc.getInt("size");require(size in 12..max)
+        val raw=doc.getString("data");require(raw.length<=((max+2)/3)*4)
         val bytes=Base64.getDecoder().decode(raw)
         require(bytes.size==size&&doc.getString("sha256")==sha(bytes))
-        check(bytes,doc.getString("mime"));return bytes
+        check(bytes,doc.getString("mime"),max);return bytes
     }
     fun validate(doc:JSONObject):JSONObject{bytes(doc);return doc}
 }
