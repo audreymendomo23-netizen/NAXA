@@ -52,3 +52,10 @@ Le squelette demeure un indicateur d’attente, pas un état métier. Son annonc
 | `/client/profil` | `VelocityTiltSlider` pour le zoom de recadrage de la photo. Bornes, pas, clavier, recadrage, sauvegarde et accès caméra inchangés. |
 
 Surfaces contrôlées sans changement : les squelettes des adresses, les indicateurs existants des offres et les animations déjà présentes ne sont pas remplacés ; les écrans serveur sans attente visible (examens client, service stock/comptable) ne reçoivent pas de faux chargement ; les autorisations, reçus, paiements, commandes en cours de validation, actions pharmaceutiques et invitations restent hors périmètre. Les démos ne servent pas de preuve de couverture. Tous les squelettes de ce lot disparaissent sans ajouter de balayage aux vues chargées. Pas de changement Android.
+
+### Extension suivante du Web
+
+- **Configuration administrateur :** `SquashToggle` pour le mode nuit et `SegmentedControl` pour la langue. Les préférences locales, le libellé du document ainsi que les callbacks sont conservés. Les deux contrôles sont désactivés jusqu’à l’initialisation des préférences.
+- **Profil administrateur, commandes pharmacie et recherche publique :** `SkeletonReveal` se substitue uniquement au texte d’attente. Sur la recherche, seul le fallback Suspense change : ni les résultats déjà animés ni les filtres n’ont été modifiés. Sur les commandes, aucune action, transition de statut ou permission n’est remplacée.
+
+Les sélecteurs animés de la langue côté client et des heures de prise en posologie restent intacts ; les confirmations médicales et financières, le parcours caisse, les reçus et les invitations ne sont pas concernés. Ne pas geler ni réanimer artificiellement les contenus déjà présents pendant une actualisation.

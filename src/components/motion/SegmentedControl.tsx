@@ -5,10 +5,11 @@ import styles from "./motion.module.css";
 
 type Edges = { start: number; end: number };
 const ease = (t: number) => 1 - (1 - t) ** 3;
-export function SegmentedControl<T extends string>({ label, options, value, onChange }: {
+export function SegmentedControl<T extends string>({ label, options, value, onChange, disabled = false }: {
   label: string;
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
+  disabled?: boolean;
   onChange: (value: T) => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
@@ -63,6 +64,6 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
   }, [value, reduced]);
   return <div ref={track} role="group" aria-label={label} className={styles.segment}>
     <span ref={indicator} aria-hidden="true" className={styles.segmentIndicator}/>
-    {options.map(option => <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>{option.label}</button>)}
+    {options.map(option => <button key={option.value} type="button" disabled={disabled} aria-pressed={option.value === value} onClick={() => onChange(option.value)}>{option.label}</button>)}
   </div>;
 }

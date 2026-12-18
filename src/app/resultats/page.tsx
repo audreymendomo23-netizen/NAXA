@@ -1,4 +1,6 @@
 "use client";
+
+import { SkeletonReveal } from "@/components/motion/SkeletonReveal";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -338,4 +340,4 @@ function ResultsContent(){
 
  </main>;
 }
-export default function Page(){return <Suspense fallback={<main className="min-h-dvh bg-[#F4F8F5] p-6">Chargement…</main>}><ResultsContent/></Suspense>}
+export default function Page(){return <Suspense fallback={<main className="min-h-dvh bg-[#F4F8F5] p-6"><div className="mx-auto max-w-3xl"><SkeletonReveal pending reveal={false} label="Chargement de la recherche" variant="threads">{null}</SkeletonReveal></div></main>}><ResultsContent/></Suspense>}
