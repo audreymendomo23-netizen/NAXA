@@ -122,3 +122,17 @@
 .holdText { position: relative; }
 .holdConfirm:focus-visible { outline: 2px solid #92232f; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .holdConfirm .holdFill { transition: none !important; transform: none !important; opacity: 0; } .holdConfirm[data-holding="true"] .holdFill { opacity: 1; } }
+
+.morph { position: relative; min-width: 175px; min-height: 44px; }
+.morphButton { width: 100%; min-height: 44px; position: relative; isolation: isolate; padding: 0 14px; border-radius: 999px; color: #fff; font-weight: 750; }
+.morphButton:focus-visible { outline: 2px solid #0f6b3f; outline-offset: 2px; }
+.morphTrack { position: absolute; z-index: -1; inset: 0; background: #0f5a34; border-radius: 999px; transition: clip-path 450ms cubic-bezier(.16,1,.3,1), background-color 140ms; clip-path: inset(0 round 999px); }
+.morph[data-pending="true"] .morphTrack { clip-path: inset(calc(50% - 3px) 0 calc(50% - 3px) round 999px); background: #9abbaa; }
+.morph[data-pending="true"] .morphTrack::after { content: ""; display: block; height: 100%; width: 35%; background: #166e40; animation: naxaMotionIndeterminate 1150ms ease-in-out infinite alternate; }
+@keyframes naxaMotionIndeterminate { from { transform: translateX(-30%); } to { transform: translateX(217%); } }
+.morphCaption { transition: opacity 180ms; }
+.morph[data-pending="true"] .morphCaption { opacity: 0; }
+.morphStatus { position: absolute; pointer-events: none; right: 2px; bottom: -4px; color: #315747; font-size: .6875rem; background: transparent; }
+.morph[data-error="true"]:not([data-pending="true"]) .morphTrack { background: #ad3342; }
+@media (prefers-color-scheme: dark) { .morphStatus { color: inherit; } }
+@media (prefers-reduced-motion: reduce) { .morphTrack, .morphCaption { transition: none; } .morphTrack::after { display: none !important; } }

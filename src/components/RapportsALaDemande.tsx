@@ -1,5 +1,6 @@
 "use client";
 
+import { MorphingButton } from "@/components/motion/MorphingButton";
 import { useState } from "react";
 
 type Period = "quotidien" | "hebdomadaire" | "mensuel" | "trimestriel" | "semestriel" | "annuel";
@@ -72,7 +73,6 @@ export default function RapportsALaDemande({ variant = "default" }: { variant?: 
 
   const shellClass = variant === "admin" ? "rounded-3xl border border-[#0147BB]/15 bg-white p-5 shadow-sm" : variant === "stock" ? "rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm" : variant === "pharmacien" ? "carte space-y-4" : "rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
   const titleClass = variant === "admin" ? "text-[#0147BB]" : variant === "stock" ? "text-emerald-800" : "text-naxa-green-900";
-  const primaryButtonClass = variant === "admin" ? "bg-[#0147BB]" : variant === "stock" ? "bg-[#0B3D26]" : "bg-naxa-green-900";
   const summaryRows = rapport?.indicateurs.filter(row =>
     !row.indicateur.startsWith("Détail ") &&
     !row.indicateur.startsWith("Comptes globaux ·") &&
@@ -94,7 +94,7 @@ export default function RapportsALaDemande({ variant = "default" }: { variant?: 
             {periods.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
         </label>
-        <button type="button" onClick={() => void generate()} disabled={busy || !!exportBusy} className={`min-h-11 rounded-xl ${primaryButtonClass} px-5 font-bold text-white disabled:opacity-60`}>{busy ? "Calcul en cours…" : "Générer maintenant"}</button>
+        <MorphingButton onClick={() => void generate()} pending={busy} disabled={!!exportBusy} failed={Boolean(error)} label={error ? "Réessayer" : "Générer maintenant"} pendingLabel="Calcul en cours…" />
         {rapport && <>
           <button type="button" onClick={() => void download("pdf")} disabled={!!exportBusy} className="min-h-11 rounded-xl border border-slate-300 px-5 font-bold disabled:opacity-60">{exportBusy === "pdf" ? "Préparation PDF…" : "Télécharger PDF"}</button>
           <button type="button" onClick={() => void download("csv")} disabled={!!exportBusy} className="min-h-11 rounded-xl border border-slate-300 px-5 font-bold disabled:opacity-60">{exportBusy === "csv" ? "Préparation CSV…" : "Télécharger CSV"}</button>
