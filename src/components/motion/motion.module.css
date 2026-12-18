@@ -40,6 +40,18 @@
   display: grid; gap: 10px; padding: 16px; min-height: 112px;
   border-radius: 16px; background: #eef4ef;
 }
+.skeletonText { display: grid; align-content: center; gap: 10px; min-width: 0; }
+.skeletonBlocks[data-layout="threads"],
+.skeletonBlocks[data-layout="grid"] { display: grid; gap: 12px; }
+.skeletonBlocks[data-layout="threads"] .skeletonCard {
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  min-height: 88px;
+}
+.skeletonBlocks[data-layout="grid"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.skeletonBlocks[data-layout="grid"] .skeletonCard { min-height: 212px; }
+.skeletonAvatar { width: 44px; height: 44px; border-radius: 50%; background: #dce9df; }
+.skeletonPhoto { height: 96px; border-radius: 12px; background: #dce9df; }
 .skeletonLine { height: 12px; border-radius: 999px; background: #dce9df; }
 .skeletonLine:nth-child(2) { width: 42%; }
 .skeletonLine:nth-child(3) { width: 68%; }
@@ -65,7 +77,7 @@
 @media (prefers-color-scheme: dark) {
   .skeletonFrame { color: inherit; }
   .skeletonCard { background: #202e26; }
-  .skeletonLine { background: #344b3e; }
+  .skeletonLine, .skeletonAvatar, .skeletonPhoto { background: #344b3e; }
   .skeletonBlocks::after { background: linear-gradient(112deg, transparent 28%, #ffffff23 50%, transparent 72%); }
 }
 @media (prefers-reduced-motion: reduce) {

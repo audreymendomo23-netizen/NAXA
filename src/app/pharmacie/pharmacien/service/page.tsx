@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonReveal } from "@/components/motion/SkeletonReveal";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -122,7 +123,7 @@ export default function PharmacienServicePage() {
     </header>
     {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{message}</p>}
     {error && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><b>{schemaMissing ? "Module en attente de migration" : "Action impossible"}</b><p className="mt-1">{error}</p></div>}
-    {loading ? <section className="carte" aria-live="polite">Chargement des sessions de service…</section> : !error || schemaMissing ? <>
+    {loading ? <SkeletonReveal pending reveal={false} label="Chargement des sessions de service" variant="threads">{null}</SkeletonReveal> : !error || schemaMissing ? <>
       <section className="carte space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-extrabold">État du service</h2><p className="text-sm text-slate-600">Les heures sont générées par le serveur pour éviter les pointages falsifiés depuis le navigateur.</p></div><span className={`rounded-full px-3 py-1 text-sm font-bold ${openSession ? "bg-emerald-100 text-emerald-900" : "bg-slate-100 text-slate-700"}`}>{openSession ? "Service ouvert" : "Aucun service ouvert"}</span></div>
         {openSession ? <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4"><div className="grid gap-3 sm:grid-cols-2"><div><p className="text-sm text-slate-600">Prise de service</p><p className="font-bold">{dateLabel(openSession.started_at)}</p></div><div><p className="text-sm text-slate-600">Durée en cours</p><p className="font-bold">{durationLabel(openSession.started_at, null)}</p></div></div><label className="block text-sm font-semibold">Note de fin de service (facultative)<textarea className="champ mt-1 min-h-20 w-full" maxLength={1000} value={endNote} onChange={e => setEndNote(e.target.value)} placeholder="Transmission, point à signaler à l’équipe…"/></label><button type="button" disabled={busy} onClick={() => void endService()} className="btn btn-vert w-full disabled:opacity-50">{busy ? "Enregistrement…" : "Terminer mon service"}</button></div> : <div className="space-y-3 rounded-xl border border-slate-200 p-4"><p className="text-sm text-slate-600">Démarrez votre service au début de votre prise de poste. Une seule session ouverte est autorisée par compte.</p><label className="block text-sm font-semibold">Note de prise de service (facultative)<textarea className="champ mt-1 min-h-20 w-full" maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="Transmission reçue, poste ou observation…"/></label><button type="button" disabled={busy || schemaMissing} onClick={() => void startService()} className="btn btn-vert w-full disabled:opacity-50">{busy ? "Enregistrement…" : "Prendre mon service"}</button></div>}

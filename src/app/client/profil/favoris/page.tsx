@@ -1,5 +1,7 @@
 "use client";
 
+import { SegmentedControl } from "@/components/motion/SegmentedControl";
+import { SkeletonReveal } from "@/components/motion/SkeletonReveal";
 import Image from "next/image";
 import { IllustrationPageClient } from "@/components/IllustrationPageClient";
 import Link from "next/link";
@@ -238,13 +240,12 @@ export default function FavorisClientPage() {
         <section id="liste-favoris" className="scroll-mt-4 space-y-3">
           <div className="rounded-2xl border border-[#D8E5DC] bg-white p-3 shadow-sm">
             <label className="flex items-center gap-2 rounded-xl border border-[#D8E5DC] px-3"><IconeNAXA name="search" size={19} /><input value={recherche} onChange={e => setRecherche(e.target.value)} placeholder="Rechercher dans mes favoris…" className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>
-            <div className="mt-3 flex gap-2">
-              <button type="button" onClick={() => setFiltre("tous")} className={`rounded-full px-4 py-2 text-xs font-extrabold ${filtre === "tous" ? "bg-[#0F6B3F] text-white" : "bg-[#F4F8F5]"}`}>Tous</button>
-              <button type="button" onClick={() => setFiltre("medicaments")} className={`rounded-full px-4 py-2 text-xs font-extrabold ${filtre === "medicaments" ? "bg-[#0F6B3F] text-white" : "bg-[#F4F8F5]"}`}>Médicaments</button>
-            </div>
+            <div className="mt-3"><SegmentedControl label="Filtrer les favoris"
+              options={[{ value: "tous", label: "Tous" }, { value: "medicaments", label: "Médicaments" }] as const}
+              value={filtre} onChange={setFiltre}/></div>
           </div>
 
-          {chargement ? <div className="rounded-2xl bg-white p-6 text-center text-sm text-[#64776B]">Synchronisation de vos favoris…</div> : visibles.length === 0 ? (
+          {chargement ? <SkeletonReveal pending reveal={false} label="Synchronisation de vos favoris" variant="grid">{null}</SkeletonReveal> : visibles.length === 0 ? (
             <div className="rounded-[24px] border border-dashed border-[#B9D2C2] bg-white px-6 py-10 text-center shadow-sm">
               <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#FCE7F3] text-[#DC2626]"><IconeNAXA name="heart" size={28} /></span>
               <h2 className="mt-4 text-lg font-extrabold">{favoris.length ? "Aucun résultat" : "Votre liste est encore vide"}</h2>

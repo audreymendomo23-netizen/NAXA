@@ -4,6 +4,8 @@ import { IllustrationPageClient } from "@/components/IllustrationPageClient";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { FilMessages } from "@/components/FilMessages";
+import { SegmentedControl } from "@/components/motion/SegmentedControl";
+import { SkeletonReveal } from "@/components/motion/SkeletonReveal";
 type ThreadRow = { id: string; anonyme: boolean; client_archived_at: string | null; created_at: string; pharmacies: { nom: string; ville: string | null; quartier: string | null } | null; messages_pharmacie: { corps: string; created_at: string; expediteur: string }[] };
 export default function MessagesClientPage() {
   const [threads, setThreads] = useState<ThreadRow[]>([]);
@@ -41,9 +43,12 @@ export default function MessagesClientPage() {
     <h1 className="mt-4 text-xl font-extrabold text-[#0B3D26]">Mes messages</h1>
     <p className="mt-4 text-sm text-slate-600">Vos conversations sont sauvegardées et classées par pharmacie.</p>
     <label className="mt-4 block"><span className="sr-only">Rechercher une conversation</span><input value={query} onChange={event => setQuery(event.target.value)} className="champ w-full" placeholder="Rechercher une pharmacie ou un message…"/></label>
-    <div className="mt-3 flex gap-2"><button className={"rounded-full px-4 py-2 text-sm font-bold " + (!archived ? "bg-naxa-green-900 text-white" : "bg-slate-100")} onClick={() => setArchived(false)}>Conversations</button><button className={"rounded-full px-4 py-2 text-sm font-bold " + (archived ? "bg-naxa-green-900 text-white" : "bg-slate-100")} onClick={() => setArchived(true)}>Archivées</button></div>
+    <div className="mt-3"><SegmentedControl label="Filtrer les conversations"
+      options={[{ value: "active", label: "Conversations" }, { value: "archived", label: "Archivées" }] as const}
+      value={archived ? "archived" : "active"} onChange={value => setArchived(value === "archived")}/></div>
     {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-    {loading ? <p className="mt-6">Chargement des conversations…</p> : filtered.length === 0 ? <section className="carte mt-4"><p className="font-bold">{archived ? "Aucune conversation archivée." : "Aucune conversation pour le moment."}</p><p className="mt-1 text-sm text-slate-600">Les échanges avec une pharmacie apparaîtront ici et resteront accessibles après fermeture de l’application.</p><Link href="/" className="btn btn-vert mt-3 inline-flex">Rechercher une pharmacie</Link></section> : <ul className="mt-4 space-y-3">{filtered.map(thread => {
+    <div className="mt-4"><SkeletonReveal pending={loading} reveal={!loading && !error} label="Chargement des conversations" variant="threads">
+    {loading ? null : filtered.length === 0 ? <section className="carte"><p className="font-bold">{archived ? "Aucune conversation archivée." : "Aucune conversation pour le moment."}</p><p className="mt-1 text-sm text-slate-600">Les échanges avec une pharmacie apparaîtront ici et resteront accessibles après fermeture de l’application.</p><Link href="/" className="btn btn-vert mt-3 inline-flex">Rechercher une pharmacie</Link></section> : <ul className="space-y-3">{filtered.map(thread => {
       const pharmacy = thread.pharmacies?.nom ?? "Pharmacie";
       const sorted = [...(thread.messages_pharmacie ?? [])].sort((a,b) => b.created_at.localeCompare(a.created_at));
       const last = sorted[0];
@@ -53,5 +58,6 @@ export default function MessagesClientPage() {
         {active === thread.id && <><FilMessages filId={thread.id}/><button type="button" onClick={() => void archive(thread.id, !archived)} className="mt-3 text-sm font-semibold text-[#064B2A] underline">{archived ? "Restaurer dans les conversations" : "Archiver cette conversation"}</button></>}
       </li>;
     })}</ul>}
+    </SkeletonReveal></div>
   </main>;
 }

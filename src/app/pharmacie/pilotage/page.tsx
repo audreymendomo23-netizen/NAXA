@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonReveal } from "@/components/motion/SkeletonReveal";
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -87,7 +88,7 @@ export default function PilotagePharmacie() {
               {err}
             </div>
           ) : (
-            <div className="rounded-3xl bg-white p-6">Chargement…</div>
+            <SkeletonReveal pending reveal={false} label="Chargement du pilotage" variant="grid">{null}</SkeletonReveal>
           )}
         </div>
       </main>

@@ -28,3 +28,14 @@ C’est une première implantation par effet, pas un déploiement à toutes les 
 Contrôles ciblés Chromium : recherche sur la vraie route `/resultats` et CTA sur l’accueil Web exécutés avec et sans mouvement réduit, en local et sans données de production. Le composant Rapport est testé séparément avec réponses simulées (double clic, échec, reprise, résultat, disponibilité de l’export), non avec un rapport d’une pharmacie. Aucun scénario de paiement ou d’émission n’est modifié.
 
 Ce lot ne clôture pas la couverture : il ne réimplante ni les effets déjà animés, ni les contrôles sensibles. Pas de nouvelle modification Android dans cette passe. Restent à qualifier le rendu sur appareil, les effets des autres surfaces éligibles et la comparaison complète au clip. Aucun déploiement.
+
+### Extension des écrans Web concernés
+
+| Route | Intégration | Garde de non-régression |
+|---|---|---|
+| `/client/messages` | `SegmentedControl` pour Conversations / Archivées ; `SkeletonReveal` en lignes de conversation puis apparition des résultats | Même filtre, même recherche, mêmes liens et actions d’archivage ; pas d’animation de succès sur erreur. |
+| `/client/profil/favoris` | `SegmentedControl` pour Tous / Médicaments ; attente en grille `SkeletonReveal` | La grille existante et les interactions de favoris ne sont ni remplacées ni recouvertes d’un second effet. |
+| `/pharmacie/pharmacien/service` | Attente des sessions avec `SkeletonReveal` en lignes | Les commandes de prise et de fin de service, leur retour utilisateur et les autorisations restent inchangés. |
+| `/pharmacie/pilotage` | Attente du tableau de bord avec `SkeletonReveal` en grille | Aucun changement aux données, aux indicateurs, aux droits ni aux accès. |
+
+Le squelette demeure un indicateur d’attente, pas un état métier. Son annonce est textuelle ; ses formes sont décoratives. Le balayage et l’apparition sont neutralisés avec la préférence de réduction des mouvements. Les composants déjà animés de l’accueil, de la recherche, des adresses et des offres sont laissés tels quels. Cette extension concerne uniquement le Web NAXA+, sans publication en production ni changement du site institutionnel.
