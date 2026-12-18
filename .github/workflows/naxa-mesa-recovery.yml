@@ -1,0 +1,119 @@
+name: NAXA Android recovery on Mesa
+on:
+  push:
+    branches: ['work/naxa-recovery-mesa-20261218']
+    paths: ['.github/workflows/naxa-mesa-recovery.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [alpha, integration]
+    env:
+      NAXA_BASE_URL: ${{ matrix.scope == 'alpha' && 'https://naxa-plus.naxa-home.workers.dev' || 'http://10.0.2.2:3000' }}
+      SUPABASE_URL: https://example.invalid
+      SUPABASE_ANON_KEY: compile-only-placeholder
+      ALPHA_TEST_FILTERS: cm.naxa.app.NativeAlphaNavigationTest#accountRecoveryAndGuestSearch
+      ALPHA_TEST_EXPECTED: accountRecoveryAndGuestSearch
+      SCOPE: ${{ matrix.scope }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 9723625e4c9262bc644e82deb6513949ce6688cf
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "8.11.1"
+      - name: Build isolated Android instrumentation
+        id: apk
+        working-directory: android
+        run: gradle --no-daemon --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare API 35
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0 xvfb xauth libgl1-mesa-dri mesa-utils
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          for attempt in 1 2 3; do
+            if "$manager" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' &&
+               test -s "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/system.img" &&
+               "$ANDROID_HOME/emulator/emulator" -version; then break; fi
+            test "$attempt" -lt 3 || exit 1
+            sleep 8
+          done
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/naxa-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo "no" | "$(dirname "$manager")/avdmanager" create avd --force --name naxamotion --path "$ANDROID_AVD_HOME/naxamotion.avd" --package 'system-images;android-35;google_apis;x86_64' --device pixel_2
+          test -s "$ANDROID_AVD_HOME/naxamotion.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/naxamotion.avd" > "$ANDROID_AVD_HOME/naxamotion.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx naxamotion
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Run unchanged native tests on Mesa
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          test "$(git rev-parse HEAD)" = 9723625e4c9262bc644e82deb6513949ce6688cf
+          xvfb-run -a -s "-screen 0 1280x1024x24" bash -euo pipefail <<'MESA'
+          export ANDROID_SERIAL=emulator-5554
+          ulimit -c 0
+          glxinfo -B
+          adb start-server
+          log="$RUNNER_TEMP/device.log"
+          "$ANDROID_HOME/emulator/emulator" -avd naxamotion -port 5554 -memory 3072 -cores 2 -no-window -no-snapshot -no-boot-anim -noaudio -gpu host -skin 320x640 -feature -Vulkan -wipe-data -camera-back none -camera-front none >"$log" 2>&1 &
+          pid=$!
+          trap 'tail -20 "$log"; timeout 8 adb emu kill || true' EXIT
+          for i in {1..100}; do
+            kill -0 "$pid"
+            if [[ "$(timeout 4 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -qx 1
+          adb shell wm density 160
+          adb shell wm size 320x640
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell settings put system screen_off_timeout 1800000
+          adb shell svc power stayon true
+          adb shell wm dismiss-keyguard
+          adb shell input keyevent KEYCODE_HOME
+          for key in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$key" 0; done
+          adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+          adb shell cmd package compile -m speed -f cm.naxa.app | grep Success
+          adb shell am start -W -n cm.naxa.app/.MainActivity | grep 'Status: ok'
+          adb shell am force-stop cm.naxa.app
+          adb shell pm clear cm.naxa.app
+          if [[ "$SCOPE" == alpha ]]; then
+            bash scripts/e2e/run-native-alpha-emulator.sh
+          else
+            gradle -p android --no-daemon --max-workers=2 --stacktrace :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cm.naxa.app.NativeAlphaNavigationTest,cm.naxa.app.NativePatientMapRenderTest,cm.naxa.app.NativeSupportAndroidE2EInstrumentationTest,cm.naxa.app.NaxaBleRuntimeInstrumentationTest,cm.naxa.app.TicketPdfDeviceTest
+          fi
+          MESA
+      - name: Require exact native evidence for this isolated scope
+        if: matrix.scope == 'alpha'
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as E
+          roots=[E.parse(p).getroot() for p in pathlib.Path("android/app/build/outputs/androidTest-results/connected").rglob("*.xml")]
+          expected=set(os.environ["ALPHA_TEST_EXPECTED"].split())
+          cases=[t for r in roots for t in r.iter("testcase")]
+          names=[t.get("name") for t in cases]
+          assert len(names)==len(expected) and set(names)==expected, (sorted(expected), names)
+          assert all(not any(t.find(x) is not None for x in ("failure","error","skipped")) for t in cases), "Expected native tests not executed successfully"
+          print("NAXA_ALPHA_SCOPE_PASS", " ".join(sorted(expected)))
+          PY
