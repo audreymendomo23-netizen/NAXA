@@ -7,7 +7,7 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 24
     env:
       NAXA_BASE_URL: http://10.0.2.2:3000
       SUPABASE_URL: https://example.invalid
@@ -33,6 +33,64 @@ jobs:
           test -x "$SDKMANAGER"
           printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;35.0.0" >/dev/null
-      - name: Compiler Android et exécuter les tests unitaires sans déploiement
+      - name: Compiler les APK de recette sans signature commerciale ni déploiement
         working-directory: android
-        run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Démarrer un émulateur Android 35 isolé
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -w /dev/kvm
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          for try in 1 2 3; do
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' &&
+              test -s "$SDK_ROOT/system-images/android-35/google_apis/x86_64/system.img" && break
+            test "$try" -lt 3 || exit 1
+            sleep 8
+          done
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/naxa-radius-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$SDK_ROOT/platform-tools:$PATH"
+          echo "no" | "$(dirname "$SDKMANAGER")/avdmanager" create avd --force --name naxa-radius --package 'system-images;android-35;google_apis;x86_64' --device pixel_2
+          "$SDK_ROOT/emulator/emulator" -avd naxa-radius -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/naxa-radius-emulator.log" 2>&1 &
+          timeout 200 sh -c 'adb wait-for-device && until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          adb shell wm size 720x1280
+          adb shell wm density 320
+          adb shell input keyevent 82
+      - name: Vérifier gestes, rendu à 360 dp et sémantique en clair et sombre
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p radius-proof
+          pkg=cm.naxa.app.alpha4
+          adb install android/app/build/outputs/apk/debug/app-debug.apk
+          adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          trap 'adb shell settings put global animator_duration_scale 1 || true; adb shell settings put global window_animation_scale 1 || true; adb shell settings put global transition_animation_scale 1 || true' EXIT
+          for mode in on off; do
+            scale=1; if [[ "$mode" == off ]]; then scale=0; fi
+            adb shell settings put global animator_duration_scale "$scale"
+            adb shell settings put global window_animation_scale "$scale"
+            adb shell settings put global transition_animation_scale "$scale"
+            adb shell am force-stop "$pkg"
+            adb shell am instrument -w -r -e class cm.naxa.app.DeliveryRadiusMotionQaTest -e motion "$mode" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "radius-proof/instrumentation-$mode.txt"
+            adb shell "run-as $pkg ls files/delivery-radius-proof" | tr -d '\r' | while IFS= read -r name; do
+              [[ "$name" =~ ^(light|dark)-(motion|reduced)-(1km|18km|50km).png$ ]] || exit 1
+              adb exec-out run-as "$pkg" cat "files/delivery-radius-proof/$name" < /dev/null > "radius-proof/$name"
+            done
+            grep -Fx 'OK (2 tests)' <(tr -d '\r' < "radius-proof/instrumentation-$mode.txt")
+          done
+          test "$(find radius-proof -type f -name '*.png' -size +5000c | wc -l)" -eq 12
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: naxa-android-delivery-radius-emulator
+          path: |
+            radius-proof/
+            ${{ runner.temp }}/naxa-radius-emulator.log
+          if-no-files-found: ignore
+          retention-days: 5
