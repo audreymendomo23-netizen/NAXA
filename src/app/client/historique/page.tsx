@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SegmentedControl } from "@/components/motion/SegmentedControl";
 import { SkeletonReveal } from "@/components/motion/SkeletonReveal";
 import { IllustrationPageClient } from "@/components/IllustrationPageClient";
 import { useEffect, useMemo, useState } from "react";
@@ -193,11 +194,12 @@ export default function HistoriqueClient() {
       </select>
       <label className="block text-sm font-bold" htmlFor="history-search">Recherche</label>
       <input id="history-search" value={q} onChange={(e) => setQ(e.target.value)} className="champ w-full" placeholder="Produit, pharmacie, référence ou identifiant…" />
-      <div className="grid grid-cols-3 gap-2">
-        {([{ value: "all", label: "Tout" }, { value: "orders", label: "Commandes & réservations" }, { value: "purchases", label: "Achats" }] as const).map((item) =>
-          <button key={item.value} type="button" onClick={() => setKind(item.value)} aria-pressed={kind === item.value} className={`rounded-xl border px-2 py-2 text-xs font-bold ${kind === item.value ? "border-[#0F6B3F] bg-[#0F6B3F] text-white" : "border-slate-200 bg-white text-slate-700"}`}>{item.label}</button>
-        )}
-      </div>
+      <SegmentedControl
+        label="Type d’opération"
+        options={[{ value: "all", label: "Tout" }, { value: "orders", label: "Commandes & réservations" }, { value: "purchases", label: "Achats" }] as const}
+        value={kind}
+        onChange={setKind}
+      />
       <p className="text-xs text-slate-500">Par défaut, l’historique affiche les 3 derniers mois. Les données plus anciennes ne sont pas supprimées : choisissez une période plus longue pour les retrouver.</p>
     </section>
     {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
