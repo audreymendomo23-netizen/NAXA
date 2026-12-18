@@ -67,7 +67,7 @@ jobs:
           cp /tmp/naxa-register/registre.csv /tmp/verified-routes.csv android/app/build/reports/naxa/
       - name: Collect isolated guest captures
         if: success() || failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: naxa-guest-api35
           path: |
@@ -133,7 +133,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
           GALLIUM_DRIVER: llvmpipe
         run: xvfb-run -a -s "-screen 0 1280x1024x24" bash docs/android-design/run_motion.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: success() || failure()
         with:
           name: naxa-guest-motion-api35
@@ -174,7 +174,7 @@ jobs:
           bash scripts/e2e/install-playwright-isolated.sh --modules-only
           python3 docs/android-design/catalogue.py /tmp/naxa-studies
           CHROME_BIN="$(which google-chrome)" node docs/android-design/export_studies.cjs /tmp/naxa-studies
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: naxa-design-studies
           path: /tmp/naxa-studies/
