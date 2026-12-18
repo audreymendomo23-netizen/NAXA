@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SkeletonReveal } from "@/components/motion/SkeletonReveal";
 import { IllustrationPageClient } from "@/components/IllustrationPageClient";
 import { useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -201,7 +202,7 @@ export default function HistoriqueClient() {
     </section>
     {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
     {purchaseWarning && <p role="status" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{purchaseWarning}</p>}
-    {loading ? <p className="mt-5">Chargement de votre historique…</p> : isEmpty ? <section className="carte mt-4"><p className="font-bold">Aucun élément ne correspond à ces critères.</p><Link href="/" className="btn btn-vert mt-3 w-full">Rechercher un médicament</Link></section> : <>
+    <SkeletonReveal pending={loading && !error} reveal={!loading && !error && !isEmpty} label="Chargement de votre historique">{loading ? null : isEmpty ? <section className="carte mt-4"><p className="font-bold">Aucun élément ne correspond à ces critères.</p><Link href="/" className="btn btn-vert mt-3 w-full">Rechercher un médicament</Link></section> : <>
       {filteredEntries.length > 0 && <section className="mt-5"><h2 className="mb-3 text-lg font-extrabold text-[#0B3D26]">Commandes et réservations ({filteredEntries.length})</h2><ul className="space-y-3">{filteredEntries.map((entry) => {
         const timeline = events.filter((event) => event.reservation_id === entry.id);
         const status = entry.commande_statut || entry.statut;
@@ -237,7 +238,7 @@ export default function HistoriqueClient() {
         {receipt.reference && <p className="mt-2 text-xs text-slate-500">Référence paiement : {receipt.reference}</p>}
         <div className="mt-3 grid gap-2"><button type="button" className="btn btn-vert w-full" onClick={() => void downloadServerTicket(receipt)}>Télécharger le ticket de caisse conservé côté serveur</button><button type="button" className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-700" onClick={() => downloadReceipt(receipt)}>Télécharger le récapitulatif numérique</button></div>
       </li>)}</ul></section>}
-    </>}
+    </>}</SkeletonReveal>
     <p className="mt-5 text-xs text-slate-500">Pour une preuve destinée à un dossier de santé ou de maladie professionnelle, privilégiez les justificatifs originaux et demandez à la pharmacie un duplicata officiel lorsque nécessaire. L’historique NAXA peut aider à retrouver les achats, mais ne constitue pas à lui seul une décision médicale ou juridique.</p>
   </main>;
 }
