@@ -2,8 +2,8 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 
 export function useOriginMenu(open: boolean) {
-  const trigger = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const panel = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const button = trigger.current;
     const menu = panel.current;
