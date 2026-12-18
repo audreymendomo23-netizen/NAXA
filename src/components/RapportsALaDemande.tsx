@@ -1,7 +1,7 @@
 "use client";
 
 import { MorphingButton } from "@/components/motion/MorphingButton";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 
 type Period = "quotidien" | "hebdomadaire" | "mensuel" | "trimestriel" | "semestriel" | "annuel";
 type Report = {
@@ -28,12 +28,17 @@ type Variant = "default" | "admin" | "stock" | "pharmacien" | "comptable";
 
 export default function RapportsALaDemande({ variant = "default" }: { variant?: Variant }) {
   const [periode, setPeriode] = useState<Period>("hebdomadaire");
+  const reportId = useId();
+  const running = useRef(false);
+  const reportHeading = useRef<HTMLHeadingElement>(null);
   const [rapport, setRapport] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
   const [exportBusy, setExportBusy] = useState("");
   const [error, setError] = useState("");
 
   async function generate() {
+    if (running.current) return;
+    running.current = true;
     setBusy(true); setError(""); setRapport(null);
     try {
       const response = await fetch("/api/rapports", {
@@ -45,7 +50,7 @@ export default function RapportsALaDemande({ variant = "default" }: { variant?: 
       setRapport(payload as Report);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Le rapport n'a pas pu être généré.");
-    } finally { setBusy(false); }
+    } finally { running.current = false; setBusy(false); }
   }
 
   async function download(format: "pdf" | "csv") {
@@ -90,18 +95,23 @@ export default function RapportsALaDemande({ variant = "default" }: { variant?: 
       <p className="mt-2 text-sm leading-6 text-slate-600">Chaque génération relit les données autorisées au moment de la demande. Le rapport n'attend pas la prochaine échéance automatique. Les mêmes indicateurs alimentent l'aperçu, le PDF et le CSV.</p>
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <label className="text-sm font-semibold">Période
-          <select value={periode} onChange={(event) => { setPeriode(event.target.value as Period); setRapport(null); }} className="mt-1 block min-h-11 rounded-xl border border-slate-300 bg-white px-3">
+          <select value={periode} disabled={busy || !!exportBusy} onChange={(event) => { setPeriode(event.target.value as Period); setRapport(null); }} className="mt-1 block min-h-11 rounded-xl border border-slate-300 bg-white px-3">
             {periods.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
         </label>
-        <MorphingButton onClick={() => void generate()} pending={busy} disabled={!!exportBusy} failed={Boolean(error)} label={error ? "Réessayer" : "Générer maintenant"} pendingLabel="Calcul en cours…" />
+        <MorphingButton
+          onClick={() => { if (rapport) reportHeading.current?.focus(); else void generate(); }}
+          pending={busy} disabled={!!exportBusy} failed={Boolean(error) && !rapport}
+          label={rapport ? "Voir le rapport ↗" : error ? "Réessayer" : "Générer maintenant"} pendingLabel="Calcul en cours…" />
         {rapport && <>
+          <button type="button" onClick={() => void generate()} disabled={busy || !!exportBusy} className="min-h-11 px-3 underline">Actualiser le rapport</button>
           <button type="button" onClick={() => void download("pdf")} disabled={!!exportBusy} className="min-h-11 rounded-xl border border-slate-300 px-5 font-bold disabled:opacity-60">{exportBusy === "pdf" ? "Préparation PDF…" : "Télécharger PDF"}</button>
           <button type="button" onClick={() => void download("csv")} disabled={!!exportBusy} className="min-h-11 rounded-xl border border-slate-300 px-5 font-bold disabled:opacity-60">{exportBusy === "csv" ? "Préparation CSV…" : "Télécharger CSV"}</button>
         </>}
       </div>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      {rapport && <div className="mt-5 space-y-4">
+      {rapport && <div className="mt-5 space-y-4" aria-labelledby={reportId}>
+        <h3 className="text-lg font-bold" ref={reportHeading} tabIndex={-1} id={reportId}>Rapport généré</h3>
         <p role="status" className="text-xs text-slate-500">Généré le {new Date(rapport.genere_le).toLocaleString("fr-FR")} · {rapport.du} au {rapport.au}</p>
         {rapport.note_periode && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">{rapport.note_periode}</p>}
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

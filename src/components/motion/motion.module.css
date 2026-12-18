@@ -176,3 +176,14 @@
 .morph[data-error="true"]:not([data-pending="true"]) .morphTrack { background: #ad3342; }
 @media (prefers-color-scheme: dark) { .morphStatus { color: inherit; } }
 @media (prefers-reduced-motion: reduce) { .morphTrack, .morphCaption { transition: none; } .morphTrack::after { display: none !important; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .morph[data-error="true"]:not([data-pending="true"]) .morphButton {
+    animation: naxaMotionReportError 230ms ease-out;
+  }
+}
+@keyframes naxaMotionReportError {
+  20%, 60% { translate: -3px; }
+  40%, 80% { translate: 3px; }
+  to { translate: 0; }
+}
