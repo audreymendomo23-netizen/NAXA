@@ -1,7 +1,7 @@
-name: NAXA+ Motion — isolated Web build
+name: NAXA+ Favorites — isolated Web build
 on:
   push:
-    branches: [qa/naxa-motion-web-coverage-v2-20261218]
+    branches: [qa/naxa-favorites-web-isolated-20261219]
     paths: [.github/workflows/naxa-motion-web-isolated-build.yml]
 permissions:
   contents: read
@@ -18,11 +18,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 45165e297fc24d8590297d58f53e99d0e90ba54b
+          ref: 9493341c7650baccfdf8b9213b9b04c42b920691
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
+      - run: test "$(git rev-parse HEAD)" = "9493341c7650baccfdf8b9213b9b04c42b920691"
+      - run: '! git grep -n ecrireFavoris -- src'
+      - run: node --test scripts/test-favorites-account-sync.cjs
       - run: npm ci --no-audit --no-fund
       - run: bash scripts/e2e/install-playwright-isolated.sh --modules-only
       - run: npm run build
