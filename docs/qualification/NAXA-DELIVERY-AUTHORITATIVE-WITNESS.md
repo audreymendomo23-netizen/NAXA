@@ -1,0 +1,12 @@
+# Admission d'une preuve de débit Livraison
+
+Aucun adaptateur opérateur n'est connecté. Ce dossier ne change aucun droit, ne crée aucune entrée réseau et n'active rien. Un partage volontaire authentifie le déposant et une déclaration, pas l'origine du débit. Le collecteur SMS professionnel est côté receveur. Aucun des deux n'est une source indépendante de débit. Pour l'instant, rester en attente ou basculer le dossier en assistance, sans demander un second paiement en cas de débit incertain.
+
+Avant raccordement, il faut une entrée opérateur ou partenaire expressément habilitée documentant **les transferts directs réellement utilisés** (une API qui ne restitue que ses propres paiements initiés ne suffit pas). L'identité du service doit être authentifiée par le mécanisme officiel; le navigateur ne doit jamais choisir la provenance. Aucun texte, hash de texte, capture, déclaration ou numéro saisi ne doit promouvoir une preuve. Seuls des événements canoniques de débit réussi, non annulé, portant canal, référence, montant exact, devise, horodatage et identité vérifiable du payeur et de la destination sont admissibles. Résoudre un ticket autorisé et sa destination figée côté serveur; un signal tardif, incohérent ou non concluant part en examen, sans changer l'intention existante.
+
+- Même événement et même contenu: aucun effet supplémentaire. Identifiant déjà vu avec contenu probant différent: retenir pour revue, ne pas écraser.
+- Un seul ticket, une intention, deux preuves indépendantes. Les signaux débit/crédit doivent recouper le même transfert. Ne pas marquer payé depuis le dispatcher ou la déclaration; n'afficher que le reçu du matcher canonique.
+- Recette sandbox avant activation: source reconnue avec débit seul (pas de reçu), crédit distinct en sens inverse, doublon, désordre, conflit montant/destination, déconnexion reprise automatique après commit, un reçu et aucun effet POS. Ni besoin d'une permission SMS Android supplémentaire, ni transaction réelle pour la qualification.
+- Admissibilité toujours fausse dans le préflight fourni. Le catalogue ne rapporte que des prérequis techniques; ni une fonction présente ni une preuve fictive ne certifie une installation opérateur.
+
+Référence: [worker périodique autonome et reprises sur PostgreSQL jetable](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50487227832/job/155781797600), candidat 696b13f0 inchangé. Aucun dispositif installé sur Replay partagé ou production.
