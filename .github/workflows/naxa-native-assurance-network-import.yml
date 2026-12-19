@@ -1,0 +1,60 @@
+name: NAXA+ — Assurance réseau et import adhérents
+on:
+  push:
+    branches: [qa/naxa-assurance-network-import-20261219]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 29
+    env:
+      NAXA_BASE_URL: http://10.0.2.2:3000
+      SUPABASE_URL: https://example.invalid
+      SUPABASE_ANON_KEY: isolated_test_only
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Vérifier le commit produit exact
+        run: |
+          git merge-base --is-ancestor 36074f03bdefe9cc2f4ab41dfd95de421ef46382 HEAD
+          git diff --exit-code 36074f03bdefe9cc2f4ab41dfd95de421ef46382 HEAD -- src android/app/src/main
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "8.11.1"
+          cache-read-only: true
+      - name: Préparer Android SDK 36
+        shell: bash
+        run: |
+          set -e
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;35.0.0" >/dev/null
+      - name: Compiler les APK de recette sans signature commerciale ni déploiement
+        working-directory: android
+        run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug
+  assurance-web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - run: git diff --exit-code 36074f03bdefe9cc2f4ab41dfd95de421ef46382 HEAD -- src android scripts/test-assurance-import-membership.cjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/test-assurance-import-membership.cjs
+      - run: npm test
+      - run: npx tsc --noEmit
+      - run: node scripts/e2e/naxa-assurance-native-roster-http.cjs
