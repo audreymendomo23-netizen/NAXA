@@ -340,4 +340,4 @@ function ResultsContent(){
 
  </main>;
 }
-export default function Page(){return <Suspense fallback={<main className="min-h-dvh bg-[#F4F8F5] p-6"><div className="mx-auto max-w-3xl"><SkeletonReveal pending reveal={false} label="Chargement de la recherche" variant="threads">{null}</SkeletonReveal></div></main>}><ResultsContent/></Suspense>}
+export default function Page(){return <Suspense fallback={<main className="min-h-dvh bg-[#F4F8F5] p-6"><div className="mx-auto max-w-3xl"><SkeletonReveal animate pending reveal={false} label="Chargement de la recherche" variant="threads">{null}</SkeletonReveal></div></main>}><ResultsContent/></Suspense>}

@@ -59,3 +59,9 @@ Surfaces contrôlées sans changement : les squelettes des adresses, les indicat
 - **Profil administrateur, commandes pharmacie et recherche publique :** `SkeletonReveal` se substitue uniquement au texte d’attente. Sur la recherche, seul le fallback Suspense change : ni les résultats déjà animés ni les filtres n’ont été modifiés. Sur les commandes, aucune action, transition de statut ou permission n’est remplacée.
 
 Les sélecteurs animés de la langue côté client et des heures de prise en posologie restent intacts ; les confirmations médicales et financières, le parcours caisse, les reçus et les invitations ne sont pas concernés. Ne pas geler ni réanimer artificiellement les contenus déjà présents pendant une actualisation.
+
+### Qualification du rendu de la dernière extension
+
+Le mode performance global neutralisait les animations et transitions CSS, y compris le balayage des squelettes et l’interrupteur de Configuration. Les quatre vues seules optent maintenant explicitement pour ces effets, seulement si l’utilisateur n’a pas demandé de réduire les mouvements. Les surfaces s’alignent sur le thème NAXA choisi, sans réactiver les autres effets CSS du site.
+
+Recette Chromium locale à 360 et 1280 px, avec données synthétiques : langue au clavier et mode nuit conservés au rechargement ; attentes Profil et Commandes visibles puis remplacées par leur contenu ; fallback Recherche constaté sur le build ciblé, testé en retardant l’hydratation puis retiré au chargement de l’interface. Le balayage est présent en mode normal et absent en mode réduit. Pas de donnée cliente, de publication ni de modification des règles métier.

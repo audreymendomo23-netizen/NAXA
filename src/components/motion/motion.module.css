@@ -74,12 +74,14 @@
   transition: transform 180ms cubic-bezier(.16,1,.3,1), opacity 180ms ease-out;
 }
 
-@media (prefers-color-scheme: dark) {
-  .skeletonFrame { color: inherit; }
-  .skeletonCard { background: #202e26; }
-  .skeletonLine, .skeletonAvatar, .skeletonPhoto { background: #344b3e; }
-  .skeletonBlocks::after { background: linear-gradient(112deg, transparent 28%, #ffffff23 50%, transparent 72%); }
-}
+/* Le thème choisi dans NAXA prime sur celui de l’appareil. */
+:global(html[data-theme="nuit"]) .skeletonCard { background: #202e26; }
+:global(html[data-theme="nuit"]) :is(.skeletonLine, .skeletonAvatar, .skeletonPhoto) { background: #344b3e; }
+:global(html[data-theme="nuit"]) .skeletonBlocks::after { background: linear-gradient(112deg, transparent 28%, #ffffff23 50%, transparent 72%); }
+:global(html[data-theme="nuit"]) .segment { background: #25382e; }
+:global(html[data-theme="nuit"]) .segment button { color: #dceee2; }
+:global(html[data-theme="nuit"]) .segment button[aria-pressed="true"] { color: #0b3d26; }
+:global(html[data-theme="nuit"]) .segment button:focus-visible { outline-color: #ffe03d; }
 @media (prefers-reduced-motion: reduce) {
   .skeletonBlocks::after, .reveal { animation: none; }
   .originMenu, .originMenu[data-open="true"] { transition: none; transform: none; }
@@ -198,4 +200,24 @@
   20%, 60% { translate: -3px; }
   40%, 80% { translate: 3px; }
   to { translate: 0; }
+}
+
+/* Exceptions ciblées au mode performance global. Aucune animation ajoutée
+   aux autres instances ; la préférence d’accessibilité reste prioritaire. */
+@media (prefers-reduced-motion: no-preference) {
+  .skeletonFrame[data-motion-active="true"] .skeletonBlocks::after {
+    animation: naxaMotionSweep 1500ms linear infinite !important;
+  }
+  .toggle[data-motion-active="true"] .toggleTrack::before {
+    transition: transform 350ms ease !important;
+  }
+  .toggle[data-motion-active="true"] .toggleThumb {
+    transition: transform 350ms cubic-bezier(.22,.75,.3,1.05) !important;
+  }
+  .toggle[data-motion-active="true"] input:checked + .toggleTrack .toggleThumb {
+    animation: naxaMotionToggleForward 350ms ease both !important;
+  }
+  .toggle[data-motion-active="true"] input:not(:checked) + .toggleTrack .toggleThumb {
+    animation: naxaMotionToggleBack 350ms ease both !important;
+  }
 }

@@ -51,7 +51,7 @@ export default function ConfigurationAdmin() {
       <article className="carte space-y-3"><h2 className="text-lg font-extrabold">Langue</h2><p className="text-sm font-semibold">Langue de l’interface</p>
       <SegmentedControl label="Langue de l’interface" value={language} disabled={!ready} onChange={changeLanguage}
         options={[{ value: "fr", label: "Français" }, { value: "en", label: "English" }] as const}/><p className="text-xs text-slate-500">La préférence de langue et l’attribut de document sont synchronisés. Les écrans qui n’ont pas encore de traduction restent dans leur langue d’origine.</p></article>
-      <article className="carte space-y-3"><h2 className="text-lg font-extrabold">Apparence</h2><label className="flex items-center justify-between gap-4"><span><strong className="block">Mode nuit</strong><small className="text-slate-500">Appliquer le thème sombre NAXA sur les composants compatibles.</small></span><SquashToggle checked={night} disabled={!ready} onChange={(event) => changeNight(event.target.checked)}/></label><p className="text-xs text-slate-500">Le choix est conservé localement et réappliqué au prochain chargement.</p></article>
+      <article className="carte space-y-3"><h2 className="text-lg font-extrabold">Apparence</h2><label className="flex items-center justify-between gap-4"><span><strong className="block">Mode nuit</strong><small className="text-slate-500">Appliquer le thème sombre NAXA sur les composants compatibles.</small></span><SquashToggle animate checked={night} disabled={!ready} onChange={(event) => changeNight(event.target.checked)}/></label><p className="text-xs text-slate-500">Le choix est conservé localement et réappliqué au prochain chargement.</p></article>
     </section>
   </main>;
 }
