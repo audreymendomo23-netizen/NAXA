@@ -10,20 +10,17 @@ export function useOriginMenu(open: boolean) {
     if (!button || !menu) return;
     if (!open && menu.contains(document.activeElement)) button.focus();
     menu.inert = !open;
-    function updateOrigin() {
-      if (!button || !menu) return;
+    // Infer the unscaled origin from the painted box without writing transform:
+    // forcing transform:none would interrupt a transition mid-frame.
+    const placed = () => {
       const source = button.getBoundingClientRect();
       const target = menu.getBoundingClientRect();
-      const x = source.left + source.width / 2 - target.left;
-      const y = source.top + source.height / 2 - target.top;
-      menu.style.transformOrigin = x + "px " + y + "px";
-    }
-    // Measure the untransformed panel so a resize never compounds its scale.
-    const placed = () => {
-      const old = menu.style.transform;
-      menu.style.transform = "none";
-      updateOrigin();
-      menu.style.transform = old;
+      const computed = getComputedStyle(menu);
+      const [oldX = 0, oldY = 0] = computed.transformOrigin.split(" ").map(parseFloat);
+      const scale = computed.transform === "none" ? 1 : new DOMMatrixReadOnly(computed.transform).a;
+      const left = target.left - oldX * (1 - scale);
+      const top = target.top - oldY * (1 - scale);
+      menu.style.transformOrigin = (source.left + source.width / 2 - left) + "px " + (source.top + source.height / 2 - top) + "px";
     };
     placed();
     if (!open) return;

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ExpandingSearchBar } from "@/components/motion/ExpandingSearchBar";
 import { useOriginMenu } from "@/components/motion/useOriginMenu";
 import motion from "@/components/motion/motion.module.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { BoutonNotifications } from "@/components/BoutonNotifications";
@@ -90,6 +90,7 @@ export function EnTeteClient() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const originMenu = useOriginMenu(menuOpen);
+  const universeMenuId = `naxa-client-universes-${useId()}`;
   const [query, setQuery] = useState("");
   const [universesAvailability, setUniversesAvailability] = useState<Record<string, boolean>>({ pharmacie: true });
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -211,13 +212,13 @@ export function EnTeteClient() {
             <button type="button" aria-label="Fermer la recherche" onClick={() => { searchTrigger.current?.focus(); setSearchOpen(false); setQuery(""); }}
               className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-[#0B3D26]"><span aria-hidden="true" className="text-xl leading-none">×</span></button>
           </ExpandingSearchBar>
-          <button ref={originMenu.setTrigger} type="button" aria-controls="naxa-client-universes" aria-label={menuOpen ? "Fermer le menu" : "Autres services"} aria-expanded={menuOpen} onClick={() => { setMenuOpen(v => !v); setSearchOpen(false); }} data-naxa-client-menu className="flex h-10 w-9 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFE23D]">
+          <button ref={originMenu.setTrigger} type="button" aria-controls={universeMenuId} aria-label={menuOpen ? "Fermer le menu" : "Autres services"} aria-expanded={menuOpen} onClick={() => { setMenuOpen(v => !v); setSearchOpen(false); }} data-naxa-client-menu className="flex h-10 w-9 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFE23D]">
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
           </button>
         </div>
       </div>
 
-      <nav ref={originMenu.setPanel} id="naxa-client-universes" data-naxa-client-menu data-open={menuOpen} aria-label="Changer d’écosystème" className={`absolute right-4 top-[calc(100%-8px)] z-[1003] w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/20 p-2 text-white shadow-2xl ${motion.originMenu}`} style={{ backgroundColor: themeEcosysteme.color }}>
+      <nav ref={originMenu.setPanel} id={universeMenuId} data-naxa-client-menu data-open={menuOpen} aria-label="Changer d’écosystème" className={`absolute right-4 top-[calc(100%-8px)] z-[1003] w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/20 p-2 text-white shadow-2xl ${motion.originMenu}`} style={{ backgroundColor: themeEcosysteme.color }}>
         <p className="px-3 py-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-white/70">Changer d’écosystème</p>
         {universesMenu.map((item) => {
           const enabled = universesAvailability[item.id] === true;
