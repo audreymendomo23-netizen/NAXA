@@ -19,6 +19,8 @@ import java.time.*
 internal enum class OfficeSection(val title:String, vararg val roles:String) {
     REFERENCES("Référentiels et commandes","comptable"),
     REPORTS("Rapports et exports","comptable"),
+    RECONCILIATION("Trésorerie et rapprochements","comptable"),
+    INSURERS("Créances et bordereaux","comptable"),
     RIGHTS("Droits comptables","promoteur"),
     TILLS("Privilèges de caisse","promoteur","responsable"),
     PAYMENT("Règlement de l’abonnement","promoteur"),
@@ -28,7 +30,7 @@ internal enum class OfficeSection(val title:String, vararg val roles:String) {
         profile.effectiveRole in roles && (this!=PAYMENT || profile.role=="promoteur")
 }
 
-private data class OfficeLine(val text:String, val action:String?=null, val executeAction:suspend ()->Unit={})
+private data class OfficeLine(val text:String, val action:String?=null, val insurerId:String="", val insurerName:String="", val coverage:java.math.BigDecimal?=null, val executeAction:suspend ()->Unit={})
 
 private suspend fun NativeOperations.verifyOffice(section:OfficeSection) {
     require(section.allows(profile) && isNaxaUuid(profile.userId))
@@ -38,6 +40,10 @@ private suspend fun NativeOperations.verifyOffice(section:OfficeSection) {
     if (profile.effectiveRole=="comptable") {
         check(send("naxa_active_role_pharmacy",JSONObject()).trim('"')==scopeId())
         check(send("compta_scope_autorise",JSONObject().put("p_pharmacie",scopeId()))=="true")
+        if(section==OfficeSection.RECONCILIATION || section==OfficeSection.INSURERS) {
+            val site=lookup("pharmacies","id,actif","id" to "eq.${scopeId()}").single()
+            check(site.optString("id")==scopeId() && site.opt("actif")==true)
+        }
     }
     if (profile.effectiveRole in setOf("responsable","pharmacie")) check(me.optString("pharmacie_id")==scopeId())
 }
@@ -188,6 +194,8 @@ internal fun OfficePage(ops:NativeOperations,back:()->Unit,initial:String = "") 
             FinanceActions(sections.map { item -> item.title to when(item) {
                 OfficeSection.REFERENCES -> Icons.Rounded.Inventory
                 OfficeSection.REPORTS -> Icons.Rounded.BarChart
+                OfficeSection.RECONCILIATION -> Icons.Rounded.BarChart
+                OfficeSection.INSURERS -> Icons.Rounded.Receipt
                 OfficeSection.RIGHTS -> Icons.Rounded.Lock
                 OfficeSection.TILLS -> Icons.Rounded.PointOfSale
                 OfficeSection.PAYMENT -> Icons.Rounded.Receipt
@@ -201,6 +209,7 @@ internal fun OfficePage(ops:NativeOperations,back:()->Unit,initial:String = "") 
         var start by remember { mutableStateOf(today.withDayOfMonth(1).toString()) }
         var end by remember { mutableStateOf(today.toString()) }
         var period by remember { mutableStateOf(requireNotNull(officeDates(start,end))) }
+        var insurer by remember { mutableStateOf("") }
         var version by remember { mutableIntStateOf(0) }
         var lines by remember(version,period) { mutableStateOf<List<OfficeLine>?>(null) }
         var error by remember(version,period) { mutableStateOf(false) }
@@ -212,6 +221,8 @@ internal fun OfficePage(ops:NativeOperations,back:()->Unit,initial:String = "") 
             try {
                 ops.verifyOffice(section)
                 lines=when(section) {
+                    OfficeSection.RECONCILIATION -> ops.reconciliation(period)
+                    OfficeSection.INSURERS -> ops.insurerPreview()
                     OfficeSection.RIGHTS -> ops.rights()
                     OfficeSection.TILLS -> ops.tills()
                     OfficeSection.REFERENCES -> ops.references()
@@ -227,15 +238,30 @@ internal fun OfficePage(ops:NativeOperations,back:()->Unit,initial:String = "") 
             item {
                 TextButton(enabled=!busy,onClick={ selected=null }) { Text("Retour aux rubriques") }
                 Text(section.title,style=MaterialTheme.typography.titleLarge)
-                if(section==OfficeSection.REPORTS) {
+                if(section==OfficeSection.REPORTS || section==OfficeSection.RECONCILIATION) {
                     OutlinedTextField(start,{ start=it.take(10) },label={ Text("Du · AAAA-MM-JJ") })
                     OutlinedTextField(end,{ end=it.take(10) },label={ Text("Au · AAAA-MM-JJ") })
                     val dates=officeDates(start,end)
                     Button(enabled=dates!=null,onClick={ period=requireNotNull(dates); version++ }) { Text("Calculer") }
                     if(dates==null) Text("Vérifiez les dates et leur ordre.")
-                    AccountingExportPanel(ops,dates)
+                    if(section==OfficeSection.REPORTS) AccountingExportPanel(ops,dates)
                 }
                 if(section==OfficeSection.MERCHANT) Text("100 dernières ventes réglées. La configuration des destinations marchandes est réservée au service Web.")
+                if(section==OfficeSection.INSURERS && lines!=null) {
+                    var expanded by remember { mutableStateOf(false) }
+                    val choices=lines.orEmpty().filter { it.insurerId.isNotEmpty() }.distinctBy { it.insurerId }.sortedBy { it.insurerName }
+                    Box {
+                        OutlinedButton(onClick={expanded=true}) {
+                            Text(choices.firstOrNull { it.insurerId==insurer }?.insurerName ?: "Tous les assureurs")
+                        }
+                        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                            DropdownMenuItem(text={Text("Tous les assureurs")},onClick={insurer="";expanded=false})
+                            choices.forEach { option -> DropdownMenuItem(text={Text(option.insurerName)},onClick={insurer=option.insurerId;expanded=false}) }
+                        }
+                    }
+                    val shown=lines.orEmpty().filter { it.coverage!=null && (insurer.isBlank() || it.insurerId==insurer) }
+                    Text("${shown.size} dossier(s) affiché(s) · ${shown.sumOf { requireNotNull(it.coverage) }.toPlainString()} FCFA pris en charge")
+                }
                 if(notice.isNotEmpty()) Text(notice)
                 if(error) Text("Accès ou données indisponibles. Vérifiez le poste et l’officine active."+
                     if(section==OfficeSection.REPORTS) " Réduisez la période si elle dépasse 5 000 lignes par source." else "")
@@ -244,7 +270,7 @@ internal fun OfficePage(ops:NativeOperations,back:()->Unit,initial:String = "") 
             }
             if(lines!=null && section==OfficeSection.PAYMENT) item { OfficePayment(ops) }
             else if(lines?.isEmpty()==true) item { Text("Aucune donnée visible.") }
-            items(lines.orEmpty()) { line ->
+            items(lines.orEmpty().filter { section!=OfficeSection.INSURERS || it.coverage==null || insurer.isBlank() || it.insurerId==insurer }) { line ->
                 Column(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(vertical=10.dp)) {
                         Text(line.text)
@@ -270,5 +296,65 @@ internal fun OfficePage(ops:NativeOperations,back:()->Unit,initial:String = "") 
                     }
                 }) { Text("Confirmer") } })
         }
+    }
+}
+
+internal fun JSONObject.officeAmount(key:String) =
+    if(isNull(key)) java.math.BigDecimal.ZERO else get(key).toString().toBigDecimal()
+
+internal fun officeSampleIncomplete(vararg sizes:Int)=sizes.any { it>=200 }
+
+internal fun officeSaleLinked(type:String?, source:String?, actualSaleIds:Set<String>) =
+    type=="vente" && !source.isNullOrBlank() && source in actualSaleIds
+
+private suspend fun NativeOperations.reconciliation(period:Pair<LocalDate,LocalDate>):List<OfficeLine> {
+    val (start,end)=period
+    val zone=ZoneId.of("Africa/Douala")
+    val from=start.atStartOfDay(zone).toInstant()
+    val until=end.plusDays(1).atStartOfDay(zone).toInstant()
+    val site=scopeId()
+    suspend fun rows(table:String, columns:String, time:String, vararg extras:Pair<String,String>) =
+        lookup(table,"id,pharmacie_id,$columns","pharmacie_id" to "eq.$site",time to "gte.$from",time to "lt.$until",
+            "order" to "$time.desc,id","limit" to "201",*extras).also { check(it.all { row -> row.optString("pharmacie_id")==site }) }
+    val movementSource=rows("tresorerie_mouvements","source_type,source_id,montant,libelle,nature,date_operation","date_operation")
+    val saleSource=rows("ventes","numero_vente,total_net,mode_paiement,paid_at","paid_at","statut" to "eq.payee")
+    val movements=movementSource.take(200)
+    val sales=saleSource.take(200)
+    val ids=sales.map { it.getString("id") }.toSet()
+    val linked=movements.filter { officeSaleLinked(it.optString("source_type"),it.optString("source_id"),ids) }
+    val linkedIds=linked.map { it.getString("source_id") }.toSet()
+    val unmatched=sales.filter { it.getString("id") !in linkedIds }
+    val incomplete=officeSampleIncomplete(movementSource.size,saleSource.size)
+    return listOf(OfficeLine("$start au $end · Douala\n${movements.size} mouvements · ${sales.size} ventes réglées affichées."),
+        OfficeLine("${linked.size} mouvements liés · ${linked.sumOf { it.officeAmount("montant") }.toPlainString()} FCFA"),
+        OfficeLine("${unmatched.size} ventes sans mouvement chargé · ${unmatched.sumOf { it.officeAmount("total_net") }.toPlainString()} FCFA"),
+        OfficeLine(if(incomplete) "Aperçu potentiellement incomplet. Réduisez la période. Aucun manque d’encaissement n’est déduit." else "Les liens sont établis uniquement à partir des références de vente. Aucun manque d’encaissement n’est déduit.")) +
+        movements.map { OfficeLine("${it.optString("libelle")} · ${it.officeAmount("montant").toPlainString()} FCFA") } +
+        unmatched.map { OfficeLine("Vente sans lien chargé · ${it.optString("numero_vente")} · ${it.officeAmount("total_net").toPlainString()} FCFA") }
+}
+
+private suspend fun NativeOperations.insurerPreview():List<OfficeLine> {
+    val site=scopeId()
+    val source=lookup("dossiers_assurance","id,pharmacie_id,couverture_id,statut,montant_total,montant_prise_en_charge,montant_client",
+        "pharmacie_id" to "eq.$site","order" to "created_at.desc,id","limit" to "201")
+    check(source.all { it.optString("pharmacie_id")==site })
+    val rows=source.take(200)
+    suspend fun related(table:String, columns:String, ids:List<String>):List<JSONObject> =
+        if(ids.isEmpty()) emptyList() else {
+            check(ids.all { isNaxaUuid(it) })
+            lookup(table,columns,"id" to ("in.("+ids.joinToString(",")+")"))
+                .also { check(it.all { row -> row.optString("id") in ids }) }
+        }
+    val links=related("couvertures_assurance","id,assureur_id",rows.map { it.optString("couverture_id") }.filter { isNaxaUuid(it) }.distinct())
+        .associate { it.getString("id") to it.optString("assureur_id") }
+    val names=related("assureurs","id,nom",links.values.filter { isNaxaUuid(it) }.distinct())
+        .associate { it.getString("id") to it.getString("nom") }
+    val incomplete=officeSampleIncomplete(source.size) || rows.any { names[links[it.optString("couverture_id")]]==null }
+    return listOf(OfficeLine(if(incomplete) "Aperçu incomplet : certains dossiers ou assureurs ne sont pas disponibles. Aucun bordereau n’est enregistré." else "Consultation uniquement. Aucun bordereau n’est enregistré.")) + rows.map {
+        val insurerId=links[it.optString("couverture_id")].orEmpty()
+        val name=names[insurerId] ?: "Assureur non disponible"
+        val amount=it.officeAmount("montant_prise_en_charge")
+        OfficeLine("$name · ${it.optString("statut")}\nPrise en charge : ${amount.toPlainString()} FCFA\nMontant total : ${it.officeAmount("montant_total").toPlainString()} FCFA · Part client : ${it.officeAmount("montant_client").toPlainString()} FCFA",
+            insurerId=if(insurerId in names) insurerId else "",insurerName=name,coverage=amount)
     }
 }
