@@ -82,7 +82,6 @@ export function PartnerUniversePaymentPanel({
   const canUseInstructions=stage==="payable" && paymentInstructionsAvailable(details?.expires_at,now)
     && details?.status==="active";
   const declaring=useRef(false);
-  const declaring=useRef(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
