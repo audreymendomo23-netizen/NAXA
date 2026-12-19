@@ -48,23 +48,36 @@ internal fun NativeProductFavoriteControl(
     }
     val active = selected == true
     val label = if (active) "Retirer des favoris" else "Ajouter aux favoris"
+    val enabled = selected != null && !pending
+    fun toggle(): Boolean {
+        if (pending || selected == null) return false
+        pending = true
+        notice = ""
+        scope.launch {
+            try {
+                writeSelected(!active)
+                selected = !active
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { notice = "Modification non confirmée. Actualisez puis réessayez." }
+            finally { pending = false }
+        }
+        return true
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(enabled = selected != null && !pending,
-            modifier = Modifier.semantics { stateDescription = when (selected) { null -> "État du favori indisponible"; true -> "En favori"; false -> "Pas en favori" } },
-            onClick = {
-                if (!pending && selected != null) {
-                    pending = true
-                    notice = ""
-                    scope.launch {
-                        try {
-                            writeSelected(!active)
-                            selected = !active
-                        } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { notice = "Modification non confirmée. Actualisez puis réessayez." }
-                        finally { pending = false }
-                    }
+        OutlinedButton(
+            enabled = enabled,
+            modifier = Modifier.clearAndSetSemantics {
+                role = Role.Button
+                contentDescription = label
+                stateDescription = when (selected) {
+                    null -> "État du favori indisponible"
+                    true -> "En favori"
+                    false -> "Pas en favori"
                 }
-            }) {
+                if (enabled) onClick(label = label, action = ::toggle) else disabled()
+            },
+            onClick = { toggle() }
+        ) {
             NativeLiquidHeart(active)
             Spacer(Modifier.width(8.dp))
             Text(label)
