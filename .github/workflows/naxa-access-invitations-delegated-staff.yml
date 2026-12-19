@@ -1,0 +1,29 @@
+name: NAXA+ — Invitations équipes et délégations
+on:
+  push:
+    branches: [qa/naxa-access-invitations-delegated-staff-20261220]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports: [5432:5432]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 9
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: fixture
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: test "$(git rev-parse HEAD^)" = e6fc514a193afb14e5857f1067106e29a3e4ad2f
+      - run: psql -X -v ON_ERROR_STOP=1 -f scripts/e2e/naxa-access-invitation-isolated.sql
