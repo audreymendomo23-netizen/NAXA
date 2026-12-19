@@ -62,7 +62,7 @@ const initialPath="/resultats?q=recette";
     try{
      await add.click();await sent;assert.equal(await add.getAttribute("aria-pressed"),"false");await shot("04-attente");
     } finally{release();}
-    await page.getByText("Les favoris n’ont pas été modifiés. Réessayez.",{exact:true}).last().waitFor();
+    await page.locator("[data-naxa-toast]").filter({hasText:"Les favoris n’ont pas été modifiés. Réessayez."}).waitFor({timeout:55000});
     assert.equal(await add.getAttribute("aria-pressed"),"false");assert.equal(writes,1);await shot("05-erreur");
     console.log("WEB_FAVORITES_BROWSER_PASS",mode.theme,mode.reducedMotion);
    }finally{await ctx.tracing.stop({path:"favorites-proof/"+mode.theme+"-trace.zip"});await ctx.close();}

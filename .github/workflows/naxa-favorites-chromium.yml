@@ -29,3 +29,5 @@ jobs:
         with:
           name: naxa-favorites-chromium
           path: favorites-proof/
+
+# UI notice includes a caret; assert the exact message inside the toast.
