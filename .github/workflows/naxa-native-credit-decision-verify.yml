@@ -1,0 +1,29 @@
+name: Android Credit Responsable
+on:
+  push:
+    branches: [qa/naxa-caisse-credit-decisions-20261219]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: git diff --exit-code 04ff1c74d5cd91d397460be17d6cb78067056c31 HEAD -- android src
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+      - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - working-directory: android
+        run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug
+        env:
+          NAXA_BASE_URL: https://example.invalid
+          SUPABASE_URL: https://example.invalid
+          SUPABASE_ANON_KEY: synthetic_only
