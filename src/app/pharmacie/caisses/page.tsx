@@ -1,9 +1,10 @@
+import AccessInvitations from "@/components/invitations/AccessInvitations";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { bloquerCaisse, creerCaisse, reactiverCaisse } from "../actions";
 
-type Props = { searchParams: Promise<{ ok?: string; erreur?: string }> };
+type Props = { searchParams: Promise<{ ok?: string; erreur?: string; invitationSite?: string }> };
 
 export default async function CaissesPage({ searchParams }: Props) {
   const filters = await searchParams;
@@ -132,6 +133,8 @@ export default async function CaissesPage({ searchParams }: Props) {
     compte_non_eligible: "Ce compte doit être un compte utilisateur NAXA actif, complet et vérifié avant son attribution professionnelle.",
   };
 
+  const invitationSites=pharmacies.filter((site,index)=>viewPermissions[index]?.data===true || createPermissions[index]?.data===true);
+  const invitationSite=invitationSites.find(site=>site.id===filters.invitationSite)??invitationSites[0];
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-4 pb-16">
       <header className="-mx-4 flex flex-wrap items-center justify-between gap-3 bg-naxa-green-900 px-4 py-3 text-white">
@@ -139,6 +142,17 @@ export default async function CaissesPage({ searchParams }: Props) {
         <span className="font-semibold">Gestion de l'équipe</span>
         {isPromoteur && <Link href="/pharmacie/caisses/privileges" className="rounded-full border border-white px-3 py-2 text-sm font-semibold">Droits d’accès</Link>}
       </header>
+      {invitationSite&&<section className="space-y-3">
+        {invitationSites.length>1&&<form className="flex flex-wrap items-end gap-2">
+          <label className="text-sm font-semibold">Officine pour les invitations
+            <select className="mt-1 block min-h-11 rounded-lg border px-3" name="invitationSite" defaultValue={invitationSite.id}>
+              {invitationSites.map(site=><option key={site.id} value={site.id}>{site.nom}</option>)}
+            </select>
+          </label>
+          <button className="btn btn-clair min-h-11">Afficher les invitations</button>
+        </form>}
+        <AccessInvitations workspace="pharmacy" establishmentId={invitationSite.id} kind="staff"/>
+      </section>}
 
       <section className="carte">
         <h1 className="text-xl font-extrabold">Mes Caisses</h1>

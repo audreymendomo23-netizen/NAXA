@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react";
 type Row={id:string;email:string;role:string;status:string;expiresAt:string;emailStatus?:string};
 type Data={canCreate:boolean;roles:string[];invitations:Row[]};
 type Props={workspace:"pharmacy"|"partner"|"medical_exams";establishmentId:string;kind:"holder"|"staff"};
-const posts:Record<string,string>={accueil:"Accueil",caissier:"Caisse",comptable:"Comptabilité",technicien_laboratoire:"Technicien de laboratoire",biologiste:"Biologiste",manipulateur_imagerie:"Manipulateur en imagerie",radiologue:"Radiologue",responsable_qualite:"Responsable qualité",responsable_securite:"Responsable sécurité",promoteur:"Promoteur",partenaire:"Partenaire"};
+const posts:Record<string,string>={accueil:"Accueil",agent_accueil:"Agent d’accueil",caissier:"Caisse",caisse:"Caisse",gestionnaire_stock:"Gestion des stocks",magasinier:"Magasinier",pharmacien:"Pharmacien",responsable:"Responsable",preparateur:"Préparateur",comptable:"Comptabilité",technicien_laboratoire:"Technicien de laboratoire",biologiste:"Biologiste",manipulateur_imagerie:"Manipulateur en imagerie",radiologue:"Radiologue",responsable_qualite:"Responsable qualité",responsable_securite:"Responsable sécurité",promoteur:"Promoteur",partenaire:"Partenaire"};
 const labels:Record<string,string>={pending:"Envoi non confirmé",sent:"Envoi confirmé",confirmed:"Envoi confirmé",failed:"Échec de l’envoi",unconfirmed:"Envoi non confirmé",not_requested:"Aucun e-mail demandé",accepted:"Acceptée",expired:"Expirée",revoked:"Annulée"};
 const errors:Record<number,string>={400:"Vérifiez les informations de l’invitation.",401:"Reconnectez-vous pour poursuivre.",403:"Cette action n’est pas autorisée pour votre poste.",409:"Une invitation existe déjà ou a changé. Actualisez la liste."};
 const idPattern=/^[0-9a-f-]{36}$/i;
@@ -63,13 +63,14 @@ function InvitationPanel({workspace,establishmentId,kind}:Props) {
     finally{setPending(false);setRevoke(null);}
   }
   const roles=(data?.roles??[]).filter(v=>Boolean(posts[v]));
+  if(kind==="staff" && data && !data.canCreate && data.invitations.length===0) return null;
   return <section aria-labelledby={heading} aria-busy={pending||(!data&&!failure)} className="space-y-3 rounded-2xl border bg-white p-4">
     <h2 id={heading} className="text-lg font-extrabold">Invitations d’accès</h2>
     {kind==="holder"&&<p className="text-sm text-slate-600">L’invitation sera destinée au titulaire dont les coordonnées figurent au dossier.</p>}
     {failure&&<p role="alert" className="text-sm text-red-800">{failure}</p>}
     {notice&&<p role="status" className="text-sm text-naxa-green-900">{notice}</p>}
     {!data&&!failure&&<p role="status">Chargement des invitations…</p>}
-    {data?.canCreate ? <form className="space-y-3" onSubmit={e=>{e.preventDefault();void act("create");}}>
+    {data?.canCreate && (kind==="holder" || roles.length>0) ? <form className="space-y-3" onSubmit={e=>{e.preventDefault();void act("create");}}>
       {kind==="staff"&&<div className="flex flex-wrap gap-3">
         <label className="text-sm font-semibold">Adresse e-mail du collaborateur<input className="mt-1 block min-h-11 rounded-lg border px-3" type="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></label>
         <label className="text-sm font-semibold">Poste<select className="mt-1 block min-h-11 rounded-lg border px-3" required value={role} onChange={e=>setRole(e.target.value)}><option value="">Choisir un poste</option>{roles.map(v=><option key={v} value={v}>{posts[v]}</option>)}</select></label>
