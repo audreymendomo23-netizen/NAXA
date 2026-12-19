@@ -80,6 +80,15 @@ jobs:
               fi
               echo "INSTALLED_EXACT_PRIVATE_PREREQUISITE $label from 20261026220000"
             fi
+            if [[ "$label" == "supabase/migration_110_universe_reservation_expiry_cron.sql" ]]; then
+              # Preserve the restricted canonical expiry function, suppress only the dedicated DO scheduler block.
+              [ "$(grep -Fxc 'do $schedule$' "$file")" = 1 ]
+              [ "$(grep -Fxc '$schedule$;' "$file")" = 1 ]
+              sed '/^do [$]schedule[$]$/,/^[$]schedule[$];$/d' "$file" >"$scratch/universe-110-no-scheduler.sql"
+              grep -Fq 'revoke all on function public.expire_universe_reservations_cron(integer)' "$scratch/universe-110-no-scheduler.sql"
+              file="$scratch/universe-110-no-scheduler.sql"
+              echo "SUPPRESSED_EXACT_SCHEDULER_BLOCK $label"
+            fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
