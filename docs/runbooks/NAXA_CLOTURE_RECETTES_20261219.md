@@ -1,6 +1,6 @@
 # NAXA+ · Registre de clôture des recettes du 19 décembre 2026
 
-Fenêtre de travail : 12 h 17–13 h 17, heure de Douala. État intermédiaire, avant verdict final. Le contrôle de provenance des médicaments est hors périmètre. Ne pas appliquer en production ni publier un APK depuis cette branche documentaire.
+Fenêtre de travail : 12 h 17–13 h 17, heure de Douala. Bilan de clôture : compilation et signature confirmées dans la CI ; vert global et candidat prêt au test physique non obtenus. Le contrôle de provenance des médicaments est hors périmètre. Ne pas appliquer en production ni publier un APK depuis cette branche documentaire.
 
 ## Candidat Web et Android
 
@@ -29,3 +29,10 @@ Les cinq objets correspondants étaient absents de Replay et de production au de
 
 - Paiement : [reçu canonique PostgreSQL](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50475990108), [affichage Chromium mobile](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50477093122) et [ingestion HTTP/SQL](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50477379213) verts avec données fictives. Le reçu est unique après rapprochement de deux preuves. Distinguer la source autorisée du témoin de débit, le traitement automatique après validation en base et l’essai hébergé. Pas de débit, pas d’activation générale.
 - Invitations : un envoi réel du nouveau circuit est autorisé pour un seul destinataire de test, seulement depuis un pilote isolé, avec le vrai prestataire, une fois les contrôles d’accès/anti-doublon validés. La boîte de réception du pilote est connectée pour le contrôle. Le pilote n’a pas de passerelle d’envoi isolée et vérifiée ; aucune invitation n’a été envoyée. Une recette de l’ancien circuit n’est pas un substitut.
+
+## Décision de remise
+
+- Ne pas présenter la campagne comme un audit de parité de bout en bout pour tous les rôles. Les recettes de ce candidat prouvent les parcours listés ci-dessus, pas la totalité de l’application.
+- Préparer une cible privée alignée (Web et Supabase) avec les cinq migrations vérifiées, puis y rattacher la passerelle réelle du pilote d’invitation et la compilation de l’APK signé. Vérifier la remise privée avant de programmer le test physique groupé.
+- Garder le pilote Livraison non activé : le traitement hébergé après validation en base et la preuve de débit provenant d’une source autorisée restent à qualifier en conditions réelles.
+- Aucune fusion dans main, aucun déploiement général ni modification de production dans cette fenêtre. Aucun envoi d’invitation et aucun transfert d’argent.
