@@ -1,0 +1,99 @@
+name: "NAXA+ — APK release privé — prévol émulateur synthétique"
+on:
+  push:
+    branches: [qa/naxa-private-apk-emulator-preflight-20261220]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 33
+    env:
+      NAXA_BASE_URL: https://naxa-lab.example.invalid
+      SUPABASE_URL: https://naxa-supabase.example.invalid
+      SUPABASE_ANON_KEY: fixture-only
+      NAXA_ANDROID_VERSION_CODE: '101'
+      NAXA_ANDROID_VERSION_NAME: 1.0.0-qa
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 10
+      - name: Prouver le candidat exact
+        run: git merge-base --is-ancestor 7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d HEAD && git diff --exit-code 7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d HEAD -- android src supabase public package.json
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: true
+      - name: Préparer l’outillage et un binding Android fictif
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$manager" --sdk_root="$sdk" --install "platforms;android-36" "build-tools;35.0.0"
+          cat > android/app/google-services.json <<'JSON'
+          {"project_info":{"project_number":"999111222333","project_id":"naxa-fixture","storage_bucket":"naxa-fixture.invalid"},"client":[{"client_info":{"mobilesdk_app_id":"1:999111222333:android:00112233445566778899aabb","android_client_info":{"package_name":"cm.naxa.app"}},"oauth_client":[],"api_key":[{"current_key":"Fixture_only_not_a_google_key_0123456789"}],"services":{}}],"configuration_version":"1"}
+          JSON
+      - name: Assembler puis vérifier le vrai packaging release
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          b="$sdk/build-tools/35.0.0"
+          export ANDROID_SDK_ROOT="$sdk"
+          gradle -p android --no-daemon --max-workers=2 :app:assembleRelease
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          unsigned=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$unsigned"
+          keytool -genkeypair -alias fixture -keyalg RSA -keysize 2048 -validity 1 -dname CN=NAXA-fixture -storetype PKCS12 -keystore "$d/fixture.p12" -storepass fixture-build-only
+          "$b/zipalign" -P 16 -f 4 "$unsigned" "$d/aligned.apk"
+          "$b/apksigner" sign --ks "$d/fixture.p12" --ks-key-alias fixture --ks-pass pass:fixture-build-only --out "$d/test-only.apk" "$d/aligned.apk"
+          cert="$("$b/apksigner" verify --print-certs "$d/test-only.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          bash scripts/e2e/verify-direct-android-apk.sh "$d/test-only.apk" "$cert" 0 101 1.0.0-qa
+          "$b/aapt" dump permissions "$d/test-only.apk" > "$d/permissions"
+          if grep -Eq 'android.permission.(READ_SMS|RECEIVE_SMS)' "$d/permissions"; then
+            echo 'Le manifeste release demande une permission SMS sensible'; exit 1
+          fi
+          "$b/aapt" dump xmltree "$d/test-only.apk" AndroidManifest.xml > "$d/manifest"
+          grep -F 'naxa-lab.example.invalid' "$d/manifest" >/dev/null
+          grep -E 'usesCleartextTraffic.*=\(type 0x12\)0x0' "$d/manifest" >/dev/null
+          install -m 600 "$d/test-only.apk" "$RUNNER_TEMP/naxa-ephemeral-release.apk"
+          echo "PASS release synthétique : package officiel, sans debug ni SMS, liens HTTPS vers fixture, certificat de test seulement ; rien publié."
+      - name: Installer le release fictif sur Android 35 et vérifier le routage HTTPS déclaré
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          export PATH="$sdk/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/naxa-apk-pilot-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          "$manager" --sdk_root="$sdk" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64'
+          if [[ -c /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
+          accel=()
+          if [[ ! -w /dev/kvm ]]; then accel=(-no-accel); fi
+          echo no | "$(dirname "$manager")/avdmanager" create avd --force --name ephemeral --path "$ANDROID_AVD_HOME/ephemeral.avd" --package 'system-images;android-35;google_apis;x86_64'
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/ephemeral.avd" > "$ANDROID_AVD_HOME/ephemeral.ini"
+          "$sdk/emulator/emulator" -avd ephemeral -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect "${accel[@]}" >"$RUNNER_TEMP/naxa-apk-pilot-emulator.log" 2>&1 &
+          trap 'adb emu kill >/dev/null 2>&1 || true; rm -f "$RUNNER_TEMP/naxa-ephemeral-release.apk"' EXIT
+          timeout 550 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell input keyevent 82
+          adb install "$RUNNER_TEMP/naxa-ephemeral-release.apk" | grep -Fx Success
+          pkg=cm.naxa.app
+          adb shell pm path "$pkg" | grep '^package:'
+          adb shell dumpsys package "$pkg" | grep -F 'versionCode=101' >/dev/null
+          adb shell cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'https://naxa-lab.example.invalid/invitation/acces' -p "$pkg" | grep -F "$pkg/" >/dev/null
+          if adb shell cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'https://wrong.example.invalid/invitation/acces' -p "$pkg" | grep -F "$pkg/"; then
+            echo 'Unexpected host is declared'; exit 1
+          fi
+          adb shell am start -W -n "$pkg/$pkg.MainActivity" | grep -E 'Status: ok|Complete'
+          adb shell pidof "$pkg" | grep -E '[0-9]+'
+          echo 'PASS installation Android 35 en avion et filtre URL déclaré sur hôte fictif. Ce contrôle ne prouve pas Android App Links ni la signature officielle.'
