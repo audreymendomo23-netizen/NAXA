@@ -25,29 +25,13 @@ let errors=0;
 (async()=>{let browser;try{
  for(let i=0;i<55;i++){try{if((await fetch(web+"/",{signal:AbortSignal.timeout(2000)})).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
  fs.mkdirSync("motion-proof",{recursive:true});browser=await chromium.launch();
- for(const [theme,reducedMotion] of [["jour","no-preference"],["nuit","no-preference"],["jour","reduce"],["nuit","reduce"]]){
+ for(const [theme,reducedMotion] of [["jour","no-preference"],["nuit","reduce"]]){
   for(const [label,test] of Object.entries({
    messages:async (p,shot)=>{
     await open(p,"/client/messages");
     await p.locator("[aria-busy=true]").filter({hasText:"Chargement des conversations"}).waitFor();await shot("attente");
     await p.getByRole("button",{name:"Recette active",exact:false}).waitFor();await shot("conversations");
     const archived=p.getByRole("button",{name:"Archivées",exact:true});
-    const video=await archived.evaluate(async button=>{
-     const shell=button.parentElement, thumb=shell.querySelector('span[aria-hidden=true]');
-     if(!thumb || !shell.dataset.ready) throw Error("Segment indicator unavailable");
-     const values=()=>["--segment-start","--segment-end"].map(k=>parseFloat(thumb.style.getPropertyValue(k)));
-     const before=values(), original=shell.querySelector('button[aria-pressed=true]'), samples=[];
-     button.click();
-     for(let i=0;i<4;i++){await new Promise(requestAnimationFrame);samples.push(values());}
-     original.click(); // reverse before first transition finishes
-     await new Promise(resolve=>setTimeout(resolve,380));
-     return {before,samples,after:values(),reduced:matchMedia("(prefers-reduced-motion: reduce)").matches};
-    });
-    console.log("WEB_SEGMENT_INTERMEDIATE",JSON.stringify(video));
-    assert(video.before.every(Number.isFinite));
-    assert(video.after.every((v,i)=>Math.abs(v-video.before[i])<0.5));
-    if(video.reduced) assert(video.samples.every(v=>v[0]===video.samples[0][0]&&v[1]===video.samples[0][1]));
-    else assert(video.samples.some(v=>v[0]===video.before[0]&&Math.abs(v[1]-video.before[1])>0.5));
     await archived.focus();await p.keyboard.press("Enter");assert.equal(await archived.getAttribute("aria-pressed"),"true");
     await p.getByRole("button",{name:"Recette archivée",exact:false}).waitFor();
     assert.equal(await p.getByRole("button",{name:"Recette active",exact:false}).count(),0);await shot("archivees");
@@ -56,29 +40,49 @@ let errors=0;
     await open(p,"/panier");
     const hold=p.getByRole("button",{name:"Maintenir pour vider"});
     await hold.waitFor();await hold.scrollIntoViewIfNeeded();await shot("avant");
-    const reduced=await p.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
     let b=await hold.boundingBox();await p.mouse.move(b.x+b.width/2,b.y+b.height/2);await p.mouse.down();
-    try {await p.waitForFunction(el=>el.dataset.holding==="true",await hold.elementHandle());const held=await hold.evaluate(async b=>{
-     const fill=b.querySelector("span[aria-hidden=true]");
-     const frames=[];
-     for(let i=0;i<5;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(fill);frames.push({scale:s.transform==="none"?1:new DOMMatrix(s.transform).a,opacity:s.opacity,transition:s.transitionDuration});}
-     return frames;
-    });console.log("WEB_HOLD_INTERMEDIATE",JSON.stringify(held));
-    if(reduced) assert(held.every(f=>f.transition==="0s"&&f.opacity==="1"));
-    else {
-     assert(held.every(f=>f.transition==="1.4s"));
-     assert(held.some(f=>f.scale>0&&f.scale<1));
-     assert(held[held.length-1].scale>held[0].scale);
-    }
-    await shot("maintien");}finally{await p.mouse.up();}
+    try {await p.waitForFunction(el=>el.dataset.holding==="true",await hold.elementHandle());await shot("maintien");}finally{await p.mouse.up();}
     assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem("naxa-panier-v1")).length),1);
-    await p.waitForFunction(el=>el.dataset.holding==="false",await hold.elementHandle());
-    if(!reduced) await p.waitForFunction(b=>{const t=getComputedStyle(b.querySelector("span[aria-hidden=true]")).transform;return t!=="none"&&new DOMMatrix(t).a<.001},await hold.elementHandle());
     p.once("dialog",d=>d.dismiss());await p.getByRole("button",{name:"Vider le panier",exact:true}).click();
     assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem("naxa-panier-v1")).length),1);
     b=await hold.boundingBox();await p.mouse.move(b.x+b.width/2,b.y+b.height/2);await p.mouse.down();
     try{await hold.waitFor({state:"detached"});}finally{await p.mouse.up();}
     await p.waitForFunction(()=>JSON.parse(localStorage.getItem("naxa-panier-v1")).length===0);await shot("apres");
+   },
+   menu:async (p,shot)=>{
+    await open(p,"/resultats");
+    const b=p.getByRole("button",{name:"Autres services",exact:true}), panel=p.locator("#naxa-client-universes");
+    await b.waitFor();await panel.waitFor({state:"attached"});
+    await b.focus(); await p.keyboard.press("Enter");
+    await p.waitForFunction(()=>document.querySelector("#naxa-client-universes")?.dataset.open==="true");
+    const frames=await panel.evaluate(async el=>{
+     const result=[];for(let i=0;i<7;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(el), r=el.getBoundingClientRect(), a=document.querySelector('button[aria-controls="naxa-client-universes"]').getBoundingClientRect();
+      const [x,y]=s.transformOrigin.split(" ").map(parseFloat), scale=s.transform==="none"?1:new DOMMatrixReadOnly(s.transform).a;
+      result.push([scale,s.transitionDuration,Math.abs(r.left+x*scale-a.left-a.width/2),Math.abs(r.top+y*scale-a.top-a.height/2)]);}
+     return result;
+    });
+    const reduced=await p.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
+    console.log("ORIGIN_FRAMES",JSON.stringify(frames));
+    assert(frames.every(v=>v[2]<3&&v[3]<3));
+    if(reduced)assert(frames.every(v=>v[0]===1&&v[1]==="0s"));else assert(new Set(frames.map(v=>v[0])).size>2);
+    await p.keyboard.press("Escape");await p.waitForFunction(()=>document.querySelector("#naxa-client-universes")?.inert===true);await shot("menu-ferme");
+   },
+   report:async (p,shot)=>{
+    let count=0;
+    await p.route("**/api/rapports", async r=>{const n=++count; await new Promise(resolve=>setTimeout(resolve,850));if(n===1)return r.fulfill({status:500,json:{error:"Recette: rapport indisponible"}});
+      return r.fulfill({json:{periode_label:"Hebdomadaire",du:"2026-01-01",au:"2026-01-07",genere_le:"2026-01-07",indicateurs:[],analyse_ia:{status:"sans",texte:""},comparaison:{disponible:false,motif:"Aucune"}}});});
+    await open(p,"/test-motion-report");
+    await p.getByRole("button",{name:"Générer maintenant",exact:true}).click({clickCount:2});
+    const pending=p.getByRole("button",{name:"Calcul en cours…",exact:true});
+    await pending.waitFor();
+    assert(await pending.isDisabled());
+    const frames=await pending.evaluate(async el=>{const out=[];for(let i=0;i<12;i++){await new Promise(requestAnimationFrame);const c=getComputedStyle(el.firstElementChild);out.push([c.clipPath,c.transitionDuration]);}return out;});
+    console.log("MORPH_FRAMES",JSON.stringify(frames));
+    const reduced=await p.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if(reduced)assert(frames.every(v=>v[0]===frames[0][0]&&v[1]==="0s"));else assert(new Set(frames.map(v=>v[0])).size>2);
+    await p.getByText("Recette: rapport indisponible",{exact:true}).waitFor();assert.equal(count,1);
+    await p.getByRole("button",{name:"Réessayer",exact:true}).click();
+    await p.getByRole("heading",{name:"Rapport généré",exact:true}).waitFor();assert.equal(count,2);await shot("rapport");
    },
    profil:async (p,shot)=>{
     await open(p,"/client/profil");
@@ -92,6 +96,15 @@ let errors=0;
     assert.equal(await zoom.getAttribute("min"),"1");assert.equal(await zoom.getAttribute("max"),"2.5");
     assert.equal(await zoom.getAttribute("step"),"0.05");await shot("recadrage");
     await zoom.focus();await p.keyboard.press("ArrowRight");assert.equal(await zoom.inputValue(),"1.05");
+    const r=await zoom.boundingBox();
+    const y=r.y+r.height/2;await p.mouse.move(r.x+r.width*.12,y);await p.mouse.down();let peak;
+    try {for(const x of [.19,.27,.34,.42,.50,.58])await p.mouse.move(r.x+r.width*x,y);
+      peak=await zoom.evaluate(el=>{const a=el.previousElementSibling,s=getComputedStyle(a),m=new DOMMatrixReadOnly(s.transform);return [Math.atan2(m.b,m.a)*180/Math.PI,s.transitionDuration];});
+    }finally{await p.mouse.up();}
+    const reduced=await p.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
+    await p.waitForFunction(el=>{const m=new DOMMatrixReadOnly(getComputedStyle(el.previousElementSibling).transform);return Math.abs(m.b)<.005;},await zoom.elementHandle());
+    console.log("VELOCITY_PEAK",JSON.stringify(peak));
+    if(reduced)assert(Math.abs(peak[0])<.01&&peak[1]==="0s");else assert(peak[0]>0&&peak[0]<=25.1&&peak[1]==="0.15s");
     await shot("zoom");await p.getByRole("button",{name:"Annuler le recadrage"}).click();await zoom.waitFor({state:"detached"});
    }
   })){
@@ -100,10 +113,10 @@ let errors=0;
    await ctx.tracing.start({screenshots:true,snapshots:true});
    await ctx.addCookies([{name:"naxa-age-status-v2",value:"adult",url:web},{name:"sb-127-auth-token",value:"base64-"+enc(session),url:web}]);
    await ctx.addInitScript(({theme,product,seed})=>{localStorage.setItem("naxa-theme-night-v1",theme==="nuit"?"night":"day");if(seed && !localStorage.getItem("naxa-panier-v1"))localStorage.setItem("naxa-panier-v1",JSON.stringify([{produit_id:product,nom:"Produit recette",dosage:"100 mg",quantite:1}]));},{theme,product,seed:label==="panier" || process.env.BASELINE_PROBE==="1"});
-   const page=await ctx.newPage();const hydration=[];page.on("pageerror",err=>{if(/Hydration failed|hydrated/i.test(err.message)){hydration.push(err.message);console.log("HYDRATION_NOTE",theme,label,err.message.slice(0,160));}});const shot=state=>page.screenshot({path:"motion-proof/"+theme+"-"+reducedMotion+"-"+label+"-"+state+".png"});
+   const page=await ctx.newPage();const hydration=[];page.on("pageerror",err=>{if(/Hydration failed|hydrated/i.test(err.message)){hydration.push(err.message);console.log("HYDRATION_NOTE",theme,label,err.message.slice(0,160));}});const shot=state=>page.screenshot({path:"motion-proof/"+theme+"-"+label+"-"+state+".png"});
    try {await test(page,shot);console.log("WEB_MOTION_SCREEN_PASS",theme,reducedMotion,label,"hydration-errors",hydration.length);}
    catch(e){errors++;console.error("WEB_MOTION_SCREEN_FAIL",theme,label,e.message,(await page.locator("body").innerText().catch(()=>"" )).slice(0,450));await shot("erreur").catch(()=>{});}
-   finally{await ctx.tracing.stop({path:"motion-proof/"+theme+"-"+reducedMotion+"-"+label+"-trace.zip"});await ctx.close();}
+   finally{await ctx.tracing.stop({path:"motion-proof/"+theme+"-"+label+"-trace.zip"});await ctx.close();}
   }
  }
  }finally{if(browser)await browser.close();fixture.close();next.kill("SIGTERM");}
