@@ -1,0 +1,121 @@
+name: NAXA+ — Recette UI locale des actions Admin Android
+on:
+  push:
+    branches: [qa/naxa-android-admin-actions-ui-retry-20261219]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 29
+    env:
+      NAXA_BASE_URL: http://10.0.2.2:8765
+      SUPABASE_URL: http://10.0.2.2:8765
+      SUPABASE_ANON_KEY: local-admin-fixture-only
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Vérifier le commit produit
+        run: test "$(git rev-parse HEAD^)" = 050ac4fc46be658a3c8f502c44b9570bcdc8fe00
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "8.11.1"
+          cache-read-only: true
+      - name: Préparer Android SDK 36
+        shell: bash
+        run: |
+          set -e
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;35.0.0" >/dev/null
+      - name: Compiler les APK de recette sans signature commerciale ni déploiement
+        working-directory: android
+        run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Démarrer un émulateur Android 35 isolé
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules || true
+          sudo udevadm trigger --name-match=kvm || true
+          accel=()
+          # The hosted image does not guarantee a usable /dev/kvm. Keep the test
+          # runnable when acceleration is unavailable and record the actual mode.
+          if [[ -c /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
+          if [[ -w /dev/kvm ]]; then
+            echo "KVM disponible"
+          else
+            accel=(-no-accel)
+            echo "KVM indisponible, émulation CPU"
+          fi
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          for try in 1 2 3; do
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' &&
+              test -s "$SDK_ROOT/system-images/android-35/google_apis/x86_64/system.img" && break
+            test "$try" -lt 3 || exit 1
+            sleep 8
+          done
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/naxa-radius-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$SDK_ROOT/platform-tools:$PATH"
+          avdpath="$ANDROID_AVD_HOME/naxa-radius.avd"
+          echo "no" | "$(dirname "$SDKMANAGER")/avdmanager" create avd --force --name naxa-radius --path "$avdpath" --package 'system-images;android-35;google_apis;x86_64' --device pixel_2
+          test -s "$avdpath/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avdpath" > "$ANDROID_AVD_HOME/naxa-radius.ini"
+          "$SDK_ROOT/emulator/emulator" -list-avds | grep -Fx naxa-radius
+          "$SDK_ROOT/emulator/emulator" -avd naxa-radius -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect "${accel[@]}" > "$RUNNER_TEMP/naxa-radius-emulator.log" 2>&1 &
+          timeout 570 sh -c 'adb wait-for-device && until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -100 "$RUNNER_TEMP/naxa-radius-emulator.log"; exit 1; }
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          adb shell wm size 720x1280
+          adb shell wm density 320
+          adb shell input keyevent 82
+      - name: Vérifier confirmations, annulations et refus sur émulateur
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p admin-ui-proof
+          python3 scripts/qa-lab-android-admin-actions.py >admin-ui-proof/fixture.log 2>&1 &
+          mock_pid=$!
+          trap 'kill "$mock_pid" || true; tail -140 admin-ui-proof/fixture.log || true' EXIT
+          for try in 1 2 3 4 5; do curl -s -o /dev/null http://127.0.0.1:8765/ && break; sleep 1; done
+          pkg=cm.naxa.app.alpha4
+          adb install android/app/build/outputs/apk/debug/app-debug.apk
+          adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          for theme in light dark; do
+            if [[ "$theme" == dark ]]; then
+              adb shell cmd uimode night yes
+              adb shell settings put global animator_duration_scale 0
+            else
+              adb shell cmd uimode night no
+              adb shell settings put global animator_duration_scale 1
+            fi
+            adb shell am force-stop "$pkg"
+            adb shell am instrument -w -r -e theme "$theme" -e class cm.naxa.app.NativeAdminActionsUiTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "admin-ui-proof/$theme.txt"
+            status=0
+            tr -d '\r' < "admin-ui-proof/$theme.txt" | grep -Fx 'OK (2 tests)' || status=1
+            for image in univers-confirmation univers-succes univers-refus position-confirmation position-succes position-refus failure; do
+              adb exec-out run-as "$pkg" cat "files/$theme-$image.png" > "admin-ui-proof/$theme-$image.png" || true
+              if [[ ! -s "admin-ui-proof/$theme-$image.png" ]]; then rm -f "admin-ui-proof/$theme-$image.png"; fi
+            done
+            if [[ "$status" -eq 0 ]]; then
+              for image in univers-confirmation univers-succes univers-refus position-confirmation position-succes position-refus; do test -s "admin-ui-proof/$theme-$image.png"; done
+            else
+              exit 1
+            fi
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: naxa-admin-ui-fixtures-360dp
+          path: admin-ui-proof/
+          if-no-files-found: ignore
+          retention-days: 5
