@@ -1,0 +1,26 @@
+name: NAXA paiement Web — parcours fictifs
+on:
+  push:
+    branches: [qa/naxa-web-payment-safety-civil-date-20261219]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: test "$(git rev-parse HEAD^)" = bd182bfd66e1431eb3de7e3e90c740e060fb3be6
+      - run: npm ci --no-audit --no-fund && npx tsc --noEmit
+      - run: bash scripts/e2e/install-playwright-isolated.sh --with-deps
+      - run: node scripts/e2e/payment-web-safety-fixtures.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: payment-web-responsive-fixtures
+          path: out/payment-web-fixtures
+          if-no-files-found: ignore
+          retention-days: 5
