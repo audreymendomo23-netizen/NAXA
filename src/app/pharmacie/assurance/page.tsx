@@ -5,6 +5,14 @@ import { assuranceImportMaxBytes, parseAssuranceImport } from "@/lib/assurance/r
 import { useCallback, useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
+type AssuranceSummary = {dossiers:string;a_traiter:string;remboursements_fcfa:string;creances_fcfa:string};
+const summaryKeys = ["dossiers","a_traiter","remboursements_fcfa","creances_fcfa"] as const;
+const readAssuranceSummary=(data:unknown):AssuranceSummary|null=>{
+ if(typeof data!=="object"||data===null)return null;
+ const summary=data as AssuranceSummary;
+ return summaryKeys.every(key=>typeof summary[key]==="string"&&/^\d+$/.test(summary[key]))?summary:null;
+};
+const formatSummary=(value:string)=>new Intl.NumberFormat("fr-FR").format(BigInt(value));
 type Dossier = { id:string; pharmacie_id:string; reservation_id:string|null; couverture_id:string; statut:string; montant_total:number; montant_prise_en_charge:number; montant_client:number; montant_rembourse:number; statut_remboursement:string; created_at:string };
 type Snapshot = { id:string; reservation_id:string; valide_client:boolean; controle_documents_statut:string };
 type Evenement = { id:string; pharmacie_id:string; reservation_id:string|null; dossier_id:string|null; assureur_id:string|null; type:string; montant_fcfa:number|null; reference:string|null; created_at:string };
@@ -30,8 +38,9 @@ export default function AssuranceDashboardPage(){
  const todayLocal=()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10)};
  const [conventionReference,setConventionReference]=useState(""),[conventionStart,setConventionStart]=useState(new Date().toISOString().slice(0,10)),[conventionEnd,setConventionEnd]=useState("");
  const [ruleScope,setRuleScope]=useState("categorie"),[ruleCategory,setRuleCategory]=useState(""),[ruleProduct,setRuleProduct]=useState(""),[ruleExclusions,setRuleExclusions]=useState(""),[ruleDocuments,setRuleDocuments]=useState(""),[ruleStart,setRuleStart]=useState(new Date().toISOString().slice(0,10)),[ruleEnd,setRuleEnd]=useState(""),[savingRule,setSavingRule]=useState(false);
+ const [summary,setSummary]=useState<AssuranceSummary|null>(null);
  const load=useCallback(async()=>{
-  setLoading(true);setError("");const sb=supabaseBrowser();
+  setLoading(true);setError("");setSummary(null);const sb=supabaseBrowser();
   const {data:user}=await sb.auth.getUser();if(!user.user){window.location.replace("/connexion?retour=/pharmacie/assurance");return;}
   const {data:fn,error:fnError}=await sb.rpc("naxa_business_function");if(fnError||typeof fn!=="string"){setError("Impossible de vérifier le poste actif.");setLoading(false);return;}
   if(!["promoteur","pharmacien","responsable","caisse","comptable"].includes(fn)){setError("Accès réservé aux Promoteurs et aux postes Pharmacie, Caisse ou Comptable autorisés.");setLoading(false);return;}
@@ -42,12 +51,13 @@ export default function AssuranceDashboardPage(){
   }else{
    const {data:id,error:e}=await sb.rpc("naxa_active_role_pharmacy");if(e||typeof id!=="string"){setError("Aucune pharmacie active n’est associée à ce poste.");setLoading(false);return;}ids=[id];
   }
-  if(!ids.length){setPharmacies([]);setDossiers([]);setEvents([]);setProposals([]);setLoading(false);return;}
+  const summaryResult=sb.rpc("assurance_resume_dossiers",{p_network:fn==="promoteur",p_office:null});
+  if(!ids.length){const result=await summaryResult;if(!result.error)setSummary(readAssuranceSummary(result.data));setPharmacies([]);setDossiers([]);setEvents([]);setProposals([]);setLoading(false);return;}
   setPharmacies(ids);
   const {data:pharmacyRows}=await sb.from("pharmacies").select("id,nom").in("id",ids);
   setPharmacyOptions((pharmacyRows??[]) as PharmacyOption[]);
   setSelectedPharmacy(old=>ids.includes(old)?old:(ids[0]??""));
-  const [{data:ds,error:de},{data:ev,error:ee},{data:ins,error:ie},{data:conv,error:ce},{data:ruleRows,error:re},{data:productRows,error:pe},{data:sn,error:sne},{data:proposalRows,error:proposalError}]=await Promise.all([
+  const [{data:ds,error:de},{data:ev,error:ee},{data:ins,error:ie},{data:conv,error:ce},{data:ruleRows,error:re},{data:productRows,error:pe},{data:sn,error:sne},{data:proposalRows,error:proposalError},aggregate]=await Promise.all([
    sb.from("dossiers_assurance").select("id,pharmacie_id,reservation_id,couverture_id,statut,montant_total,montant_prise_en_charge,montant_client,montant_rembourse,statut_remboursement,created_at").in("pharmacie_id",ids).order("created_at",{ascending:false}).limit(1000),
    sb.from("assurance_evenements").select("id,pharmacie_id,reservation_id,dossier_id,assureur_id,type,montant_fcfa,reference,created_at").in("pharmacie_id",ids).order("created_at",{ascending:false}).limit(1000),
    sb.from("assureurs").select("id,nom").eq("actif",true),
@@ -55,8 +65,10 @@ export default function AssuranceDashboardPage(){
    sb.from("assurance_regles_convention").select("id,convention_id,portee,categorie,produit_id,taux,plafond_fcfa,franchise_fcfa,exclusions,justificatifs_requis,valide_du,valide_jusquau,version,actif").order("version",{ascending:false}),
    sb.from("produits").select("id,nom,categorie").eq("fiche_validee",true).order("nom").limit(500),
    sb.from("assurance_reservation_snapshots").select("id,reservation_id,valide_client,controle_documents_statut").in("pharmacie_id",ids).limit(1000),
-   sb.from("assurance_montant_propositions").select("id,dossier_id,reservation_id,snapshot_id,version,statut,montant_total_fcfa,montant_assureur_fcfa,montant_client_fcfa,motif,proposee_le,decidee_le").in("pharmacie_id",ids).order("version",{ascending:false}).limit(2000)
+   sb.from("assurance_montant_propositions").select("id,dossier_id,reservation_id,snapshot_id,version,statut,montant_total_fcfa,montant_assureur_fcfa,montant_client_fcfa,motif,proposee_le,decidee_le").in("pharmacie_id",ids).order("version",{ascending:false}).limit(2000),
+   summaryResult,
   ]);
+  if(!aggregate.error)setSummary(readAssuranceSummary(aggregate.data));
   if(de||ee||ie||ce||re||pe||sne||proposalError){setError("Certaines données Assurance n’ont pas pu être chargées. Aucun total partiel n’est présenté comme complet.");setDossiers([]);setSnapshots([]);setEvents([]);setConventions([]);setConventionRules([]);setProducts([]);setProposals([]);setLoading(false);return;}
   setDossiers((ds??[]) as Dossier[]);setSnapshots((sn??[]) as Snapshot[]);setEvents((ev??[]) as Evenement[]);setProposals((proposalRows??[]) as Proposition[]);
   setAssureurs(Object.fromEntries(((ins??[]) as Assureur[]).map(x=>[x.id,x.nom])));setAssureurOptions((ins??[]) as Assureur[]);
@@ -182,10 +194,6 @@ export default function AssuranceDashboardPage(){
  const selectedConvention=conventions.find(x=>x.id===selectedConventionId);
  const activeRules=conventionRules.filter(x=>x.convention_id===selectedConventionId).sort((a,b)=>Number(b.actif)-Number(a.actif)||b.version-a.version);
 
- const accepted=dossiers.filter(x=>x.statut==="accepte");
- const due=accepted.reduce((s,x)=>s+Math.max(0,Number(x.montant_prise_en_charge)-Number(x.montant_rembourse||0)),0);
- const paid=accepted.reduce((s,x)=>s+Number(x.montant_rembourse||0),0);
- const pending=dossiers.filter(x=>x.statut==="brouillon"||x.statut==="soumis").length;
  return <main className="mx-auto min-h-screen max-w-6xl space-y-5 bg-naxa-green-50 px-4 py-5 pb-20">
   <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-naxa-green-900 p-5 text-white">
    <div><p className="text-xs font-bold uppercase tracking-widest text-white/70">NAXA · Assurance</p><h1 className="mt-1 text-2xl font-black">Suivi des prises en charge</h1><p className="mt-1 text-sm text-white/75">{role==="promoteur"?"Vue consolidée des pharmacies de votre réseau":"Vue de la pharmacie active"}</p></div>
@@ -259,12 +267,12 @@ export default function AssuranceDashboardPage(){
    </div>}
   </section>}
   {role==="promoteur"&&<section className="rounded-2xl bg-white p-4"><h2 className="font-extrabold">Référentiel partagé des assureurs</h2><p className="mb-3 text-xs text-slate-500">L’ajout rend l’assureur disponible dans la recherche. Il ne conventionne aucune pharmacie automatiquement.</p><div className="grid gap-2 sm:grid-cols-[1fr_180px_auto]"><input aria-label="Nom de l’assureur" className="rounded-xl border p-3" placeholder="Nom de l’assureur" value={newInsurer} onChange={e=>setNewInsurer(e.target.value)}/><input aria-label="Code assureur facultatif" className="rounded-xl border p-3" placeholder="Code (facultatif)" value={newCode} onChange={e=>setNewCode(e.target.value)}/><button disabled={savingInsurer||newInsurer.trim().length<2} onClick={()=>void addInsurer()} className="btn btn-vert">{savingInsurer?"Ajout…":"Ajouter l’assureur"}</button></div></section>}
-  <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-    <article className="rounded-2xl bg-white p-4"><p className="text-sm text-slate-500">Dossiers suivis</p><p className="mt-1 text-2xl font-black">{dossiers.length}</p></article>
-    <article className="rounded-2xl bg-white p-4"><p className="text-sm text-slate-500">À traiter</p><p className="mt-1 text-2xl font-black">{pending}</p></article>
-    <article className="rounded-2xl bg-white p-4"><p className="text-sm text-slate-500">Remboursements encaissés</p><p className="mt-1 text-xl font-black">{money(paid)}</p></article>
-    <article className="rounded-2xl bg-white p-4"><p className="text-sm text-slate-500">Créances assureurs restantes</p><p className="mt-1 text-xl font-black">{money(due)}</p></article>
-   </section>
+  {summary?<section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Synthèse Assurance">
+    <article className="rounded-2xl bg-white p-4"><p className="text-sm text-slate-500">Dossiers suivis</p><p className="mt-1 text-2xl font-black">{formatSummary(summary.dossiers)}</p></article>
+    <article className="rounded-2xl bg-white p-4"><p className="text-sm text-slate-500">À traiter</p><p className="mt-1 text-2xl font-black">{formatSummary(summary.a_traiter)}</p></article>
+    <article className="rounded-2xl bg-white p-4"><p className="text-sm text-slate-500">Remboursements encaissés</p><p className="mt-1 text-xl font-black">{formatSummary(summary.remboursements_fcfa)} FCFA</p></article>
+    <article className="rounded-2xl bg-white p-4"><p className="text-sm text-slate-500">Créances assureurs restantes</p><p className="mt-1 text-xl font-black">{formatSummary(summary.creances_fcfa)} FCFA</p></article>
+   </section>:<p role="status" className="rounded-2xl bg-white p-4">Synthèse Assurance indisponible. Les dossiers ci-dessous restent consultables.</p>}
    <section className="overflow-hidden rounded-2xl bg-white">
     <div className="border-b p-4"><h2 className="font-extrabold">Achats adossés aux assurances</h2><p className="text-xs text-slate-500">La prise en charge confirmée est une créance, pas un encaissement.</p></div>
     {dossiers.length?<div className="space-y-3 p-3">{dossiers.map(d=>{

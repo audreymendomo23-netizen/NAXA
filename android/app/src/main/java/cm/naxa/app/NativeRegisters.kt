@@ -209,6 +209,7 @@ private fun RegisterPageBody(ops: NativeOperations, source: Register, title: Str
                             Text("Nouvelle prestation")
                         }
                     }
+                    if(source==Register.INSURANCE && offset==0) item { InsuranceTotals(ops,canChooseInsuranceNetwork && insuranceNetwork,refresh) }
                     if (source == Register.CONVENTIONS && !loading && error==null && offset==0) item {
                         if(!insuranceNetwork) { InsuranceConventionEditor(ops,null,busy,::save);InsuranceRosterImport(ops) }
                         if(ops.profile.effectiveRole=="promoteur") InsuranceDirectoryEditor(ops,busy,::save)

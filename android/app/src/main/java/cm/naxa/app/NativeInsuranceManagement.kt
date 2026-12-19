@@ -256,3 +256,41 @@ internal fun InsuranceRosterImport(ops:NativeOperations) {
     }
     TextButton({open=false;preview=null;failure="";notice=""},enabled=!wait){Text("Fermer")}
 }
+
+@Composable
+internal fun InsuranceTotals(ops:NativeOperations,network:Boolean,refresh:Int) {
+    if(ops.profile.activeWorkspace!="pharmacy" ||
+        ops.profile.effectiveRole !in insuranceReviewRoles+insuranceRepaymentRoles) return
+    var summary by remember(ops,network,refresh){mutableStateOf<List<Pair<String,String>>?>(null)}
+    var error by remember(ops,network,refresh){mutableStateOf(false)}
+    LaunchedEffect(ops,network,refresh){
+        try {
+            val raw=ops.send("assurance_resume_dossiers",JSONObject().put("p_network",network)
+                .put("p_office",if(network) JSONObject.NULL else ops.scopeId()))
+            val result=JSONObject(raw)
+            val formatter=NumberFormat.getIntegerInstance(Locale.FRANCE)
+            summary=listOf(
+                "dossiers" to "Dossiers suivis",
+                "a_traiter" to "À traiter",
+                "remboursements_fcfa" to "Remboursements encaissés",
+                "creances_fcfa" to "Créances assureurs restantes"
+            ).map { (key,label) ->
+                val value=result.getString(key)
+                require(value.matches(Regex("[0-9]+")))
+                label to (formatter.format(java.math.BigInteger(value)) + if(key.endsWith("_fcfa")) " FCFA" else "")
+            }
+        }catch(e:CancellationException){throw e}catch(_:Exception){error=true}
+    }
+    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(if(network)"Synthèse du réseau" else "Synthèse de la pharmacie",style=MaterialTheme.typography.titleMedium)
+        val entries=summary
+        if(error) Text("Synthèse Assurance indisponible. Les dossiers restent consultables.")
+        else if(entries==null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else entries.forEach { (label,value) ->
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(label,Modifier.weight(1f))
+                Text(value,style=MaterialTheme.typography.titleSmall)
+            }
+        }
+    }
+}
