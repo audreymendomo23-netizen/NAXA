@@ -53,9 +53,9 @@ async function run(stage){
       assert.deepEqual(rows,[]);
       assert.equal(await out.getByRole("button",{name:"Ouvrir le document original sécurisé"}).count(),0);
       const proof=await (await fetch(base+"/test-proof")).json();
-      assert.equal(proof.upload,1);assert.equal(proof.submit,1);assert.equal(proof.professionalOpen,1);
+      assert.equal(proof.upload,1);assert.equal(proof.androidUpload,1);assert.equal(proof.foreignRequests,0);assert.equal(proof.submit,1);assert.equal(proof.professionalOpen,1);
       assert(proof.denied>=1);assert(proof.androidOwnerReads>=1);assert(proof.androidOtherReads>=1);
-      console.log("PASS shared actual UI: one Web deposit, Android patient status and other patient refusal, Web pharmacist private PDF and other site refusal",proof);
+      console.log("PASS shared actual UI: one Android picker deposit over HTTPS, Android patient status and other patient refusal, Web pharmacist private PDF and other site refusal",proof);
    }
  }finally{await browser.close();}
 }

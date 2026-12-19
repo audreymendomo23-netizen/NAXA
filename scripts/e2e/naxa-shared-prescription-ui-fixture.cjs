@@ -1,4 +1,4 @@
-const http=require("node:http"), fs=require("node:fs");
+const http=require("node:http"), https=require("node:https"), fs=require("node:fs"), pathUtil=require("node:path");
 const {owner,other,pro,outsider,pharmacy,offsite,record}={"owner":"11111111-1111-4111-8111-111111111111","other":"22222222-2222-4222-8222-222222222222","pro":"33333333-3333-4333-8333-333333333333","outsider":"44444444-4444-4444-8444-444444444444","pharmacy":"55555555-5555-4555-8555-555555555555","offsite":"66666666-6666-4666-8666-666666666666","record":"77777777-7777-4777-8777-777777777777"};
 function makePdf(){
  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R /Resources << >> >>','<< /Length 15 >>\nstream\n0 0 1 rg\n0 0 m\nendstream'];
@@ -8,10 +8,10 @@ function makePdf(){
  return Buffer.from(data);
 }
 
-let stored=null,row=null; const proof={upload:0,submit:0,professionalOpen:0,denied:0,androidOwnerReads:0,androidOtherReads:0};
+let stored=null,row=null; const proof={upload:0,submit:0,ownerOpen:0,androidUpload:0,foreignRequests:0,professionalOpen:0,denied:0,androidOwnerReads:0,androidOtherReads:0};
 const bundle=process.argv[2];
 function requestBody(req){return (async()=>{const chunks=[];for await (const b of req)chunks.push(b);return Buffer.concat(chunks);})();}
-http.createServer(async(req,res)=>{
+async function handler(req,res){
  const u=new URL(req.url,"http://127.0.0.1:3000"),method=req.method;
  const reply=(code,payload)=>{
    res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store"});
@@ -33,6 +33,13 @@ http.createServer(async(req,res)=>{
    "Bearer fixture-owner":owner,"Bearer fixture-other":other,"Bearer fixture-pro":pro,"Bearer fixture-outsider":outsider,
  }[req.headers.authorization];
  if(!actor)return reply(401,{message:"Session requise"});
+ const download="/storage/v1/object/authenticated/naxa-client-prescriptions/";
+ if(method==="GET"&&u.pathname.startsWith(download)){
+   if(actor!==owner||!row||!stored||decodeURIComponent(u.pathname.slice(download.length))!==stored.path){proof.denied++;return reply(403,{message:"Refus"});}
+   proof.ownerOpen++;
+   res.writeHead(200,{"Content-Type":"application/pdf","Content-Length":stored.bytes.length,"Cache-Control":"private, no-store"});
+   return res.end(stored.bytes);
+ }
  const client=actor===owner||actor===other,activePharmacy=actor===pro?pharmacy:offsite;
  if(u.pathname==="/api/v1/auth/session")return reply(200,{user:{id:actor},profile:{active:true,ageVerified:true,role:"client",activeRole:"client",activeWorkspace:"client"}});
  if(u.pathname==="/auth/v1/user")return reply(200,{id:actor,email:"fixture@example.invalid"});
@@ -84,6 +91,7 @@ http.createServer(async(req,res)=>{
    if(actor!==owner||stored||!path.startsWith(owner+"/"+pharmacy+"/")||
      !path.endsWith(".pdf")||!bytes.equals(makePdf()))return reply(403,{message:"Fichier incorrect"});
    stored={path,bytes};proof.upload++;
+   if(req.socket.encrypted&&req.headers['user-agent']?.startsWith('okhttp'))proof.androidUpload++;
    return reply(200,{Key:"naxa-client-prescriptions/"+path,Id:record});
  }
  const signed="/storage/v1/object/sign/naxa-client-prescriptions/";
@@ -93,4 +101,10 @@ http.createServer(async(req,res)=>{
    return reply(200,{signedURL:"/object/sign/fixture-ticket?token=synthetic-scoped-ticket"});
  }
  return reply(404,{message:"Route non prévue"});
-}).listen(3000,"0.0.0.0");
+}
+http.createServer(handler).listen(3000,"127.0.0.1");
+const temp=process.argv[3];
+const credentials=prefix=>({key:fs.readFileSync(pathUtil.join(temp,prefix+"-leaf.key")),cert:fs.readFileSync(pathUtil.join(temp,prefix+"-leaf.pem"))});
+https.createServer(credentials("rx"),handler).listen(3443,"127.0.0.1");
+https.createServer(credentials("foreign"),(_q,res)=>{proof.foreignRequests++;res.end("unexpected");}).listen(3444,"127.0.0.1");
+

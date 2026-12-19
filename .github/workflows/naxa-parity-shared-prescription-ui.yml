@@ -1,7 +1,7 @@
-name: "NAXA+ — Ordonnance : deux interfaces, un dossier fictif"
+name: "NAXA+ — Ordonnance : sélecteur Android et réception pharmacie"
 on:
   push:
-    branches: [qa/naxa-parity-shared-prescription-ui-20261220]
+    branches: [qa/naxa-android-real-picker-prescription-20261220]
 permissions:
   contents: read
 jobs:
@@ -9,8 +9,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 36
     env:
-      NAXA_BASE_URL: http://10.0.2.2:3000
-      SUPABASE_URL: http://10.0.2.2:3000
+      NAXA_BASE_URL: https://10.0.2.2:3443
+      SUPABASE_URL: https://10.0.2.2:3443
       SUPABASE_ANON_KEY: isolated_test_only
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -24,7 +24,7 @@ jobs:
           candidate=92bf07e3dabc61313ca0bd2651a4690f68830628
           git cat-file -e "$candidate^{commit}"
           git merge-base --is-ancestor "$candidate" HEAD
-          git diff --exit-code "$candidate" HEAD -- src supabase android/app/src/main android/app/build.gradle.kts android/settings.gradle.kts android/build.gradle.kts package.json package-lock.json
+          git diff --exit-code "$candidate" HEAD -- src supabase android/app/src/main android/app/src/debug android/app/build.gradle.kts android/settings.gradle.kts android/build.gradle.kts package.json package-lock.json
           echo "Candidat Android vérifié : $candidate"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
@@ -43,6 +43,32 @@ jobs:
           test -x "$SDKMANAGER"
           printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;35.0.0" >/dev/null
+      - name: Certificats éphémères et confiance limitée au debug de recette
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          for ca in rx foreign; do
+            openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 1 -keyout "$ca-ca.key" -out "$ca-ca.pem" -subj "/CN=Fixture $ca CA" -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign'
+            openssl req -new -newkey rsa:2048 -nodes -keyout "$ca-leaf.key" -out "$ca-leaf.csr" -subj '/CN=NAXA fixture'
+            printf 'subjectAltName=IP:10.0.2.2,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' > rx-leaf.ext
+            openssl x509 -req -days 1 -sha256 -in "$ca-leaf.csr" -CA "$ca-ca.pem" -CAkey "$ca-ca.key" -CAcreateserial -out "$ca-leaf.pem" -extfile rx-leaf.ext
+          done
+          rm -- "$RUNNER_TEMP/rx-ca.key" "$RUNNER_TEMP/foreign-ca.key"
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p android/app/src/debug/res/{raw,xml}
+          cp "$RUNNER_TEMP/rx-ca.pem" android/app/src/debug/res/raw/rx_fixture_ca.pem
+          cat > android/app/src/debug/res/xml/rx_fixture_security.xml <<'XML'
+          <network-security-config>
+            <base-config cleartextTrafficPermitted="false" />
+            <domain-config cleartextTrafficPermitted="false">
+              <domain>10.0.2.2</domain>
+              <trust-anchors><certificates src="@raw/rx_fixture_ca" /></trust-anchors>
+            </domain-config>
+          </network-security-config>
+          XML
+          sed -i '/<application/a\        android:networkSecurityConfig="@xml/rx_fixture_security"' android/app/src/debug/AndroidManifest.xml
       - name: Compiler les APK de recette sans signature commerciale ni déploiement
         working-directory: android
         shell: bash
@@ -106,17 +132,19 @@ jobs:
           npm ci --ignore-scripts
           bash scripts/e2e/install-playwright-isolated.sh
           node scripts/e2e/naxa-shared-prescription-ui-web.cjs bundle "$RUNNER_TEMP/shared-rx-browser.js"
-      - name: Déposer sur Web, consulter sur Android, ouvrir côté pharmacie
+      - name: Déposer depuis le sélecteur Android et ouvrir côté pharmacie
         shell: bash
         run: |
           set -euo pipefail
-          node scripts/e2e/naxa-shared-prescription-ui-fixture.cjs "$RUNNER_TEMP/shared-rx-browser.js" &
+          node scripts/e2e/naxa-shared-prescription-ui-fixture.cjs "$RUNNER_TEMP/shared-rx-browser.js" "$RUNNER_TEMP" &
           fixture=$!
           trap 'curl -fsS http://127.0.0.1:3000/test-proof || true; kill "$fixture" || true' EXIT
           curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:3000/health
-          node scripts/e2e/naxa-shared-prescription-ui-web.cjs before
+          curl --cacert "$RUNNER_TEMP/rx-ca.pem" -fsS https://127.0.0.1:3443/health
           adb install android/app/build/outputs/apk/debug/app-debug.apk
           adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell am instrument -w -r -e class cm.naxa.app.SharedPrescriptionUiEmulatorTest cm.naxa.app.alpha4.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/shared-rx-emulator.txt"
           grep -Fx 'OK (1 test)' <(tr -d '\r' < "$RUNNER_TEMP/shared-rx-emulator.txt")
           node scripts/e2e/naxa-shared-prescription-ui-web.cjs after
+      - name: Vérifier que la recette ne produit aucun changement de source produit
+        run: git diff --exit-code -- src supabase android/app/src/main
