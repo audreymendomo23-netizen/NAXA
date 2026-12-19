@@ -1,0 +1,8 @@
+# NAXA+ — préflight de diffusion privée et de compatibilité Replay
+Candidat produit `7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d`. Aucune écriture en production, aucun APK publié.
+
+- [Recette packaging avec signature fictive](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50479164007/job/155757277513) : package `cm.naxa.app`, non-debug, mode HTTPS, manifeste sans permissions READ_SMS/RECEIVE_SMS.
+- [Recette signature officielle sans publication](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50480865708), autorisée pour le candidat exact. Même au vert, cette recette détruit les fichiers de signature à la fin et ne fournit pas un APK installable.
+- Rappels J-1 `20261219035557`, résumé Assurance `20261219044500`, remise caisse `20261219080000` : préflight groupé effectué sur le Supabase hébergé `naxa-ci-replay-2`, dans une seule transaction avec rollback obligatoire. Import des 3 DDL exacts (transactions internes retirées pour l'encapsulation), contrôles RPC sans session, ACL, RLS et 4 clés étrangères. Le résultat final était `REPLAY_PREFLIGHT_THREE_DDL_ACL_NOSESSION_PASS` et `all_rolled_back=true`. La planification `ON CONFLICT` des rappels a été vérifiée sans notification ni donnée métier.
+- Ce test ne prouve ni les parcours connectés habilités, ni l’installation hébergée, ni le test physique et Play Protect. Les deux migrations d’invitation et le pilote de paiement sont hors de ce contrôle.
+- Ancien APK chiffré : contenu issu de `6a7c9821`, pas du candidat actuel. Les variables de signature existantes ne doivent jamais être copiées vers l'utilisateur ou un artefact. Une remise privée autorisée nécessite un destinataire vérifié ou un support confidentiel, avec produit serveurs aligné.
