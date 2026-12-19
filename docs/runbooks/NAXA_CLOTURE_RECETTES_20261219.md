@@ -9,17 +9,17 @@ Candidat applicatif : `7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d`. La référence
 - [Web/PWA Chromium](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50474742512) : cinq formats d’écran, accès hors ligne, cache et retour local d’invitation avec authentification simulée.
 - [Invitations Web, Android et PostgreSQL](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50474238599) : 3/3. Aucun envoi réel dans cette campagne.
 - [Dépôt Android vers pharmacie Web](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50474238593) : sélecteur Android, PDF fictif, un dépôt, lecture privée.
-- [Packaging release Android](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50479164007) : clé de test, paquet HTTPS, sans lecture ni réception générale de SMS. [Contrôle de signature officielle sur le même SHA](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50480865708) : à suivre. Ni preuve de remise d’APK installable ni validation de Play Protect.
+- [Packaging release Android](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50479164007) : clé de test, paquet HTTPS, sans lecture ni réception générale de SMS. [Contrôle de signature officielle sur le même SHA](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50480865708) : réussi avec la clé officielle et contrôle du certificat attendu, sans remise d’APK et sans publication. Aucune validation de Play Protect.
 
 ## Supabase : migrations du candidat
 
-Les cinq objets correspondants étaient absents de Replay et de production au dernier inventaire lecture seule. La recette d’installation transactionnelle annulée passe sur Replay pour les trois premiers, sans changement durable. Les scénarios métier fictifs Assurance et J-1 passent également dans des transactions annulées. La remise caisse reste à qualifier avec des témoins métier.
+Les cinq objets correspondants étaient absents de Replay et de production au dernier inventaire lecture seule. La recette d’installation transactionnelle annulée passe sur Replay pour les trois premiers, sans changement durable. Les trois scénarios métier fictifs authentifiés passent également dans des transactions annulées. Remise caisse : refus hors pharmacie, rejeu idempotent, une seule vente et un seul mouvement comptable fictif, stock décrémenté une fois.
 
 | Lot | Version | État |
 | --- | --- | --- |
 | Rappels d’examen J-1 | `20261219035557` | Préflight et témoin authentifié fictif sur Replay |
 | Résumé assurance | `20261219044500` | Préflight et témoin authentifié fictif sur Replay |
-| Remise physique en caisse | `20261219080000` | Préflight Replay sans persistance |
+| Remise physique en caisse | `20261219080000` | Préflight et témoin authentifié fictif sur Replay |
 | Invitations privées | `20261220062000` | Recette intégrée isolée passée, pas de déploiement hébergé |
 | Personnel et habilitations d’invitation | `20261220062500` | Recette intégrée isolée passée, pas de déploiement hébergé |
 
