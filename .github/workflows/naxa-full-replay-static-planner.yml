@@ -12,6 +12,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Parse migration order and dependencies without executing SQL
         run: python3 scripts/e2e/naxa-full-replay-planner.py --out "$RUNNER_TEMP/naxa-replay-plan"
+      - name: Locate tracked exact private implementations and split-schema DDL
+        shell: bash
+        run: |
+          set -euo pipefail
+          git grep -niE '((create|alter)[[:space:]].*function.*(is_promoteur|my_pharmacie|stats_admin|stats_pharmacie|validites_pharmacies_admin)|set[[:space:]]+schema[[:space:]]+private)' -- 'supabase/*.sql' 'supabase/migrations/*.sql' ':!supabase/tests/*' | sed -E 's/^([^:]+:[0-9]+):.*/\1/' | sort -u || true
       - uses: actions/upload-artifact@v4
         with:
           name: naxa-static-replay-plan
