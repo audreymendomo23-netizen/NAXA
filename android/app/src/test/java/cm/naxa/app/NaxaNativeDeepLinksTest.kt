@@ -55,6 +55,32 @@ class NaxaNativeDeepLinksTest {
         assertEquals("Envoi confirmé",NativeAccessInvitationPolicy.statusLabel("sent"))
         assertEquals("État indisponible",NativeAccessInvitationPolicy.statusLabel("opened"))
     }
+    @Test fun staffInvitationScopesUseActiveVerifiedEstablishmentOnly() {
+        val id="f21d9ad2-9c94-48ed-96bf-27cdb7891788"
+        val pharmacy=NaxaProfile(id,"promoteur",true,activePharmacyId=id)
+        val para=pharmacy.copy(activeWorkspace="partner",activePharmacyId=null,activePartnerId=id,activePartnerType="parapharmacie")
+        assertEquals(NativeInvitationScope("pharmacy",id,"staff"),nativeStaffInvitationScope(pharmacy))
+        assertEquals(NativeInvitationScope("partner",id,"staff",partnerType="parapharmacie"),nativeStaffInvitationScope(para))
+        assertEquals("partner",nativeStaffInvitationScope(para.copy(activeRole="responsable"))?.workspace)
+        assertEquals(null,nativeStaffInvitationScope(para.copy(activePartnerType="professionnel_domicile")))
+        assertEquals(null,nativeStaffInvitationScope(para.copy(activePartnerType="bebe_maman")))
+        assertEquals(null,nativeStaffInvitationScope(para.copy(activeRole="gestionnaire_stock")))
+        assertEquals(null,nativeStaffInvitationScope(para.copy(activeRole="livreur")))
+        assertEquals(null,nativeStaffInvitationScope(para.copy(ageVerified=false)))
+        assertEquals(null,nativeStaffInvitationScope(para.copy(activePartnerId=null)))
+        assertEquals(null,nativeStaffInvitationScope(pharmacy.copy(activePharmacyId=null)))
+        assertTrue(runCatching{NativeInvitationScope("partner",id,"staff",partnerType="professionnel_domicile")}.isFailure)
+    }
+
+    @Test fun onlyRolesReturnedByEnabledServerCapabilityCanBeOffered() {
+        val requested=listOf("caisse","preparateur","agent_accueil","livreur","inconnu","caisse")
+        assertEquals(listOf("caisse","preparateur","agent_accueil"),inviteServerRoles(true,requested))
+        assertTrue(inviteServerRoles(false,requested).isEmpty())
+        assertTrue(inviteServerRoles("true",requested).isEmpty())
+        assertTrue(inviteServerRoles(true,emptyList()).isEmpty())
+        assertEquals(listOf("caisse"),inviteServerRoles(true,listOf("caisse")))
+    }
+
     @Test fun sectionRequiresActualRole() {
         val user="f21d9ad2-9c94-48ed-96bf-27cdb7891788"
         val accountant=NaxaProfile(user,"comptable",true,activePharmacyId=user)

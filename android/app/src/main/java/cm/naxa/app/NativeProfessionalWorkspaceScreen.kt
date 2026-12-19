@@ -433,14 +433,10 @@ internal fun NativeProfessionalWorkspaceScreen(
                         }
                         if (source == Register.STAFF && profile.effectiveRole == "directeur") {
                             TeamInvitations(operations)
-                            profile.activeCenterId?.takeIf(::isNaxaUuid)?.let {
-                                NativeInvitationsPanel(scoped,NativeInvitationScope("medical_exams",it,"staff"))
-                            }
+                            nativeStaffInvitationScope(scoped.profile)?.let { NativeInvitationsPanel(scoped,it) }
                         }
-                        if (workspace=="pharmacy" && page.title=="Équipe" && profile.effectiveRole in setOf("promoteur","responsable","pharmacie")) {
-                            scoped.profile.activePharmacyId?.takeIf(::isNaxaUuid)?.let {
-                                NativeInvitationsPanel(scoped,NativeInvitationScope("pharmacy",it,"staff"))
-                            }
+                        if (workspace=="pharmacy" && page.title=="Équipe") {
+                            nativeStaffInvitationScope(scoped.profile)?.let { NativeInvitationsPanel(scoped,it) }
                         }
                         if (workspace == "pharmacy" && profile.effectiveRole == "pharmacien" && pageIndex == 0) {
                             CounterBarcodeCapture()
