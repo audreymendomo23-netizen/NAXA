@@ -24,9 +24,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 4
       - name: Vérifier le produit exact
-        run: test "$(git rev-parse HEAD~2)" = 8de71649fcf3898484cb8ef71b79064764d41fd6
+        run: git diff --exit-code 8de71649fcf3898484cb8ef71b79064764d41fd6 HEAD -- src supabase && git merge-base --is-ancestor 8de71649fcf3898484cb8ef71b79064764d41fd6 HEAD
       - name: Vérifier le contrat PostgreSQL, puis deux acceptations concurrentes
         shell: bash
         run: |
