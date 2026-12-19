@@ -125,6 +125,15 @@ jobs:
                 exit 1
               fi
             fi
+            if [[ "$label" == "supabase/migration_266_public_scope_professional_assignments.sql" ]]; then
+              # Exact deployed signature observed read-only; preserve existing two-argument calls without changing the body or ACL.
+              sig="$(docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -d postgres -Atc "select pg_get_function_arguments('public.naxa_scope_allows(uuid,uuid,text)'::regprocedure)")"
+              [ "$sig" = "p_actor uuid, p_pharmacie uuid, p_scope text DEFAULT 'PHARMACIE'::text" ]
+              [ "$(grep -xc '  p_scope text' "$file")" = 1 ]
+              sed "s/^  p_scope text$/  p_scope text default 'PHARMACIE'/" "$file" >"$scratch/scope-266-preserve-default.sql"
+              file="$scratch/scope-266-preserve-default.sql"
+              echo "PRESERVED_EXISTING_DEPLOYED_SCOPE_DEFAULT $label"
+            fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
