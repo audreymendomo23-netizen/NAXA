@@ -22,11 +22,20 @@ const importStatus=(value:unknown):string=>{
  return valueKey;
 };
 
+function readRosterCsv(buffer: ArrayBuffer) {
+ let text: string;
+ try { text = new TextDecoder("utf-8",{fatal:true}).decode(buffer); }
+ catch { return XLSX.read(buffer,{type:"array",raw:true}); } // preserve legacy CSV decoding
+ return XLSX.read(text,{type:"string",raw:true});
+}
+
 export function parseAssuranceImport(buffer: ArrayBuffer, name: string) {
  if (!buffer.byteLength || buffer.byteLength > assuranceImportMaxBytes) throw new Error("Fichier vide ou trop volumineux : limite de 10 Mo.");
  const extension=name.toLowerCase().split(".").pop();
  if (!["csv","xls","xlsx"].includes(extension||"")) throw new Error("Format non accepté. Utilisez CSV, XLS ou XLSX.");
-   const workbook=XLSX.read(buffer,{type:"array",cellDates:true});
+   const workbook=extension==="csv"
+    ? readRosterCsv(buffer)
+    : XLSX.read(buffer,{type:"array",cellDates:true});
    const firstSheet=workbook.SheetNames[0];
    if(!firstSheet)throw new Error("Aucune feuille trouvée dans ce fichier.");
    const sheet=workbook.Sheets[firstSheet];

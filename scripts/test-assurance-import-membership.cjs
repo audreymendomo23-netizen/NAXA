@@ -159,6 +159,7 @@ test("parseur partagé : mêmes lignes fictives CSV, XLS et XLSX ; colonnes inco
   const rows=[["Numéro adhérent","Date début","Statut","Bénéficiaire"],["FICTIF-001","2026-01-01","Actif","Donnée synthétique"]];
   const expected={numero_adherent:"FICTIF-001",numero_police:"",beneficiaire_nom:"Donnée synthétique",date_debut:"2026-01-01",date_fin:"",statut:"actif"};
   assert.deepEqual(parse(buffer(Buffer.from(rows.map(r=>r.join(",")).join("\n"))),"fictif.csv"),[expected]);
+  assert.equal(parse(buffer(Buffer.from("numero_adherent,date_debut,statut\n000042,2026-01-01,actif")),"fictif.csv")[0].numero_adherent,"000042");
   for(const bookType of ["biff8","xlsx"]){
     const book=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),"Adhérents");
