@@ -100,6 +100,6 @@ test("la page statique hors ligne ne déclenche ni connexion ni déclaration d�
 test("l’enregistrement PWA a lieu après montage, une fois par page", () => {
   const registration = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "components", "EnregistrementPwa.tsx"), "utf8");
   assert.match(layout, /register=\{false\}[^>]+><EnregistrementPwa\/>/);
-  assert.match(registration, /if \(!serwist \|\| registration\) return/);
-  assert.match(registration, /serwist\.register\(\{ immediate:true \}\)/);
+  assert.match(registration, /"serviceWorker" in navigator/);
+  assert.match(registration, /navigator\.serviceWorker\.register\("\/sw\.js", \{ scope: "\/", type: "classic" \}\)/);
 });

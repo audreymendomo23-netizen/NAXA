@@ -51,6 +51,21 @@ async function run() {
         localStorage.setItem("naxa-home-age-declaration-v1", JSON.stringify({confirmed:true,at:Date.now()}));
       });
       const page = await ctx.newPage();
+      const swEvidence = [];
+      ctx.on("serviceworker", worker => swEvidence.push(["worker",new URL(worker.url()).pathname]));
+      ctx.on("requestfailed", req => {
+        if (req.serviceWorker()) swEvidence.push(["failed", new URL(req.url()).pathname,req.failure()?.errorText]);
+      });
+      ctx.on("response", res => {
+        if (res.request().serviceWorker() && res.status() >= 400) swEvidence.push(["error", new URL(res.url()).pathname,res.status()]);
+      });
+      page.on("console", msg => {
+        if (msg.text().startsWith("Mode hors ligne indisponible")) swEvidence.push(["registration", msg.text()]);
+      });
+      await page.addInitScript(() => {
+        window.__swStates = [];
+        navigator.serviceWorker.addEventListener("controllerchange", () => window.__swStates.push("controlling"));
+      });
       await page.goto(origin.href);
       await page.locator(home).waitFor({state:"visible"});
       // La précache statique ne doit pas rediriger le worker.
@@ -71,7 +86,7 @@ async function run() {
           }
           return result;
         });
-        throw new Error(`Service worker absent : ${JSON.stringify({registrations,evidence})}`, {cause:error});
+        throw new Error(`Service worker absent : ${JSON.stringify({registrations,evidence,swEvidence})}`, {cause:error});
       });
       await page.goto(new URL("/connexion", origin).href);
       await page.locator(`${login} #username`).waitFor({state:"visible"});
