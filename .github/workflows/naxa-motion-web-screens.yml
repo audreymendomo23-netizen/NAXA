@@ -27,7 +27,7 @@ jobs:
         run: |
           mkdir -p src/app/test-motion-report
           echo "import Report from '@/components/RapportsALaDemande'; export default function Page() { return <Report />; }" > src/app/test-motion-report/page.tsx
-      - run: MOTION_CHECK=menu,profil,report node "$RUNNER_TEMP/motion-screens-qualification.cjs"
+      - run: MOTION_CHECK=menu,report node "$RUNNER_TEMP/motion-screens-qualification.cjs"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

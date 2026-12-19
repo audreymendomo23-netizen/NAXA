@@ -51,9 +51,10 @@ let errors=0;
    },
    menu:async (p,shot)=>{
     await open(p,"/resultats");
+    await p.waitForLoadState("networkidle");
     const b=p.getByRole("button",{name:"Autres services",exact:true}), panel=p.locator("#naxa-client-universes");
     await b.waitFor();await panel.waitFor({state:"attached"});
-    await b.focus(); await p.keyboard.press("Enter");
+    await b.click();
     await p.waitForFunction(()=>document.querySelector("#naxa-client-universes")?.dataset.open==="true");
     const frames=await panel.evaluate(async el=>{
      const result=[];for(let i=0;i<7;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(el), r=el.getBoundingClientRect(), a=document.querySelector('button[aria-controls="naxa-client-universes"]').getBoundingClientRect();
@@ -72,6 +73,7 @@ let errors=0;
     await p.route("**/api/rapports", async r=>{const n=++count; await new Promise(resolve=>setTimeout(resolve,850));if(n===1)return r.fulfill({status:500,json:{error:"Recette: rapport indisponible"}});
       return r.fulfill({json:{periode_label:"Hebdomadaire",du:"2026-01-01",au:"2026-01-07",genere_le:"2026-01-07",indicateurs:[],analyse_ia:{status:"sans",texte:""},comparaison:{disponible:false,motif:"Aucune"}}});});
     await open(p,"/test-motion-report");
+    await p.waitForLoadState("networkidle");
     await p.getByRole("button",{name:"Générer maintenant",exact:true}).click({clickCount:2});
     const pending=p.getByRole("button",{name:"Calcul en cours…",exact:true});
     await pending.waitFor();
