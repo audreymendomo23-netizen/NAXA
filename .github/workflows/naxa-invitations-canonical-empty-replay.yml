@@ -134,6 +134,12 @@ jobs:
               file="$scratch/scope-266-preserve-default.sql"
               echo "PRESERVED_EXISTING_DEPLOYED_SCOPE_DEFAULT $label"
             fi
+            if [[ "$label" == "supabase/migration_296_active_role_stock_pilotage_admin_guards.sql" ]]; then
+              python3 "$src/scripts/e2e/naxa-replay-296-known-stock-source.py" \
+                "$src/supabase/migration_232_assignment_stock_reception_adjustment.sql" "$file" "$scratch/296-stock-exact-input.sql"
+              file="$scratch/296-stock-exact-input.sql"
+              echo "RECOGNIZE_EXACT_CANONICAL_232_STOCK_INPUT $label"
+            fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
