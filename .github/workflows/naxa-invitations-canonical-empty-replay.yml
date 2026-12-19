@@ -50,6 +50,16 @@ jobs:
               file="$scratch/pilotage-009-no-scheduler.sql"
               echo "SUPPRESSED_EXACT_SCHEDULER_LINES $label count=4"
             fi
+            if [[ "$label" == "supabase/migration_068_hierarchical_pharmacy_scope.sql" ]]; then
+              # Preserve the installed named API, replacing only the eight bound parameter references.
+              signature="$(docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -d postgres -Atc "select proargnames[1] from pg_proc where oid='public.naxa_scope_allows(uuid,uuid,text)'::regprocedure")"
+              [ "$signature" = p_actor ]
+              [ "$(grep -owa p_profile "$file" | wc -l)" = 8 ]
+              ! grep -qw p_actor "$file"
+              sed -E 's/\bp_profile\b/p_actor/g' "$file" >"$scratch/scope-068-preserve-parameter.sql"
+              file="$scratch/scope-068-preserve-parameter.sql"
+              echo "PRESERVED_EXISTING_NAMED_API $label p_actor"
+            fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
