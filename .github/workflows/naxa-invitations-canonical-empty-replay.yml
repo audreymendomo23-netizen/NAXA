@@ -99,6 +99,23 @@ jobs:
               file="$scratch/accreditation-143-index-authoritative-date.sql"
               echo "INDEXED_CANONICAL_GRANT_DATE $label"
             fi
+            case "$label" in
+              supabase/migration_189_reservation_history_expiry_alert.sql|supabase/migration_209_reservation_expiry_scheduler.sql|supabase/migration_209_reservation_expiry_stock_restore.sql|supabase/migration_239_marketplace_ticket_and_lifecycle_orchestrator.sql|supabase/migration_243_reservation_ticket_rpc_unified_cron.sql)
+                [ "$(grep -Fxc 'do $schedule$' "$file")" = 1 ]
+                [ "$(grep -Fxc '$schedule$;' "$file")" = 1 ]
+                draft="$scratch/bounded-scheduler-$(basename "$file")"
+                if [[ "$label" == supabase/migration_189_reservation_history_expiry_alert.sql ]]; then
+                  [ "$(grep -Fxc 'do $extension$' "$file")" = 1 ]
+                  [ "$(grep -Fxc '$extension$;' "$file")" = 1 ]
+                  sed -e '/^do [$]schedule[$]$/,/^[$]schedule[$];$/d' -e '/^do [$]extension[$]$/,/^[$]extension[$];$/d' "$file" >"$draft"
+                  grep -Fq 'revoke all on function public.notifier_reservations_expirant_30m()' "$draft"
+                else
+                  sed '/^do [$]schedule[$]$/,/^[$]schedule[$];$/d' "$file" >"$draft"
+                fi
+                file="$draft"
+                echo "SUPPRESSED_AUDITED_SCHEDULER_BLOCKS $label"
+                ;;
+            esac
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
