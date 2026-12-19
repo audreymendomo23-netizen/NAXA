@@ -33,8 +33,8 @@ begin
        r.code_paiement is null or upper(btrim(p_code_retrait)) is distinct from upper(r.code_paiement) or
        public.naxa_business_function()::text is distinct from 'caisse' or
        public.naxa_active_role_pharmacy() is distinct from r.pharmacie_id or
-       not public.naxa_caisse_actor_for_pharmacy(r.pharmacie_id) or
-       not private.naxa_scope_allows(actor,r.pharmacie_id,'PHARMACIE') then
+       public.naxa_caisse_actor_for_pharmacy(r.pharmacie_id) is distinct from true or
+       private.naxa_scope_allows(actor,r.pharmacie_id,'PHARMACIE') is distinct from true then
     raise exception 'Remise non autorisée';
   end if;
   if r.statut='retiree' then
@@ -56,11 +56,16 @@ begin
   if not found then raise exception 'Caisse inactive ou hors pharmacie'; end if;
   -- Do not wait on a sale lock potentially held by an operation that may itself need the session.
   select * into v from public.ventes where id=r.consumed_by_vente_id and reservation_id=r.id for update nowait;
-  if not found or v.pharmacie_id is distinct from r.pharmacie_id or v.caisse_session_id is distinct from p_session or
+  -- The settlement belongs to its historical session, which is allowed to be closed.
+  -- Only the session physically handing over the items must belong to the current cashier and remain open.
+  if not found or v.pharmacie_id is distinct from r.pharmacie_id or
+     not exists(select 1 from public.caisses_sessions sale_session
+       join public.caisses sale_till on sale_till.id=sale_session.caisse_id
+       where sale_session.id=v.caisse_session_id and sale_till.pharmacie_id=r.pharmacie_id) or
      v.statut is distinct from 'payee' or v.total_net is distinct from r.total or
      not exists(select 1 from public.vente_paiements vp where vp.vente_id=v.id) or
      (select coalesce(sum(vp.montant),0) from public.vente_paiements vp where vp.vente_id=v.id) is distinct from v.total_net::bigint then
-    raise exception 'Règlement POS non confirmé sur cette session';
+    raise exception 'Règlement POS non confirmé pour cette pharmacie';
   end if;
   if r.credit_request_id is null then
     if r.paiement_statut is distinct from 'effectue' then raise exception 'Règlement non confirmé'; end if;

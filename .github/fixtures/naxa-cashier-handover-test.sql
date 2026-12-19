@@ -8,6 +8,7 @@ declare
     other_till uuid:='30000000-0000-4000-8000-000000000002';
     sess uuid:='40000000-0000-4000-8000-000000000001';
     other_sess uuid:='40000000-0000-4000-8000-000000000002';
+    next_sess uuid:='40000000-0000-4000-8000-000000000003';
     r uuid:='50000000-0000-4000-8000-000000000001';
     v uuid:='60000000-0000-4000-8000-000000000001';
     cr uuid:='70000000-0000-4000-8000-000000000001';
@@ -16,8 +17,8 @@ declare
 begin
     insert into public.pharmacies values(site),(outside);
     insert into public.profiles values(actor),(other);
-    insert into public.caisses values(till,site,true),(other_till,site,true);
-    insert into public.caisses_sessions values(sess,till,actor,'ouverte',null),(other_sess,other_till,actor,'ouverte',null);
+    insert into public.caisses values(till,site,true),(other_till,outside,true);
+    insert into public.caisses_sessions values(sess,till,actor,'ouverte',null),(other_sess,other_till,actor,'ouverte',null),(next_sess,till,other,'ouverte',null);
     insert into public.reservations values(r,site,'reservation','EXACT01','payee','prete_au_retrait',now()+interval '1 hour',v,500,null,'effectue',other);
     insert into public.ventes values(v,site,sess,r,'payee',500);
     insert into public.vente_paiements values(v,200),(v,300);
@@ -53,8 +54,14 @@ begin
     insert into public.reservations values(r,site,'reservation','CASH02','payee','prete_au_retrait',now()+interval '1 hour',v,500,null,'effectue',other);
     insert into public.ventes values(v,site,sess,r,'payee',500);
     insert into public.vente_paiements values(v,500);
-    data:=public.caisse_confirmer_remise_reservation(r,sess,'CASH02');
-    assert data->>'statut'='retiree' and not (data->>'repetition')::boolean;
+    update public.caisses_sessions set statut='cloturee',cloture_at=now() where id=sess;
+    perform set_config('fixture.actor',other::text,true);
+    data:=public.caisse_confirmer_remise_reservation(r,next_sess,'CASH02');
+    assert data->>'statut'='retiree' and data->>'session_id'=next_sess::text and not (data->>'repetition')::boolean;
+    assert (select cashier_id from private.naxa_cashier_physical_handover where reservation_id=r)=other;
+    assert (select caisse_session_id from public.ventes where id=v)=sess;
+    -- Leave one open session available for the separate two-connection closing-race fixture.
+    update public.caisses_sessions set statut='ouverte',cloture_at=null where id=sess;
     assert (select sum(montant) from public.vente_paiements)=1000;
     assert not has_function_privilege('anon','public.caisse_confirmer_remise_reservation(uuid,uuid,text)','execute');
     assert not has_table_privilege('authenticated','private.naxa_cashier_physical_handover','insert');
