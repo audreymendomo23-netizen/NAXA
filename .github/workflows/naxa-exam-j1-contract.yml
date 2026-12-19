@@ -1,0 +1,40 @@
+name: NAXA+ — Contrat partagé des rappels J‑1
+on:
+  push:
+    branches: [qa/naxa-exam-j1-contract-20261219]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: isolated
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Générer la migration avec la CLI
+        run: |
+          set -eu
+          npx --yes supabase@2.79.0 migration new --help
+          npx --yes supabase@2.79.0 migration new exam_j1_reminders_shared_command
+          file="$(find supabase/migrations -maxdepth 1 -name '*_exam_j1_reminders_shared_command.sql')"
+          test -n "$file"
+          echo "Migration générée: $file"
+          cat scripts/qa-exam-j1-rpc.sql > "$file"
+          echo "J1_SQL=$file" >> "$GITHUB_ENV"
+      - name: Vérifier le contrat sur patients et centres synthétiques
+        env:
+          PGPASSWORD: isolated
+        run: |
+          set -eu
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/qa-exam-j1-fixture.sql -f "$J1_SQL" -f scripts/qa-exam-j1-checks.sql
