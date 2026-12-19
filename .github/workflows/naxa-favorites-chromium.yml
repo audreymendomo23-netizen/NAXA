@@ -1,4 +1,4 @@
-name: NAXA+ Favorites Chromium
+name: NAXA+ search and liquid heart motion Chromium
 on:
   push:
     branches: [qa/naxa-favorites-chromium-20261219]
@@ -15,9 +15,9 @@ jobs:
       - run: cp scripts/e2e/favorites-browser-qualification.cjs "$RUNNER_TEMP/favorites-browser-qualification.cjs"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 63eb8a24c90a6394ea483b0df7887308838d90ed
+          ref: 891c14143dd46dbaa242e73247f7b683a606b120
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = "63eb8a24c90a6394ea483b0df7887308838d90ed"
+      - run: test "$(git rev-parse HEAD)" = "891c14143dd46dbaa242e73247f7b683a606b120"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: naxa-favorites-chromium
+          name: naxa-search-heart-motion
           path: favorites-proof/
 
 # UI notice includes a caret; assert the exact message inside the toast.

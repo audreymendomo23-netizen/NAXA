@@ -49,22 +49,37 @@ const initialPath="/resultats?q=recette";
     const remove=page.getByRole("button",{name:"Retirer "+name+" des favoris",exact:true});
     const shot=async label=>page.screenshot({path:"favorites-proof/"+mode.theme+"-"+label+".png"});
     await add.waitFor();assert.equal(await add.getAttribute("aria-pressed"),"false");
-    const before=await add.boundingBox();assert(before && before.x>=0 && before.x+before.width<=390);
-    await shot("01-initial");
-    await add.click();await remove.waitFor();assert.equal(await remove.getAttribute("aria-pressed"),"true");
-    const after=await remove.boundingBox();assert.deepEqual([after.width,after.height],[before.width,before.height]);
-    assert.equal(saved.produit_ref,id);assert.equal(saved.user_id,uid);assert.equal(writes,1);await shot("02-favori");
-    saved=null; // isolated synthetic deletion at shared storage, not execution of Android UI
-    await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
-    await add.waitFor();assert.equal(writes,1);await shot("03-retrait-distant");
-    let release;hold=new Promise(resolve=>release=resolve);fail=true;
-    const sent=page.waitForRequest(r=>r.method()==="POST"&&r.url().includes("/rest/v1/favoris_client"));
-    try{
-     await add.click();await sent;assert.equal(await add.getAttribute("aria-pressed"),"false");await shot("04-attente");
-    } finally{release();}
-    await page.locator("[data-naxa-toast]").filter({hasText:"Les favoris n’ont pas été modifiés. Réessayez."}).waitFor({timeout:55000});
-    assert.equal(await add.getAttribute("aria-pressed"),"false");assert.equal(writes,1);await shot("05-erreur");
-    console.log("WEB_FAVORITES_BROWSER_PASS",mode.theme,mode.reducedMotion);
+
+    const expand=page.getByRole("button",{name:"Rechercher dans NAXA",exact:true});
+    await expand.waitFor();const panel=page.locator('div[data-naxa-client-search][data-open]');
+    await expand.focus();await page.keyboard.press("Enter");await panel.locator('form').waitFor();
+    const first=await panel.locator("form").evaluate(async el=>{
+      const out=[];for(let i=0;i<12;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(el);out.push([s.clipPath,s.opacity,s.transitionDuration]);}
+      return out;
+    });
+    console.log("SEARCH_FRAME_VALUES",JSON.stringify(first));
+    if(mode.reducedMotion==="reduce") assert(first.every(v=>v[0]===first[0][0]&&v[2]==="0s"));
+    else assert(new Set(first.map(v=>v[0])).size>2);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(()=>document.activeElement?.getAttribute("aria-label")==="Rechercher dans NAXA");
+    await expand.focus();await page.keyboard.press("Enter");await page.keyboard.press("Escape");
+    await page.waitForFunction(()=>document.querySelector('div[data-naxa-client-search][data-open]')?.dataset.open==="false");
+    await page.evaluate(name=>{
+      const samples=[];window.motionHeartFrames=samples;
+      const tick=()=>{const svg=[...document.querySelectorAll('button[aria-label]')].find(b=>b.getAttribute('aria-label').includes(name)&&b.querySelector('svg[data-selected]'))?.querySelector('svg[data-selected]');
+        const fill=svg?.querySelector('g[clip-path] > g');if(!fill)return;
+        if(svg.dataset.selected==="true"){const s=getComputedStyle(fill);samples.push([s.transform,s.transitionDuration]);}
+        if(samples.length<16) requestAnimationFrame(tick);
+      };requestAnimationFrame(tick);
+    },name);
+    await add.click();await remove.waitFor();
+    await page.waitForFunction(()=>window.motionHeartFrames?.length===16);
+    const heart=await page.evaluate(()=>window.motionHeartFrames);
+    console.log("HEART_FRAME_VALUES",JSON.stringify(heart));
+    if(mode.reducedMotion==="reduce") assert(heart.every(v=>v[0]===heart[0][0]&&v[1]==="0s"));
+    else assert(new Set(heart.map(v=>v[0])).size>2 && heart.every(v=>v[1]==="0.8s"));
+    await shot("motion-ui");
+    console.log("SEARCH_HEART_MOTION_PASS",mode.theme,mode.reducedMotion);
    }finally{await ctx.tracing.stop({path:"favorites-proof/"+mode.theme+"-trace.zip"});await ctx.close();}
   }
  }finally{if(browser)await browser.close();next.kill("SIGTERM");}})().catch(e=>{console.error(e);process.exitCode=1;});
