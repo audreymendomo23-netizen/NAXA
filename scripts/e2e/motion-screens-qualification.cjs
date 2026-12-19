@@ -1,0 +1,74 @@
+const assert=require("node:assert/strict"),http=require("node:http"),fs=require("node:fs"),{spawn}=require("node:child_process"),{createRequire}=require("node:module");
+const reqApp=createRequire(process.cwd()+"/package.json"), {chromium}=reqApp("playwright");
+const web="http://127.0.0.1:3640", db="http://127.0.0.1:3641", uid="11111111-1111-4111-8111-111111111111", product="33333333-3333-4333-8333-333333333333";
+const profile={id:uid,role:"client",actif:true,username:"recette",first_name:"Compte",last_name:"Recette",phone:"237600000000",date_of_birth:"1990-01-01",age_verified:true,consent_accepted_at:"2026-01-01T00:00:00.000Z"};
+const user={id:uid,email:"patient@fixture.test",app_metadata:{provider:"email"},user_metadata:{},role:"authenticated",aud:"authenticated",created_at:"2026-01-01T00:00:00Z"};
+const enc=j=>Buffer.from(JSON.stringify(j)).toString("base64url"), exp=Math.floor(Date.now()/1000)+3600;
+const session={access_token:[enc({alg:"HS256",typ:"JWT"}),enc({sub:uid,exp,role:"authenticated",aud:"authenticated"}),"test"].join("."),refresh_token:"fixture",expires_at:exp,expires_in:3600,token_type:"bearer",user};
+const fixture=http.createServer((q,r)=>{
+ const path=new URL(q.url,db).pathname;
+ r.setHeader("access-control-allow-origin","*");r.setHeader("access-control-allow-headers","*");r.setHeader("access-control-allow-methods","GET,HEAD,OPTIONS,POST");r.setHeader("content-type","application/json");r.setHeader("content-range","0-0/0");
+ if(["HEAD","OPTIONS"].includes(q.method)){r.end();return;}
+ let response=[];
+ if(path==="/auth/v1/user")response=user;
+ if(path==="/rest/v1/profiles")response=String(q.headers.accept).includes("object")?profile:[profile];
+ if(path==="/rest/v1/rpc/naxa_business_function")response="client";
+ if(path==="/rest/v1/fils_messages"){
+  response=[{id:"active",created_at:"2026-01-01",client_archived_at:null,anonyme:false,pharmacies:{nom:"Recette active"},messages_pharmacie:[]},{id:"archived",created_at:"2026-01-01",client_archived_at:"2026-01-02",anonyme:false,pharmacies:{nom:"Recette archivée"},messages_pharmacie:[]}];
+  setTimeout(()=>r.end(JSON.stringify(response)),2500);return;
+ }
+ r.end(JSON.stringify(response));
+}).listen(3641,"127.0.0.1");
+const next=spawn(process.execPath,[reqApp.resolve("next/dist/bin/next"),"dev","--webpack","-H","127.0.0.1","-p","3640"],{stdio:"inherit",env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:db,NEXT_PUBLIC_SUPABASE_ANON_KEY:"fixture",NEXT_TELEMETRY_DISABLED:"1"}});
+const open=async(page,path)=>{const r=await page.goto(web+path,{timeout:65000,waitUntil:"domcontentloaded"});assert.equal(r.status(),200);assert.equal(new URL(page.url()).pathname,path);};
+let errors=0;
+(async()=>{let browser;try{
+ for(let i=0;i<55;i++){try{if((await fetch(web+"/",{signal:AbortSignal.timeout(2000)})).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
+ fs.mkdirSync("motion-proof",{recursive:true});browser=await chromium.launch();
+ for(const [theme,reducedMotion] of [["jour","no-preference"],["nuit","reduce"]]){
+  for(const [label,test] of Object.entries({
+   messages:async (p,shot)=>{
+    await open(p,"/client/messages");
+    await p.locator("[aria-busy=true]").filter({hasText:"Chargement des conversations"}).waitFor();await shot("attente");
+    await p.getByRole("button",{name:"Recette active",exact:false}).waitFor();await shot("conversations");
+    const archived=p.getByRole("button",{name:"Archivées",exact:true});
+    await archived.focus();await p.keyboard.press("Enter");assert.equal(await archived.getAttribute("aria-pressed"),"true");
+    await p.getByRole("button",{name:"Recette archivée",exact:false}).waitFor();
+    assert.equal(await p.getByRole("button",{name:"Recette active",exact:false}).count(),0);await shot("archivees");
+   },
+   panier:async (p,shot)=>{
+    await open(p,"/panier");
+    const hold=p.getByRole("button",{name:"Maintenir pour vider"});
+    await hold.waitFor();await hold.scrollIntoViewIfNeeded();await shot("avant");
+    let b=await hold.boundingBox();await p.mouse.move(b.x+b.width/2,b.y+b.height/2);await p.mouse.down();
+    try {await p.waitForFunction(el=>el.dataset.holding==="true",await hold.elementHandle());await shot("maintien");}finally{await p.mouse.up();}
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem("naxa-panier-v1")).length),1);
+    p.once("dialog",d=>d.dismiss());await p.getByRole("button",{name:"Vider le panier",exact:true}).click();
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem("naxa-panier-v1")).length),1);
+    b=await hold.boundingBox();await p.mouse.move(b.x+b.width/2,b.y+b.height/2);await p.mouse.down();
+    try{await hold.waitFor({state:"detached"});}finally{await p.mouse.up();}
+    await p.waitForFunction(()=>JSON.parse(localStorage.getItem("naxa-panier-v1")).length===0);await shot("apres");
+   },
+   profil:async (p,shot)=>{
+    await open(p,"/client/profil");
+    await p.locator('input[type="file"]').setInputFiles({name:"recette.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jOioAAAAASUVORK5CYII=","base64")});
+    const zoom=p.getByRole("slider",{name:"Zoom de la photo"});await zoom.waitFor();
+    assert.equal(await zoom.getAttribute("min"),"1");assert.equal(await zoom.getAttribute("max"),"2.5");
+    assert.equal(await zoom.getAttribute("step"),"0.05");await shot("recadrage");
+    await zoom.focus();await p.keyboard.press("ArrowRight");assert.equal(await zoom.inputValue(),"1.05");
+    await shot("zoom");await p.getByRole("button",{name:"Annuler le recadrage"}).click();await zoom.waitFor({state:"detached"});
+   }
+  })){
+   const ctx=await browser.newContext({viewport:{width:390,height:914},reducedMotion,colorScheme:theme==="nuit"?"dark":"light",serviceWorkers:"block"});
+   await ctx.tracing.start({screenshots:true,snapshots:true});
+   await ctx.addCookies([{name:"naxa-age-status-v2",value:"adult",url:web},{name:"sb-127-auth-token",value:"base64-"+enc(session),url:web}]);
+   await ctx.addInitScript(({theme,product})=>{localStorage.setItem("naxa-theme-night-v1",theme==="nuit"?"night":"day");if(!localStorage.getItem("naxa-panier-v1"))localStorage.setItem("naxa-panier-v1",JSON.stringify([{produit_id:product,nom:"Produit recette",dosage:"100 mg",quantite:1}]));},{theme,product});
+   const page=await ctx.newPage();const shot=state=>page.screenshot({path:"motion-proof/"+theme+"-"+label+"-"+state+".png"});
+   try {await test(page,shot);console.log("WEB_MOTION_SCREEN_PASS",theme,reducedMotion,label);}
+   catch(e){errors++;console.error("WEB_MOTION_SCREEN_FAIL",theme,label,e.message,(await page.locator("body").innerText().catch(()=>"" )).slice(0,450));await shot("erreur").catch(()=>{});}
+   finally{await ctx.tracing.stop({path:"motion-proof/"+theme+"-"+label+"-trace.zip"});await ctx.close();}
+  }
+ }
+ }finally{if(browser)await browser.close();fixture.close();next.kill("SIGTERM");}
+ if(errors)process.exitCode=1;
+})().catch(e=>{console.error(e);process.exitCode=1;});
