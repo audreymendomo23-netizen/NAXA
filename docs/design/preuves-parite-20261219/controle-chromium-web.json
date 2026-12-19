@@ -1,0 +1,65 @@
+{
+  "candidate": "7ca6ffc360ff4f1d4b32aecea0d55339a006ac7e",
+  "browser": "158.0.8127.0",
+  "results": [
+    {
+      "name": "CGU visibles au visiteur",
+      "ok": true,
+      "to": "/conditions-utilisation",
+      "http": 200
+    },
+    {
+      "name": "Retour préservé avant vérification d’âge",
+      "ok": true,
+      "to": "/?retourAge=%2Fpharmacie%2Fcaisse",
+      "http": 200
+    },
+    {
+      "name": "Refus sans session : /client/ordonnances",
+      "ok": true,
+      "to": "/connexion?espace=client&retour=%2Fclient%2Fordonnances",
+      "http": 200
+    },
+    {
+      "name": "Refus sans session : /pharmacie/caisse",
+      "ok": true,
+      "to": "/connexion?espace=pharmacie&retour=%2Fpharmacie%2Fcaisse",
+      "http": 200
+    },
+    {
+      "name": "Refus sans session : /pharmacie/gestionnaire-stock",
+      "ok": true,
+      "to": "/connexion?espace=pharmacie&retour=%2Fpharmacie%2Fgestionnaire-stock",
+      "http": 200
+    },
+    {
+      "name": "Refus sans session : /admin/univers",
+      "ok": true,
+      "to": "/connexion?espace=client&retour=%2Fadmin%2Funivers",
+      "http": 200
+    },
+    {
+      "name": "Refus sans session : /centre-examens/agenda",
+      "ok": true,
+      "to": "/connexion?espace=client&retour=%2Fcentre-examens%2Fagenda",
+      "http": 200
+    },
+    {
+      "name": "Refus sans session : /equipe-support",
+      "ok": true,
+      "to": "/connexion?espace=client&retour=%2Fequipe-support",
+      "http": 200
+    },
+    {
+      "name": "Univers examens fermé",
+      "ok": true,
+      "to": "/?choisirEcosysteme=1&universVerrouille=examens",
+      "http": 200
+    },
+    {
+      "name": "Retour navigateur sans ouverture de l’espace privé",
+      "ok": true,
+      "to": "/connexion?espace=client&retour=%2Fequipe-support"
+    }
+  ]
+}

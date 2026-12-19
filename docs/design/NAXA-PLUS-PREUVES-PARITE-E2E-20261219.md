@@ -88,6 +88,12 @@ Le SHA du workflow est celui visible dans GitHub Actions. Lorsque le workflow ch
 
 **Ordre recommandé :** caisse/stock et écritures sans doublon, puis patient/centre et notifications, puis droits et rapprochements. Les parcours bloqués par une action inexistante ne peuvent pas être mis au vert par une relance de test.
 
+## Reprise du 19 décembre : navigateur sur le candidat exact
+
+**10/10 contrôles Chromium mobile, réel navigateur et application Web locale**, sur `7ca6ffc360ff4f1d4b32aecea0d55339a006ac7e`. CGU visibles, déclaration d’âge effectuée par le bouton réel (données fictives), conservation de la destination, six parcours qui refusent l’accès anonyme tout en affichant effectivement le formulaire de connexion, univers Examens désactivé, retour navigateur sans ouverture de l’espace privé. Le passage initial ajoutait seulement un cookie et laissait la déclaration d’âge incomplète pour l’interface ; il a été remplacé par le geste dans l’interface. Aucun code produit modifié. Le navigateur local est fourni par une distribution Chromium compatible Playwright ; toutes ses requêtes non locales ont été bloquées.
+
+[Journal Chromium](preuves-parite-20261219/controle-chromium-web.json). Ce contrôle enrichit l’audit de la partie Web mais **n’est pas un scénario croisé authentifié**. Au périmètre de cet audit, 11 familles (05, 07–12, 15–18) ont un écart confirmé par confrontation du code, et les 16 autres n’ont pas toutes les preuves exigées. Aucun dénominateur de certification n’est déduit du simple inventaire des routes. Les corrections sont traitées dans le [plan des lots](NAXA-PLUS-PLAN-CORRECTIONS-PARITE-20261219.md), séparément des preuves manquantes.
+
 ## Annexe : inventaire des 170 entrées Web
 
 Ce répertoire aide à revoir les points d’entrée, y compris les alias, maquettes et segments dynamiques. **Une entrée répertoriée n’est pas un scénario exécuté.** Voir la [correspondance historique Web/Kotlin](../ANDROID_PARITE_20261212.md) pour un repère statique et le [contre-audit des écarts](https://github.com/audreymendomo23-netizen/NAXA/blob/354f48132a80962aaa8f9f2fd68f096e38a8aee9/docs/design/NAXA-PLUS-CONTRE-AUDIT-UI-UX-PARITE-20261219.md) pour les sources par rôle.
