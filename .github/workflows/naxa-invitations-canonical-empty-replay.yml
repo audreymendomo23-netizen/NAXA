@@ -188,6 +188,15 @@ jobs:
               fi
               echo "PRELOADED_CANONICAL_COMPTABLE_ROUTINE $label"
             fi
+            if [[ "$label" == "supabase/migration_310_cima_photo_public_projection.sql" ]]; then
+              docker cp "$src/scripts/e2e/naxa-replay-cima-private-table-prerequisite.sql" "$db:/tmp/naxa-310-prereq.sql"
+              if ! docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -d postgres -f /tmp/naxa-310-prereq.sql >"$scratch/replay.log" 2>&1; then
+                echo "FIRST_FAILURE prerequisite for $label (applied=$applied)"
+                tail -n 35 "$scratch/replay.log"
+                exit 1
+              fi
+              echo "PRELOADED_EXACT_EMPTY_PRIVATE_CIMA_SCHEMA $label"
+            fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
