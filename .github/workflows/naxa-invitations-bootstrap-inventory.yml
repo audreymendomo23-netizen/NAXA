@@ -28,3 +28,5 @@ jobs:
           git grep -inEi '(create|alter).*function .*admin_confirmer_reglement_promoteur|create.*function .*ia_360' -- 'supabase/*.sql' 'supabase/migrations/*.sql' || true
           echo 'Admin metrics canonical source:'
           git grep -inEi '(create|alter|drop).*function .*admin_comptes_indicateurs' -- 'supabase/*.sql' 'supabase/migrations/*.sql' || true
+          echo 'Comptable canonical start/end sources:'
+          git grep -inEi '(create|alter|drop).*function .*comptable_service_(demarrer|terminer)|create.*table.*comptable.*sessions' -- 'supabase/*.sql' 'supabase/migrations/*.sql' || true
