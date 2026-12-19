@@ -5,7 +5,7 @@ const test = require("node:test");
 
 const root = path.join(__dirname, "..");
 const header = fs.readFileSync(path.join(root, "src/components/EnTeteAccueil.tsx"), "utf8");
-const home = fs.readFileSync(path.join(root, "src/app/page.tsx"), "utf8");
+const home = fs.readFileSync(path.join(root, "src/components/auth/PortailEntree.tsx"), "utf8");
 
 test("le menu public reste au-dessus du panneau de recherche responsive", () => {
   assert.match(header, /<header className=\{`relative z-20 isolate[^`]*overflow-visible/);

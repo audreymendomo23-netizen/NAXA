@@ -112,6 +112,8 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
     val admin=id=="partner-universes"
     val team=id=="partner-team"
     val title=when { admin -> "Rattachements aux univers"; team -> "Affectations"; else -> "Catalogue et stock" }
+    val invitations=if(team) nativeStaffInvitationScope(ops.profile)?.takeIf{it.workspace=="partner"} else null
+    var showInvitations by remember(ops,id){mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     var offset by remember(ops,id){mutableIntStateOf(0)}
     var rows by remember(ops,id){mutableStateOf<List<JSONObject>?>(null)}
@@ -219,6 +221,12 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
             feedback?.let{Text(it)}
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             else TextButton(onClick={scope.launch{safely{refresh();if(admin && draft!=null) associations=associationsFor(draft)}}}){Text("Actualiser")}
+        }
+        if(invitations!=null && draft==null) item {
+            OutlinedButton(onClick={showInvitations=!showInvitations},enabled=!busy) {
+                Text(if(showInvitations)"Masquer les invitations de l’équipe" else "Ouvrir les invitations de l’équipe")
+            }
+            if(showInvitations) NativeInvitationsPanel(ops,invitations)
         }
         if(!admin && !team && mayCreate && rows!=null && draft==null && !newProduct) item {
             Button(onClick={name="";brand="";category="";description="";price="";newProduct=true},enabled=!busy) {

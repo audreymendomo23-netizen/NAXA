@@ -69,8 +69,8 @@ export async function GET(
 
     const db = supabaseAdmin();
     // The order may start with a_verifier before any declaration exists.
-    // For Android, a persisted declaration or reconciliation blocks a new payment.
-    if (bearer?.ok && isDelivery) {
+    // A persisted declaration or reconciliation blocks a new payment on every client.
+    if (isDelivery) {
       const [declared, confirmed] = await Promise.all([
         db.from("naxa_delivery_payment_records").select("reservation_id").eq("reservation_id", id).eq("client_id", auth.user.id).maybeSingle(),
         db.from("naxa_delivery_payment_confirmations").select("reservation_id").eq("reservation_id", id).eq("client_id", auth.user.id).maybeSingle(),

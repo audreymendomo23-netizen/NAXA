@@ -1,3 +1,4 @@
+import AccessInvitations from "@/components/invitations/AccessInvitations";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
@@ -58,6 +59,7 @@ export default async function PharmacieIndividuelle({params,searchParams}:Props)
  return <main className="mx-auto min-h-screen max-w-6xl space-y-5 px-3 py-5 sm:px-6">
   <Link href="/admin/promoteurs" className="inline-flex min-h-10 items-center font-semibold text-naxa-green-900 underline underline-offset-4">← Retour au registre des pharmacies</Link>
   <header className="rounded-3xl bg-naxa-green-900 p-5 text-white sm:p-7"><p className="text-xs font-bold uppercase tracking-[.18em] text-white/70">Espace administratif individuel</p><h1 className="mt-2 break-words text-2xl font-black sm:text-3xl">{pharmacy.nom}</h1><p className="mt-2 text-sm text-white/80">{[pharmacy.quartier,pharmacy.ville].filter(Boolean).join(" · ")||"Localisation non renseignée"}</p>{pharmacy.est_demo&&<p className="mt-3 inline-flex rounded-full bg-amber-300 px-3 py-1 text-xs font-black text-amber-950">PHARMACIE DE TEST</p>}<div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold">{status}</span><span className="rounded-full bg-white/15 px-3 py-1 text-xs">Dossier isolé · accès administrateur</span></div></header>
+  {pharmacy.actif===true&&<AccessInvitations workspace="pharmacy" establishmentId={pharmacy.id} kind="holder"/>}
   <section className="rounded-2xl border border-[#FFE23D] bg-white p-4 sm:p-5">
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><p className="text-xs font-extrabold uppercase tracking-widest text-slate-500">Services rattachés</p><h2 className="mt-1 text-lg font-extrabold">Bébé &amp; Maman</h2><p className="mt-1 text-sm text-slate-600">Ce service appartient à cette pharmacie. Il ne constitue pas un établissement autonome et reprend l’identité et les coordonnées de la pharmacie.</p></div>

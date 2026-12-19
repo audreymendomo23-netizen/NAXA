@@ -1,3 +1,8 @@
-// The public pharmacy portal and the legacy sign-in URL render the same screen.
-// Query parameters remain available to the shared authentication form.
-export { default } from "../../page";
+import { PortailEntree } from "@/components/auth/PortailEntree";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Connexion | NAXA+" };
+
+export default function Connexion() {
+  return <PortailEntree vue="connexion" />;
+}

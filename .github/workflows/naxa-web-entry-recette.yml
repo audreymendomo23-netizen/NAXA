@@ -1,0 +1,42 @@
+name: NAXA+ - Qualification entree Web PWA
+on:
+  push:
+    branches:
+      - work/naxa-web-pwa-entry-20261219
+permissions:
+  contents: read
+concurrency:
+  group: naxa-web-entry-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  web-pwa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://naxa-fixture.example.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: fictional-no-secrets
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Vérifier les chemins du manifeste hors ligne
+        run: |
+          grep -F '/offline.html' public/sw.js >/dev/null
+          if grep -F '/public/offline' public/sw.js >/dev/null; then echo 'Alias public incorrect dans le cache'; exit 1; fi
+      - name: Controler les entrees et le cache PWA dans Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright-core@1.57.0
+          browser="$(command -v google-chrome || command -v chromium)"
+          npm start -- --hostname 127.0.0.1 --port 3138 > "$RUNNER_TEMP/naxa-entry.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3138/manifest.webmanifest >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3138/manifest.webmanifest >/dev/null
+          export CHROMIUM_PATH="$browser" NAXA_CHECK_SW=1 PLAYWRIGHT_CORE_PATH="$RUNNER_TEMP/browser/node_modules/playwright-core"
+          node scripts/e2e/verify-web-entry-responsive.cjs || { cat "$RUNNER_TEMP/naxa-entry.log"; exit 1; }

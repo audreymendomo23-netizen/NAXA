@@ -121,10 +121,11 @@ class MainActivity : ComponentActivity() {
     private fun marketPath(intent: Intent): String? {
         val uri = intent.data ?: return intent.getStringExtra("openPath")
         val origin = android.net.Uri.parse(BuildConfig.NAXA_BASE_URL)
-        if(intent.action!=Intent.ACTION_VIEW || uri.scheme!="https" || uri.encodedAuthority!=origin.encodedAuthority ||
-            uri.fragment!=null) return null
-        val path=uri.encodedPath ?: return null
-        return path+(uri.encodedQuery?.let { "?"+it } ?: "")
+        if (intent.action != Intent.ACTION_VIEW) return null
+        return NativeAccessInvitationPolicy.inboundMarketPath(
+            uri.scheme, uri.encodedAuthority, origin.encodedAuthority, uri.encodedPath,
+            uri.encodedQuery, uri.encodedFragment
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -153,6 +154,7 @@ class MainActivity : ComponentActivity() {
 @Serializable internal data class PatientOrderRoute(val orderId: String) : NavKey
 @Serializable internal data object NotificationsRoute : NavKey
 @Serializable internal data object InviteRoute : NavKey
+@Serializable internal data object AccessInviteRoute : NavKey
 @Serializable internal data object StaffProfileRoute : NavKey
 @Serializable internal data object SupportRoute : NavKey
 @Serializable internal data class PatientFileRoute(val section: PatientSection) : NavKey
@@ -212,6 +214,7 @@ private fun NaxaRoot(
     val backStack = rememberNavBackStack(WorkspaceRoute)
     var navigationOwner by rememberSaveable { mutableStateOf<String?>(null) }
     var invitation by remember(currentProfile) { mutableStateOf("") }
+    var accessInvitation by remember(currentProfile?.userId) { mutableStateOf<String?>(null) }
     val authenticatedOwner = currentProfile?.let { "${it.userId}:${it.activeWorkspace}:${it.effectiveRole}:${it.activePharmacyId}:${it.activeCenterId}:${it.activePartnerId}" }
     fun open(destination: NavKey) {
         if (backStack.lastOrNull() != destination) backStack.add(destination)
@@ -231,6 +234,7 @@ private fun NaxaRoot(
         selectedClientTab = 0
         searchPrefill = null
         deepLinkNotice = null
+        accessInvitation = null
         scope.launch {
             try {
                 try { fcmRegistration.unregisterCurrentDevice() } catch (e: CancellationException) { throw e }
@@ -269,7 +273,9 @@ private fun NaxaRoot(
         // Keep a valid invitation in memory while the recipient is a visitor.
         // It is resolved only after a verified Client session; never save its token to disk.
         if (currentProfile == null && path.startsWith("/invitation/") &&
-            NaxaNativeDeepLinks.resolve(path, "client") is NaxaNativeDeepLink.Invitation) {
+            NaxaNativeDeepLinks.resolve(path, "client").let {
+                it is NaxaNativeDeepLink.Invitation || it is NaxaNativeDeepLink.AccessInvitation
+            }) {
             deepLinkNotice = "Connectez-vous avec l’adresse destinataire pour ouvrir votre invitation."
             return@LaunchedEffect
         }
@@ -304,6 +310,14 @@ private fun NaxaRoot(
                 } else {
                     deepLinkNotice = "Le poste Admin n’est pas actif sur ce compte."
                 }
+            }
+            is NaxaNativeDeepLink.AccessInvitation -> {
+                if(currentProfile?.ageVerified==true){
+                    goHome()
+                    deepLinkNotice=null
+                    accessInvitation=destination.token
+                    open(AccessInviteRoute)
+                } else deepLinkNotice="Connectez-vous avec l’adresse destinataire pour ouvrir votre invitation."
             }
             is NaxaNativeDeepLink.Invitation, is NaxaNativeDeepLink.ClientPage -> {
                 if(currentProfile!=null && currentProfile.ageVerified &&
@@ -607,6 +621,18 @@ private fun NaxaRoot(
                                             Box(Modifier.weight(1f)) { PatientPharmacyInbox(ops,route.thread) }
                                         }
                                     } else LaunchedEffect(Unit) { goBack() }
+                                }
+                                entry<AccessInviteRoute> {
+                                    val token=accessInvitation
+                                    if(currentProfile.ageVerified && token!=null) {
+                                        val ops=remember(repository,currentProfile){NativeOperations(repository,currentProfile)}
+                                        NativeAccessInvitationScreen(ops,token,{accessInvitation=null;goBack()}){updated ->
+                                            accessInvitation=null
+                                            goHome()
+                                            if(updated!=null) profile=updated
+                                            deepLinkNotice=if(updated!=null) "Invitation acceptée." else "Invitation acceptée. Reconnectez-vous pour actualiser vos accès."
+                                        }
+                                    } else LaunchedEffect(Unit){goBack()}
                                 }
                                 entry<InviteRoute> {
                                     if (patientCart != null) {

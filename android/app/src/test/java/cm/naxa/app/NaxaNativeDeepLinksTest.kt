@@ -6,6 +6,81 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NaxaNativeDeepLinksTest {
+    @Test fun accessInvitationUsesOnlyTheExactPathAndToken() {
+        val token="4a".repeat(32)
+        val path="/invitation/acces?token="+token
+        listOf("guest","client","admin","partner","pharmacy","medical_exams").forEach {
+            assertEquals(token,(NaxaNativeDeepLinks.resolve(path,it) as NaxaNativeDeepLink.AccessInvitation).token)
+        }
+        val canonical="/invitation/acces#token="+token
+        assertEquals(token,(NaxaNativeDeepLinks.resolve(canonical,"guest") as NaxaNativeDeepLink.AccessInvitation).token)
+        listOf(path+"&token="+token,path+"#section",path+"#token="+token,canonical+"&token="+token,
+            "/invitation/acces#token=%34"+token.drop(1),"/invitation/%61cces#token="+token,"/invitation/%61cces?token="+token,
+            "/invitation/acces?token=short","/invitation/acces?next=https%3A%2F%2Fexample.org").forEach {
+            assertTrue(NaxaNativeDeepLinks.resolve(it,"client") is NaxaNativeDeepLink.Unsupported)
+        }
+        val legacy="12345678-1234-4234-8234-123456789abc"
+        listOf("livreur","personnel-examen").forEach {
+            assertTrue(NaxaNativeDeepLinks.resolve("/invitation/"+it+"?token="+legacy,"client")
+                is NaxaNativeDeepLink.Invitation)
+        }
+    }
+    @Test fun verifiedAppLinkPassesOnlyAnInvitationFragment() {
+        val token = "4a".repeat(32)
+        val host = "official.example"
+        val path = "/invitation/acces"
+        fun open(scheme:String="https", authority:String=host, target:String=path, query:String?=null, fragment:String?="token="+token) =
+            NativeAccessInvitationPolicy.inboundMarketPath(scheme,authority,host,target,query,fragment)
+        assertEquals(path+"#token="+token,open())
+        assertEquals(path+"?token="+token,open(query="token="+token,fragment=null))
+        assertEquals(null,open(scheme="http"))
+        assertEquals(null,open(authority="official.example.evil.invalid"))
+        assertEquals(null,open(authority="other@official.example"))
+        assertEquals(null,open(target="/notifications"))
+        assertEquals(null,open(query="token="+token))
+        assertEquals(null,open(fragment="token=%34"+token.drop(1)))
+        assertEquals(null,open(fragment="token="+token+"&extra=1"))
+    }
+    @Test fun whatsAppHandoffNeverMeansSent() {
+        val safe="https://wa.me/237612345678?text=Bonjour%20NAXA"
+        assertEquals(safe,NativeAccessInvitationPolicy.whatsAppUrl(safe))
+        listOf("http://wa.me/237612345678?text=message","https://wa.me.example.org/237612345678?text=message",
+            "https://wa.me@evil.example/237612345678?text=message","https://wa.me:443/237612345678?text=message",
+            safe+"&next=https://example.com",safe+"#fragment").forEach {
+                assertEquals(null,NativeAccessInvitationPolicy.whatsAppUrl(it))
+        }
+        assertEquals(null,NativeAccessInvitationPolicy.maskedPhone("+237 612 34 56 78"))
+        assertEquals("••••5678",NativeAccessInvitationPolicy.maskedPhone("••••5678"))
+        assertEquals("En attente",NativeAccessInvitationPolicy.statusLabel("pending"))
+        assertEquals("Envoi confirmé",NativeAccessInvitationPolicy.statusLabel("sent"))
+        assertEquals("État indisponible",NativeAccessInvitationPolicy.statusLabel("opened"))
+    }
+    @Test fun staffInvitationScopesUseActiveVerifiedEstablishmentOnly() {
+        val id="f21d9ad2-9c94-48ed-96bf-27cdb7891788"
+        val pharmacy=NaxaProfile(id,"promoteur",true,activePharmacyId=id)
+        val para=pharmacy.copy(activeWorkspace="partner",activePharmacyId=null,activePartnerId=id,activePartnerType="parapharmacie")
+        assertEquals(NativeInvitationScope("pharmacy",id,"staff"),nativeStaffInvitationScope(pharmacy))
+        assertEquals(NativeInvitationScope("partner",id,"staff",partnerType="parapharmacie"),nativeStaffInvitationScope(para))
+        assertEquals("partner",nativeStaffInvitationScope(para.copy(activeRole="responsable"))?.workspace)
+        assertEquals(null,nativeStaffInvitationScope(para.copy(activePartnerType="professionnel_domicile")))
+        assertEquals(null,nativeStaffInvitationScope(para.copy(activePartnerType="bebe_maman")))
+        assertEquals(null,nativeStaffInvitationScope(para.copy(activeRole="gestionnaire_stock")))
+        assertEquals(null,nativeStaffInvitationScope(para.copy(activeRole="livreur")))
+        assertEquals(null,nativeStaffInvitationScope(para.copy(ageVerified=false)))
+        assertEquals(null,nativeStaffInvitationScope(para.copy(activePartnerId=null)))
+        assertEquals(null,nativeStaffInvitationScope(pharmacy.copy(activePharmacyId=null)))
+        assertTrue(runCatching{NativeInvitationScope("partner",id,"staff",partnerType="professionnel_domicile")}.isFailure)
+    }
+
+    @Test fun onlyRolesReturnedByEnabledServerCapabilityCanBeOffered() {
+        val requested=listOf("caisse","preparateur","agent_accueil","livreur","inconnu","caisse")
+        assertEquals(listOf("caisse","preparateur","agent_accueil"),inviteServerRoles(true,requested))
+        assertTrue(inviteServerRoles(false,requested).isEmpty())
+        assertTrue(inviteServerRoles("true",requested).isEmpty())
+        assertTrue(inviteServerRoles(true,emptyList()).isEmpty())
+        assertEquals(listOf("caisse"),inviteServerRoles(true,listOf("caisse")))
+    }
+
     @Test fun sectionRequiresActualRole() {
         val user="f21d9ad2-9c94-48ed-96bf-27cdb7891788"
         val accountant=NaxaProfile(user,"comptable",true,activePharmacyId=user)

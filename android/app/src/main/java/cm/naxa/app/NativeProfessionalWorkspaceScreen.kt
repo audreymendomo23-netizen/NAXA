@@ -433,6 +433,10 @@ internal fun NativeProfessionalWorkspaceScreen(
                         }
                         if (source == Register.STAFF && profile.effectiveRole == "directeur") {
                             TeamInvitations(operations)
+                            nativeStaffInvitationScope(scoped.profile)?.let { NativeInvitationsPanel(scoped,it) }
+                        }
+                        if (workspace=="pharmacy" && page.title=="Équipe") {
+                            nativeStaffInvitationScope(scoped.profile)?.let { NativeInvitationsPanel(scoped,it) }
                         }
                         if (workspace == "pharmacy" && profile.effectiveRole == "pharmacien" && pageIndex == 0) {
                             CounterBarcodeCapture()

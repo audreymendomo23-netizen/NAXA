@@ -82,3 +82,29 @@ test("l'écran hors ligne est précaché et les caches privés historiques sont 
   assert.match(worker, /naxa-navigation-v4/);
 });
 process.stdout.write("Contrat PWA NAXA/Serwist vérifié.\n");
+
+test("le cache PWA écarte les retours et invitations et nettoie les anciens écrans", () => {
+  assert.match(worker, /url\.pathname === "\/connexion" && url\.search === ""/);
+  assert.match(worker, /url\.search === "" && publicNavigationPaths\.has\(url\.pathname\)/);
+  assert.match(worker, /cacheName: "naxa-pharmacy-login-v6"/);
+  assert.match(worker, /cacheName: "naxa-navigation-public-v2"/);
+  assert.match(worker, /name\.startsWith\("naxa-pharmacy-login-v5"\)/);
+  assert.match(worker, /name\.startsWith\("naxa-navigation-public-v1"\)/);
+});
+
+test("la page statique hors ligne ne déclenche ni connexion ni déclaration d’âge", () => {
+  const middleware = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "middleware.ts"), "utf8");
+  assert.ok(middleware.includes("|offline\\\\.html$|"));
+});
+
+test("l’enregistrement PWA a lieu après montage, une fois par page", () => {
+  const registration = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "components", "EnregistrementPwa.tsx"), "utf8");
+  assert.match(layout, /register=\{false\}[^>]+><EnregistrementPwa\/>/);
+  assert.match(registration, /"serviceWorker" in navigator/);
+  assert.match(registration, /navigator\.serviceWorker\.register\("\/sw\.js", \{ scope: "\/", type: "classic" \}\)/);
+});
+
+test("le manifeste ne transforme pas les fichiers HTML statiques en routes Next fantômes", () => {
+  assert.ok(serwistConfig.includes('globIgnores: ["public/**/*.html"]'));
+  assert.match(serwistConfig, /additionalPrecacheEntries:\s*\[\s*\{ url: "\/offline\.html"/);
+});

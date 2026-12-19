@@ -1,3 +1,4 @@
+import AccessInvitations from "@/components/invitations/AccessInvitations";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -49,6 +50,7 @@ export default async function DossierPartenaire({ params, searchParams }: Props)
       <p className="mt-2 text-sm text-white/80">{[partner.neighborhood, partner.city].filter(Boolean).join(" · ")}</p>
       <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full bg-[#FFE23D] px-3 py-1 text-xs font-extrabold text-[#0B3D26]">{statuses[dossier.dossier_status] ?? dossier.dossier_status}</span><span className="rounded-full bg-white/15 px-3 py-1 text-xs">Partenaire : {partner.status}</span></div>
     </header>
+  {dossier.dossier_status==="validated"&&<AccessInvitations workspace="partner" establishmentId={dossier.partner_id} kind="holder"/>}
     {query?.ok === "validation" && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-900">Dossier validé. Le partenaire et son association à l’univers sont activés.</p>}
     {query?.ok === "position" && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-900">Position de référence Admin enregistrée. Elle sera utilisée tant que le professionnel n’aura pas défini sa propre position.</p>}
     {query?.erreur && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-900">{query?.erreur === "univers-inactif" ? "L’univers doit être activé dans le Catalogue NAXA avant de valider ce dossier." : query?.erreur === "validation-requise" ? "Ce dossier doit être validé depuis cette fiche, afin d’activer ensemble le partenaire et son association à l’univers." : query?.erreur === "position" ? "La position Admin n’a pas été enregistrée. Vérifiez la latitude et la longitude." : "La validation n’a pas abouti. Le dossier reste en attente."}</p>}
