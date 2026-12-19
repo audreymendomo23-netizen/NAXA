@@ -14,6 +14,8 @@ export default serwist({
   swSrc: "worker/sw.ts",
   swDest: "public/sw.js",
   precachePrerendered: false,
+  // A public HTML filename is a static asset, not a Next page route. Add only the exact fallback below.
+  globIgnores: ["public/**/*.html"],
   additionalPrecacheEntries: [
     { url: "/offline.html", revision: offlineRevision },
   ],

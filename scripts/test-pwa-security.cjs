@@ -103,3 +103,8 @@ test("l’enregistrement PWA a lieu après montage, une fois par page", () => {
   assert.match(registration, /"serviceWorker" in navigator/);
   assert.match(registration, /navigator\.serviceWorker\.register\("\/sw\.js", \{ scope: "\/", type: "classic" \}\)/);
 });
+
+test("le manifeste ne transforme pas les fichiers HTML statiques en routes Next fantômes", () => {
+  assert.ok(serwistConfig.includes('globIgnores: ["public/**/*.html"]'));
+  assert.match(serwistConfig, /additionalPrecacheEntries:\s*\[\s*\{ url: "\/offline\.html"/);
+});

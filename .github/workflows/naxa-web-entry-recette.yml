@@ -24,6 +24,10 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
+      - name: Vérifier les chemins du manifeste hors ligne
+        run: |
+          grep -F '/offline.html' public/sw.js >/dev/null
+          if grep -F '/public/offline' public/sw.js >/dev/null; then echo 'Alias public incorrect dans le cache'; exit 1; fi
       - name: Controler les entrees et le cache PWA dans Chromium
         shell: bash
         run: |
