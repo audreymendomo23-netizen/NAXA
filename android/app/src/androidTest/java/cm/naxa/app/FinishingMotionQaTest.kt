@@ -49,6 +49,7 @@ class FinishingMotionQaTest {
                     Scene(dark) {
                         DeliverySquashToggle(checked.value, { checked.value=it; changes+=it }, enabled.value)
                         Text(if(checked.value) "Livraison activée" else "Livraison désactivée")
+                        if (!enabled.value) Text("Rapport de recette : interrupteur désactivé")
                     }
                 } }
                 text("Livraison désactivée")
@@ -62,8 +63,18 @@ class FinishingMotionQaTest {
                 text("Livraison désactivée")
                 assertFalse(switch().isChecked)
                 scenario.onActivity { enabled.value=false }
+                text("Rapport de recette : interrupteur désactivé")
+                val disabled = requireNotNull(device.wait(Until.findObject(By.desc("Livraison à domicile").enabled(false)), 8000)) {
+                    "En composition désactivée, l’interrupteur doit aussi être désactivé dans l’accessibilité"
+                }
+                assertTrue(disabled.isCheckable)
+                assertFalse(disabled.isChecked)
+                assertFalse(disabled.isEnabled)
+                val bounds = disabled.visibleBounds
+                device.click(bounds.centerX(), bounds.centerY())
                 device.waitForIdle()
-                assertFalse(switch().isEnabled)
+                text("Livraison désactivée")
+                assertFalse(switch().isChecked)
                 scenario.onActivity { assertEquals(listOf(true,false), changes) }
             }
         }
