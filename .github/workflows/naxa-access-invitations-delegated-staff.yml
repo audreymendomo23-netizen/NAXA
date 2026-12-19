@@ -24,6 +24,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-          fetch-depth: 2
-      - run: test "$(git rev-parse HEAD^)" = e6fc514a193afb14e5857f1067106e29a3e4ad2f
+          fetch-depth: 0
+      - run: git diff --exit-code e6fc514a193afb14e5857f1067106e29a3e4ad2f HEAD -- src supabase && git merge-base --is-ancestor e6fc514a193afb14e5857f1067106e29a3e4ad2f HEAD
       - run: psql -X -v ON_ERROR_STOP=1 -f scripts/e2e/naxa-access-invitation-isolated.sql

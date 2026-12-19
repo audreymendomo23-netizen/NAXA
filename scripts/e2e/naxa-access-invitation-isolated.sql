@@ -38,15 +38,15 @@ fonction text,role_code text,statut text,nature_affectation text,motif text,comm
 create table public.naxa_partner_professional_assignments(id uuid default gen_random_uuid(),profile_id uuid,partner_id uuid,
 fonction text,role_code text,statut text,nature_affectation text,motif text,commence_at timestamptz,expire_at timestamptz,accorde_par uuid);
 alter table public.partner_members add constraint fixture_member_scope unique(partner_id,user_id);
-create function private.naxa_business_function(who uuid) returns text language sql stable as $select role from public.profiles where id=who and actif$;
-create function private.naxa_partner_business_function(who uuid) returns text language sql stable as $select role_code from public.naxa_profile_active_roles where profile_id=who and partner_id is not null$;
-create function private.naxa_scope_allows(who uuid,site uuid,scope text) returns boolean language sql stable as $
+create function private.naxa_business_function(who uuid) returns text language sql stable as $$select role from public.profiles where id=who and actif$$;
+create function private.naxa_partner_business_function(who uuid) returns text language sql stable as $$select role_code from public.naxa_profile_active_roles where profile_id=who and partner_id is not null$$;
+create function private.naxa_scope_allows(who uuid,site uuid,scope text) returns boolean language sql stable as $$
  select exists(select 1 from public.promoteur_pharmacies where promoteur_id=who and pharmacie_id=site and actif)
- or exists(select 1 from public.profiles where id=who and pharmacie_id=site and actif) $;
-create function private.naxa_partner_scope_allows(who uuid,site uuid,scope text) returns boolean language sql stable as $
- select exists(select 1 from public.partner_members where user_id=who and partner_id=site) $;
-create function private.naxa_ensure_professional_account_domain(who uuid,domain text) returns void language plpgsql as $
- begin if domain<>'PARAPHARMACIE' then raise exception 'Invalid domain';end if;end $;
+ or exists(select 1 from public.profiles where id=who and pharmacie_id=site and actif) $$;
+create function private.naxa_partner_scope_allows(who uuid,site uuid,scope text) returns boolean language sql stable as $$
+ select exists(select 1 from public.partner_members where user_id=who and partner_id=site) $$;
+create function private.naxa_ensure_professional_account_domain(who uuid,p_domain text) returns void language plpgsql as $$
+ begin if p_domain<>'PARAPHARMACIE' then raise exception 'Invalid domain';end if;end $$;
 \ir ../../supabase/migrations/20261220062000_naxa_access_invitations.sql
 \ir ../../supabase/migrations/20261220062500_naxa_invitation_existing_staff_domains.sql
 
