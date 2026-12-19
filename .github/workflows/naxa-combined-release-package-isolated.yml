@@ -1,0 +1,66 @@
+name: "NAXA+ — Emballage release isolé, signature fictive"
+on:
+  push:
+    branches: [qa/naxa-candidate-release-package-20261220]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NAXA_BASE_URL: https://naxa-lab.example.invalid
+      SUPABASE_URL: https://naxa-supabase.example.invalid
+      SUPABASE_ANON_KEY: fixture-only
+      NAXA_ANDROID_VERSION_CODE: '101'
+      NAXA_ANDROID_VERSION_NAME: 1.0.0-qa
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 10
+      - name: Prouver le candidat exact
+        run: git merge-base --is-ancestor 7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d HEAD && git diff --exit-code 7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d HEAD -- android src supabase public package.json
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: true
+      - name: Préparer l’outillage et un binding Android fictif
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$manager" --sdk_root="$sdk" --install "platforms;android-36" "build-tools;35.0.0"
+          cat > android/app/google-services.json <<'JSON'
+          {"project_info":{"project_number":"999111222333","project_id":"naxa-fixture","storage_bucket":"naxa-fixture.invalid"},"client":[{"client_info":{"mobilesdk_app_id":"1:999111222333:android:00112233445566778899aabb","android_client_info":{"package_name":"cm.naxa.app"}},"oauth_client":[],"api_key":[{"current_key":"Fixture_only_not_a_google_key_0123456789"}],"services":{}}],"configuration_version":"1"}
+          JSON
+      - name: Assembler puis vérifier le vrai packaging release
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          b="$sdk/build-tools/35.0.0"
+          export ANDROID_SDK_ROOT="$sdk"
+          gradle -p android --no-daemon --max-workers=2 :app:assembleRelease
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          unsigned=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$unsigned"
+          keytool -genkeypair -alias fixture -keyalg RSA -keysize 2048 -validity 1 -dname CN=NAXA-fixture -storetype PKCS12 -keystore "$d/fixture.p12" -storepass fixture-build-only
+          "$b/zipalign" -P 16 -f 4 "$unsigned" "$d/aligned.apk"
+          "$b/apksigner" sign --ks "$d/fixture.p12" --ks-key-alias fixture --ks-pass pass:fixture-build-only --out "$d/test-only.apk" "$d/aligned.apk"
+          cert="$("$b/apksigner" verify --print-certs "$d/test-only.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          bash scripts/e2e/verify-direct-android-apk.sh "$d/test-only.apk" "$cert" 0 101 1.0.0-qa
+          "$b/aapt" dump permissions "$d/test-only.apk" > "$d/permissions"
+          if grep -Eq 'android.permission.(READ_SMS|RECEIVE_SMS)' "$d/permissions"; then
+            echo 'Le manifeste release demande une permission SMS sensible'; exit 1
+          fi
+          "$b/aapt" dump xmltree "$d/test-only.apk" AndroidManifest.xml > "$d/manifest"
+          grep -F 'naxa-lab.example.invalid' "$d/manifest" >/dev/null
+          grep -E 'usesCleartextTraffic.*=\(type 0x12\)0x0' "$d/manifest" >/dev/null
+          echo "PASS release synthétique : package officiel, sans debug ni SMS, liens HTTPS vers fixture, certificat de test seulement ; rien publié."
