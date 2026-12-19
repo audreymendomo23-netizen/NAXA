@@ -118,7 +118,7 @@ create trigger naxa_delivery_pilot_keep_bound_record before delete on public.nax
   for each row execute function naxa_delivery_authorization_pilot.block_legacy();
 
 create function naxa_delivery_authorization_pilot.guard_bound_reservation() returns trigger
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $$
 declare bound naxa_delivery_authorization_pilot.canonical_binding%rowtype;
 begin
   if not exists(select 1 from naxa_delivery_authorization_pilot.web_enrolment where reservation_id=old.id) then return new;end if;
@@ -141,7 +141,7 @@ begin
          and c.reservation_id=old.id and c.payment_intent_id=bound.intent_id
      ) then return new;end if;
   raise exception using errcode='55000',message='Moyen ou état de règlement réservé au ticket pilote';
-end $;
+end $$;
 create trigger naxa_delivery_pilot_guard_bound_reservation before update of paiement_mode,paiement_ref,paiement_statut on public.reservations
   for each row execute function naxa_delivery_authorization_pilot.guard_bound_reservation();
 
@@ -211,7 +211,7 @@ begin
     and partner_id is null and is_active for share;
   if not found or dest.canal is distinct from w.operator or dest.merchant_code is distinct from w.destination
      or dest.merchant_name is distinct from w.beneficiary or dest.updated_at is null or dest.updated_at>w.approved_at
-     or dest.merchant_code !~ '^[0-9]{6}$' or length(regexp_replace(dest.merchant_phone,'[^0-9]','','g')) not between 8 and 15
+     or dest.merchant_code !~ '^[0-9]{6}$' or length(regexp_replace(coalesce(dest.merchant_phone,''),'[^0-9]','','g')) not between 8 and 15
   then raise exception using errcode='22023',message='Destinataire modifié : réclamation';end if;
   if exists(select 1 from public.naxa_delivery_payment_intents where reservation_id=k) or
      exists(select 1 from public.naxa_delivery_payment_records where reservation_id=k)
@@ -246,7 +246,7 @@ end $$;
 -- A receipt insert has a reservation FK. Prevent the old record-first matcher from
 -- waiting on that FK for a pilot row while POS holds the reservation and waits for the record.
 create function naxa_delivery_authorization_pilot.guard_pilot_receipt() returns trigger
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $$
 begin
   if not exists(select 1 from naxa_delivery_authorization_pilot.web_enrolment where reservation_id=new.reservation_id)
     then return new;end if;
@@ -258,12 +258,12 @@ begin
       and p.backend_pid=pg_backend_pid() and p.transaction_id=pg_current_xact_id() and p.purpose='match'
   ) then raise exception using errcode='55000',message='Le rapprochement pilote exige le verrou commun avant le rapprochement';end if;
   return new;
-end $;
+end $$;
 create trigger naxa_delivery_pilot_guard_receipt before insert on public.naxa_delivery_payment_confirmations
   for each row execute function naxa_delivery_authorization_pilot.guard_pilot_receipt();
 
 create function public.naxa_delivery_pilot_match_canonical(p_request uuid) returns jsonb
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $$
 declare
   b naxa_delivery_authorization_pilot.canonical_binding%rowtype;
   r public.reservations%rowtype;
@@ -294,7 +294,7 @@ begin
         and c.payment_intent_id=b.intent_id and c.payment_record_id=b.record_id and c.receipt_number=matched->>'receipt_number'
     )) then raise exception using errcode='55000',message='Reçu canonique différent du ticket';end if;
   return matched;
-end $;
+end $$;
 revoke execute on function public.naxa_delivery_pilot_match_canonical(uuid) from public,anon,authenticated,service_role;
 grant execute on function public.naxa_delivery_pilot_match_canonical(uuid) to service_role;
 
