@@ -73,7 +73,14 @@ http.createServer(async(req,res)=>{
      .map(x=>"/rest/v1/"+x).includes(u.pathname))return reply(200,[]);
  const prefix="/storage/v1/object/naxa-client-prescriptions/";
  if(method==="POST"&&u.pathname.startsWith(prefix)){
-   const path=decodeURIComponent(u.pathname.slice(prefix.length)),bytes=await requestBody(req);
+   const path=decodeURIComponent(u.pathname.slice(prefix.length));
+   let bytes=await requestBody(req);
+   if(req.headers['content-type']?.startsWith('multipart/form-data')) {
+      const form=await new Response(bytes,{headers:{'Content-Type':req.headers['content-type']}}).formData();
+      const FilePart=[...form.values()].find(x=>typeof x!=='string' && typeof x.arrayBuffer==='function');
+      if(!FilePart)return reply(403,{message:'Fichier manquant'});
+      bytes=Buffer.from(await FilePart.arrayBuffer());
+   }
    if(actor!==owner||stored||!path.startsWith(owner+"/"+pharmacy+"/")||
      !path.endsWith(".pdf")||!bytes.equals(makePdf()))return reply(403,{message:"Fichier incorrect"});
    stored={path,bytes};proof.upload++;
