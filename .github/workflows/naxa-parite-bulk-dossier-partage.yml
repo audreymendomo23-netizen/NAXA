@@ -1,4 +1,4 @@
-name: NAXA+ — Bulk parité : dossier fictif partagé Web et Android
+name: "NAXA+ — Bulk parité : dossier fictif partagé Web et Android"
 on:
   push:
     branches: [qa/naxa-parite-bulk-dossier-partage-20261219]
