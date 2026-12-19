@@ -1,6 +1,17 @@
 package cm.naxa.app
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import android.provider.OpenableColumns
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
@@ -56,6 +67,46 @@ internal fun partnerDate(raw:String):String? {
     return runCatching { java.time.LocalDateTime.parse(raw.trim(),format).toString() }.getOrNull()
 }
 
+private suspend fun prepareCatalogueImage(resolver:android.content.ContentResolver,uri:android.net.Uri):String =
+    withContext(Dispatchers.IO) {
+        require(uri.scheme=="content")
+        val input=requireNotNull(resolver.openInputStream(uri)).use { stream ->
+            val out=ByteArrayOutputStream()
+            val chunk=ByteArray(8192)
+            while(true){
+                val n=stream.read(chunk);if(n<0)break
+                require(n>0)
+                require(out.size()+n<=12*1024*1024)
+                out.write(chunk,0,n)
+            }
+            out.toByteArray().also { require(it.isNotEmpty()) }
+        }
+        val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+        BitmapFactory.decodeByteArray(input,0,input.size,bounds)
+        require(bounds.outMimeType in setOf("image/jpeg","image/png","image/webp") &&
+            bounds.outWidth in 1..8192 && bounds.outHeight in 1..8192 && bounds.outWidth.toLong()*bounds.outHeight<=24_000_000)
+        var sample=1
+        while(maxOf(bounds.outWidth,bounds.outHeight)/sample>2800) sample*=2
+        val original=requireNotNull(BitmapFactory.decodeByteArray(input,0,input.size,
+            BitmapFactory.Options().apply {inSampleSize=sample}))
+        val ratio=minOf(1.0,1400.0/maxOf(original.width,original.height))
+        val scaled=if(ratio==1.0)original else Bitmap.createScaledBitmap(original,
+            (original.width*ratio).toInt().coerceAtLeast(1),(original.height*ratio).toInt().coerceAtLeast(1),true)
+        try {
+            @Suppress("DEPRECATION")
+            val format=if(Build.VERSION.SDK_INT>=30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+            for(quality in listOf(88,78,68,56)) {
+                val output=ByteArrayOutputStream()
+                if(scaled.compress(format,quality,output) && output.size() in 20..(2*1024*1024))
+                    return@withContext Base64.encodeToString(output.toByteArray(),Base64.NO_WRAP)
+            }
+            error("Image non compatible")
+        } finally {
+            if(scaled!==original)scaled.recycle()
+            original.recycle()
+        }
+    }
+
 @Composable
 internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()->Unit)? = null) {
     val admin=id=="partner-universes"
@@ -67,6 +118,30 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
     var selected by remember(ops,id){mutableStateOf<JSONObject?>(null)}
     var associations by remember(ops,id){mutableStateOf<Map<String, Boolean>?>(null)}
     var maySeeStock by remember(ops,id){mutableStateOf(false)}
+    val resolver=LocalContext.current.contentResolver
+    var pendingPhoto by remember(ops,id){mutableStateOf<android.net.Uri?>(null)}
+    var photoSource by remember(ops,id){mutableStateOf("")}
+    var photoLicence by remember(ops,id){mutableStateOf("")}
+    var photoRights by remember(ops,id){mutableStateOf(false)}
+    var photoAction by remember(ops,id){mutableStateOf<String?>(null)}
+    val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri?.scheme=="content") {
+            pendingPhoto=uri;photoSource="";photoLicence="";photoRights=false
+        }
+    }
+    var pendingCsv by remember(ops,id){mutableStateOf<android.net.Uri?>(null)}
+    var pendingCsvName by remember(ops,id){mutableStateOf("")}
+    val csvPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null && uri.scheme=="content") {
+            pendingCsv=uri
+            pendingCsvName=runCatching {
+                resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { row ->
+                    if(row.moveToFirst()) row.getString(0)?.take(120) else null
+                }
+            }.getOrNull() ?: "Fichier sélectionné"
+        }
+    }
+    var mayImport by remember(ops,id){mutableStateOf(false)}
     var mayCreate by remember(ops,id){mutableStateOf(false)}
     var mayEdit by remember(ops,id){mutableStateOf(false)}
     var mayArchive by remember(ops,id){mutableStateOf(false)}
@@ -107,12 +182,14 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
             }
             else -> {
                 val partner=ops.partnerChecked("VIEW_PRODUCTS")
+                mayImport=ops.partnerPrivilege(partner,"IMPORT_PRODUCTS")
                 mayCreate=ops.partnerPrivilege(partner,"CREATE_PRODUCT")
                 mayEdit=ops.partnerPrivilege(partner,"EDIT_PRODUCT")
                 mayArchive=ops.partnerPrivilege(partner,"ARCHIVE_PRODUCT")
                 maySeeStock=ops.partnerPrivilege(partner,"VIEW_STOCK")
                 mayAdjust=maySeeStock && ops.partnerPrivilege(partner,"EDIT_STOCK_QUANTITY")
-                ops.lookup("partner_products",if(maySeeStock)"id,name,stock_quantity,status" else "id,name,status","partner_id" to "eq."+partner,
+                ops.lookup("partner_products",(if(maySeeStock)"id,name,stock_quantity,status" else "id,name,status")+
+                    (if(mayEdit)",photo_path" else ""),"partner_id" to "eq."+partner,
                     "universe_slug" to "eq.parapharmacie",*page)
             }
         }
@@ -132,7 +209,7 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
     LaunchedEffect(ops,id,offset) { safely { rows=null; refresh() } }
     val draft=selected
     BackHandler(enabled=(newProduct || draft!=null) && confirmation==null && !busy) {
-        selected=null;newProduct=false;targetState=null;privilegeAction=null
+        selected=null;newProduct=false;targetState=null;privilegeAction=null; pendingPhoto=null;photoAction=null
     }
     val expected=associations?.get(slug)==true
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -146,6 +223,19 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
         if(!admin && !team && mayCreate && rows!=null && draft==null && !newProduct) item {
             Button(onClick={name="";brand="";category="";description="";price="";newProduct=true},enabled=!busy) {
                 Text("Créer un produit")
+            }
+        }
+        if(!admin && !team && mayImport && rows!=null && draft==null && !newProduct) item {
+            OutlinedButton(onClick={csvPicker.launch(arrayOf("text/csv","text/comma-separated-values","text/plain","application/vnd.ms-excel"))},enabled=!busy){
+                Text("Choisir un catalogue CSV")
+            }
+            if(pendingCsv!=null) {
+                Text(pendingCsvName)
+                Text("Vérifiez le fichier avant l’import. Les produits seront ajoutés en brouillon.")
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick={pendingCsv=null;pendingCsvName=""},enabled=!busy){Text("Retirer le fichier")}
+                    Button(onClick={confirmation="Importer ce catalogue ?"},enabled=!busy){Text("Vérifier l’import")}
+                }
             }
         }
         if(newProduct) item {
@@ -186,7 +276,7 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
                     (if(row.optBoolean("current")) "Active" else "Inactive")
                     else if(admin || !maySeeStock) workLabel(row) else row.optString("stock_quantity")+" en stock"
                 OutlinedButton(onClick={ if(!busy) {
-                    reason="";slug="";kind="";delta="";selected=row;associations=null
+                    reason="";slug="";kind="";delta="";selected=row;associations=null;pendingPhoto=null;photoAction=null
                     if(admin) scope.launch{safely{associations=associationsFor(row)}}
                 }},enabled=!busy) { Text(label+" · "+detail) }
             }
@@ -198,7 +288,7 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
             }
         }
         if(draft!=null) item {
-            TextButton(onClick={selected=null;reason=""},enabled=!busy){Text("Revenir à la liste")}
+            TextButton(onClick={selected=null;reason="";pendingPhoto=null;photoAction=null},enabled=!busy){Text("Revenir à la liste")}
             if(admin) {
                 Text(draft.optString("name"),style=MaterialTheme.typography.titleMedium)
                 associations?.let { active ->
@@ -239,6 +329,24 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
                 if(mayEdit && status!="active") OutlinedButton(onClick={select("active","Publier ce produit ?")},enabled=!busy){Text("Publier")}
                 if(mayEdit && status!="draft") OutlinedButton(onClick={select("draft","Remettre ce produit en brouillon ?")},enabled=!busy){Text("Remettre en brouillon")}
                 if(mayArchive && status!="archived") OutlinedButton(onClick={select("archived","Archiver ce produit ?")},enabled=!busy){Text("Archiver")}
+                if(mayEdit) {
+                    Text(if(draft.isNull("photo_path"))"Aucune photo associée" else "Photo associée")
+                    if(status!="archived") OutlinedButton(onClick={photoPicker.launch(arrayOf("image/jpeg","image/png","image/webp"))},
+                        enabled=!busy){Text("Choisir une photo")}
+                    if(!draft.isNull("photo_path")) OutlinedButton(onClick={photoAction="remove";confirmation="Retirer la photo de ce produit ?"},enabled=!busy){Text("Retirer la photo")}
+                    if(pendingPhoto!=null) {
+                        Text("Photo sélectionnée")
+                        OutlinedTextField(photoSource,{photoSource=it},label={Text("Lien HTTPS de la source")},enabled=!busy,singleLine=true)
+                        OutlinedTextField(photoLicence,{photoLicence=it},label={Text("Autorisation ou licence")},enabled=!busy)
+                        Row {
+                            Checkbox(checked=photoRights,onCheckedChange={photoRights=it},enabled=!busy)
+                            Text("Je dispose du droit d’utiliser cette photo.")
+                        }
+                        Button(onClick={photoAction="attach";confirmation="Associer cette photo au produit ?"},
+                            enabled=!busy && photoRights && photoLicence.trim().length in 5..500 &&
+                                photoSource.trim().startsWith("https://",ignoreCase=true)) {Text("Vérifier la photo")}
+                    }
+                }
                 if(maySeeStock) Text(draft.optString("stock_quantity")+" en stock")
                 if(mayAdjust) {
                     stockKinds.forEach { (key,label) ->
@@ -255,11 +363,14 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
         }
     }
     confirmation?.let { message ->
-        AlertDialog(onDismissRequest={confirmation=null;targetState=null;privilegeAction=null},title={Text(message)},
-            dismissButton={TextButton(onClick={confirmation=null;targetState=null;privilegeAction=null}){Text("Annuler")}},
+        AlertDialog(onDismissRequest={confirmation=null;targetState=null;privilegeAction=null;photoAction=null},title={Text(message)},
+            dismissButton={TextButton(onClick={confirmation=null;targetState=null;privilegeAction=null;photoAction=null}){Text("Annuler")}},
             confirmButton={Button(onClick={
                 val requestedState=targetState
+                val requestedPhoto=photoAction
+                photoAction=null
                 val requestedPrivilege=privilegeAction
+                val importUri=if(message=="Importer ce catalogue ?") pendingCsv else null
                 confirmation=null; targetState=null; privilegeAction=null
                 scope.launch { safely {
                     when {
@@ -285,6 +396,43 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
                             else if(action=="revoke") payload.put("assignment_id",requireNotNull(draft).getString("id"))
                             val r=ops.lotPost("/api/v1/partenaire/affectations",payload)
                             check(r.getString("partner_id")==partner && r.getString("action")==action)
+                        }
+                        requestedPhoto!=null -> {
+                            val partner=ops.partnerChecked("EDIT_PRODUCT")
+                            val product=requireNotNull(draft).getString("id")
+                            check(isNaxaUuid(product))
+                            val url=BuildConfig.NAXA_BASE_URL.trimEnd('/')+"/api/v1/partenaire/catalogue/photo"+
+                                "?partner_id="+partner+"&product_id="+product+"&action="+requestedPhoto
+                            val body=if(requestedPhoto=="attach") {
+                                JSONObject().put("webp",prepareCatalogueImage(resolver,requireNotNull(pendingPhoto)))
+                                    .put("source_url",photoSource.trim()).put("licence",photoLicence.trim())
+                                    .put("rights_confirmed",photoRights).toString().toRequestBody("application/json".toMediaType())
+                            } else "".toRequestBody(null)
+                            val result=JSONObject(ops.execute(Request.Builder().url(url).post(body)))
+                            check(result.get("ok")==true && result.getString("partner_id")==partner &&
+                                result.getString("product_id")==product && result.get("attached")==(requestedPhoto=="attach"))
+                            pendingPhoto=null;photoSource="";photoLicence="";photoRights=false
+                        }
+                        importUri!=null -> {
+                            val partner=ops.partnerChecked("IMPORT_PRODUCTS")
+                            val bytes=withContext(Dispatchers.IO) {
+                                requireNotNull(resolver.openInputStream(importUri)).use { stream ->
+                                    val out=ByteArrayOutputStream()
+                                    val chunk=ByteArray(8192)
+                                    while(true){
+                                        val n=stream.read(chunk); if(n<0)break
+                                        require(n>0)
+                                        require(out.size()+n<=2_000_000)
+                                        out.write(chunk,0,n)
+                                    }
+                                    out.toByteArray().also { require(it.isNotEmpty()) }
+                                }
+                            }
+                            val result=JSONObject(ops.execute(Request.Builder().url(BuildConfig.NAXA_BASE_URL.trimEnd('/')+
+                                "/api/v1/partenaire/catalogue/import?partner_id="+partner)
+                                .post(bytes.toRequestBody("text/csv; charset=utf-8".toMediaType()))))
+                            check(result.get("ok")==true && result.getString("partner_id")==partner && result.getInt("imported") in 1..500)
+                            pendingCsv=null;pendingCsvName=""
                         }
                         newProduct || requestedState!=null -> {
                             val next=if(newProduct)"draft" else requireNotNull(requestedState)

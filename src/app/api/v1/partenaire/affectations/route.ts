@@ -39,8 +39,8 @@ export async function GET(request:Request) {
     if(members.error || !members.data || members.data.length!==ids.length) return refused(503);
     const can=role==="responsable" ? await sb.rpc("naxa_can_partner",{p_privilege:"SUSPEND_CAISSE",p_partner_id:id}) : null;
     if(can?.error) return refused(503);
-    const matrixResult=await sb.from("naxa_partner_architectures").select("architecture_code")
-      .eq("partner_id",id).eq("active",true).maybeSingle();
+    const matrixResult=role==="promoteur" ? await sb.from("naxa_partner_architectures").select("architecture_code")
+      .eq("partner_id",id).eq("active",true).maybeSingle() : {data:null,error:null};
     if(matrixResult.error) return refused(503);
     const matrix=matrixResult.data?.architecture_code ? await sb.from("naxa_architecture_privileges").select("role_key,privilege_code")
       .eq("architecture_code",matrixResult.data.architecture_code) : {data:[],error:null};
