@@ -1,0 +1,21 @@
+name: NAXA manual transfer confirmation contracts
+on:
+  push:
+    branches: [qa/naxa-manual-transfer-contract-20261220]
+permissions:
+  contents: read
+jobs:
+  proof-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - run: test "$(git rev-parse HEAD^)" = 7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test scripts/test-payment-sms-proof-gating.cjs scripts/test-promoteur-payment-three-stage.cjs scripts/test-promoteur-payment-admin-capture.cjs scripts/test-merchant-payment-ussd.cjs
