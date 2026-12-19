@@ -24,6 +24,14 @@ class NativeStockRulesTest {
         assertFalse(NativeStockRules.canSubmit(false,true))
         assertTrue(NativeStockRules.canSubmit(false,false))
     }
+    @Test fun workflowsAreMountedInTheAuthorizedStockNavigation() {
+        assertEquals(Register.PURCHASES,professionalRegister("pharmacy","magasinier","Accueil"))
+        assertEquals(Register.LOTS,professionalRegister("pharmacy","gestionnaire_stock","Péremptions"))
+        assertEquals(Register.STOCK_SHIFT,additionalRegisters("pharmacy","magasinier")["Mon service"])
+        assertEquals(Register.MOVEMENTS,additionalRegisters("pharmacy","promoteur")["Transferts et écarts"])
+        assertNull(additionalRegisters("partner","promoteur")["Transferts et écarts"])
+        assertFalse(NativeStockRules.roles.contains("caisse"))
+    }
     @Test fun noImplicitZeroCountOrFraction() {
         assertNull(NativeStockRules.quantity("",0,Int.MAX_VALUE))
         assertNull(NativeStockRules.quantity("1.5",0,Int.MAX_VALUE))
