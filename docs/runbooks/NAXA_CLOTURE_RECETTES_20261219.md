@@ -15,17 +15,17 @@ Candidat applicatif : `7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d`. La référence
 
 ## Supabase : migrations du candidat
 
-Les cinq objets correspondants étaient absents de Replay et de production au dernier inventaire lecture seule. La recette d’installation transactionnelle annulée passe sur Replay pour les trois premiers, sans changement durable. Les trois scénarios métier fictifs authentifiés passent également dans des transactions annulées. Remise caisse : refus hors pharmacie, rejeu idempotent, une seule vente et un seul mouvement comptable fictif, stock décrémenté une fois.
+Les cinq objets correspondants étaient absents de Replay et de production au dernier inventaire lecture seule. Les cinq migrations exactes du candidat ont été exécutées sur Replay dans des recettes transactionnelles avec annulation : les trois premiers lots, puis les deux lots d’invitation ensemble. Aucune de ces recettes n’installe durablement la migration. Les trois scénarios métier fictifs authentifiés passent également dans des transactions annulées. Remise caisse : refus hors pharmacie, rejeu idempotent, une seule vente et un seul mouvement comptable fictif, stock décrémenté une fois.
 
 | Lot | Version | État |
 | --- | --- | --- |
 | Rappels d’examen J-1 | `20261219035557` | Préflight et témoin authentifié fictif sur Replay |
 | Résumé assurance | `20261219044500` | Préflight et témoin authentifié fictif sur Replay |
 | Remise physique en caisse | `20261219080000` | Préflight et témoin authentifié fictif sur Replay |
-| Invitations privées | `20261220062000` | Recette intégrée isolée passée, pas de déploiement hébergé |
-| Personnel et habilitations d’invitation | `20261220062500` | Recette intégrée isolée passée, pas de déploiement hébergé |
+| Invitations privées | `20261220062000` | Replay avec annulation : accès anonyme refusé, attestation de remise réservée au serveur et liée à la génération |
+| Personnel et habilitations d’invitation | `20261220062500` | Replay avec annulation : règles d’accès contrôlées, aucune habilitation persistée |
 
 ## Paiement Livraison et invitation pilote
 
 - Paiement : [reçu canonique PostgreSQL](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50475990108), [affichage Chromium mobile](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50477093122) et [ingestion HTTP/SQL](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50477379213) verts avec données fictives. Le reçu est unique après rapprochement de deux preuves. Distinguer la source autorisée du témoin de débit, le traitement automatique après validation en base et l’essai hébergé. Pas de débit, pas d’activation générale.
-- Invitations : un envoi réel du nouveau circuit est autorisé pour un seul destinataire de test, seulement depuis un pilote isolé, avec le vrai prestataire, une fois les contrôles d’accès/anti-doublon validés. Aucun envoi réel à cet état ; une recette de l’ancien circuit n’est pas un substitut.
+- Invitations : un envoi réel du nouveau circuit est autorisé pour un seul destinataire de test, seulement depuis un pilote isolé, avec le vrai prestataire, une fois les contrôles d’accès/anti-doublon validés. La boîte de réception du pilote est connectée pour le contrôle. Le pilote n’a pas de passerelle d’envoi isolée et vérifiée ; aucune invitation n’a été envoyée. Une recette de l’ancien circuit n’est pas un substitut.
