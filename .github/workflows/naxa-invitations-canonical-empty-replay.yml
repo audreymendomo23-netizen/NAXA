@@ -60,6 +60,43 @@ jobs:
               file="$scratch/scope-068-preserve-parameter.sql"
               echo "PRESERVED_EXISTING_NAMED_API $label p_actor"
             fi
+            if [[ "$label" == "supabase/migration_090_fix_popular_products_private_schema_access.sql" ]]; then
+              # Exact canonical implementation from the later timestamped source;
+              # never move the unrelated logging functions or change the private ACL.
+              canonical="$src/supabase/migrations/20261026220000_harden_search_logging_popular_products_paths.sql"
+              [ "$(grep -c '^create or replace function private[.]produits_populaires(' "$canonical")" = 1 ]
+              {
+                echo 'begin;'
+                awk '/^create or replace function private[.]produits_populaires[(]/{body=1} body{print} body && /^\$function\$;$/ {exit}' "$canonical"
+                echo 'revoke all on function private.produits_populaires(integer,integer) from public,anon,authenticated;'
+                echo 'commit;'
+              } >"$scratch/prerequisite-090.sql"
+              grep -q '^[\$]function[\$]; '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
+              echo "SKIPPED_EXTERNAL_REVIEW $label"
+              return
+            fi
+            echo "REPLAY $label"
+            docker cp "$file" "$db:/tmp/naxa-pilot-step.sql"
+            if ! docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -d postgres -f /tmp/naxa-pilot-step.sql >"$scratch/replay.log" 2>&1; then
+              echo "FIRST_FAILURE $label (applied=$applied)"
+              tail -n 35 "$scratch/replay.log"
+              exit 1
+            fi
+            applied=$((applied+1))
+          }
+          apply "$src/supabase/schema.sql"
+          for file in "$src"/supabase/migration_*.sql "$src"/supabase/migrations/*.sql; do apply "$file"; done
+          apply "$src/scripts/e2e/naxa-access-invitation-pilot-guard.sql"
+          echo "CANONICAL_FILTERED_REPLAY_PASS files=$applied"
+ "$scratch/prerequisite-090.sql"
+              docker cp "$scratch/prerequisite-090.sql" "$db:/tmp/naxa-pilot-prerequisite-090.sql"
+              if ! docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -d postgres -f /tmp/naxa-pilot-prerequisite-090.sql >"$scratch/replay.log" 2>&1; then
+                echo "FIRST_FAILURE prerequisite for $label (applied=$applied)"
+                tail -n 35 "$scratch/replay.log"
+                exit 1
+              fi
+              echo "INSTALLED_EXACT_PRIVATE_PREREQUISITE $label from 20261026220000"
+            fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
