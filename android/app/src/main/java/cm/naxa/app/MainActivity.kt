@@ -156,6 +156,8 @@ class MainActivity : ComponentActivity() {
 @Serializable internal data object StaffProfileRoute : NavKey
 @Serializable internal data object SupportRoute : NavKey
 @Serializable internal data class PatientFileRoute(val section: PatientSection) : NavKey
+@Serializable internal data class PatientExamNoticeRoute(val appointment: String) : NavKey
+@Serializable internal data class PatientPharmacyThreadNoticeRoute(val thread: String) : NavKey
 @Serializable internal data object ConnectedHealthRoute : NavKey
 
 @Composable
@@ -587,6 +589,24 @@ private fun NaxaRoot(
                                         PatientFilePage(operations, route.section, ::goBack)
                                     } else LaunchedEffect(Unit) { goBack() }
                                 }
+                                entry<PatientExamNoticeRoute> { route ->
+                                    if(patientCart!=null && isNaxaUuid(route.appointment)) {
+                                        val ops=remember(repository,currentProfile) { NativeOperations(repository,currentProfile) }
+                                        Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+                                            TextButton(onClick=::goBack) { Text("Retour aux notifications") }
+                                            Box(Modifier.weight(1f)) { NativePatientExamThreads(ops,route.appointment) }
+                                        }
+                                    } else LaunchedEffect(Unit) { goBack() }
+                                }
+                                entry<PatientPharmacyThreadNoticeRoute> { route ->
+                                    if(patientCart!=null && isNaxaUuid(route.thread)) {
+                                        val ops=remember(repository,currentProfile) { NativeOperations(repository,currentProfile) }
+                                        Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+                                            TextButton(onClick=::goBack) { Text("Retour aux notifications") }
+                                            Box(Modifier.weight(1f)) { PatientPharmacyInbox(ops,route.thread) }
+                                        }
+                                    } else LaunchedEffect(Unit) { goBack() }
+                                }
                                 entry<InviteRoute> {
                                     if (patientCart != null) {
                                         val ops = remember(repository,currentProfile) { NativeOperations(repository,currentProfile) }
@@ -614,7 +634,17 @@ private fun NaxaRoot(
                                     }
                                 }
                                 entry<NotificationsRoute> {
-                                    NativeNotificationsScreen(notificationsRepository, currentProfile.userId, push = fcmRegistration, onBack = {
+                                    val examNotifications=if(patientCart!=null) remember(repository,currentProfile) {
+                                        PatientExamThreadRepository(NativeOperations(repository,currentProfile))
+                                    } else null
+                                    NativeNotificationsScreen(notificationsRepository, currentProfile.userId, push = fcmRegistration,
+                                        examNotifications=examNotifications, onPatientTarget=if(patientCart==null) null else { target ->
+                                            when(target) {
+                                                is PatientNotificationTarget.Order -> open(PatientOrderRoute(target.id))
+                                                is PatientNotificationTarget.PharmacyThread -> open(PatientPharmacyThreadNoticeRoute(target.id))
+                                                is PatientNotificationTarget.Exam -> open(PatientExamNoticeRoute(target.id))
+                                            }
+                                        }, onBack = {
                                         goBack()
                                         deepLinkNotice = null
                                     })

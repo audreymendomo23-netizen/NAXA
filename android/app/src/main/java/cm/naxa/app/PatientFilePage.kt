@@ -96,6 +96,7 @@ internal fun PatientFilePage(ops: NativeOperations, section: PatientSection, bac
         else if (section == PatientSection.FAVORITES) NativeFavoriteList(ops)
         else if (section == PatientSection.PRESCRIPTIONS) NativePatientPrescriptions(ops)
         else if (section == PatientSection.RESULTS) NativePatientExamResults(ops)
+        else if (section == PatientSection.APPOINTMENTS) NativePatientExamThreads(ops)
         else RegisterPage(ops, section.source, section.title)
     }
 }
