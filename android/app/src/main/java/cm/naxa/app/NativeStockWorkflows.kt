@@ -148,7 +148,7 @@ private class StockDesk(private val ops: NativeOperations) {
 @Composable
 internal fun StockWorkflowPanel(ops: NativeOperations,source: Register,onChanged:()->Unit) {
     if (ops.profile.activeWorkspace!="pharmacy" || ops.profile.effectiveRole !in NativeStockRules.roles) return
-    if(source !in setOf(Register.PURCHASES,Register.STOCK_SHIFT,Register.MOVEMENTS)) return
+    if(source !in setOf(Register.PURCHASES,Register.STOCK_SHIFT,Register.MOVEMENTS,Register.LOTS)) return
     val desk=remember(ops){StockDesk(ops)}
     val scope=rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }

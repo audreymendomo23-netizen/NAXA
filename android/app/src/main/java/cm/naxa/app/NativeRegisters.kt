@@ -231,7 +231,8 @@ private fun RegisterPageBody(ops: NativeOperations, source: Register, title: Str
                     }
                     if (source == Register.INCIDENT && ops.profile.activeWorkspace == "medical_exams")
                         item { IncidentForm(ops,busy,::save) }
-                    if (source in setOf(Register.PURCHASES,Register.STOCK_SHIFT,Register.MOVEMENTS)) item {
+                    if (source in setOf(Register.PURCHASES,Register.STOCK_SHIFT,Register.MOVEMENTS) ||
+                        (source==Register.LOTS && ops.profile.effectiveRole in setOf("gestionnaire_stock","magasinier"))) item {
                         StockWorkflowPanel(ops,source) { refresh++ }
                     }
                     if (source == Register.COUNTS) item { NewInventory(ops, busy, ::save) }
