@@ -83,9 +83,23 @@ class SharedPrescriptionUiEmulatorTest {
                 assertTrue("Le document choisi doit être affiché avant envoi",
                     device.wait(Until.hasObject(By.text("Document joint : " + name)),15000))
                 click("Transmettre à la pharmacie")
-                assertTrue("Le dossier créé depuis le sélecteur Android est visible",
-                    device.wait(Until.hasObject(By.text("En attente du pharmacien")),20000))
-                assertTrue(device.hasObject(By.text("Pharmacie fictive")))
+                fun show(label: String): Boolean {
+                    repeat(3) {
+                        if (device.wait(Until.hasObject(By.text(label)),3500)) return true
+                        if (device.hasObject(By.textStartsWith("Transmission non confirmée"))) return false
+                        device.swipe(360,1000,360,590,30)
+                    }
+                    return device.wait(Until.hasObject(By.text(label)),5000)
+                }
+                val confirmed = show("Ordonnance transmise.")
+                val uncertain = device.hasObject(By.textStartsWith("Transmission non confirmée"))
+                val rejected = device.hasObject(By.textStartsWith("Document refusé"))
+                assertTrue("Retour de dépôt Android confirmé (incertain=$uncertain, format refusé=$rejected)", confirmed)
+                assertTrue("Le dossier créé depuis le sélecteur Android est visible", show("En attente du pharmacien"))
+                click("Ouvrir mon ordonnance")
+                assertTrue("Le PDF privé est rendu dans la fiche native",
+                    device.wait(Until.hasObject(By.desc("Page 1 du document")),15000))
+                click("Fermer")
                 store.save("fixture-other","fixture-refresh-other")
                 val otherOps=NativeOperations(auth,NaxaProfile(other,"client",true))
                 scenario.onActivity { activity -> activity.setContent { MaterialTheme { NativePatientPrescriptions(otherOps) } } }

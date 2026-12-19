@@ -68,6 +68,7 @@ jobs:
             </domain-config>
           </network-security-config>
           XML
+          sed -i 's/\${naxaAllowHttp}/false/' android/app/src/debug/AndroidManifest.xml
           sed -i '/<application/a\        android:networkSecurityConfig="@xml/rx_fixture_security"' android/app/src/debug/AndroidManifest.xml
       - name: Compiler les APK de recette sans signature commerciale ni déploiement
         working-directory: android
@@ -144,7 +145,10 @@ jobs:
           adb install android/app/build/outputs/apk/debug/app-debug.apk
           adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell am instrument -w -r -e class cm.naxa.app.SharedPrescriptionUiEmulatorTest cm.naxa.app.alpha4.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/shared-rx-emulator.txt"
-          grep -Fx 'OK (1 test)' <(tr -d '\r' < "$RUNNER_TEMP/shared-rx-emulator.txt")
-          node scripts/e2e/naxa-shared-prescription-ui-web.cjs after
+          android_ok=0
+          if grep -Fx 'OK (1 test)' <(tr -d '\r' < "$RUNNER_TEMP/shared-rx-emulator.txt"); then android_ok=1; fi
+          web_ok=0
+          if node scripts/e2e/naxa-shared-prescription-ui-web.cjs after; then web_ok=1; fi
+          test "$android_ok/$web_ok" = 1/1
       - name: Vérifier que la recette ne produit aucun changement de source produit
         run: git diff --exit-code -- src supabase android/app/src/main

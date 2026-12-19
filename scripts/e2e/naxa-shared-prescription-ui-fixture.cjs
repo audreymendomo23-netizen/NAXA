@@ -8,7 +8,7 @@ function makePdf(){
  return Buffer.from(data);
 }
 
-let stored=null,row=null; const proof={upload:0,submit:0,ownerOpen:0,androidUpload:0,foreignRequests:0,professionalOpen:0,denied:0,androidOwnerReads:0,androidOtherReads:0};
+let stored=null,row=null; const proof={upload:0,submit:0,ownerOpen:0,androidUpload:0,foreignRequests:0,invalidActor:0,history:0,acceptedRpcResponse:0,professionalOpen:0,denied:0,androidOwnerReads:0,androidOtherReads:0};
 const bundle=process.argv[2];
 function requestBody(req){return (async()=>{const chunks=[];for await (const b of req)chunks.push(b);return Buffer.concat(chunks);})();}
 async function handler(req,res){
@@ -32,7 +32,7 @@ async function handler(req,res){
  const actor={
    "Bearer fixture-owner":owner,"Bearer fixture-other":other,"Bearer fixture-pro":pro,"Bearer fixture-outsider":outsider,
  }[req.headers.authorization];
- if(!actor)return reply(401,{message:"Session requise"});
+ if(!actor){proof.invalidActor++;return reply(401,{message:"Session requise"});}
  const download="/storage/v1/object/authenticated/naxa-client-prescriptions/";
  if(method==="GET"&&u.pathname.startsWith(download)){
    if(actor!==owner||!row||!stored||decodeURIComponent(u.pathname.slice(download.length))!==stored.path){proof.denied++;return reply(403,{message:"Refus"});}
@@ -55,6 +55,7 @@ async function handler(req,res){
    if(rpc==="naxa_active_role_pharmacy")return reply(200,client?null:activePharmacy);
    if(rpc==="pharmacien_prescriptions_recentes")return reply(200,[]);
    if(rpc==="naxa_client_mes_ordonnances"){
+     proof.history++;
      if(!client)return reply(403,{message:"Refus"});
      if(req.headers["user-agent"]?.startsWith("okhttp")) {
        if(actor===owner)proof.androidOwnerReads++;else proof.androidOtherReads++;
@@ -67,6 +68,7 @@ async function handler(req,res){
      proof.submit++;
      row={id:record,pharmacie_id:pharmacy,pharmacie_nom:"Pharmacie fictive",client_id:owner,document_ref:stored.path,
        statut:"en_attente",source:"client",created_at:"2026-12-19T08:00:00.000Z"};
+     proof.acceptedRpcResponse++;
      return reply(200,record);
    }
    return reply(404,{message:"RPC inconnue"});
