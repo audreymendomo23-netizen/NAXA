@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Vérifier le candidat produit exact
         shell: bash
         run: |
@@ -114,6 +114,10 @@ jobs:
             adb shell am force-stop "$pkg"
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard
+            # CPU emulation can leave Pixel Launcher’s ANR dialog above the test activity.
+            # Only terminate that system launcher, never the application or an application ANR.
+            adb shell am force-stop --user 0 com.google.android.apps.nexuslauncher
+            adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | tee "radius-proof/window-before-$mode.txt" || true
             adb logcat -c
             clip="/sdcard/naxa-heart-$mode.mp4"
             adb shell rm -f "$clip"
