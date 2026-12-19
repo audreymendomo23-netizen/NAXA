@@ -415,6 +415,10 @@ internal fun NativeProfessionalWorkspaceScreen(
                     key(scoped) { AccountingPlan(scoped,if(page.title=="Plan comptable") "comptes" else "periodes") }
                     return@SaveableStateProvider
                 }
+                if (workspace == "medical_exams" && page.title == "Résultats" && ExamCenterResultPolicy.canDraft(profile.effectiveRole)) {
+                    key(scoped) { NativeExamCenterResults(scoped) }
+                    return@SaveableStateProvider
+                }
                 val source = when {
                     workspace == "partner" && profile.activePartnerType == "professionnel_domicile" && page.title == "Services" -> Register.HOME_OFFERS
                     workspace == "partner" && profile.activePartnerType == "professionnel_domicile" && page.title == "Demandes" -> Register.HOME_REQUESTS
