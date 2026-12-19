@@ -216,16 +216,19 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { result ->
         if (result != null && result.scheme == ContentResolver.SCHEME_CONTENT) uri = result
     }
-    LaunchedEffect(repo,refresh) {
+    suspend fun reloadHistory(clearUncertainty: Boolean) {
         historyState=PrescriptionListState.LOADING
         try {
             records=repo.list()
             historyState=prescriptionListState(records.size)
-            if(uncertain) feedback=""
-            uncertain=false
+            if(clearUncertainty && uncertain) {
+                feedback=""
+                uncertain=false
+            }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { historyState=prescriptionListState(records.size, failed=true) }
     }
+    LaunchedEffect(repo,refresh) { reloadHistory(clearUncertainty=true) }
     LaunchedEffect(repo,refreshOffices) {
         officeState=PrescriptionListState.LOADING
         try {
@@ -292,7 +295,9 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
                     try {
                         val (mime,bytes)=withContext(Dispatchers.IO) { PatientPrescriptionFile.read(resolver,chosen) }
                         try { repo.submit(pharmacy,mime,bytes,memo) } finally { bytes.fill(0) }
-                        uri=null;note="";feedback="Ordonnance transmise.";refresh++
+                        uri=null;note="";feedback="Ordonnance transmise."
+                        // Refresh the actual server history, never create a second declaration.
+                        reloadHistory(clearUncertainty=false)
                     } catch (e: CancellationException) { throw e }
                     catch (_: IllegalArgumentException) { feedback="Document refusé : PDF, JPEG ou PNG, 10 Mo maximum." }
                     catch (_: Exception) { uncertain=true;feedback="Transmission non confirmée. Actualisez votre liste avant un nouvel envoi." }
@@ -300,6 +305,7 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
                 }
             },enabled=!busy && !uncertain && historyState!=PrescriptionListState.LOADING && officeState==PrescriptionListState.READY && uri!=null && selected!=null) { Text(if(busy) "Transmission…" else "Transmettre à la pharmacie") }
             OutlinedButton(onClick={
+                if(busy || historyState==PrescriptionListState.LOADING) return@OutlinedButton
                 historyState=PrescriptionListState.LOADING
                 refresh++
             },enabled=!busy && historyState!=PrescriptionListState.LOADING) {

@@ -21,7 +21,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          candidate=92bf07e3dabc61313ca0bd2651a4690f68830628
+          candidate=0d7500b191c2c0f031a1bc1c6c5217e178a571ef
           git cat-file -e "$candidate^{commit}"
           git merge-base --is-ancestor "$candidate" HEAD
           git diff --exit-code "$candidate" HEAD -- src supabase android/app/src/main android/app/src/debug android/app/build.gradle.kts android/settings.gradle.kts android/build.gradle.kts package.json package-lock.json
