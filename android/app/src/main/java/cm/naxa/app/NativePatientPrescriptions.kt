@@ -127,6 +127,7 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
     val repo=remember(ops) { NativePatientPrescriptionRepository(ops) }
     val resolver=LocalContext.current.contentResolver
     val scope=rememberCoroutineScope()
+    var hasLoaded by remember { mutableStateOf(false) }
     var records by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var offices by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selected by remember { mutableStateOf<JSONObject?>(null) }
@@ -141,7 +142,7 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
         if (result != null && result.scheme == ContentResolver.SCHEME_CONTENT) uri = result
     }
     LaunchedEffect(repo,refresh) {
-        try { records=repo.list() }
+        try { records=repo.list();hasLoaded=true }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { feedback="Impossible d’actualiser vos ordonnances." }
         try { offices=repo.offices() }
@@ -186,12 +187,16 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
             },enabled=!busy && !uncertain && uri!=null && selected!=null) { Text(if(busy) "Transmission…" else "Transmettre à la pharmacie") }
             OutlinedButton(onClick={scope.launch {
                 busy=true
-                try { records=repo.list();uncertain=false;refresh++ }
+                try { records=repo.list();hasLoaded=true;uncertain=false;refresh++ }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { feedback="Impossible d’actualiser vos ordonnances." }
                 finally { busy=false }
             }},enabled=!busy) { Text("Actualiser mes ordonnances") }
             if(feedback.isNotBlank()) Text(feedback)
+            if(!hasLoaded && feedback.isBlank()) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("Chargement de vos ordonnances")
+            } else if(hasLoaded && records.isEmpty()) Text("Aucune ordonnance transmise.")
         }
         items(records,key={it.getString("id")}) { row ->
             Card(Modifier.fillMaxWidth()) {
@@ -205,6 +210,13 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
                         row.optString("statut")=="expiree" -> "Expirée"
                         else -> "Statut à vérifier"
                     })
+                    row.optString("created_at").takeIf { it.isNotBlank() && it != "null" }?.let { raw ->
+                        val date = runCatching {
+                            java.time.Instant.parse(raw).atZone(java.time.ZoneId.systemDefault())
+                                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy \'à\' HH:mm", java.util.Locale.FRENCH))
+                        }.getOrDefault(raw)
+                        Text("Enregistrée le " + date,style=MaterialTheme.typography.bodySmall)
+                    }
                     for (field in listOf("motif_rejet","motif_complement")) {
                         if (!row.isNull(field)) row.optString(field).takeIf(String::isNotBlank)?.let { Text(it) }
                     }
