@@ -1,0 +1,34 @@
+name: NAXA+ — Cohabitation PostgreSQL J-1 et Assurance
+on:
+  push:
+    branches: [qa/naxa-j1-assurance-coexistence-20261219]
+permissions:
+  contents: read
+jobs:
+  migrations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture_only
+          POSTGRES_DB: combined_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres -d combined_fixture" --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Fixer les versions produit exactes
+        run: |
+          git diff --exit-code 72e24a6d3c5bc82def5e90a38c8d706be314ccf4 HEAD -- src android supabase/migrations
+          git diff --exit-code 1f0b29bf99cfb624b68ec94f1b02486d8ca3bd02 HEAD -- supabase/migrations/20261219035557_exam_j1_reminders_shared_command.sql
+          git show 13e62bdaba4f49b6660fc22b912930684efcd517:supabase/migrations/20261219044500_assurance_exact_summary.sql > /tmp/naxa-assurance-20261219044500.sql
+          test -s /tmp/naxa-assurance-20261219044500.sql
+      - name: Vérifier les deux migrations dans le même PostgreSQL jetable
+        run: psql -h 127.0.0.1 -U postgres -d combined_fixture -f scripts/e2e/naxa-j1-assurance-coexistence.sql
+        env:
+          PGPASSWORD: fixture_only
