@@ -1,7 +1,7 @@
 name: "NAXA+ — Ordonnance : sélecteur Android et réception pharmacie"
 on:
   push:
-    branches: [qa/naxa-android-real-picker-prescription-20261220]
+    branches: [qa/naxa-android-rx-fixture-no-stale-tls-20261220]
 permissions:
   contents: read
 jobs:

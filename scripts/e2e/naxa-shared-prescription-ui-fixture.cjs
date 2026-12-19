@@ -12,6 +12,9 @@ let stored=null,row=null; const proof={upload:0,submit:0,ownerOpen:0,androidUplo
 const bundle=process.argv[2];
 function requestBody(req){return (async()=>{const chunks=[];for await (const b of req)chunks.push(b);return Buffer.concat(chunks);})();}
 async function handler(req,res){
+ // adb reverse does not reliably preserve host-side keep-alive close across picker waits.
+ // One fresh TLS handshake per isolated Android fixture request; release app untouched.
+ if (req.socket.encrypted) res.setHeader("Connection","close");
  const u=new URL(req.url,"http://127.0.0.1:3000"),method=req.method;
  const reply=(code,payload)=>{
    res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store"});
