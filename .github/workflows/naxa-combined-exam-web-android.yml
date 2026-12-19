@@ -9,8 +9,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 29
     env:
-      NAXA_BASE_URL: http://10.0.2.2:3000
-      SUPABASE_URL: http://10.0.2.2:3000
+      NAXA_BASE_URL: http://127.0.0.1:3000
+      SUPABASE_URL: http://127.0.0.1:3000
       SUPABASE_ANON_KEY: isolated_test_only
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -107,6 +107,8 @@ jobs:
             if curl --fail --silent http://127.0.0.1:3000/health >/dev/null; then break; fi
             sleep 0.25
           done
+          adb reverse tcp:3000 tcp:3000
+          adb reverse --list | grep -F 'tcp:3000 tcp:3000'
           npm ci --ignore-scripts
           node scripts/e2e/naxa-combined-exam-publication.cjs publish
           adb install android/app/build/outputs/apk/debug/app-debug.apk

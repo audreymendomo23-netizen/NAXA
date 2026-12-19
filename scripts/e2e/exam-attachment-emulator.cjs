@@ -26,6 +26,7 @@ const files=[pdf,png].map((id,n)=>({id,result_id:result,center_id:center,
  storage_path:center+'/'+result+'/'+id+'_fictif.'+(n?'png':'pdf'),file_name:'Pièce fictive '+(n?'PNG':'PDF'),content_type:n?'image/png':'application/pdf',size_bytes:contents[id].length}));
 let state="validated", publicWrites=0; let audit=0; const downloads=[]; const stages=[];
 http.createServer(async(req,res)=>{
+ res.setHeader('Connection','close');
  const u=new URL(req.url,'http://localhost');
  const json=(status,x)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(x));};
  if(u.pathname==='/health')return json(200,{ok:true});

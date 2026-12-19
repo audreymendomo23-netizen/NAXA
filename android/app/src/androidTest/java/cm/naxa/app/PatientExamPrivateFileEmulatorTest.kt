@@ -18,7 +18,7 @@ class PatientExamPrivateFileEmulatorTest {
     @Test fun opensPublishedPdfAndImageAndRefusesOtherPatient() {
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val ctx=instrumentation.targetContext
-        assertEquals("http://10.0.2.2:3000",BuildConfig.SUPABASE_URL)
+        assertEquals("http://127.0.0.1:3000",BuildConfig.SUPABASE_URL)
         val device=UiDevice.getInstance(instrumentation)
         val store=SecureTokenStore(ctx)
         val auth=AuthRepository(store)
