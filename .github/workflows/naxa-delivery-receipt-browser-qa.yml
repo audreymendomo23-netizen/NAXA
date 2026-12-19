@@ -1,0 +1,38 @@
+name: NAXA delivery receipt Web Chromium
+on:
+  push:
+    branches: [qa/naxa-delivery-receipt-web-20261220]
+permissions:
+  contents: read
+jobs:
+  receipt-chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: cp scripts/e2e/delivery-receipt-browser.cjs "$RUNNER_TEMP/delivery-receipt-browser.cjs"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 169e4c6787f4a47988943dfe35f4003b9df91c33
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "169e4c6787f4a47988943dfe35f4003b9df91c33"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: bash scripts/e2e/install-playwright-isolated.sh --with-deps
+      - name: Expose checkout component with synthetic reservation (runner only)
+        run: |
+          mkdir -p src/app/test-delivery-receipt
+          cat > src/app/test-delivery-receipt/page.tsx <<'EOF'
+          import {DeliveryPaymentSelector} from "@/components/DeliveryPaymentSelector";
+          export default function Page(){return <main className="mx-auto max-w-xl p-4"><h1>Règlement de ma livraison</h1><DeliveryPaymentSelector reservationId="11111111-1111-4111-8111-111111111111" stockConfirmedAt="2026-12-20T13:50:00Z" paymentMode="orange_money" paymentStatus="a_verifier" paymentReference={null} totalArticles={3500} fraisLivraison={750}/></main>;}
+          EOF
+      - run: node "$RUNNER_TEMP/delivery-receipt-browser.cjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: naxa-delivery-receipt-synthetic
+          path: livraison-proof.png
