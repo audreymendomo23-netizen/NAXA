@@ -8,7 +8,7 @@ function sender(fails=false){
  const ctx=vm.createContext({
   LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
   PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})},
-  MailApp:{sendEmail:(to)=>{assert.equal(to,recipient);attempts++;if(fails)throw Error("offline fixture");}},
+  MailApp:{sendEmail:(to,subject,body,options)=>{assert.equal(to,recipient);assert.equal(subject,"Votre invitation NAXA+");assert.equal(options.name,"NAXA+");assert.equal(body,"Bonjour, vous êtes invité(e) à accéder à NAXA+.\n\nConsulter et accepter mon invitation\n"+origin+"/invitation/acces#token="+"a".repeat(64));attempts++;if(fails)throw Error("offline fixture");}},
   ContentService:{MimeType:{JSON:"json"},createTextOutput:raw=>({setMimeType:()=>JSON.parse(raw)})}
  });
  const post=vm.runInContext(fs.readFileSync("scripts/google-invitation-private-pilot.gs","utf8")+"\ndoPost;",ctx);
@@ -18,7 +18,7 @@ function sender(fails=false){
 }
 test("dedicated sender allows only one recipient, valid link, and one attempt",()=>{
  const f=sender();
- for(const data of [{to:"other@example.test"},{secret:"invalid"},{text:"https://other.example.test/invitation/acces#token="+"a".repeat(64)}])
+ for(const data of [{to:"other@example.test"},{secret:"invalid"},{text:"https://other.example.test/invitation/acces#token="+"a".repeat(64)},{text:origin+"/invitation/acces?token="+"a".repeat(64)},{text:origin+"/invitation/acces#token="+"a".repeat(65)},{text:origin+"/invitation/acces#token="+"a".repeat(64)+"\n"},{subject:"Autre objet"}])
   assert.equal(f.send(data).sent,false);
  assert.equal(f.attempts(),0);
  assert.equal(f.send().sent,true);
