@@ -1,0 +1,19 @@
+name: NAXA full replay - static planner only
+on:
+  push:
+    branches: [qa/naxa-invitations-full-replay-planner-20261221]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse migration order and dependencies without executing SQL
+        run: python3 scripts/e2e/naxa-full-replay-planner.py --out "$RUNNER_TEMP/naxa-replay-plan"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naxa-static-replay-plan
+          path: ${{ runner.temp }}/naxa-replay-plan/
+          retention-days: 7
