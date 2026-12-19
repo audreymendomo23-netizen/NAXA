@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import { deviceTokenFromRequest } from "@/lib/appareil-token";
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
@@ -7,10 +9,10 @@ export const dynamic="force-dynamic";
 const err=(error:string,status=400)=>NextResponse.json({error},{status});
 const rp=(r:NextRequest)=>new URL(process.env.NEXT_PUBLIC_APP_URL||r.url).hostname;
 const origin=(r:NextRequest)=>new URL(process.env.NEXT_PUBLIC_APP_URL||r.url).origin;
-async function authUser(){const {data,error}=await supabaseServer().auth.getUser();return !error?data.user:null;}
-async function sessionOK(userId:string,sessionId:string){
- const sb=supabaseServer(),db=supabaseAdmin();
- const {data:auth,error:authError}=await sb.auth.getUser();
+type CashSessionClient=ReturnType<typeof supabaseServer>;
+async function sessionOK(sb:CashSessionClient,userId:string,sessionId:string,token?:string){
+ const db=supabaseAdmin();
+ const {data:auth,error:authError}=await sb.auth.getUser(token);
  if(authError||auth.user?.id!==userId)return false;
  const [{data:s,error:sessionError},{data:p,error:profileError},{data:activeRole,error:roleError}]=await Promise.all([
   db.from("caisses_sessions").select("id,ouvert_par,statut,caisses!inner(pharmacie_id,actif)")
@@ -24,10 +26,21 @@ async function sessionOK(userId:string,sessionId:string){
 }
 async function grant(userId:string,sessionId:string,method:"pin"|"biometric"){const {data,error}=await supabaseAdmin().from("caisse_decaissement_auth_grants").insert({user_id:userId,session_id:sessionId,method,expires_at:new Date(Date.now()+90_000).toISOString()}).select("id").single();if(error||!data)throw new Error("Grant unavailable");return data.id;}
 export async function POST(request:NextRequest){
- const user=await authUser();if(!user)return err("Connexion requise.",401);
- const b=await request.json().catch(()=>null) as Record<string,unknown>|null;if(!b||typeof b.action!=="string")return err("Action invalide.");
- const db=supabaseAdmin();
  try{
+ const bearer=request.headers.has("authorization");
+ const token=bearer?deviceTokenFromRequest(request):undefined;
+ if(bearer&&!token)return err("Connexion requise.",401);
+ // The Android token never opts into PIN configuration or WebAuthn.
+ const sb=bearer?createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
+  auth:{autoRefreshToken:false,persistSession:false},
+  global:{headers:{Authorization:"Bearer "+token}}
+ }):supabaseServer();
+ const {data:auth,error:authError}=await sb.auth.getUser(token);
+ const user=auth.user;if(authError||!user)return err("Connexion requise.",401);
+ const b=await request.json().catch(()=>null) as Record<string,unknown>|null;
+ if(!b||typeof b.action!=="string")return err("Action invalide.");
+ if(bearer&&b.action!=="authorize-pin")return err("Action indisponible dans cette session.",403);
+ const db=supabaseAdmin();
  if(b.action==="configure-pin"){
   const targetId=typeof b.targetUserId==="string"?b.targetUserId:"",pin=typeof b.pin==="string"?b.pin:"";
   if(!/^\d{6,8}$/.test(pin))return err("Le PIN doit contenir 6 à 8 chiffres.");
@@ -54,7 +67,7 @@ export async function POST(request:NextRequest){
  }
  if(b.action==="authorize-pin"){
   const sid=typeof b.sessionId==="string"?b.sessionId:"",pin=typeof b.pin==="string"?b.pin:"";
-  if(!sid||!/^\d{6,8}$/.test(pin)||!(await sessionOK(user.id,sid)))return err("Session ou PIN invalide.",403);
+  if(!sid||!/^\d{6,8}$/.test(pin)||!(await sessionOK(sb,user.id,sid,token)))return err("Session ou PIN invalide.",403);
   const {data:c}=await db.from("caisse_security_credentials").select("pin_salt,pin_hash,pin_failed_attempts,pin_locked_until").eq("user_id",user.id).maybeSingle();
   if(!c?.pin_salt||!c.pin_hash)return err("PIN non configuré par le Promoteur.",403);
   if(c.pin_locked_until && new Date(c.pin_locked_until).getTime()>Date.now())return err("PIN temporairement bloqué après plusieurs échecs. Réessayez plus tard.",429);
@@ -68,11 +81,11 @@ export async function POST(request:NextRequest){
   }
   const {error:resetError}=await db.rpc("caisse_pin_reset_failures",{p_user_id:user.id});
   if(resetError)throw resetError;
-  return NextResponse.json({grantId:await grant(user.id,sid,"pin"),method:"pin"});
+  return NextResponse.json({grantId:await grant(user.id,sid,"pin"),method:"pin"},{headers:{"Cache-Control":"no-store"}});
  }
  if(b.action==="registration-options"){
   const sid=typeof b.sessionId==="string"?b.sessionId:"",pin=typeof b.pin==="string"?b.pin:"";
-  if(!sid||!(await sessionOK(user.id,sid))||!/^[0-9]{6,8}$/.test(pin))return err("Session Caisse ou PIN Promoteur requis pour enregistrer la biométrie.",403);
+  if(!sid||!(await sessionOK(sb,user.id,sid,token))||!/^[0-9]{6,8}$/.test(pin))return err("Session Caisse ou PIN Promoteur requis pour enregistrer la biométrie.",403);
   const {data:credential}=await db.from("caisse_security_credentials").select("pin_salt,pin_hash,pin_locked_until").eq("user_id",user.id).maybeSingle();
   if(!credential?.pin_salt||!credential.pin_hash)return err("PIN non configuré par le Promoteur.",403);
   if(credential.pin_locked_until&&new Date(credential.pin_locked_until).getTime()>Date.now())return err("PIN temporairement bloqué après plusieurs échecs.",429);
@@ -90,7 +103,7 @@ export async function POST(request:NextRequest){
   const {error}=await db.from("caisse_security_challenges").upsert({user_id:user.id,challenge:options.challenge,purpose:"registration",expires_at:new Date(Date.now()+300000).toISOString()});if(error)throw error;return NextResponse.json(options);
  }
  if(b.action==="registration-verify"){
-  const sid=typeof b.sessionId==="string"?b.sessionId:"";if(!sid||!(await sessionOK(user.id,sid)))return err("Session Caisse invalide ou expirée.",403);
+  const sid=typeof b.sessionId==="string"?b.sessionId:"";if(!sid||!(await sessionOK(sb,user.id,sid,token)))return err("Session Caisse invalide ou expirée.",403);
   const response=b.response as Parameters<typeof verifyRegistrationResponse>[0]["response"]|undefined;if(!response)return err("Preuve biométrique absente.");
   const {data:ch,error:challengeError}=await db.from("caisse_security_challenges").delete().eq("user_id",user.id).eq("purpose","registration").gt("expires_at",new Date().toISOString()).select("challenge").maybeSingle();
   if(challengeError)throw challengeError;if(!ch)return err("Demande expirée ou déjà consommée.",410);
@@ -99,14 +112,14 @@ export async function POST(request:NextRequest){
   const {error}=await db.from("caisse_security_credentials").upsert({user_id:user.id,pin_salt:old?.pin_salt??null,pin_hash:old?.pin_hash??null,webauthn_credential_id:i.credential.id,webauthn_public_key:Buffer.from(i.credential.publicKey).toString("base64url"),webauthn_counter:i.credential.counter,webauthn_transports:((response as {response?:{transports?:string[]}}).response?.transports||[]),webauthn_enabled:true,updated_at:new Date().toISOString()});if(error)throw error;return NextResponse.json({ok:true,message:"Biométrie de cet appareil enregistrée. NAXA ne stocke pas l’empreinte elle-même."});
  }
  if(b.action==="authentication-options"){
-  const sid=typeof b.sessionId==="string"?b.sessionId:"";if(!sid||!(await sessionOK(user.id,sid)))return err("Session Caisse invalide.",403);
+  const sid=typeof b.sessionId==="string"?b.sessionId:"";if(!sid||!(await sessionOK(sb,user.id,sid,token)))return err("Session Caisse invalide.",403);
   const {data:c}=await db.from("caisse_security_credentials").select("webauthn_credential_id,webauthn_transports").eq("user_id",user.id).eq("webauthn_enabled",true).maybeSingle();if(!c?.webauthn_credential_id)return err("Biométrie non configurée.",404);
   const options=await generateAuthenticationOptions({rpID:rp(request),allowCredentials:[{id:c.webauthn_credential_id,transports:c.webauthn_transports as AuthenticatorTransport[]}],userVerification:"required",timeout:60000});
   const {error}=await db.from("caisse_security_challenges").upsert({user_id:user.id,challenge:options.challenge,purpose:"authentication",expires_at:new Date(Date.now()+300000).toISOString()});if(error)throw error;return NextResponse.json(options);
  }
  if(b.action==="authentication-verify"){
   const sid=typeof b.sessionId==="string"?b.sessionId:"",response=b.response as Parameters<typeof verifyAuthenticationResponse>[0]["response"]|undefined;
-  if(!sid||!response||!(await sessionOK(user.id,sid)))return err("Session invalide.",403);
+  if(!sid||!response||!(await sessionOK(sb,user.id,sid,token)))return err("Session invalide.",403);
   const {data:ch,error:challengeError}=await db.from("caisse_security_challenges").delete().eq("user_id",user.id).eq("purpose","authentication").gt("expires_at",new Date().toISOString()).select("challenge").maybeSingle();
   if(challengeError)throw challengeError;
   const {data:c}=await db.from("caisse_security_credentials").select("*").eq("user_id",user.id).eq("webauthn_enabled",true).maybeSingle();
