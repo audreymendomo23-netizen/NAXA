@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 internal enum class PatientSection(val title: String, val source: Register) {
     PROFILE("Mes informations", Register.PROFILE),
     FAVORITES("Mes favoris", Register.FAVORITES),
+    PHARMACY_INBOX("Messages avec mes pharmacies", Register.PROFILE),
     REMINDERS("Mes rappels", Register.REMINDERS),
     PRESCRIPTIONS("Mes ordonnances", Register.SCRIPTS),
     APPOINTMENTS("Mes rendez-vous", Register.APPOINTMENTS),
@@ -37,7 +38,7 @@ internal fun PatientShortcuts(open: (PatientSection) -> Unit) {
     val groups = remember { listOf(
         "Ma santé" to listOf(PatientSection.PRESCRIPTIONS,PatientSection.DOSAGE,PatientSection.REMINDERS,PatientSection.RESULTS),
         "Mes soins" to listOf(PatientSection.DIRECTORY,PatientSection.APPOINTMENTS,PatientSection.CARE),
-        "Mon compte" to listOf(PatientSection.PROFILE,PatientSection.ADDRESS,PatientSection.FAVORITES)
+        "Mon compte" to listOf(PatientSection.PROFILE,PatientSection.ADDRESS,PatientSection.FAVORITES,PatientSection.PHARMACY_INBOX)
     ) }
     var index by rememberSaveable { mutableIntStateOf(0) }
     val haptic = LocalHapticFeedback.current
@@ -55,6 +56,7 @@ internal fun PatientShortcuts(open: (PatientSection) -> Unit) {
                 val icon = when (section) {
                     PatientSection.PROFILE -> Icons.Rounded.Person
                     PatientSection.FAVORITES -> Icons.Rounded.Favorite
+                    PatientSection.PHARMACY_INBOX -> Icons.Rounded.Email
                     PatientSection.REMINDERS -> Icons.Rounded.Notifications
                     PatientSection.PRESCRIPTIONS -> Icons.Rounded.Description
                     PatientSection.APPOINTMENTS -> Icons.Rounded.CalendarMonth
@@ -90,6 +92,7 @@ internal fun PatientFilePage(ops: NativeOperations, section: PatientSection, bac
         if (section == PatientSection.PROFILE) EditPatientName(ops)
         else if (section == PatientSection.ADDRESS) DeliveryAddress(ops)
         else if (section == PatientSection.DIRECTORY) NativeMedicalDirectory(ops.auth)
+        else if (section == PatientSection.PHARMACY_INBOX) PatientPharmacyInbox(ops)
         else if (section == PatientSection.FAVORITES) NativeFavoriteList(ops)
         else RegisterPage(ops, section.source, section.title)
     }
