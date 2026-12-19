@@ -25,7 +25,7 @@ let errors=0;
 (async()=>{let browser;try{
  for(let i=0;i<55;i++){try{if((await fetch(web+"/",{signal:AbortSignal.timeout(2000)})).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
  fs.mkdirSync("motion-proof",{recursive:true});browser=await chromium.launch();
- for(const [theme,reducedMotion] of [["jour","no-preference"],["nuit","reduce"]]){
+ for(const [theme,reducedMotion] of [["jour","no-preference"],["nuit","no-preference"],["jour","reduce"],["nuit","reduce"]]){
   for(const [label,test] of Object.entries({
    messages:async (p,shot)=>{
     await open(p,"/client/messages");
@@ -62,8 +62,18 @@ let errors=0;
      const frames=[];
      for(let i=0;i<5;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(fill);frames.push({scale:s.transform==="none"?1:new DOMMatrix(s.transform).a,opacity:s.opacity,transition:s.transitionDuration});}
      return frames;
-    });console.log("WEB_HOLD_INTERMEDIATE",JSON.stringify(held));await shot("maintien");}finally{await p.mouse.up();}
+    });console.log("WEB_HOLD_INTERMEDIATE",JSON.stringify(held));
+    const reduced=await p.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if(reduced) assert(held.every(f=>f.transition==="0s"&&f.opacity==="1"));
+    else {
+     assert(held.every(f=>f.transition==="1.4s"));
+     assert(held.some(f=>f.scale>0&&f.scale<1));
+     assert(held[held.length-1].scale>held[0].scale);
+    }
+    await shot("maintien");}finally{await p.mouse.up();}
     assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem("naxa-panier-v1")).length),1);
+    await p.waitForFunction(el=>el.dataset.holding==="false",await hold.elementHandle());
+    if(!reduced) await p.waitForFunction(b=>{const t=getComputedStyle(b.querySelector("span[aria-hidden=true]")).transform;return t!=="none"&&new DOMMatrix(t).a<.001},await hold.elementHandle());
     p.once("dialog",d=>d.dismiss());await p.getByRole("button",{name:"Vider le panier",exact:true}).click();
     assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem("naxa-panier-v1")).length),1);
     b=await hold.boundingBox();await p.mouse.move(b.x+b.width/2,b.y+b.height/2);await p.mouse.down();
@@ -90,10 +100,10 @@ let errors=0;
    await ctx.tracing.start({screenshots:true,snapshots:true});
    await ctx.addCookies([{name:"naxa-age-status-v2",value:"adult",url:web},{name:"sb-127-auth-token",value:"base64-"+enc(session),url:web}]);
    await ctx.addInitScript(({theme,product,seed})=>{localStorage.setItem("naxa-theme-night-v1",theme==="nuit"?"night":"day");if(seed && !localStorage.getItem("naxa-panier-v1"))localStorage.setItem("naxa-panier-v1",JSON.stringify([{produit_id:product,nom:"Produit recette",dosage:"100 mg",quantite:1}]));},{theme,product,seed:label==="panier" || process.env.BASELINE_PROBE==="1"});
-   const page=await ctx.newPage();const hydration=[];page.on("pageerror",err=>{if(/Hydration failed|hydrated/i.test(err.message)){hydration.push(err.message);console.log("HYDRATION_NOTE",theme,label,err.message.slice(0,160));}});const shot=state=>page.screenshot({path:"motion-proof/"+theme+"-"+label+"-"+state+".png"});
+   const page=await ctx.newPage();const hydration=[];page.on("pageerror",err=>{if(/Hydration failed|hydrated/i.test(err.message)){hydration.push(err.message);console.log("HYDRATION_NOTE",theme,label,err.message.slice(0,160));}});const shot=state=>page.screenshot({path:"motion-proof/"+theme+"-"+reducedMotion+"-"+label+"-"+state+".png"});
    try {await test(page,shot);console.log("WEB_MOTION_SCREEN_PASS",theme,reducedMotion,label,"hydration-errors",hydration.length);}
    catch(e){errors++;console.error("WEB_MOTION_SCREEN_FAIL",theme,label,e.message,(await page.locator("body").innerText().catch(()=>"" )).slice(0,450));await shot("erreur").catch(()=>{});}
-   finally{await ctx.tracing.stop({path:"motion-proof/"+theme+"-"+label+"-trace.zip"});await ctx.close();}
+   finally{await ctx.tracing.stop({path:"motion-proof/"+theme+"-"+reducedMotion+"-"+label+"-trace.zip"});await ctx.close();}
   }
  }
  }finally{if(browser)await browser.close();fixture.close();next.kill("SIGTERM");}

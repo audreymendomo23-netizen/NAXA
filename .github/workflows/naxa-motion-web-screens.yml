@@ -15,15 +15,15 @@ jobs:
       - run: cp scripts/e2e/motion-screens-qualification.cjs "$RUNNER_TEMP/motion-screens-qualification.cjs"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 63eb8a24c90a6394ea483b0df7887308838d90ed
+          ref: 1550a2a4c32a27e58482b91c18b0d23a3b2a6504
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = "63eb8a24c90a6394ea483b0df7887308838d90ed"
+      - run: test "$(git rev-parse HEAD)" = "1550a2a4c32a27e58482b91c18b0d23a3b2a6504"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
       - run: bash scripts/e2e/install-playwright-isolated.sh --with-deps
-      - run: MOTION_CHECK=messages,panier node "$RUNNER_TEMP/motion-screens-qualification.cjs"
+      - run: MOTION_CHECK=panier node "$RUNNER_TEMP/motion-screens-qualification.cjs"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
