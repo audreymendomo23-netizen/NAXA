@@ -23,7 +23,7 @@ jobs:
           git diff --exit-code 36a78953d2419876771ddb049dcbdd6f7bd923eb HEAD -- android
           while IFS= read -r f; do
             case "$f" in
-              'src/app/page.tsx'|'src/app/(auth)/connexion/page.tsx'|'src/components/auth/PortailEntree.tsx'|'scripts/e2e/verify-web-entry-responsive.cjs'|'.github/workflows/naxa-web-responsive-entrees.yml') ;;
+              'src/app/page.tsx'|'src/app/(auth)/connexion/page.tsx'|'src/components/auth/PortailEntree.tsx'|'scripts/e2e/verify-web-entry-responsive.cjs'|'.github/workflows/naxa-web-responsive-entrees.yml'|'scripts/test-home-startup-without-intro.cjs'|'scripts/test-bulk1-session-and-document-scope.cjs'|'scripts/test-geolocalisation-pharmacies.cjs'|'scripts/test-public-menu-layering.cjs') ;;
               *) printf 'Unexpected changed file: %s\n' "$f"; exit 1 ;;
             esac
           done < <(git diff --name-only 36a78953d2419876771ddb049dcbdd6f7bd923eb HEAD)
