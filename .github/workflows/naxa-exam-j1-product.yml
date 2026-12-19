@@ -1,4 +1,4 @@
-name: NAXA+ — Rappels J‑1 : compilation des clients et fixture SQL
+name: "NAXA+ — Rappels J‑1 : compilation des clients et fixture SQL"
 on:
   push:
     branches: [qa/naxa-exam-j1-product-20261219]
@@ -68,7 +68,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 20
       - name: Vérifier les sources du candidat exact
         run: |
           git merge-base --is-ancestor d3f33dc97c6a899c42631406ac017a847563c81b HEAD
