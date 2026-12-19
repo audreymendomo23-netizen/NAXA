@@ -9,8 +9,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 36
     env:
-      NAXA_BASE_URL: https://10.0.2.2:3443
-      SUPABASE_URL: https://10.0.2.2:3443
+      NAXA_BASE_URL: https://127.0.0.1:3443
+      SUPABASE_URL: https://127.0.0.1:3443
       SUPABASE_ANON_KEY: isolated_test_only
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -52,7 +52,7 @@ jobs:
           for ca in rx foreign; do
             openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 1 -keyout "$ca-ca.key" -out "$ca-ca.pem" -subj "/CN=Fixture $ca CA" -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign'
             openssl req -new -newkey rsa:2048 -nodes -keyout "$ca-leaf.key" -out "$ca-leaf.csr" -subj '/CN=NAXA fixture'
-            printf 'subjectAltName=IP:10.0.2.2,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' > rx-leaf.ext
+            printf 'subjectAltName=IP:127.0.0.1,DNS:localhost\nextendedKeyUsage=serverAuth\n' > rx-leaf.ext
             openssl x509 -req -days 1 -sha256 -in "$ca-leaf.csr" -CA "$ca-ca.pem" -CAkey "$ca-ca.key" -CAcreateserial -out "$ca-leaf.pem" -extfile rx-leaf.ext
           done
           rm -- "$RUNNER_TEMP/rx-ca.key" "$RUNNER_TEMP/foreign-ca.key"
@@ -63,7 +63,7 @@ jobs:
           <network-security-config>
             <base-config cleartextTrafficPermitted="false" />
             <domain-config cleartextTrafficPermitted="false">
-              <domain>10.0.2.2</domain>
+              <domain>127.0.0.1</domain>
               <trust-anchors><certificates src="@raw/rx_fixture_ca" /></trust-anchors>
             </domain-config>
           </network-security-config>
@@ -155,6 +155,14 @@ jobs:
           trap 'curl -fsS http://127.0.0.1:3000/test-proof || true; kill "$fixture" || true' EXIT
           curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:3000/health
           curl --cacert "$RUNNER_TEMP/rx-ca.pem" -fsS https://127.0.0.1:3443/health
+          for port in 3443 3444; do
+            adb reverse "tcp:$port" "tcp:$port"
+            adb reverse --list | grep -F "tcp:$port tcp:$port"
+            timeout 5 adb shell "toybox nc -z -w 3 127.0.0.1 $port" || {
+              echo "Le tunnel adb localhost:$port ne répond pas"
+              exit 1
+            }
+          done
           adb install android/app/build/outputs/apk/debug/app-debug.apk
           adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell am instrument -w -r -e class cm.naxa.app.SharedPrescriptionUiEmulatorTest cm.naxa.app.alpha4.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/shared-rx-emulator.txt"

@@ -28,11 +28,14 @@ class SharedPrescriptionUiEmulatorTest {
         val owner="11111111-1111-4111-8111-111111111111"
         val other="22222222-2222-4222-8222-222222222222"
         val device=UiDevice.getInstance(instrumentation)
-        assertEquals("https://10.0.2.2:3443",BuildConfig.SUPABASE_URL)
+        assertEquals("https://127.0.0.1:3443",BuildConfig.SUPABASE_URL)
         val tls = OkHttpClient()
+        val ok = tls.newCall(Request.Builder().url(BuildConfig.SUPABASE_URL + "/health").build())
+            .execute().use { it.isSuccessful }
+        assertTrue("Canal local QA et certificat accepté avant le test négatif", ok)
         var foreignRejected = false
         try {
-            tls.newCall(Request.Builder().url("https://10.0.2.2:3444/health").build()).execute().use { }
+            tls.newCall(Request.Builder().url("https://127.0.0.1:3444/health").build()).execute().use { }
         } catch (_: SSLHandshakeException) { foreignRejected = true }
         assertTrue("Une autorité de certification différente doit être refusée", foreignRejected)
         val pdf = tls.newCall(Request.Builder().url(BuildConfig.SUPABASE_URL + "/fixture.pdf").build())
