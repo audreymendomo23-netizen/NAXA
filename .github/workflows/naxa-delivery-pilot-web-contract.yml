@@ -1,0 +1,47 @@
+name: NAXA Livraison Web pilot contract
+on:
+  push:
+    branches: [qa/naxa-delivery-pilot-web-contract-20261219]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 826c6d51a2213fbd9b8abeae73cb0d82125585ba
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "826c6d51a2213fbd9b8abeae73cb0d82125585ba"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx --no-install next typegen && npx --no-install tsc --noEmit
+      - name: Vérifier le contrat de qualification sans réseau métier
+        run: |
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const ts = require('typescript');
+          const moduleSource = fs.readFileSync('src/lib/delivery-pilot-web.ts', 'utf8');
+          const mod = { exports: {} };
+          const js = ts.transpileModule(moduleSource, { compilerOptions: { module:ts.ModuleKind.CommonJS } }).outputText;
+          new Function('exports', js)(mod.exports);
+          const { deliveryPilotConfigured, pilotBody, pilotTicket } = mod.exports;
+          const expected={NAXA_DELIVERY_PAYMENT_PILOT:'qualification', NEXT_PUBLIC_SUPABASE_URL:'https://delivery.example.test',NAXA_DELIVERY_PILOT_REPLAY_ORIGIN:'https://delivery.example.test'};
+          assert.equal(deliveryPilotConfigured({}),false);
+          assert.equal(deliveryPilotConfigured({...expected,NAXA_DELIVERY_PAYMENT_PILOT:'production'}),false);
+          assert.equal(deliveryPilotConfigured({...expected,NAXA_DELIVERY_PILOT_REPLAY_ORIGIN:'https://other.example.test'}),false);
+          assert.equal(deliveryPilotConfigured(expected),true);
+          const id='11111111-1111-4111-8111-111111111111';
+          assert.deepEqual(pilotBody({action:'request',reservationId:id,amount:1,actor:id}),{action:'request',reservationId:id,data:{}});
+          assert.equal(pilotBody({action:'confirm',reservationId:id}),null);
+          assert.equal(pilotBody({action:'approve',reservationId:id,method:id,revision:-1}),null);
+          assert.equal(pilotBody({action:'declare',reservationId:id,operator:'orange_money',reference:'LOCAL-ONE',occurred_at:'2026-19-19T08:00:00Z'}),null);
+          assert.equal(pilotTicket('NXP-'+'a'.repeat(32)),true);
+          assert.equal(pilotTicket('NXP-'+ 'a'.repeat(31)),false);
+          console.log('PASS : activation de qualification, contrat de requête fermé, aucun encaissement.');
+          JS
