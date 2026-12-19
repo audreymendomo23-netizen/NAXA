@@ -77,7 +77,15 @@ begin
     if rr.id is not null then result:=naxa_delivery_authorization_pilot.read_request(rr.id); end if;
   elsif rr.id is null then raise exception using errcode='22023',message='Demandez d’abord une autorisation';
   elsif p_action='approve' then result:=naxa_delivery_authorization_pilot.approve(rr.id,(p_data->>'revision')::integer,(p_data->>'method')::uuid);
-  elsif p_action='reauthorize' then result:=naxa_delivery_authorization_pilot.reauthorize(rr.id,(p_data->>'revision')::integer);
+  elsif p_action='reauthorize' then
+    -- Serialize with any claim/declaration before deciding whether a new window is safe.
+    select * into rr from naxa_delivery_authorization_pilot.requests r where r.id=rr.id for update;
+    if actor is distinct from rr.owner_id then raise exception using errcode='42501',message='Dossier indisponible'; end if;
+    if exists(select 1 from naxa_delivery_authorization_pilot.claims c where c.request_id=rr.id) or
+       (rr.ticket_code is not null and p_data->'no_debit' is distinct from 'true'::jsonb) then
+      raise exception using errcode='22023',message='Débit non exclu : consulter la réclamation';
+    end if;
+    result:=naxa_delivery_authorization_pilot.reauthorize(rr.id,(p_data->>'revision')::integer);
   elsif p_action='declare' then
     result:=naxa_delivery_authorization_pilot.declare_payment(rr.id,p_data->>'operator',p_data->>'reference',(p_data->>'occurred_at')::timestamptz,'manual');
   elsif p_action='cancel' then result:=naxa_delivery_authorization_pilot.cancel(rr.id,(p_data->>'revision')::integer,p_data->>'reason');

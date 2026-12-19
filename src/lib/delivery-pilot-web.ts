@@ -27,7 +27,8 @@ export function pilotBody(value:unknown):{action:string;reservationId:string;dat
       if(!version||!pilotId(p.method))return null;
       result.data={revision:p.revision,method:p.method};break;
     case "reauthorize":
-      if(!version)return null;result.data={revision:p.revision};break;
+      if(!version||(p.no_debit!==undefined&&typeof p.no_debit!=="boolean"))return null;
+      result.data={revision:p.revision,no_debit:p.no_debit??false};break;
     case "cancel":
       if(!version||!stringWithin(p.reason,40)||!["client_cancelled","receiver_cancelled","order_changed"].includes(p.reason))return null;
       result.data={revision:p.revision,reason:p.reason};break;

@@ -43,6 +43,7 @@ export function DeliveryPilotStatePanel({reservationId,initial,receiver=false}:{
   const [reason,setReason]=useState("not_confirmed");
   const [note,setNote]=useState("");
   const [showClaim,setShowClaim]=useState(false);
+  const [noDebit,setNoDebit]=useState(false);
   const state=snapshot.state;
   const reload=useCallback(async ()=>{
     const updated=await read<Snapshot>("?reservation="+encodeURIComponent(reservationId));
@@ -65,6 +66,7 @@ export function DeliveryPilotStatePanel({reservationId,initial,receiver=false}:{
       if(updated.eligible!==true)throw new Error("Dossier indisponible");
       set(updated);
       if(action==="claim")setShowClaim(false);
+      if(action==="reauthorize")setNoDebit(false);
     }catch{setNotice("Action non confirmée. Actualisez le dossier avant de recommencer.");}
     finally{busy(false);}
   }
@@ -91,7 +93,12 @@ export function DeliveryPilotStatePanel({reservationId,initial,receiver=false}:{
         <button className="btn btn-vert" type="button" disabled={pending||!method} onClick={()=>void execute("approve",{method,revision:state.revision})}>Autoriser pour 10 minutes</button>
       </>}
       {!receiver&&state.instructions&&<p>Canal de qualification : {channel(state.instructions.operator)} · {state.instructions.beneficiary_name} · autorisé jusqu’à {date(state.instructions.pay_by)}. Aucun lien ne lance un paiement.</p>}
-      {!receiver&&state.status==="expired"&&<button type="button" className="btn btn-clair" disabled={pending} onClick={()=>void execute("reauthorize",{revision:state.revision})}>Redemander l’autorisation si vous n’avez pas payé</button>}
+      {!receiver&&state.status==="expired"&&!snapshot.claim_open&&<>
+        {state.ticket_code&&<label className="flex gap-2"><input type="checkbox" checked={noDebit} disabled={pending} onChange={e=>setNoDebit(e.target.checked)}/>
+          J’ai vérifié : aucun débit n’apparaît. En cas de doute, utilisez la réclamation et ne payez pas à nouveau.</label>}
+        <button type="button" className="btn btn-clair" disabled={pending||Boolean(state.ticket_code&&!noDebit)}
+          onClick={()=>void execute("reauthorize",{revision:state.revision,no_debit:noDebit})}>Redemander l’autorisation</button>
+      </>}
       {!receiver&&proof&&<details><summary>Déclarer une preuve fictive ou tardive</summary>
         <label htmlFor="pilot-op">Opérateur</label><select id="pilot-op" value={operator} onChange={e=>setOperator(e.target.value)} className="champ"><option value="orange_money">Orange Money</option><option value="mtn_momo">MTN MoMo</option></select>
         <label htmlFor="pilot-ref">Référence fictive</label><input id="pilot-ref" maxLength={128} value={reference} onChange={e=>setReference(e.target.value)} className="champ"/>
