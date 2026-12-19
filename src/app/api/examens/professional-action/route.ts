@@ -26,13 +26,15 @@ export async function POST(request:Request) {
     if(!/^multipart\/form-data;\s*boundary=/i.test(ct))return reply(415,{error:"Formulaire requis."});
     if(Number(request.headers.get("content-length"))>maxBody||!request.body)return reply(413,{error:"Fichier trop volumineux."});
     const reader=request.body.getReader();
-    let size=0;const parts:Uint8Array<ArrayBuffer>[]=[];
+    let size=0;const parts:ArrayBuffer[]=[];
     while(true){
       const entry=await reader.read();
       if(entry.done)break;
       size+=entry.value.byteLength;
       if(size>maxBody){ await reader.cancel();return reply(413,{error:"Fichier trop volumineux."}); }
-      parts.push(Uint8Array.from(entry.value));
+      const chunk=new ArrayBuffer(entry.value.byteLength);
+      new Uint8Array(chunk).set(entry.value);
+      parts.push(chunk);
     }
     let form:FormData;
     try{form=await new Response(new Blob(parts),{headers:{"Content-Type":ct}}).formData();}
