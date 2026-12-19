@@ -89,6 +89,16 @@ jobs:
               file="$scratch/universe-110-no-scheduler.sql"
               echo "SUPPRESSED_EXACT_SCHEDULER_BLOCK $label"
             fi
+            if [[ "$label" == "supabase/migration_143_profile_accreditations.sql" ]]; then
+              # An earlier real accreditation migration owns granted_at.
+              # On that catalog only, index the existing authoritative date instead of inventing a second timestamp.
+              dates="$(docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -d postgres -Atc "select coalesce(string_agg(attname,',' order by attname),'') from pg_attribute where attrelid='public.profile_accreditations'::regclass and attname in ('created_at','granted_at') and not attisdropped and atttypid='timestamptz'::regtype and attnotnull")"
+              [ "$dates" = granted_at ]
+              [ "$(grep -c ',created_at desc)' "$file")" = 2 ]
+              sed 's/,created_at desc)/,granted_at desc)/g' "$file" >"$scratch/accreditation-143-index-authoritative-date.sql"
+              file="$scratch/accreditation-143-index-authoritative-date.sql"
+              echo "INDEXED_CANONICAL_GRANT_DATE $label"
+            fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
