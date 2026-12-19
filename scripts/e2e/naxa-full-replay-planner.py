@@ -88,7 +88,7 @@ def main():
     historical=sorted((root/"supabase").glob("migration_*.sql")); feature=sorted((root/"supabase/migrations").glob("*.sql"))
     paths=[root/"supabase/schema.sql",*historical,*feature,root/"scripts/e2e/naxa-access-invitation-pilot-guard.sql"]
     harness=(root/".github/workflows/naxa-invitations-canonical-empty-replay.yml").read_text()
-    anchors=collections.defaultdict(list); catalog={}; relations=collections.defaultdict(list); columns=collections.defaultdict(set)
+    anchors=collections.defaultdict(list); catalog={}; relations=collections.defaultdict(list); columns=collections.defaultdict(set); extension_providers=collections.defaultdict(list)
     file_map=[]; hazards=[]; edges=[]
     remaining=False
     for order,p in enumerate(paths):
@@ -140,11 +140,24 @@ def main():
                 name=qname(clean(alt.group(1)))
                 for col in re.findall(r"\badd\s+column\s+(?:if not exists\s+)?([a-z_]\w*)",s,re.I):columns[name].add(col.lower())
             ext=re.match(r"create\s+extension\s+(?:if not exists\s+)?([a-z_]\w*)",s,re.I)
+            if ext: extension_providers[ext.group(1).lower()].append(where)
             if ext: hazards.append({**where,"kind":"extension-order","name":ext.group(1).lower(),"schema_explicit":bool(re.search(r"\bschema\b",s,re.I))})
             for label,pat in (("grants",r"^(grant|revoke)\b"),("policies",r"^(create|drop|alter)\s+policy\b"),("rls",r"^alter\s+table.*(?:row level security)",),("triggers",r"^(create|drop|alter)\s+(constraint\s+)?trigger\b")):
                 if re.search(pat,low,re.S):file_map[-1]["security"][label]+=1
-            if re.search(r"\b(?:cron\.schedule|net\.http\w*|http_post|vault\.|copy\s.*program)\b",low,re.I):
+            if re.search(r"(?:\bcron[.](?:un)?schedule\b|\bnet[.]http\w*\b|\b(?:extensions[.])?http_(?:get|post|put|delete)\b|\bvault[.]|\bcopy\s.*program\b)",low,re.I|re.S):
                 hazards.append({**where,"kind":"external-effect-review","top_level_or_do":not bool(m)})
+            alter_function=re.match(rf"alter\s+function\s+({ident})\s*\(([^)]*)\)([\s\S]*)",s,re.I)
+            if alter_function:
+                original=qname(clean(alter_function.group(1)))
+                edges.append({**where,"kind":"required-alter-function","target":original,"args":alter_function.group(2)})
+                moved=re.match(r"\s*set\s+schema\s+([a-z_]\w*)",alter_function.group(3),re.I)
+                if moved:
+                    new=moved.group(1).lower()+"."+original.split(".")[-1]
+                    anchors[new].append({**where,"schema_move_from":original})
+            for target in set(re.findall(r"\bextensions\.([a-z_]\w*)\b",s,re.I)):
+                known={"unaccent":"unaccent","gin_trgm_ops":"pg_trgm","similarity":"pg_trgm","http_get":"http","http_post":"http","http_response":"http","digest":"pgcrypto","gen_random_uuid":"pgcrypto"}
+                if target in known and not any(v["order"]<=order for v in extension_providers.get(known[target],[])):
+                    hazards.append({**where,"kind":"extension-reference-before-explicit-provider","name":known[target],"identifier":target})
             for target in set(re.findall(r"'((?:public|private)\.[a-z_]\w*)\([^']*\)'::regprocedure",s,re.I)):
                 edges.append({**where,"kind":"required-regprocedure","target":target.lower()})
             for target in set(re.findall(r"\b(?:from|join|references)\s+((?:public|private)\.[a-z_]\w*)\b",s,re.I)):
@@ -156,7 +169,7 @@ def main():
                     if name in columns and columns[name] and needed-columns[name]:
                         hazards.append({**where,"kind":"possible-index-before-column","table":name,"missing":sorted(needed-columns[name])})
     for e in edges:
-        seen=(anchors if e["kind"]=="required-regprocedure" else relations).get(e["target"],[])
+        seen=(anchors if e["kind"] in {"required-regprocedure","required-alter-function"} else relations).get(e["target"],[])
         applicable=[a for a in seen if a["order"]<e["order"] or (a["order"]==e["order"] and a["statement"]<e["statement"])]
         if not applicable or all(a["harness"]=="excluded-by-harness-regex" for a in applicable):
             hazards.append({**e,"candidate_providers":[a["path"] for a in seen][:14],"provider_status":"later-or-excluded" if seen else "unresolved"})
@@ -167,6 +180,6 @@ def main():
     (out/"summary.txt").write_text(f"FILES={len(file_map)} REMAINING={sum(p['after_frontier'] for p in file_map)}\n"+json.dumps(kinds,sort_keys=True)+"\n")
     print((out/"summary.txt").read_text(),end="")
     for h in rem:
-        if h["kind"] in {"function-replace-signature","extension-order","external-effect-review","required-regprocedure","parser-unresolved","possible-index-before-column"}:
+        if h["kind"] in {"function-replace-signature","extension-order","external-effect-review","required-regprocedure","required-alter-function","required-relation-candidate","parser-unresolved","possible-index-before-column"}:
             print(json.dumps(h,sort_keys=True))
 if __name__=="__main__":main()
