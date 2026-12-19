@@ -119,21 +119,26 @@ create trigger naxa_delivery_pilot_keep_bound_record before delete on public.nax
 
 create function naxa_delivery_authorization_pilot.guard_bound_reservation() returns trigger
 language plpgsql security definer set search_path='' as $$
-declare bound naxa_delivery_authorization_pilot.canonical_binding%rowtype;
+declare
+  bound naxa_delivery_authorization_pilot.canonical_binding%rowtype;
+  expected_mode text;
+  has_binding boolean;
 begin
   if not exists(select 1 from naxa_delivery_authorization_pilot.web_enrolment where reservation_id=old.id) then return new;end if;
   if new.paiement_mode is not distinct from old.paiement_mode and new.paiement_ref is not distinct from old.paiement_ref
      and new.paiement_statut is not distinct from old.paiement_statut then return new;end if;
   select * into bound from naxa_delivery_authorization_pilot.canonical_binding where reservation_id=old.id;
-  if found and auth.role() is not distinct from 'service_role' and exists(
+  has_binding:=found;
+  expected_mode:=case when bound.canal='mtn_momo' then 'mtn_marchand' else 'orange_money' end;
+  if has_binding and auth.role() is not distinct from 'service_role' and exists(
     select 1 from naxa_delivery_authorization_pilot.canonical_insert_permit p
     where p.backend_pid=pg_backend_pid() and p.transaction_id=pg_current_xact_id() and p.reservation_id=old.id and p.purpose='bind'
-  ) and new.paiement_mode is not distinct from case when bound.canal='mtn_momo' then 'mtn_marchand' else 'orange_money' end
+  ) and new.paiement_mode is not distinct from expected_mode
     and new.paiement_ref is not distinct from bound.reference_normalisee
     and new.paiement_statut is not distinct from 'a_verifier' then
     return new;
   end if;
-  if found and new.paiement_mode is not distinct from old.paiement_mode and new.paiement_ref is not distinct from old.paiement_ref
+  if has_binding and new.paiement_mode is not distinct from old.paiement_mode and new.paiement_ref is not distinct from old.paiement_ref
      and new.paiement_statut is not distinct from 'effectue' and exists(
        select 1 from public.naxa_delivery_payment_records pr
        join public.naxa_delivery_payment_confirmations c on c.payment_record_id=pr.id
