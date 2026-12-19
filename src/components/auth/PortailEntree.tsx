@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { ConnexionFormulaire } from "@/components/auth/ConnexionFormulaire";
 import Link from "next/link";
+import Image from "next/image";
 import { NaxaBrandMark } from "@/components/NaxaBrandMark";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Recherche } from "@/components/Recherche";
@@ -272,8 +273,12 @@ export function PortailEntree({ vue }: { vue: "public" | "connexion" }) {
             </section>
           )}
         </div>
+        <nav aria-label={en ? "Choose a sign-in space" : "Choisir un espace de connexion"} className="flex flex-wrap gap-3">
+          <Link href="/connexion?espace=client" className={puce}>{t.espaceClient}</Link>
+          <Link href="/connexion?espace=pharmacie" className={puce}>{t.espacePharmacie}</Link>
+        </nav>
         <footer data-naxa-family-footer className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-[#159447]/20 py-4 text-xs text-[#43574A]">
-          <span>© 2026 NAXA</span>
+          <NaxaBrandMark taille={34} animate={false} /><span>© 2026 NAXA</span><Image src="/naxa-sticker-logo.png" alt="NAXA" width={118} height={30} className="h-auto w-[118px]" />
           {!signInOnly && <p className="min-w-0 max-w-prose">{t.avertissement}</p>}
         </footer>
       </main>
