@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import kotlin.math.PI
+import kotlin.math.sin
 
 @Composable
 internal fun NativeProductFavorite(ops: NativeOperations, product: JSONObject) {
@@ -88,9 +90,26 @@ internal fun NativeProductFavoriteControl(
         color = MaterialTheme.colorScheme.error)
 }
 
+internal const val NativeHeartFillMillis = 800
+internal const val NativeHeartDrainMillis = 250
+
+/** Relative y of the liquid surface. Zero wave at both stable states. */
+internal fun nativeHeartWaveY(fill: Float, x: Float): Float {
+    val level = fill.coerceIn(0f, 1f)
+    if (level == 0f || level == 1f) return 1f - level
+    val damping = sin(PI * level).toFloat()
+    val wave = .09f * damping * damping * sin(2 * PI * (x + 0.8 * level)).toFloat()
+    return (1f - level + wave).coerceIn(0f, 1f)
+}
+
 @Composable
 private fun NativeLiquidHeart(active: Boolean) {
-    val fill by animateFloatAsState(if (active) 1f else 0f, tween(260), label = "Remplissage du cœur")
+    // Compose applies the platform animation-duration scale; zero snaps to the stable frame.
+    val fill by animateFloatAsState(
+        if (active) 1f else 0f,
+        tween(if (active) NativeHeartFillMillis else NativeHeartDrainMillis),
+        label = "Remplissage du cœur"
+    )
     val tint = MaterialTheme.colorScheme.primary
     Canvas(Modifier.size(20.dp)) {
         val w = size.width
@@ -104,7 +123,17 @@ private fun NativeLiquidHeart(active: Boolean) {
             close()
         }
         if (fill > 0f) clipPath(heart) {
-            drawRect(tint,Offset(0f,h*(1f-fill)),Size(w,h*fill))
+            val liquid = Path().apply {
+                moveTo(0f, h * nativeHeartWaveY(fill, 0f))
+                for (step in 1..20) {
+                    val x = step / 20f
+                    lineTo(x * w, h * nativeHeartWaveY(fill, x))
+                }
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(liquid, tint)
         }
         drawPath(heart,tint,style=Stroke(width=1.5.dp.toPx()))
     }
