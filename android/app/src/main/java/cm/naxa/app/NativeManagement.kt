@@ -118,6 +118,7 @@ internal fun PromoterContracts(ops: NativeOperations) {
                     if (!row.isNull("montant_mensuel")) Text(amount(row.getLong("montant_mensuel")) + " / mois")
                     Text(if (!row.optBoolean("promoteur_actif")) "Inactif" else if (late(row)) "À régulariser" else row.optString("statut", "À configurer"),
                         color = if (late(row)) MaterialTheme.colorScheme.error else NaxaGreen)
+                    row.optString("promoteur_id").takeIf(::isNaxaUuid)?.let { AdminPromoterHolderInvitations(ops,it) }
                 }
             }
         }

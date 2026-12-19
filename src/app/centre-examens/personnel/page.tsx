@@ -1,3 +1,4 @@
+import AccessInvitations from "@/components/invitations/AccessInvitations";
 import { getExamUserContext, requireExamCapability, EXAM_ROLE_LABELS } from "@/lib/examens/access";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { createExamStaffAccount, revokeExamStaff, setExamActiveRole } from "../actions";
@@ -24,7 +25,8 @@ export default async function PersonnelExamensPage({searchParams:rawSearchParams
   const ownRoles=active.filter((a:any)=>a.user_id===user.id);
   return <div className="space-y-4">
     <header><p className="text-xs font-bold uppercase tracking-widest text-blue-700">Organisation du centre</p><h2 className="mt-1 text-2xl font-black">Personnel et affectations</h2><p className="mt-1 text-sm text-slate-600">Les postes Examens sont autonomes. Ils n’héritent pas des privilèges Pharmacie.</p></header>
-    <ExamStaffInvitePanel centerId={centerId} />
+    <AccessInvitations workspace="medical_exams" establishmentId={centerId} kind="staff"/>
+    <details><summary className="min-h-11 cursor-pointer font-semibold text-sm">Invitations précédentes du centre</summary><ExamStaffInvitePanel centerId={centerId} /></details>
     {searchParams.ok&&<p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">Modification enregistrée.</p>}
     {searchParams.erreur==="action"&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">Action refusée : vérifiez que le compte Client existe, est actif, confirmé et complet, et qu’il ne possède pas déjà ce poste dans ce centre.</p>}
     {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">Impossible de charger les affectations.</p>}

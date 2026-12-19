@@ -124,6 +124,6 @@ internal suspend fun NativeOperations.partnerFile(id: String): JSONObject {
     return lookup("admin_partner_dossiers",
         "partner_id,universe_slug,monthly_fee_fcfa,architecture_code,documents_received,dossier_status,created_at," +
             "partners!inner(name,partner_type,city,neighborhood,address_private,phone_private,whatsapp,latitude,longitude,provider_latitude,provider_longitude,status)," +
-            "profiles!inner(username,first_name,last_name,phone,date_of_birth)", "partner_id" to "eq.$id")
+            "profiles!inner(id,username,first_name,last_name,phone,date_of_birth)", "partner_id" to "eq.$id")
         .single().also { check(it.getString("partner_id") == id) }
 }

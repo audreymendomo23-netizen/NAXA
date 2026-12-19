@@ -374,6 +374,10 @@ private fun Partner(ops: NativeOperations, row: JSONObject, busy: Boolean, submi
                     }
                 }
                 Text("Promoteur · " + owner.line("first_name","last_name","username","phone","date_of_birth"))
+                if(dossier.field("dossier_status")=="validated" && isNaxaUuid(id)) {
+                    val ownerId=owner.valueOfField("id").takeIf{isNaxaUuid(it)}
+                    NativeInvitationsPanel(ops,NativeInvitationScope("partner",id,"holder",ownerId))
+                }
                 Text("Pièces déclarées reçues",style = MaterialTheme.typography.titleSmall)
                 val documents = dossier.nested("documents_received")
                 listOf("kyc" to "KYC","piece_existence_legale" to "Existence légale","registre_commerce" to "Registre de commerce",

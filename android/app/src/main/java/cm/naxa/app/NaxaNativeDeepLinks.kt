@@ -10,6 +10,7 @@ internal sealed interface NaxaNativeDeepLink {
     data object AdminDashboard : NaxaNativeDeepLink
     data class ClientPage(val route: androidx.navigation3.runtime.NavKey) : NaxaNativeDeepLink
     class Invitation(val raw:String) : NaxaNativeDeepLink
+    class AccessInvitation(val token:String) : NaxaNativeDeepLink
     data class Product(val id: String, val pharmacy: String?) : NaxaNativeDeepLink
     data class ClientTab(val index: Int, val query: String? = null) : NaxaNativeDeepLink
     data class Unsupported(val reason: String) : NaxaNativeDeepLink
@@ -87,6 +88,11 @@ internal object NaxaNativeDeepLinks {
             return NaxaNativeDeepLink.Unsupported("Chemin NAXA non autorisé.")
         }
 
+        if (path=="/invitation/acces") {
+            val token=NativeAccessInvitationPolicy.inbound(uri)
+            return if(token!=null) NaxaNativeDeepLink.AccessInvitation(token)
+            else NaxaNativeDeepLink.Unsupported("Lien d’invitation invalide.")
+        }
         if (path == "/notifications") return NaxaNativeDeepLink.Notifications
 
         if (uri.rawPath == path) workspaceLinks[path]?.let { (space, target) ->
