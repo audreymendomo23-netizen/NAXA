@@ -249,3 +249,14 @@
   .searchPanel .searchInputs { transition: opacity 90ms !important; }
   .searchPanel[data-open="true"] .searchInputs { transition: opacity 190ms 120ms !important; }
 }
+
+/* Local feedback only: never animate route changes or the surrounding page. */
+@media (prefers-reduced-motion: no-preference) {
+  .originMenu { transition: transform 100ms ease-in, opacity 100ms ease-in, visibility 0s linear 100ms !important; }
+  .originMenu[data-open="true"] { transition: transform 180ms cubic-bezier(.16,1,.3,1), opacity 180ms ease-out !important; }
+  .rangeBubble { transition: transform 150ms cubic-bezier(.22,.75,.3,1.12) !important; }
+  .morphTrack { transition: clip-path 450ms cubic-bezier(.16,1,.3,1), background-color 140ms !important; }
+  .morphCaption { transition: opacity 180ms !important; }
+  .morph[data-pending="true"] .morphTrack::after { animation: naxaMotionIndeterminate 1150ms ease-in-out infinite alternate !important; }
+  .morph[data-error="true"]:not([data-pending="true"]) .morphButton { animation: naxaMotionReportError 230ms ease-out !important; }
+}
