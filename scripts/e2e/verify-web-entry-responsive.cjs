@@ -52,7 +52,15 @@ async function run() {
       });
       const page = await ctx.newPage();
       await page.goto(origin.href);
-      await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {timeout:30000});
+      // Diagnostic direct : la précache statique ne doit pas rediriger le worker.
+      const anonymous = await browser.newContext();
+      const fallback = await anonymous.request.get(new URL("/offline.html", origin).href, {maxRedirects:0});
+      assert.equal(fallback.status(), 200, "Offline fallback is a public static asset");
+      await anonymous.close();
+      await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {timeout:30000}).catch(async error => {
+        const registrations = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map(r => ({scope:r.scope, active:r.active?.state, waiting:r.waiting?.state, installing:r.installing?.state})));
+        throw new Error(`Service worker absent : ${JSON.stringify(registrations)}`, {cause:error});
+      });
       await page.goto(new URL("/connexion", origin).href);
       await page.locator(`${login} #username`).waitFor({state:"visible"});
       const query = new URL("/connexion?espace=client&retour=%2Fclient", origin);

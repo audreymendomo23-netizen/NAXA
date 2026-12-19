@@ -91,3 +91,8 @@ test("le cache PWA écarte les retours et invitations et nettoie les anciens éc
   assert.match(worker, /name\.startsWith\("naxa-pharmacy-login-v5"\)/);
   assert.match(worker, /name\.startsWith\("naxa-navigation-public-v1"\)/);
 });
+
+test("la page statique hors ligne ne déclenche ni connexion ni déclaration d’âge", () => {
+  const middleware = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "middleware.ts"), "utf8");
+  assert.ok(middleware.includes("|offline\\\\.html$|"));
+});
