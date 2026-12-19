@@ -31,10 +31,21 @@ test("unconfirmed, pending, suspended and incomplete profiles cannot be attached
   assert.equal(await api.resolveProfessionalTarget(fixture(options).db,"client@example.invalid"),null);
 });
 test("business assignment routes retain their caller-scoped RPCs",()=>{
- for(const [path,rpc] of [["src/app/pharmacie/actions.ts","naxa_provision_caisse"],["src/app/pharmacie/affectations/actions.ts","naxa_grant_professional_assignment"],["src/app/partenaire/affectations/actions.ts","naxa_grant_partner_professional_assignment"],["src/app/centre-examens/actions.ts","exam_assign_existing_staff"]]){
+ for(const [path,rpc] of [["src/app/pharmacie/actions.ts","naxa_provision_caisse"],["src/app/pharmacie/affectations/actions.ts","naxa_grant_professional_assignment"],["src/app/partenaire/affectations/actions.ts","naxa_grant_partner_professional_assignment"]]){
   const source=read(path);
   assert.match(source,/await resolveProfessionalTarget\(/);
   assert.ok(source.includes(rpc));
   assert.doesNotMatch(source,/admin\.rpc\("naxa_grant_professional_assignment"/);
  }
+});
+test("exam staffing shares the verified target resolver and caller-scoped RPC on Web and Android",()=>{
+ const web=read("src/app/centre-examens/actions.ts");
+ const mobile=read("src/app/api/examens/professional-action/route.ts");
+ const shared=read("src/lib/examens/professional-actions.ts");
+ assert.match(web,/shared\.assignExamStaff\(sb,auth\.user,form\)/);
+ assert.match(mobile,/"assign-staff": actions\.assignExamStaff/);
+ assert.match(mobile,/supported\[key as keyof typeof supported\]\(sb,auth\.user,form\)/);
+ assert.match(shared,/await resolveProfessionalTarget\(supabaseAdmin\(\),identifier\)/);
+ assert.match(shared,/await sb\.rpc\("exam_assign_existing_staff"/);
+ assert.doesNotMatch(shared,/(?:admin|supabaseAdmin\(\))\.rpc\("exam_assign_existing_staff"/);
 });

@@ -23,7 +23,9 @@ class NaxaNativeDeepLinksTest {
         assertFalse(canOpenModule(accountant.copy(ageVerified=false),ModuleRoute("office","REPORTS")))
     }
     @Test fun exactWorkspaceOnly() {
-        assertEquals(30,workspaceLinks.size)
+        assertEquals(32,workspaceLinks.size)
+        assertEquals("pharmacy" to "office.RECONCILIATION",workspaceLinks["/pharmacie/comptable/rapprochements"])
+        assertEquals("pharmacy" to "office.INSURERS",workspaceLinks["/pharmacie/comptable/creances-bordereaux"])
         workspaceLinks.forEach { (path, pair) ->
             val (space,target) = pair
             assertEquals(NaxaNativeDeepLink.Module(target.substringBefore('.'),target.substringAfter('.', "")),
