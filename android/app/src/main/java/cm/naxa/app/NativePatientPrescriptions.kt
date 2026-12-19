@@ -85,30 +85,40 @@ internal class NativePatientPrescriptionRepository(private val ops: NativeOperat
     }
     suspend fun submit(pharmacy: String, mime: String, bytes: ByteArray, note: String) = withContext(Dispatchers.IO) {
         patient()
-        require(isNaxaUuid(pharmacy) && note.length <= 2000)
-        val ext = requireNotNull(PatientPrescriptionFile.extension(mime,bytes))
-        val path = ops.profile.userId+"/"+pharmacy+"/"+UUID.randomUUID()+"."+ext
         val root = BuildConfig.SUPABASE_URL.toHttpUrl()
-        require(root.isHttps)
         val token = ops.auth.currentAccessToken()
-        fun request(url: okhttp3.HttpUrl) = Request.Builder().url(url)
-            .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
-            .header("Authorization","Bearer "+token)
-            .header("Cache-Control","no-store")
-        val fileUrl = root.newBuilder().addPathSegments("storage/v1/object/naxa-client-prescriptions")
-            .addPathSegments(path).build()
-        http.newCall(request(fileUrl).header("x-upsert","false")
-            .post(bytes.toRequestBody(mime.toMediaType())).build()).execute().use {
-            if (!it.isSuccessful) throw IOException("Document non transmis.")
+        submitPatientPrescription(http,root,BuildConfig.SUPABASE_ANON_KEY,token,
+            ops.profile.userId,pharmacy,mime,bytes,note) {
+            token == ops.auth.currentAccessToken()
         }
-        check(token == ops.auth.currentAccessToken())
-        val payload=JSONObject().put("p_pharmacie",pharmacy).put("p_document_path",path)
-            .put("p_note",note.trim().takeIf(String::isNotBlank) ?: JSONObject.NULL)
-        val rpc=root.newBuilder().addPathSegments("rest/v1/rpc/naxa_client_soumettre_ordonnance").build()
-        http.newCall(request(rpc).post(payload.toString().toRequestBody("application/json".toMediaType())).build()).execute().use {
-            // Never automatically retry or delete on an ambiguous submission. Consult the list first.
-            if (!it.isSuccessful || !isNaxaUuid(it.body?.string().orEmpty().trim().trim('"'))) throw IOException("Transmission non confirmée.")
-        }
+    }
+}
+
+internal suspend fun submitPatientPrescription(
+    http: OkHttpClient, root: okhttp3.HttpUrl, key: String, token: String,
+    owner: String, pharmacy: String, mime: String, bytes: ByteArray, note: String,
+    sessionUnchanged: suspend () -> Boolean
+) {
+    require(root.isHttps && isNaxaUuid(owner) && isNaxaUuid(pharmacy) && note.length<=2000)
+    val ext=requireNotNull(PatientPrescriptionFile.extension(mime,bytes))
+    val path=owner+"/"+pharmacy+"/"+UUID.randomUUID()+"."+ext
+    fun request(url: okhttp3.HttpUrl) = Request.Builder().url(url)
+        .header("apikey", key)
+        .header("Authorization","Bearer "+token)
+        .header("Cache-Control","no-store")
+    val fileUrl = root.newBuilder().addPathSegments("storage/v1/object/naxa-client-prescriptions")
+        .addPathSegments(path).build()
+    http.newCall(request(fileUrl).header("x-upsert","false")
+        .post(bytes.toRequestBody(mime.toMediaType())).build()).execute().use {
+        if (!it.isSuccessful) throw IOException("Document non transmis.")
+    }
+    check(sessionUnchanged())
+    val payload=JSONObject().put("p_pharmacie",pharmacy).put("p_document_path",path)
+        .put("p_note",note.trim().takeIf(String::isNotBlank) ?: JSONObject.NULL)
+    val rpc=root.newBuilder().addPathSegments("rest/v1/rpc/naxa_client_soumettre_ordonnance").build()
+    http.newCall(request(rpc).post(payload.toString().toRequestBody("application/json".toMediaType())).build()).execute().use {
+        // Never automatically retry or delete on an ambiguous submission. Consult the list first.
+        if (!it.isSuccessful || !isNaxaUuid(it.body?.string().orEmpty().trim().trim('"'))) throw IOException("Transmission non confirmée.")
     }
 }
 
