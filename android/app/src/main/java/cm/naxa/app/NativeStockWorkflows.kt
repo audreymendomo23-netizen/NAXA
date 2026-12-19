@@ -326,74 +326,179 @@ private fun StockPurchases(desk:StockDesk,office:String,enabled:Boolean,plan:(St
     }
 }
 
-@Composable
-private fun StockService(ops:NativeOperations,office:String,enabled:Boolean,plan:(String,suspend ()->Unit)->Unit){
-    var session by remember {mutableStateOf<JSONObject?>(null)}
-    var counts by remember {mutableStateOf<List<JSONObject>>(emptyList())}
-    var products by remember {mutableStateOf<List<JSONObject>>(emptyList())}
-    var loaded by remember {mutableStateOf(false)}
-    var error by remember {mutableStateOf(false)}
-    LaunchedEffect(ops,office) {
-        try {
-            session=ops.lookup("stock_service_sessions","id,pharmacie_id,gestionnaire_id,status,closed_at",
-                "pharmacie_id" to "eq.$office","gestionnaire_id" to ("eq."+ops.profile.userId),"status" to "eq.open","limit" to "2").also { require(it.size<=1) }.singleOrNull()
-            session?.let { s ->
-                val id=s.getString("id")
-                counts=ops.lookup("stock_service_inventory_counts","session_id,produit_id,expected_quantity,counted_quantity,variance,produits(nom)",
-                    "session_id" to "eq.$id","phase" to "eq.opening","order" to "produit_id","limit" to "101").also { require(it.size<=100 && it.all{r->r.getString("session_id")==id}) }
-                products=StockDesk(ops).products(office,101).also{require(it.size<=100)}
-            }
-            loaded=true
-        }catch(e:CancellationException){throw e}catch(_:Exception){error=true}
-    }
-    if(error){Text("Comptage indisponible ou supérieur à 100 références. Utilisez le poste Web pour le comptage complet.");return}
-    if(!loaded){LinearProgressIndicator(Modifier.fillMaxWidth());return}
-    val s=session
-    var note by remember {mutableStateOf("")}
-    StockField("Note de service (facultative)",note,enabled){note=it.take(500)}
-    if(s==null){
-        Button({val n=note;plan("Ouvrir le service"){
-            require(office in StockDesk(ops).officeIds())
-            require(ops.lookup("stock_service_sessions","id","pharmacie_id" to "eq.$office","gestionnaire_id" to ("eq."+ops.profile.userId),"status" to "eq.open").isEmpty())
-            check(isNaxaUuid(ops.send("stock_service_open",JSONObject().put("p_pharmacie",office).put("p_note",n.nullableStock())).trim().removeSurrounding("\"")))
-        }},enabled=enabled){Text("Ouvrir le service")}
-        return
-    }
-    val id=s.getString("id")
-    val ready=counts.isNotEmpty() && counts.all{!it.isNull("counted_quantity")}
-    var closing by remember { mutableStateOf(false) }
-    if(ready) TextButton({closing=!closing},enabled=enabled){Text(if(closing)"Voir le comptage d’ouverture" else "Préparer la fermeture")}
-    val fields=remember(closing){mutableStateMapOf<String,String>()}
-    val items=if(closing) products else counts
-    if(items.isEmpty()) {Text("Aucune référence à compter.");return}
-    items.forEach { row ->
-        val product=row.getString("produit_id")
-        val default=if (!closing && !row.isNull("counted_quantity"))row.getInt("counted_quantity").toString() else ""
-        StockField(row.named("produits","Produit")+" · Attendu "+(if(closing)row.getInt("quantite") else row.getInt("expected_quantity")),
-            fields[product] ?: default,enabled){fields[product]=it.take(10)}
-        if(!closing && !row.isNull("variance")) Text("Écart enregistré : "+row.getInt("variance"))
-    }
-    val values=items.map {row->
-        val product=row.getString("produit_id")
-        val default=if(!closing && !row.isNull("counted_quantity"))row.getInt("counted_quantity").toString() else ""
-        product to NativeStockRules.quantity(fields[product] ?: default,0,Int.MAX_VALUE)
-    }
-    val label=if(closing)"Enregistrer le comptage et fermer" else "Enregistrer le comptage d’ouverture"
-    Button({val n=note;val phase=if(closing)"closing" else "opening";val payload=JSONArray()
-        values.forEach{(product,qty)->payload.put(JSONObject().put("produit_id",product).put("quantite_comptee",qty!!))}
-        plan(label){
-            require(office in StockDesk(ops).officeIds())
-            val rows=ops.lookup("stock_service_sessions","id,gestionnaire_id","id" to "eq.$id","pharmacie_id" to "eq.$office",
-                "gestionnaire_id" to ("eq."+ops.profile.userId),"status" to "eq.open")
-            require(rows.single().getString("id")==id)
-            check(ops.send("stock_service_record_count",JSONObject().put("p_session",id).put("p_phase",phase).put("p_counts",payload)).trim().toIntOrNull()==values.size)
-            if(phase=="closing"){
-                ops.send("stock_service_close",JSONObject().put("p_session",id).put("p_note",n.nullableStock()))
-                val saved=ops.lookup("stock_service_sessions","id,status,closed_at","id" to "eq.$id","pharmacie_id" to "eq.$office").single()
-                check(saved.getString("status")=="closed" && !saved.isNull("closed_at"))
+internal class StockServiceContractLimit : IllegalStateException("Maximum 5000 références par comptage")
+internal object StockServicePagination {
+    const val CONTRACT_LIMIT=5000
+    const val PAGE_SIZE=100
+    const val FORM_PAGE_SIZE=30
+
+    /** UUID order matches PostgreSQL's canonical lowercase UUID ordering. Read until a true empty page. */
+    suspend fun <T> all(fetch: suspend (cursor:String?) -> List<T>, id:(T)->String): List<T> {
+        val rows=mutableListOf<T>()
+        var cursor:String?=null
+        while(true) {
+            val page=fetch(cursor)
+            require(page.size<=PAGE_SIZE)
+            if(page.isEmpty()) return rows
+            for(row in page) {
+                val key=id(row)
+                val previous=cursor
+                require(isNaxaUuid(key) && key==key.lowercase() && (previous==null || key>previous))
+                if(rows.size==CONTRACT_LIMIT) throw StockServiceContractLimit()
+                rows.add(row)
+                cursor=key
             }
         }
-    },enabled=enabled && values.all{it.second!=null} && values.map{it.first}.distinct().size==values.size){Text(label)}
+    }
+
+    fun complete(required:Set<String>, counts:Map<String,Int>):Boolean =
+        required.isNotEmpty() && required.size<=CONTRACT_LIMIT && counts.keys==required && counts.values.all{it>=0}
+}
+
+private data class ServiceItem(val product:String,val label:String,val expected:Int,val counted:Int?,val variance:Int?)
+private data class StockServiceSnapshot(val id:String,val opening:List<ServiceItem>,val closing:List<ServiceItem>)
+
+private fun JSONObject.optionalStockInt(key:String):Int?=if(isNull(key)) null else getInt(key)
+
+private class StockServiceDesk(private val ops:NativeOperations) {
+    private suspend fun <T> paginate(table:String,columns:String,filters:List<Pair<String,String>>, row:(JSONObject)->T):List<T> =
+        StockServicePagination.all(fetch={cursor ->
+            val args=filters+listOf("order" to "produit_id.asc","limit" to StockServicePagination.PAGE_SIZE.toString())+
+                if(cursor==null) emptyList() else listOf("produit_id" to "gt.$cursor")
+            ops.lookup(table,columns,*args.toTypedArray())
+        },id={it.getString("produit_id")}).map(row)
+
+    private suspend fun persisted(session:String,phase:String):List<ServiceItem> =
+        paginate("stock_service_inventory_counts",
+            "session_id,produit_id,expected_quantity,counted_quantity,variance,produits(nom)",
+            listOf("session_id" to "eq.$session","phase" to "eq.$phase")) {
+            require(it.getString("session_id")==session)
+            ServiceItem(it.getString("produit_id"),it.named("produits","Produit"),it.getInt("expected_quantity"),
+                it.optionalStockInt("counted_quantity"),it.optionalStockInt("variance"))
+        }
+
+    private suspend fun physical(office:String):List<ServiceItem> =
+        paginate("stocks","pharmacie_id,produit_id,quantite,produits(nom)",listOf("pharmacie_id" to "eq.$office")){
+            require(it.getString("pharmacie_id")==office)
+            ServiceItem(it.getString("produit_id"),it.named("produits","Produit"),it.getInt("quantite").coerceAtLeast(0),null,null)
+        }
+
+    private suspend fun current(office:String):String? {
+        require(office in StockDesk(ops).officeIds())
+        val rows=ops.lookup("stock_service_sessions","id,pharmacie_id,gestionnaire_id,status,closed_at",
+            "pharmacie_id" to "eq.$office","gestionnaire_id" to ("eq."+ops.profile.userId),"status" to "eq.open","limit" to "2")
+        require(rows.size<=1)
+        return rows.singleOrNull()?.also {
+            require(it.getString("pharmacie_id")==office && it.getString("gestionnaire_id")==ops.profile.userId &&
+                it.getString("status")=="open" && it.isNull("closed_at"))
+        }?.getString("id")?.also{require(isNaxaUuid(it))}
+    }
+
+    private suspend fun closingSet(office:String,id:String):List<ServiceItem> {
+        val expected=physical(office)
+        val saved=persisted(id,"closing")
+        val savedById=saved.associateBy { it.product }
+        val currentIds=expected.map { it.product }.toSet()
+        val all=expected.map {savedById[it.product] ?: it}+saved.filter {it.product !in currentIds}
+        if(all.size>StockServicePagination.CONTRACT_LIMIT) throw StockServiceContractLimit()
+        return all.sortedBy {it.product}
+    }
+
+    suspend fun load(office:String):StockServiceSnapshot? {
+        val id=current(office) ?: return null
+        val opening=persisted(id,"opening")
+        // A completed opening is the only route to preparing the closing inventory.
+        val closing=if(opening.isNotEmpty() && opening.all {it.counted!=null}) closingSet(office,id) else emptyList()
+        return StockServiceSnapshot(id,opening,closing)
+    }
+
+    suspend fun open(office:String,note:String) {
+        require(current(office)==null)
+        // Since the server creates an opening snapshot for the entire stock,
+        // refuse before opening a session that cannot subsequently be submitted in one canonical call.
+        physical(office)
+        val id=ops.send("stock_service_open",JSONObject().put("p_pharmacie",office).put("p_note",note.nullableStock())).trim().removeSurrounding("\"")
+        check(isNaxaUuid(id) && current(office)==id)
+    }
+
+    suspend fun record(office:String,id:String,phase:String,quantities:Map<String,Int>,note:String) {
+        require(current(office)==id && phase in setOf("opening","closing"))
+        val opening=persisted(id,"opening")
+        val required=if(phase=="opening") opening else {
+            require(opening.isNotEmpty() && opening.all {it.counted!=null})
+            closingSet(office,id)
+        }
+        // Scope may have changed between pages or since the form opened: never send a sampled set.
+        require(StockServicePagination.complete(required.map{it.product}.toSet(),quantities))
+        val payload=JSONArray()
+        quantities.toSortedMap().forEach { (p,q) -> payload.put(JSONObject().put("produit_id",p).put("quantite_comptee",q)) }
+        val written=ops.send("stock_service_record_count",JSONObject().put("p_session",id).put("p_phase",phase).put("p_counts",payload))
+        check(written.trim().toIntOrNull()==quantities.size)
+        val stored=persisted(id,phase)
+        check(stored.associate {it.product to it.counted}==quantities)
+        if(phase=="closing"){
+            ops.send("stock_service_close",JSONObject().put("p_session",id).put("p_note",note.nullableStock()))
+            val session=ops.lookup("stock_service_sessions","id,status,closed_at","id" to "eq.$id","pharmacie_id" to "eq.$office").single()
+            check(session.getString("id")==id && session.getString("status")=="closed" && !session.isNull("closed_at"))
+        }
+    }
+}
+
+@Composable
+private fun StockService(ops:NativeOperations,office:String,enabled:Boolean,plan:(String,suspend ()->Unit)->Unit){
+    val desk=remember(ops){StockServiceDesk(ops)}
+    var snapshot by remember {mutableStateOf<StockServiceSnapshot?>(null)}
+    var loaded by remember {mutableStateOf(false)}
+    var error by remember {mutableStateOf("")}
+    LaunchedEffect(desk,office) {
+        try {snapshot=desk.load(office);loaded=true}
+        catch(e:CancellationException){throw e}
+        catch(_:StockServiceContractLimit){error="Le serveur accepte au plus 5 000 références par comptage. Ce service ne peut pas être clôturé dans cet état."}
+        catch(_:Exception){error="Chargement incomplet. Actualisez avant tout comptage."}
+    }
+    if(error.isNotBlank()){Text(error,Modifier.semantics {liveRegion=LiveRegionMode.Polite});return}
+    if(!loaded){LinearProgressIndicator(Modifier.fillMaxWidth());return}
+    val session=snapshot
+    var note by remember {mutableStateOf("")}
+    StockField("Note de service (facultative)",note,enabled){note=it.take(500)}
+    if(session==null){
+        Button({val n=note;plan("Ouvrir le service"){desk.open(office,n)}},enabled=enabled){Text("Ouvrir le service")}
+        return
+    }
+    val ready=session.opening.isNotEmpty() && session.opening.all{it.counted!=null}
+    var closing by remember { mutableStateOf(false) }
+    if(ready) TextButton({closing=!closing},enabled=enabled){Text(if(closing)"Voir le comptage d’ouverture" else "Préparer la fermeture")}
+    val draftsOpening=remember(session.id){mutableStateMapOf<String,String>()}
+    val draftsClosing=remember(session.id){mutableStateMapOf<String,String>()}
+    val fields=if(closing) draftsClosing else draftsOpening
+    val items=if(closing) session.closing else session.opening
+    if(items.isEmpty()) {Text("Aucune référence à compter.");return}
+    var page by remember(closing,session.id){mutableIntStateOf(0)}
+    val pageSize=StockServicePagination.FORM_PAGE_SIZE
+    val pageCount=(items.size+pageSize-1)/pageSize
+    val answered=items.mapNotNull {line ->
+        val count=NativeStockRules.quantity(fields[line.product] ?: line.counted?.toString().orEmpty(),0,Int.MAX_VALUE)
+        count?.let{line.product to it}
+    }.toMap()
+    Text("${answered.size} référence(s) comptée(s) sur ${items.size}",Modifier.semantics{liveRegion=LiveRegionMode.Polite})
+    Text("Page ${page+1} sur $pageCount")
+    items.drop(page*pageSize).take(pageSize).forEach { line ->
+        StockField(line.label+" · Attendu "+line.expected,fields[line.product] ?: line.counted?.toString().orEmpty(),enabled){
+            fields[line.product]=it.take(10)
+        }
+        line.variance?.let { Text("Écart enregistré : $it") }
+    }
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        TextButton({page--},enabled=enabled && page>0){Text("Précédente")}
+        TextButton({page++},enabled=enabled && page+1<pageCount){Text("Suivante")}
+    }
+    val allIds=items.map{it.product}.toSet()
+    val complete=StockServicePagination.complete(allIds,answered)
+    val label=if(closing)"Enregistrer le comptage et fermer" else "Enregistrer le comptage d’ouverture"
+    if(!complete) Text("Renseignez toutes les références avant de confirmer.")
+    Button({val n=note;val phase=if(closing)"closing" else "opening";val values=answered.toMap()
+        plan(label){desk.record(office,session.id,phase,values,n)}
+    },enabled=enabled && complete){Text(label)}
 }
 
 @Composable
