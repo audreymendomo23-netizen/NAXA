@@ -26,7 +26,7 @@ test("B1 : connexion SSR remonte le contexte authentifié après réception des 
   assert.match(s, /const retour = safeInternalPath\(/);
   assert.match(s, /window\.location\.replace\(destination\)/);
 });
-for (const p of ["src/app/pharmacie/comptable/documents/page.tsx","src/app/pharmacie/comptable/rapports-exports/page.tsx","src/app/pharmacie/comptable/journal-audit/page.tsx","src/app/api/pharmacie/comptable/exports/route.ts"]) {
+for (const p of ["src/app/pharmacie/comptable/documents/page.tsx","src/app/pharmacie/comptable/rapports-exports/page.tsx","src/app/pharmacie/comptable/journal-audit/page.tsx"]) {
   test("B1 : documents et export utilisent le poste Comptable actif : " + p, () => {
     const s=read(p);
     assert.match(s, /sb\.rpc\("naxa_active_role_pharmacy"\)/);
@@ -39,6 +39,33 @@ for (const p of ["src/app/pharmacie/comptable/documents/page.tsx","src/app/pharm
   });
 }
 
+
+test("B1 : l’export Web s’authentifie par session et l’export Android par jeton vérifié avant la même garde", () => {
+  const web=read("src/app/api/pharmacie/comptable/exports/route.ts");
+  const native=read("src/app/api/v1/pharmacie/comptable/exports/route.ts");
+  const guard=read("src/lib/compta/accounting-export.ts");
+  for(const source of [web,native]) {
+    assert.match(source, /import \{ accountingExport \} from "@\/lib\/compta\/accounting-export"/);
+    assert.doesNotMatch(source, /\.from\(|supabaseAdmin\(/);
+  }
+  assert.match(web, /const sb = supabaseServer\(\);\s*const \{ data: auth, error: authError \} = await sb\.auth\.getUser\(\);\s*if \(authError \|\| !auth\.user\) return [^\n]*status: 401[^\n]*\n\s*return accountingExport\(request, sb, auth\.user\.id\);/);
+  assert.match(native, /const auth = await authenticateSupabaseBearer\(request\);\s*if \(!auth\.ok\) return/);
+  assert.match(native, /if \(!office \|\| !uuid\.test\(office\)\)\s*return [^\n]*status:403/);
+  assert.match(native, /accountingExport\(request, auth\.supabase, auth\.user\.id, office\)/);
+  assert.match(guard, /sb\.from\("profiles"\)\.select\("actif"\)\.eq\("id", userId\)/);
+  assert.match(guard, /sb\.rpc\("naxa_business_function"\)/);
+  assert.match(guard, /sb\.rpc\("naxa_active_role_pharmacy"\)/);
+  assert.match(guard, /if \(profileError \|\| roleError \|\| pharmacyError \|\| !profile \|\| profile\.actif !== true[\s\S]{0,150}activeRole !== "comptable" \|\| typeof pharmacieId !== "string" \|\| !pharmacieId\)/);
+  assert.doesNotMatch(guard, /profile\.pharmacie_id/);
+  assert.match(guard, /if \(expectedOffice !== undefined && expectedOffice !== pharmacieId\)\s*return [^\n]*status: 403/);
+  assert.match(guard, /sb\.rpc\("compta_scope_autorise", \{ p_pharmacie: pharmacieId \}\);\s*if \(permissionError \|\| allowed !== true\)/);
+  const checkedAt=guard.indexOf("if (permissionError || allowed !== true)");
+  const firstDataRead=guard.indexOf('sb.from("pharmacies")');
+  assert.ok(checkedAt>=0 && firstDataRead>checkedAt, "les données de l’officine ne sont consultées qu’après le contrôle");
+  for(const table of ["ventes","depenses","tresorerie_mouvements","compta_ecriture","compta_ligne","compta_plan_comptable"]) {
+    assert.match(guard,new RegExp('sb\\.from\\("'+table+'"\\)[^;]*?\\.eq\\("pharmacie_id", pharmacieId\\)'));
+  }
+});
 
 test("B1 : accès Promoteur bloqué avant les lectures du tableau, agrégats parallèles et scopes conservés", () => {
   const s=read("src/app/pharmacie/promoteur/page.tsx");
