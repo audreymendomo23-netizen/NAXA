@@ -138,7 +138,7 @@ begin
  return naxa_partner_authorization_pilot.read_request(key);
 end $$;
 
-create function naxa_partner_authorization_pilot.restart_or_cancel(key uuid,expected integer,operation text) returns jsonb
+create function naxa_partner_authorization_pilot.restart_or_cancel(key uuid,expected integer,operation text,no_debit_attested boolean default false) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare actor uuid:=naxa_delivery_authorization_pilot.assert_actor(); r naxa_partner_authorization_pilot.requests;
  w naxa_partner_authorization_pilot.windows; t timestamptz:=clock_timestamp();
@@ -155,6 +155,8 @@ begin
     or (r.state='ready_to_pay' and w.pay_by>t)) then raise exception using errcode='22023',message='Fenêtre encore active';end if;
  perform 1 from public.universe_reservations where id=r.reservation_id for update;
  if r.state='ready_to_pay' then
+   if no_debit_attested is not true then raise exception using errcode='22023',
+    message='Indiquez explicitement si vous n’avez pas été débité ; en cas de doute, ouvrez une réclamation et ne repayez pas';end if;
    if not exists(select 1 from public.naxa_universe_payment_intents where id=w.intent_id and status='active')
       or not public.naxa_universe_cancel_payment_intent(r.reservation_id,r.owner_id) then
      raise exception using errcode='22023',message='Intention déjà déclarée ou différente';end if;

@@ -10,7 +10,7 @@ partenaires et le service canonique de rapprochement Orange Money/MTN MoMo.
   la fenêtre correspondante. Une annulation garde le ticket consultable sans autre déclaration.
 - Source du montant : réservation partenaire confirmée/prête. Un montant divergent ou un paiement
   en dehors de la fenêtre va en vérification, sans émettre d'ordre de paiement ni de reçu.
-- Une déclaration ou une réclamation signalant un débit empêche de rouvrir le paiement. Il n'y a
+- Une déclaration ou une réclamation signalant un débit empêche de rouvrir le paiement. Après ouverture d’une fenêtre, le payeur doit en plus attester explicitement qu’il n’a pas été débité avant annulation ou réautorisation ; un doute doit être traité en réclamation. Il n'y a
   aucun remboursement automatique. Le reçu n'est lu qu'après la confirmation canonique exacte
   du même dossier, de la même intention et de la même référence ; ceci ne signifie pas une remise.
 - Le test charge le SQL canonique, sur un PostgreSQL jetable, puis simule deux SMS distincts.
