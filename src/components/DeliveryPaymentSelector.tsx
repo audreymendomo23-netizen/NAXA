@@ -1,8 +1,9 @@
 "use client";
 
+import { DeliveryPilotStatePanel,useDeliveryPilotGate } from "@/components/DeliveryPilotWeb";
 import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { clientPaymentStage, paymentInstructionsAvailable, type LocalDeclaration } from "@/lib/client-payment-stage";
+import { cameroonPaymentTimeToIso, clientPaymentStage, paymentInstructionsAvailable, type LocalDeclaration } from "@/lib/client-payment-stage";
 import Link from "next/link";
 import { buildTelephoneUri } from "@/lib/merchant-payment";
 
@@ -43,15 +44,9 @@ function localDateTimeValue() {
   return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
 }
 
-function cameroonDateTimeToIso(value: string) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(value)) {
-    throw new Error("Date de paiement invalide.");
-  }
-  // datetime-local n'a pas de fuseau ; Africa/Douala est UTC+01:00.
-  return new Date(`${value}:00+01:00`).toISOString();
-}
 
-export function DeliveryPaymentSelector({
+
+function DeliveryPaymentLegacySelector({
   reservationId, stockConfirmedAt, paymentMode, paymentStatus, paymentReference,
   totalArticles, fraisLivraison,
 }: Props) {
@@ -164,7 +159,7 @@ export function DeliveryPaymentSelector({
       const { data: sessionData, error: sessionError } = await supabaseBrowser().auth.getSession();
       const accessToken = sessionData.session?.access_token;
       if (sessionError || !accessToken) throw new Error("Reconnectez-vous pour transmettre la déclaration.");
-      const paidAtIso=cameroonDateTimeToIso(paidAt);
+      const paidAtIso=cameroonPaymentTimeToIso(paidAt);
       declaring.current=true;
       setLocal("uncertain");
       const response = await fetch("/api/client/paiements/livraison/share", {
@@ -323,4 +318,12 @@ export function DeliveryPaymentSelector({
     {message && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{message}</p>}
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
   </section>;
+}
+
+export function DeliveryPaymentSelector(props:Props) {
+  const {value,retry}=useDeliveryPilotGate(props.reservationId);
+  if(!value) return <p role="status">Vérification du parcours de paiement…</p>;
+  if(value.failed||!value.data) return <section className="carte"><p role="alert">Paiement indisponible. Réessayez sans lancer un autre paiement.</p><button type="button" className="btn btn-clair" onClick={retry}>Réessayer</button></section>;
+  if(value.data.eligible===true) return <DeliveryPilotStatePanel key={props.reservationId} reservationId={props.reservationId} initial={value.data}/>;
+  return <DeliveryPaymentLegacySelector {...props}/>;
 }

@@ -1,0 +1,7 @@
+# Livraison : qualification web du parcours d’autorisation
+
+Cette lane est uniquement Replay/fixtures. Aucun paiement réel : pas d’USSD ni de lien de transfert. Hors environnement configuré, le GET pilote répond non éligible et toute mutation est refusée. Même dans l’environnement configuré, seuls les dossiers inscrits en base par le banc isolé et les profils canoniques sont admis. La visibilité de l’interface n’est pas une habilitation.
+
+Le lot comprend le bridge privé, deux verrous sur les écritures d’intention/déclaration historiques, et la vérification des anciennes intentions à l’inscription. Le verrou commun est la réservation ; ne pas retirer l’inscription pour réouvrir un ancien parcours, même en cas d’incertitude. Le payeur dispose d’un seul parcours ; le receveur stock autorisé utilise la file de qualification. Aucun secret administratif transmis à la route publique et aucun nouveau droit métier.
+
+Le reçu est **uniquement** relu de `naxa_delivery_payment_confirmations`. Le pilote ne peut pas créer un vrai reçu : le moteur canonique exige les deux enregistrements legacy liés par clés étrangères et leurs justificatifs distincts, que le garde pilote bloque délibérément. Prévoir sur une autre passe une commande serveur versionnée qui crée ou réutilise exactement une intention canonique liée au ticket et enregistre une seule déclaration sous le même verrou. Vérifier les ACL, la preuve receveur/opérateur et les répétitions, puis seulement raccorder ce reçu. Ne pas utiliser une preuve déclarée, une capture ou un clic du payeur comme confirmation.
