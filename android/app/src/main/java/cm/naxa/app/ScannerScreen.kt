@@ -56,6 +56,8 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
         pendingPhoto()?.delete()
         pendingCameraName = null
     }
+    var boxCode by rememberSaveable { mutableStateOf("") }
+    var boxQuery by rememberSaveable { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
     var extractedText by remember { mutableStateOf("") }
     var medicineQuery by remember { mutableStateOf("") }
@@ -210,6 +212,18 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
             }
         }
 
+        Spacer(Modifier.height(12.dp))
+        CounterBarcodeCapture(label = "Scanner une boîte de médicament") {
+            boxCode = it.take(200)
+            boxQuery = ""
+        }
+        if (boxCode.isNotBlank()) {
+            Text("Code lu, médicament à confirmer. Saisissez le nom indiqué sur la boîte.")
+            OutlinedTextField(boxQuery,{boxQuery=it.take(100)},label={Text("Nom du médicament sur la boîte")},
+                modifier=Modifier.fillMaxWidth(),singleLine=true)
+            OutlinedButton(onClick={onSearchCatalog(boxQuery.trim())},
+                enabled=boxQuery.trim().length>=2 && boxQuery.any(Char::isLetter)) { Text("Rechercher par nom") }
+        }
         Spacer(Modifier.height(10.dp))
         CareNotice("Votre ordonnance reste sur ce téléphone. Seul le nom saisi dans la recherche est envoyé au catalogue.",Icons.Rounded.Lock)
     }

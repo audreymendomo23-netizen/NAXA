@@ -559,6 +559,7 @@ private fun NaxaRoot(
                                         val credits = remember(repository) { NativePatientCreditRepository(repository) }
                                         NativePatientCartScreen(
                                             patientCart, reservations, quotes, pharmacies, credits, currentProfile.userId,
+                                            basketSearch = remember(repository,currentProfile) { NativeOperations(repository,currentProfile) }::completeBasketPharmacies,
                                             onOpenOrder = { open(PatientOrderRoute(it)) }, onBack = ::goBack
                                         )
                                     }

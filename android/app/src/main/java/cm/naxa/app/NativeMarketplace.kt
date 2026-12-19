@@ -36,6 +36,22 @@ internal enum class Market(val label: String, val slug: String = "") {
     HISTORY("Mes réservations partenaires")
 }
 
+internal fun filterNativeExams(data: List<JSONObject>, query: String, city: String, category: String, sort: String): List<JSONObject> {
+    val filtered = data.filter { row ->
+        val group = if (row.optBoolean("pack")) "Packs" else row.valueOfField("category")
+        val words = listOf(row.valueOfField("name"),group,row.valueOfField("description")).joinToString(" ")
+        row.valueOfField("city").contains(city.trim(), ignoreCase=true) &&
+            (category.isEmpty() || group==category) && words.contains(query.trim(),ignoreCase=true)
+    }
+    return when (sort) {
+        "name" -> filtered.sortedWith { a, b -> java.text.Collator.getInstance(java.util.Locale.FRENCH).compare(a.valueOfField("name"), b.valueOfField("name")) }
+        "price-up" -> filtered.sortedBy { it.optLong("price_fcfa",Long.MAX_VALUE) }
+        "price-down" -> filtered.sortedByDescending { it.optLong("price_fcfa",Long.MIN_VALUE) }
+        "availability" -> filtered.sortedByDescending { it.optJSONArray("slots")?.length() ?: 0 }
+        else -> filtered
+    }
+}
+
 internal fun JSONArray.marketRecords() = List(length()) { getJSONObject(it) }
 internal fun JSONObject.valueOfField(key: String) = if (isNull(key)) "" else optString(key)
 private fun dateText(value: String) = runCatching {
@@ -202,7 +218,19 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
         } else {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 leadingIcon = { Icon(Icons.Rounded.Search,null) }, label = { Text("Rechercher") }, shape = RoundedCornerShape(24.dp))
-            val visible = data.filter { (it.headline()+" "+it.subtitle()).contains(query.trim(),true) }
+            var city by rememberSaveable(market.name) { mutableStateOf("") }
+            var category by rememberSaveable(market.name) { mutableStateOf("") }
+            var sort by rememberSaveable(market.name) { mutableStateOf("relevance") }
+            if (market==Market.EXAMS) {
+                LocalSearch("Ville / commune",city) { city=it }
+                val categories = data.map { if(it.optBoolean("pack")) "Packs" else it.valueOfField("category") }
+                    .filter(String::isNotBlank).distinct().sorted()
+                OptionPicker(mapOf("" to "Toutes les catégories")+categories.associateWith { it },category) { category=it }
+                OptionPicker(linkedMapOf("relevance" to "Pertinence","name" to "Nom","price-up" to "Prix croissant",
+                    "price-down" to "Prix décroissant","availability" to "Disponibilité"),sort) { sort=it }
+            }
+            val visible = if(market==Market.EXAMS) filterNativeExams(data,query,city,category,sort)
+                else data.filter { (it.headline()+" "+it.subtitle()).contains(query.trim(),true) }
 
             LaunchedEffect(query) { if (query.isNotEmpty()) list.scrollToItem(0) }
             LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(vertical = 12.dp),
