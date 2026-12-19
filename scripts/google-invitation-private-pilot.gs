@@ -25,9 +25,20 @@ function doPost(e) {
     if(!safeEqual(typeof data.secret==="string"?data.secret:"",props.getProperty("PILOT_INVITE_SECRET")) ||
         !Number.isSafeInteger(end)||end<=Date.now() ||
         typeof recipient!=="string"||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)||
-        data.to!==recipient || !/^https:\/\/[a-z0-9.-]+$/.test(origin||"") ||
+        (data.action!=="status"&&data.to!==recipient) || !/^https:\/\/[a-z0-9.-]+$/.test(origin||"") ||
         !/^naxa-access-inv-[a-f0-9-]{36}-[a-f0-9-]{36}$/.test(data.idempotencyKey||"") ||
-        typeof data.text!=="string" ||data.subject!=="Votre invitation NAXA+")
+        (data.action!==undefined&&data.action!=="status"))
+      return response({sent:false,error:"not_allowed"});
+    if(data.action==="status"){
+      if(Object.keys(data).sort().join(",")!=="action,idempotencyKey,secret")
+        return response({status:"unknown"});
+      lock.waitLock(10000);locked=true;
+      if(end<=Date.now())return response({status:"unknown"});
+      var prior=props.getProperty("PILOT_INVITE_STATE");
+      return response(prior==="accepted:"+data.idempotencyKey?
+        {status:"accepted",idempotencyKey:data.idempotencyKey}:{status:"unknown"});
+    }
+    if(typeof data.text!=="string" ||data.subject!=="Votre invitation NAXA+")
       return response({sent:false,error:"not_allowed"});
     var match=data.text.match(/https:\/\/[a-z0-9.-]+\/invitation\/acces#token=[0-9a-f]{64}(?![\s\S])/);
     if(!match||!match[0].startsWith(origin+"/invitation/acces#token="))

@@ -1,0 +1,34 @@
+name: NAXA invitations - real isolated Auth and RPC
+on:
+  push:
+    branches: [qa/naxa-invitation-pilot-integrated-20261220]
+permissions:
+  contents: read
+jobs:
+  integrated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.39.2
+      - name: Disposable Supabase and mocked mail
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y postgresql-client)
+          root="$(mktemp -d)"
+          trap '(cd "$root" && supabase stop --no-backup >/dev/null 2>&1) || true; rm -rf "$root"' EXIT
+          cd "$root"
+          supabase init
+          supabase start -x realtime,storage-api,imgproxy,studio,inbucket,edge-runtime,logflare,vector,postgres-meta,supavisor
+          supabase status -o env > fixture.env
+          readval() { sed -n 's/^'"$1"'="\(.*\)"$/\1/p' "$root/fixture.env"; }
+          cd "$GITHUB_WORKSPACE"
+          PILOT_LOCAL_AUTH="$(readval API_URL)" PILOT_LOCAL_ANON="$(readval ANON_KEY)" \
+            PILOT_LOCAL_SERVICE="$(readval SERVICE_ROLE_KEY)" PILOT_LOCAL_DB="$(readval DB_URL)" \
+            node scripts/e2e/naxa-invitation-pilot-integrated.mjs

@@ -30,6 +30,10 @@ begin
  perform set_config('request.jwt.claim.sub',c.issuer::text,true);
  begin perform public.naxa_invitation_command('create',p||'{"establishmentId":"00000000-0000-4000-8000-000000000014"}');raise exception 'other site';
  exception when insufficient_privilege then null;end;
+ update public.profiles set consent_accepted_at=null where id=c.recipient;
+ begin perform public.naxa_invitation_command('create',p);raise exception 'ineligible recipient issued';
+ exception when insufficient_privilege then null;end;
+ update public.profiles set consent_accepted_at=now() where id=c.recipient;
  j:=public.naxa_invitation_command('create',p);
  t:=j#>>'{delivery,token}';id_:=(j#>>'{invitation,id}')::uuid;g:=(j#>>'{delivery,generation}')::uuid;
  if public.naxa_invitation_pilot_status()->>'generation' is distinct from g::text then raise exception 'bad generation';end if;

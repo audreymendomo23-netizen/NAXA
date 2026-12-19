@@ -38,6 +38,14 @@ begin
   if exists(select 1 from public.naxa_access_invitations i where i.establishment_id=c.site
     and i.workspace='pharmacy' and i.kind='staff' and i.role_code='agent_accueil' and i.email=c.email)
   then raise exception 'conflict' using errcode='23505'; end if;
+  perform u.id from auth.users u join public.profiles p on p.id=u.id
+   where u.id=c.recipient and u.email_confirmed_at is not null and lower(btrim(u.email))=c.email
+   and p.actif and p.role='client' and p.age_verified is true and p.consent_accepted_at is not null
+   and p.date_of_birth<=(current_date-interval '18 years')::date
+   and p.username is not null and p.first_name is not null and p.last_name is not null and p.phone is not null
+   for share of u,p;
+  if not found or not private.naxa_invitation_staff_allowed(c.issuer,'pharmacy',c.site,'agent_accueil')
+  then raise exception 'not_allowed' using errcode='42501'; end if;
   return private.naxa_invitation_command('create',scoped);
  elsif p_action='accept' and auth.uid()=c.recipient then
   token_:=p_payload->>'token';
