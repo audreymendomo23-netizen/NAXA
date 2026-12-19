@@ -1,0 +1,36 @@
+name: NAXA ticket livraison — PostgreSQL isolé
+on:
+  push:
+    branches: [qa/naxa-delivery-ticket-server-pilot-retry-20261219]
+permissions:
+  contents: read
+jobs:
+  local-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: naxa_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U fixture -d naxa_fixture" --health-interval 5s --health-timeout 3s --health-retries 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: test "$(git rev-parse HEAD^)" = 93d8c037b755c8b65981a924ef6914b183d00ebd
+      - name: Execute SQL fixtures only on the isolated fixture database
+        shell: bash
+        run: |
+          set -euo pipefail
+          container="$(docker ps --filter ancestor=postgres:17-bookworm --format '{{.ID}}')"
+          test "$(printf '%s\n' "$container" | wc -l)" = 1
+          docker cp supabase/qualification/naxa_delivery_authorization_pilot.sql "$container:/tmp/pilot.sql"
+          docker cp supabase/qualification/naxa_delivery_authorization_fixture.sql "$container:/tmp/fixture.sql"
+          docker exec "$container" sh -ec 'cd /tmp && cp pilot.sql naxa_delivery_authorization_pilot.sql && psql -v ON_ERROR_STOP=1 -U fixture -d naxa_fixture -f fixture.sql' 2>&1 | tee /tmp/naxa-ticket-proof
+          grep -F NAXA_PRIVATE_DELIVERY_PILOT_PASS /tmp/naxa-ticket-proof
