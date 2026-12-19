@@ -1,4 +1,4 @@
-name: NAXA+ — Ordonnance : deux interfaces, un dossier fictif
+name: "NAXA+ — Ordonnance : deux interfaces, un dossier fictif"
 on:
   push:
     branches: [qa/naxa-parity-shared-prescription-ui-20261220]
