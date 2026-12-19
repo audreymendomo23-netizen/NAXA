@@ -1,6 +1,9 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.shape.CircleShape
@@ -36,7 +39,7 @@ internal enum class Market(val label: String, val slug: String = "") {
     HISTORY("Mes réservations partenaires")
 }
 
-internal fun filterNativeExams(data: List<JSONObject>, query: String, city: String, category: String, sort: String): List<JSONObject> {
+internal fun filterNativeExams(data: List<JSONObject>, query: String, city: String, category: String, sort: String, position: NaxaCoordinates? = null): List<JSONObject> {
     val filtered = data.filter { row ->
         val group = if (row.optBoolean("pack")) "Packs" else row.valueOfField("category")
         val words = listOf(row.valueOfField("name"),group,row.valueOfField("description")).joinToString(" ")
@@ -47,9 +50,23 @@ internal fun filterNativeExams(data: List<JSONObject>, query: String, city: Stri
         "name" -> filtered.sortedWith { a, b -> java.text.Collator.getInstance(java.util.Locale.FRENCH).compare(a.valueOfField("name"), b.valueOfField("name")) }
         "price-up" -> filtered.sortedBy { it.optLong("price_fcfa",Long.MAX_VALUE) }
         "price-down" -> filtered.sortedByDescending { it.optLong("price_fcfa",Long.MIN_VALUE) }
+        "distance" -> if (position==null) filtered else filtered.sortedBy {
+            examDistanceKm(position,it) ?: Double.POSITIVE_INFINITY
+        }
         "availability" -> filtered.sortedByDescending { it.optJSONArray("slots")?.length() ?: 0 }
         else -> filtered
     }
+}
+
+internal fun examDistanceKm(from: NaxaCoordinates, row: JSONObject): Double? {
+    val lat = row.optDouble("latitude")
+    val lng = row.optDouble("longitude")
+    if (lat !in -90.0..90.0 || lng !in -180.0..180.0 ||
+        from.latitude !in -90.0..90.0 || from.longitude !in -180.0..180.0) return null
+    fun sin2(value: Double) = kotlin.math.sin(Math.toRadians(value)/2).let { it*it }
+    val a = sin2(lat-from.latitude) + kotlin.math.cos(Math.toRadians(lat)) *
+        kotlin.math.cos(Math.toRadians(from.latitude))*sin2(lng-from.longitude)
+    return 12742*kotlin.math.asin(kotlin.math.sqrt(a.coerceIn(0.0,1.0)))
 }
 
 internal fun JSONArray.marketRecords() = List(length()) { getJSONObject(it) }
@@ -221,15 +238,37 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
             var city by rememberSaveable(market.name) { mutableStateOf("") }
             var category by rememberSaveable(market.name) { mutableStateOf("") }
             var sort by rememberSaveable(market.name) { mutableStateOf("relevance") }
+            var position by remember { mutableStateOf<NaxaCoordinates?>(null) }
+            var gpsPending by remember { mutableStateOf(false) }
+            var gpsError by remember { mutableStateOf(false) }
             if (market==Market.EXAMS) {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val location = remember(ctx) { PharmacyRepository(ctx) }
+                val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+                    if (grants.values.none { it }) { gpsPending=false; gpsError=true }
+                    else scope.launch {
+                        try { position=location.currentLocation(); sort="distance" }
+                        catch(e: CancellationException) { throw e }
+                        catch(_: Exception) { gpsError=true }
+                        finally { gpsPending=false }
+                    }
+                }
+                OutlinedButton(enabled=!gpsPending,onClick={
+                    gpsPending=true;gpsError=false
+                    permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION))
+                }) { Text(if(gpsPending) "Recherche de votre position…" else "Utiliser ma position pour trier") }
+                if (position!=null) TextButton(onClick={ position=null;sort="relevance" }) { Text("Oublier ma position") }
+                if (gpsError) Text("Position indisponible. La recherche par ville reste disponible.")
                 LocalSearch("Ville / commune",city) { city=it }
                 val categories = data.map { if(it.optBoolean("pack")) "Packs" else it.valueOfField("category") }
                     .filter(String::isNotBlank).distinct().sorted()
                 OptionPicker(mapOf("" to "Toutes les catégories")+categories.associateWith { it },category) { category=it }
                 OptionPicker(linkedMapOf("relevance" to "Pertinence","name" to "Nom","price-up" to "Prix croissant",
-                    "price-down" to "Prix décroissant","availability" to "Disponibilité"),sort) { sort=it }
+                    "price-down" to "Prix décroissant","availability" to "Disponibilité") +
+                    (if(position!=null) mapOf("distance" to "Distance GPS") else emptyMap()),
+                    if(sort=="distance" && position==null) "relevance" else sort) { sort=it }
             }
-            val visible = if(market==Market.EXAMS) filterNativeExams(data,query,city,category,sort)
+            val visible = if(market==Market.EXAMS) filterNativeExams(data,query,city,category,sort,position)
                 else data.filter { (it.headline()+" "+it.subtitle()).contains(query.trim(),true) }
 
             LaunchedEffect(query) { if (query.isNotEmpty()) list.scrollToItem(0) }

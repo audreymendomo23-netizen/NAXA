@@ -58,6 +58,15 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
     }
     var boxCode by rememberSaveable { mutableStateOf("") }
     var boxQuery by rememberSaveable { mutableStateOf("") }
+    var exactBox by remember(boxCode) { mutableStateOf<ExactBoxResult?>(null) }
+    val catalogue = remember { CatalogueRepository() }
+    androidx.compose.runtime.LaunchedEffect(boxCode) {
+        if (boxCode.isNotBlank()) {
+            exactBox = try { catalogue.exactBox(boxCode) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { ExactBoxResult("unavailable") }
+        }
+    }
     var scanning by remember { mutableStateOf(false) }
     var extractedText by remember { mutableStateOf("") }
     var medicineQuery by remember { mutableStateOf("") }
@@ -218,7 +227,17 @@ internal fun NativeScannerScreen(onSearchCatalog: (String) -> Unit) {
             boxQuery = ""
         }
         if (boxCode.isNotBlank()) {
-            Text("Code lu, médicament à confirmer. Saisissez le nom indiqué sur la boîte.")
+            val found = exactBox
+            Text(when(found?.status) {
+                "matched" -> "Catalogue NAXA : ${found.name}. Vérifiez le nom sur la boîte."
+                "ambiguous" -> "Plusieurs fiches portent ce code. Confirmez le nom indiqué sur la boîte."
+                "unknown" -> "Code non reconnu. Confirmez le nom indiqué sur la boîte."
+                "unavailable" -> "Vérification indisponible. Vous pouvez confirmer le nom indiqué sur la boîte."
+                else -> "Vérification du code dans le catalogue…"
+            })
+            found?.name?.let { name ->
+                OutlinedButton(onClick={boxQuery=name.take(100)}) { Text("Confirmer ce nom") }
+            }
             OutlinedTextField(boxQuery,{boxQuery=it.take(100)},label={Text("Nom du médicament sur la boîte")},
                 modifier=Modifier.fillMaxWidth(),singleLine=true)
             OutlinedButton(onClick={onSearchCatalog(boxQuery.trim())},

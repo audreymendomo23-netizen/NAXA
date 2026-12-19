@@ -524,7 +524,7 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
                 "garde_fin" to "gt.$now","garde_source_url" to "not.is.null",
                 "garde_verifiee_le" to "gte."+now.minusSeconds(86400),"order" to "ville,nom")
             Market.EXAMS -> kotlinx.coroutines.coroutineScope {
-                val centers = async { lookup("exam_centers","id,display_name,address_label,city","status" to "eq.active").associateBy { it.getString("id") } }
+                val centers = async { lookup("exam_centers","id,display_name,address_label,city,latitude,longitude","status" to "eq.active").associateBy { it.getString("id") } }
                 val slots = async { lookup("exam_slots","id,center_id,starts_at,reserved_count,capacity","status" to "eq.open",
                     "starts_at" to "gt.$now","order" to "starts_at","limit" to "200").filter {
                         it.getInt("reserved_count") < it.getInt("capacity")
@@ -537,6 +537,7 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
                             val center = centers.await()[id] ?: return@mapNotNull null
                             item.put("pack",table=="exam_packs").put("partner_name",center.getString("display_name"))
                                 .put("city",center.opt("city")).put("address_label",center.opt("address_label"))
+                                .put("latitude",center.opt("latitude")).put("longitude",center.opt("longitude"))
                                 .put("slots",JSONArray(slots.await()[id].orEmpty()))
                         }
                 } }.flatMap { it.await() }

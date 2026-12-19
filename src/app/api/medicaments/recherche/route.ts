@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normaliserTerme, termesRecherche, trouverMedicamentPilote } from "@/lib/medicaments/catalogue-pilote";
-import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
+import { supabaseAdmin, supabaseServer, supabasePublic } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -349,6 +349,25 @@ function fdaField(record: AnyRecord | undefined, field: string): string[] {
 
 export async function GET(request: NextRequest) {
   const query = (request.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 100);
+  if (request.nextUrl.searchParams.get("exactGtin") === "1") {
+    // Exact public catalogue lookup only. No medical-search fallback or privileged client.
+    if (!/^(?:\d{8}|\d{12}|\d{13}|\d{14})$/.test(query)) {
+      return NextResponse.json({ status: "unknown" });
+    }
+    try {
+      const { data, error } = await supabasePublic().from("produits")
+        .select("id,nom,code_barre").eq("code_barre",query).limit(2);
+      if (error) return NextResponse.json({ status: "unavailable" }, { status: 503 });
+      if ((data?.length ?? 0) > 1) return NextResponse.json({ status: "ambiguous" });
+      const row = data?.[0];
+      if (!row || row.code_barre !== query || !row.id || !row.nom?.trim()) {
+        return NextResponse.json({ status: "unknown" });
+      }
+      return NextResponse.json({ status: "matched", productId: row.id, name: row.nom, gtin: row.code_barre });
+    } catch {
+      return NextResponse.json({ status: "unavailable" }, { status: 503 });
+    }
+  }
   const includeOffers = request.nextUrl.searchParams.get("partnerOffers") === "1";
   if (query.length < 2) {
     return NextResponse.json({ results: [], message: "Saisissez au moins deux caractères." });

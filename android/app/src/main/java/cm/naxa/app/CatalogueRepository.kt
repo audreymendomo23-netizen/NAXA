@@ -36,6 +36,19 @@ class CatalogueRepository {
         .callTimeout(25, TimeUnit.SECONDS)
         .build()
 
+    internal suspend fun exactBox(raw: String): ExactBoxResult = withContext(Dispatchers.IO) {
+        val code = raw.trim()
+        if (!code.matches(GTIN)) return@withContext ExactBoxResult("unknown")
+        val url = BuildConfig.NAXA_BASE_URL.trimEnd('/').toHttpUrl().newBuilder()
+            .addPathSegments("api/medicaments/recherche")
+            .addQueryParameter("q",code).addQueryParameter("exactGtin","1").build()
+        http.newCall(Request.Builder().url(url).header("Accept","application/json").get().build())
+            .execute().use { response ->
+                if (!response.isSuccessful) ExactBoxResult("unavailable")
+                else parseExactBox(JSONObject(response.body?.string().orEmpty()),code)
+            }
+    }
+
     suspend fun search(query: String): CatalogueSearchResult = withContext(Dispatchers.IO) {
         val term = query.trim()
         require(term.length >= 2) { "Saisissez au moins deux caractères." }
@@ -138,3 +151,17 @@ private fun parsePartnerOffers(rows: org.json.JSONArray): List<NativePartnerOffe
         add(NativePartnerOffer(pharmacyId, pharmacyName, max, price))
     }
 }.distinctBy { it.pharmacyId }
+
+private val GTIN = Regex("[0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14}")
+
+internal data class ExactBoxResult(val status: String, val productId: String? = null, val name: String? = null)
+
+internal fun parseExactBox(payload: JSONObject, expected: String): ExactBoxResult {
+    val status = payload.valueOfField("status")
+    if (status in setOf("unknown","ambiguous","unavailable")) return ExactBoxResult(status)
+    val id = payload.valueOfField("productId")
+    val name = payload.valueOfField("name").trim()
+    return if (status=="matched" && GTIN.matches(expected) && payload.valueOfField("gtin")==expected &&
+        isNaxaUuid(id) && name.isNotBlank()) ExactBoxResult(status,id,name)
+    else ExactBoxResult("unavailable")
+}
