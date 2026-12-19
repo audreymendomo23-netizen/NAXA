@@ -11,6 +11,8 @@ Candidat applicatif : `7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d`. La référence
 - [Dépôt Android vers pharmacie Web](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50474238593) : sélecteur Android, PDF fictif, un dépôt, lecture privée.
 - [Packaging release Android](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50479164007) : clé de test, paquet HTTPS, sans lecture ni réception générale de SMS. [Contrôle de signature officielle sur le même SHA](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50480865708) : réussi avec la clé officielle et contrôle du certificat attendu, sans remise d’APK et sans publication. Aucune validation de Play Protect.
 
+**Cible de l’APK et remise.** Le job officiel ne fournit aucun artefact installable (liste GitHub vide). Les URL Web et Supabase sont fixées à la compilation et l’hôte Web figure dans le manifeste. Le contrôle officiel a réutilisé les réglages publics de production, alors que les recettes SQL récentes ont été faites sur Replay, sous rollback. Un futur APK connecté doit être compilé et signé pour le serveur réellement retenu et aligné. Le dépôt étant public, un lien d’artefact GitHub non chiffré ne constitue pas une remise privée.
+
 ## Supabase : migrations du candidat
 
 Les cinq objets correspondants étaient absents de Replay et de production au dernier inventaire lecture seule. La recette d’installation transactionnelle annulée passe sur Replay pour les trois premiers, sans changement durable. Les trois scénarios métier fictifs authentifiés passent également dans des transactions annulées. Remise caisse : refus hors pharmacie, rejeu idempotent, une seule vente et un seul mouvement comptable fictif, stock décrémenté une fois.
