@@ -103,18 +103,20 @@ export function synchroniserFavorisCompte(): Promise<FavoriNAXA[]> {
 }
 
 type FavoriteInput = Omit<FavoriNAXA, "savedAt">;
-function alter(id: string, item?: FavoriteInput): Promise<FavoriNAXA[]> {
+function alter(id: string, item?: FavoriteInput, desired?: boolean): Promise<FavoriNAXA[]> {
   const previousGeneration = generation;
   return serial(async () => {
     if (previousGeneration !== generation) throw new Error("La session a changé.");
     const {sb, user, ticket} = await identity();
     const current = user ? await loadAccount(sb, user.id, ticket) : lireFavoris();
-    const add = item && !current.some(f => f.id === id);
+    const exists = current.some(f => f.id === id);
+    const add = !!item && (desired ?? !exists);
+    if (add === exists) return current;
     const savedAt = Date.now();
     if (user) {
       if (item?.demo) throw new Error("Ce produit de démonstration ne peut pas être synchronisé.");
       const sent = add
-        ? await sb.from("favoris_client").upsert({
+        && item ? await sb.from("favoris_client").upsert({
             user_id: user.id, produit_ref: id, produit_id: uuid.test(id) ? id : null,
             nom: item.nom.slice(0,200), dosage: item.dosage.slice(0,100), photo_url: item.photo_url,
             prix: Math.max(0,Math.trunc(item.prix)), pharmacie: item.pharmacie.slice(0,200),
@@ -124,13 +126,13 @@ function alter(id: string, item?: FavoriteInput): Promise<FavoriNAXA[]> {
       if (ticket !== generation) throw new Error("La session a changé.");
       if (sent.error) throw sent.error;
     }
-    const next = setVisible(add ? [{...item, savedAt}, ...current].slice(0,100) : current.filter(f => f.id !== id));
-    if (add) window.dispatchEvent(new CustomEvent("naxa:favori-ajoute", { detail: { ids:[id], noms:[item.nom] } }));
+    const next = setVisible(add && item ? [{...item, savedAt}, ...current].slice(0,100) : current.filter(f => f.id !== id));
+    if (add && item) window.dispatchEvent(new CustomEvent("naxa:favori-ajoute", { detail: { ids:[id], noms:[item.nom] } }));
     return next;
   });
 }
 
-export function basculerFavori(item: FavoriteInput): Promise<FavoriNAXA[]> { return alter(item.id,item); }
+export function basculerFavori(item: FavoriteInput, desired?: boolean): Promise<FavoriNAXA[]> { return alter(item.id,item,desired); }
 export function retirerFavori(id: string): Promise<FavoriNAXA[]> { return alter(id); }
 
 export function ecouterFavoris(onChange: () => void): () => void {

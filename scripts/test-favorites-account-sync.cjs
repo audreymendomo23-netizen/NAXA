@@ -40,3 +40,13 @@ test("seul le produit demandé est supprimé",async()=>{
  assert.equal(rows.has("A:other"),true);
  assert.deepEqual(writes,["add","add","remove"]);
 });
+
+test("le coeur déjà périmé ne produit pas l’action inverse",async()=>{
+ const {api,rows,writes,sign}=setup();sign("A");
+ rows.set("A:ref",{user_id:"A",produit_ref:"ref",nom:"Produit"});
+ assert.equal((await api.basculerFavori(med,true)).length,1);
+ assert.deepEqual(writes,[]);
+ rows.delete("A:ref");
+ assert.equal((await api.basculerFavori(med,false)).length,0);
+ assert.deepEqual(writes,[]);
+});
