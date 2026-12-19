@@ -15,9 +15,9 @@ jobs:
       - run: cp scripts/e2e/invitations-browser.cjs "$RUNNER_TEMP/invitations-browser.cjs"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 00e5d897674f3ef6602967b427511236a5daa91e
+          ref: e825a96bf7e7aecddf17ab2c7e6f416d3eacabb0
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = "00e5d897674f3ef6602967b427511236a5daa91e"
+      - run: test "$(git rev-parse HEAD)" = "e825a96bf7e7aecddf17ab2c7e6f416d3eacabb0"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
