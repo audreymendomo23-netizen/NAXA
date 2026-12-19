@@ -1,0 +1,44 @@
+name: NAXA qualification lot F catalogue et équipe
+on:
+  push:
+    branches: [qa/naxa-native-partner-admin-parity-lot-f-next-20261219]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/test-partner-universe-lot-f.cjs scripts/test-partner-catalogue-lot-f.cjs && npx tsc --noEmit
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    env:
+      SUPABASE_URL: https://local.invalid
+      SUPABASE_ANON_KEY: local-test-only
+      NAXA_BASE_URL: https://local.invalid
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "8.11.1"
+      - working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --max-workers=2 -PNAXA_PARALLEL_ALPHA=true :app:testDebugUnitTest --tests 'cm.naxa.app.NaxaNativeDeepLinksTest' 2>&1 | tee /tmp/gradle.log; then exit 0; fi
+            grep -Eq '429|Too Many Requests' /tmp/gradle.log || exit 1
+            test "$attempt" -lt 3 || exit 1
+            sleep $(( 30 * attempt ))
+          done
