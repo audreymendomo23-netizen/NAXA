@@ -29,14 +29,26 @@ class FavoriteMotionQaTest {
         fun text(label: String) = requireNotNull(device.wait(Until.findObject(By.text(label)),8000))
         fun node(n: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? {
             if (n == null) return null
-            if (n.text?.toString()==label && n.stateDescription!=null) return n
+            if (n.text?.toString()==label) {
+                var candidate: AccessibilityNodeInfo? = n
+                while (candidate != null) {
+                    if (candidate.stateDescription != null &&
+                        candidate.className?.toString() == "android.widget.Button") return candidate
+                    candidate = candidate.parent
+                }
+            }
             for(i in 0 until n.childCount) node(n.getChild(i),label)?.let { return it }
             return null
         }
-        fun button(label: String): AccessibilityNodeInfo {
+        fun button(label: String, enabled: Boolean): AccessibilityNodeInfo {
             text(label)
-            device.waitForIdle()
-            return requireNotNull(node(inst.uiAutomation.rootInActiveWindow,label))
+            val end = android.os.SystemClock.uptimeMillis() + 8000L
+            while (android.os.SystemClock.uptimeMillis() < end) {
+                val match = node(inst.uiAutomation.rootInActiveWindow,label)
+                if (match != null && match.isEnabled == enabled) return match
+                android.os.SystemClock.sleep(50)
+            }
+            error("Bouton accessible introuvable : $label ; activé=$enabled")
         }
         for (dark in listOf(false,true)) {
             val readGate=CompletableDeferred<Boolean>()
@@ -54,26 +66,24 @@ class FavoriteMotionQaTest {
                         }
                     }
                 } }
-                assertFalse(button(add).isEnabled)
+                assertFalse(button(add,false).isEnabled)
                 readGate.complete(false)
-                assertTrue(device.wait(Until.hasObject(By.text(add).enabled(true)),8000))
-                val unfavorite=button(add)
+                val unfavorite=button(add,true)
                 assertEquals("android.widget.Button",unfavorite.className.toString())
                 assertEquals("Pas en favori",unfavorite.stateDescription.toString())
                 text(add).click()
-                assertTrue(device.wait(Until.hasObject(By.text(add).enabled(false)),8000))
-                assertFalse(button(add).isEnabled)
+                assertFalse(button(add,false).isEnabled)
                 val pending=text(add).visibleBounds
                 device.click(pending.centerX(),pending.centerY())
                 scenario.onActivity { assertEquals(listOf(true),calls) }
                 addGate.complete(Unit)
-                assertEquals("En favori",button(remove).stateDescription.toString())
+                assertEquals("En favori",button(remove,true).stateDescription.toString())
                 val folder=requireNotNull(inst.targetContext.getExternalFilesDir("motion-proof"))
                 assertTrue(device.takeScreenshot(File(folder,"favorite-$mode-$dark.png")))
                 text(remove).click()
-                assertTrue(device.wait(Until.hasObject(By.text(remove).enabled(false)),8000))
+                assertFalse(button(remove,false).isEnabled)
                 removeGate.complete(Unit)
-                assertEquals("Pas en favori",button(add).stateDescription.toString())
+                assertEquals("Pas en favori",button(add,true).stateDescription.toString())
                 scenario.onActivity { assertEquals(listOf(true,false),calls) }
             }
         }
