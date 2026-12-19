@@ -32,8 +32,8 @@ const open=async(p,path)=>{const r=await p.goto(web+path,{timeout:65000});assert
  for(let i=0;i<90;i++){try{if((await fetch(web+"/",{signal:AbortSignal.timeout(3000)})).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
  browser=await chromium.launch();const ctx=await browser.newContext({viewport:{width:390,height:850},serviceWorkers:"block"});
  const errors=[];const page=await ctx.newPage();page.on("request",r=>{if(r.url().includes(token)) errors.push("token in request URL");});
- await ctx.route(web+"/boite-fictive",r=>r.fulfill({contentType:"text/html",body:"<a href='/invitation/acces#token="+token+"'>Ouvrir l’e-mail fictif</a>"}));
- await open(page,"/boite-fictive");await page.getByRole("link",{name:"Ouvrir l’e-mail fictif"}).click();
+ await ctx.route(web+"/boite-fictive",r=>r.fulfill({contentType:"text/html; charset=utf-8",body:"<a id=\"mail\" href='/invitation/acces#token="+token+"'>Ouvrir l’e-mail fictif</a>"}));
+ await open(page,"/boite-fictive");await page.locator("a#mail").click();
  await page.getByRole("link",{name:"Se connecter"}).waitFor();assert.equal(await page.getByRole("button",{name:"Accepter l’invitation"}).count(),0);
  assert(!page.url().includes(token));
  assert.equal(await page.getByRole("link",{name:"Se connecter"}).getAttribute("href"),"/connexion?retour=%2Finvitation%2Facces");
@@ -51,7 +51,7 @@ const open=async(p,path)=>{const r=await p.goto(web+path,{timeout:65000});assert
  await page.getByText("Acceptée",{exact:false}).waitFor();assert.equal(listReads,1);
  rowStatus="pending";
  await page.getByRole("button",{name:"Envoyer l’invitation par e-mail"}).click();
- await page.getByRole("status").getByText("Envoi non confirmé",{exact:true}).waitFor();
+ await page.locator('p[role="status"]').filter({hasText:"Envoi non confirmé"}).waitFor();
  await page.getByRole("button",{name:"Préparer WhatsApp"}).click();
  await page.getByText("Rien n’a été envoyé.",{exact:false}).waitFor();
  assert.equal(prepared,1);assert.equal(rowStatus,"pending");
