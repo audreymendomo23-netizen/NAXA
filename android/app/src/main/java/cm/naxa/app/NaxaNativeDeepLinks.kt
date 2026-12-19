@@ -16,6 +16,9 @@ internal sealed interface NaxaNativeDeepLink {
 }
 
 internal val workspaceLinks = mapOf(
+    "/admin/univers" to ("admin" to "partner-universes"),
+    "/partenaire/catalogue" to ("partner" to "partner-catalogue"),
+    "/partenaire/affectations" to ("partner" to "partner-team"),
     "/admin/pilotage" to ("admin" to "reports"),
     "/admin/pilotage/rapports" to ("admin" to "reports.REPORT"),
     "/admin/pilotage/reservations" to ("admin" to "reports.ORDERS"),
