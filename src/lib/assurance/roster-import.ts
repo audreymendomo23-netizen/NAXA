@@ -1,7 +1,7 @@
 import * as XLSX from "xlsx";
 
 export const assuranceImportMaxBytes = 10 * 1024 * 1024;
-const normalizeImportHeader=(value:string)=>value.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+const normalizeImportHeader=(value:string)=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const importDateToIso=(value:unknown):string=>{
  if(value instanceof Date&&!Number.isNaN(value.getTime())) return [value.getFullYear(),String(value.getMonth()+1).padStart(2,"0"),String(value.getDate()).padStart(2,"0")].join("-");
  if(typeof value==="number"&&Number.isFinite(value)){
@@ -9,8 +9,8 @@ const importDateToIso=(value:unknown):string=>{
   if(parsed) return [parsed.y,String(parsed.m).padStart(2,"0"),String(parsed.d).padStart(2,"0")].join("-");
  }
  const raw=String(value??"").trim();
- if(/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) return raw;
- const match=raw.match(/^(\\d{1,2})[/.\\-](\\d{1,2})[/.\\-](\\d{4})$/);
+ if(/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+ const match=raw.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);
  if(match) return [match[3],match[2].padStart(2,"0"),match[1].padStart(2,"0")].join("-");
  return "";
 };
