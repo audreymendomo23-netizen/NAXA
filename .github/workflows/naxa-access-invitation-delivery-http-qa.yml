@@ -1,0 +1,22 @@
+name: NAXA+ invitations - qualification livraison isolee
+on:
+  push:
+    branches: [qa/naxa-access-invitations-delivery-http-20261220]
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 2213d21e70d153677ec8dae75ad860bf190cc74a
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = 2213d21e70d153677ec8dae75ad860bf190cc74a
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/test-access-invitation-delivery*.cjs
+      - run: npx --no-install tsc --noEmit --incremental false
