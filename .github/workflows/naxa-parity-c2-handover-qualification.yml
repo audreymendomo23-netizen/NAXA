@@ -1,0 +1,125 @@
+name: Qualification isolée NAXA+ — C2 et remise caisse
+on:
+  push:
+    branches: [qa/naxa-parity-c2-handover-combined-20261219]
+permissions:
+  contents: read
+jobs:
+  isolated-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local_fixture_only
+          POSTGRES_DB: handover_fixture
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres -d handover_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: local_fixture_only
+      PGDATABASE: handover_fixture
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Vérifier le SHA et les fichiers produit
+        run: git diff --exit-code 92bf07e3dabc61313ca0bd2651a4690f68830628 HEAD -- android src supabase .github/fixtures
+      - name: Qualifier la migration sur des tables et comptes fictifs
+        run: |
+          if ! command -v psql >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y postgresql-client; fi
+          psql -v ON_ERROR_STOP=1 -f .github/fixtures/naxa-cashier-handover-schema.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261219080000_cashier_physical_handover.sql
+          psql -v ON_ERROR_STOP=1 -f .github/fixtures/naxa-cashier-handover-test.sql
+      - name: Vérifier la fermeture concurrente sur une troisième réservation fictive
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          insert into public.reservations select '50000000-0000-4000-8000-000000000003',pharmacie_id,mode,'RACE03','payee',preparation_statut,
+            clock_timestamp()+interval '1 hour','60000000-0000-4000-8000-000000000003',total,null,'effectue',client_id
+          from public.reservations where code_paiement='CASH02';
+          insert into public.ventes select '60000000-0000-4000-8000-000000000003',pharmacie_id,caisse_session_id,
+            '50000000-0000-4000-8000-000000000003',statut,total_net
+          from public.ventes where id='60000000-0000-4000-8000-000000000002';
+          insert into public.vente_paiements values('60000000-0000-4000-8000-000000000003',500);
+          SQL
+          psql -v ON_ERROR_STOP=1 <<'SQL' &
+          begin;
+          update public.caisses_sessions set statut='cloturee',cloture_at=now() where id='40000000-0000-4000-8000-000000000001';
+          \! touch "$RUNNER_TEMP/naxa-session-locked"
+          select pg_sleep(4);
+          commit;
+          SQL
+          writer=$!
+          for i in $(seq 1 40); do test -f "$RUNNER_TEMP/naxa-session-locked" && break; sleep 0.1; done
+          test -f "$RUNNER_TEMP/naxa-session-locked"
+          if psql -v ON_ERROR_STOP=1 > "$RUNNER_TEMP/naxa-remise-closed.log" 2>&1 <<'SQL'
+          set fixture.actor='20000000-0000-4000-8000-000000000001';
+          set fixture.site='10000000-0000-4000-8000-000000000001';
+          set fixture.business='caisse';
+          select public.caisse_confirmer_remise_reservation('50000000-0000-4000-8000-000000000003',
+            '40000000-0000-4000-8000-000000000001','RACE03');
+          SQL
+          then cat "$RUNNER_TEMP/naxa-remise-closed.log"; exit 1; fi
+          wait "$writer"
+          cat "$RUNNER_TEMP/naxa-remise-closed.log"
+          grep -F 'Session de caisse fermée ou hors périmètre' "$RUNNER_TEMP/naxa-remise-closed.log"
+          test "$(psql -Atc "select statut from public.reservations where code_paiement='RACE03'")" = payee
+          test "$(psql -Atc "select count(*) from private.naxa_cashier_physical_handover where reservation_id='50000000-0000-4000-8000-000000000003'")" = 0
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://build-test.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: build-test-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: build-test-service-role-key
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: git diff --exit-code 92bf07e3dabc61313ca0bd2651a4690f68830628 HEAD -- src
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NAXA_BASE_URL: http://10.0.2.2:3000
+      SUPABASE_URL: https://example.invalid
+      SUPABASE_ANON_KEY: isolated_test_only
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: git diff --exit-code 92bf07e3dabc61313ca0bd2651a4690f68830628 HEAD -- android
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "8.11.1"
+          cache-read-only: true
+      - run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          (yes || true) | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;35.0.0"
+      - working-directory: android
+        run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:testDebugUnitTest --tests 'cm.naxa.app.NativeParityC2Test' --tests 'cm.naxa.app.NativeParityC2PrecisionTest' :app:assembleDebug
