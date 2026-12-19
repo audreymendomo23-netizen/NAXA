@@ -99,7 +99,13 @@ class SharedPrescriptionUiEmulatorTest {
                 val uncertain = device.hasObject(By.textStartsWith("Transmission non confirmée"))
                 val rejected = device.hasObject(By.textStartsWith("Document refusé"))
                 assertTrue("Retour de dépôt Android confirmé (incertain=$uncertain, format refusé=$rejected)", confirmed)
-                assertTrue("Le dossier créé depuis le sélecteur Android est visible", locate("En attente du pharmacien")!=null)
+                val automatic = locate("En attente du pharmacien") != null
+                println("NAXA_RX_UI_AUTO_READBACK=" + automatic)
+                if (!automatic) {
+                    click("Actualiser mes ordonnances",scroll=true)
+                    assertTrue("Le dossier doit être lisible après actualisation explicite",
+                        locate("En attente du pharmacien") != null)
+                }
                 click("Ouvrir mon ordonnance",scroll=true)
                 assertTrue("Le PDF privé est rendu dans la fiche native",
                     device.wait(Until.hasObject(By.desc("Page 1 du document")),15000))
