@@ -16,9 +16,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-          ref: 9f18219f9a21be6a9c55ab24878ea4b0c8e21056
+          ref: ac937a66c1bc3ababb5baf21642c62d531bccde7
       - name: Vérifier le commit produit exact
-        run: test "$(git rev-parse HEAD)" = 9f18219f9a21be6a9c55ab24878ea4b0c8e21056
+        run: test "$(git rev-parse HEAD)" = ac937a66c1bc3ababb5baf21642c62d531bccde7
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin

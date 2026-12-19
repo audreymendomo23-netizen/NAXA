@@ -258,7 +258,12 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
             }
             when(officeState) {
                 PrescriptionListState.LOADING -> Text("Chargement des pharmacies…")
-                PrescriptionListState.EMPTY -> Text("Aucune pharmacie disponible pour recevoir une ordonnance.")
+                PrescriptionListState.EMPTY -> {
+                    Text("Aucune pharmacie disponible pour recevoir une ordonnance.")
+                    TextButton(onClick={officeState=PrescriptionListState.LOADING;refreshOffices++},enabled=!busy) {
+                        Text("Actualiser les pharmacies")
+                    }
+                }
                 PrescriptionListState.ERROR -> {
                     Text("Impossible de charger les pharmacies.",Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                     TextButton(onClick={officeState=PrescriptionListState.LOADING;refreshOffices++},enabled=!busy) {
@@ -277,8 +282,10 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
             }
             OutlinedTextField(note,{note=it.take(2000)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Note facultative")})
             Button(onClick={
+                if(busy || uncertain || historyState==PrescriptionListState.LOADING || officeState!=PrescriptionListState.READY) return@Button
                 val chosen=uri ?: return@Button
-                val pharmacy=selected?.optString("id") ?: return@Button
+                val pharmacy=currentPrescriptionOffice(offices,selected) { it.optString("id") }
+                    ?.optString("id") ?: return@Button
                 val memo=note
                 busy=true;feedback=""
                 scope.launch {
