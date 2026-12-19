@@ -29,12 +29,12 @@ export default async function CloturesComptablesPage({
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) redirect("/connexion?retour=/pharmacie/comptable/clotures");
   const [{ data: profile, error: profileError }, { data: activeRole, error: roleError }, { data: pharmacieId, error: pharmacyRoleError }] = await Promise.all([
-    sb.from("profiles").select("id,actif").eq("id", auth.user.id).single(),
+    sb.from("profiles").select("id,actif,pharmacie_id").eq("id", auth.user.id).single(),
     sb.rpc("naxa_business_function"),
     sb.rpc("naxa_active_role_pharmacy"),
   ]);
   if (profileError || roleError || pharmacyRoleError || !profile || profile.actif !== true
-    || activeRole !== "comptable" || typeof pharmacieId !== "string" || !pharmacieId) redirect("/pharmacie");
+    || activeRole !== "comptable" || typeof pharmacieId !== "string" || !pharmacieId || profile.pharmacie_id !== pharmacieId) redirect("/pharmacie");
   const { data: allowed, error: permissionError } = await sb.rpc("compta_scope_autorise", { p_pharmacie: pharmacieId });
   if (permissionError || allowed !== true) redirect("/pharmacie");
 

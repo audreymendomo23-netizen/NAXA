@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   if (!auth.ok) return reply(auth.code, auth.status);
   const sb = auth.supabase;
   const { data: profile, error: profileError } = await sb.from("profiles")
-    .select("id,actif").eq("id", auth.user.id).single();
+    .select("id,actif,pharmacie_id").eq("id", auth.user.id).single();
   if (profileError || !profile || profile.actif !== true) {
     return reply("acces_refuse", 403);
   }
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     sb.rpc("naxa_active_role_pharmacy"),
   ]);
   if (role.error || office.error || role.data !== "comptable" ||
-      typeof office.data !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(office.data)) return reply("acces_refuse", 403);
+      typeof office.data !== "string" || office.data !== profile.pharmacie_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(office.data)) return reply("acces_refuse", 403);
   const pharmacieId = office.data;
   const [scope, permission] = await Promise.all([
     sb.rpc("compta_scope_autorise", { p_pharmacie: pharmacieId }),

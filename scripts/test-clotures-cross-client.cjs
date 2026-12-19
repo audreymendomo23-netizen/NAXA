@@ -30,7 +30,7 @@ test('Web et Android partagent une période, une preuve et des refus, sur HTTP l
     return {
       auth:{getUser:async()=>({data:{user:identity==='anon'?null:{id:identity+'-fixture'}}})},
       from(){return this}, select(){return this}, eq(){return this},
-      single:async()=>({data:{actif:identity!=='inactive',pharmacie_id:other}}),
+      single:async()=>({data:{actif:identity!=='inactive',pharmacie_id:identity==='mismatch'?other:office}}),
       rpc:async(name,args)=>{
         if(name==='naxa_business_function') return {data:identity==='cashier'?'caisse':'comptable'};
         if(name==='naxa_active_role_pharmacy') return {data:office};
@@ -80,7 +80,7 @@ test('Web et Android partagent une période, une preuve et des refus, sur HTTP l
   }
   try {
     for(const path of [webPath,appPath]) {
-      for(const id of ['cashier','inactive','revoked','out']) await send(path,id,{action:'cloturer'},'acces_refuse',403);
+      for(const id of ['cashier','inactive','revoked','out','mismatch']) await send(path,id,{action:'cloturer'},'acces_refuse',403);
       await send(path,'comptable',{action:'cloturer',pharmacie_id:other},'acces_refuse',403);
       await send(path,'comptable',{action:'controle',controle_code:'stock',statut:'valide'},'preuve_invalide',400);
     }
