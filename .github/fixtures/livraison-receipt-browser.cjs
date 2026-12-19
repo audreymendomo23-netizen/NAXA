@@ -11,7 +11,15 @@ const {chromium}=require("playwright");
   'const root=createRoot(document.getElementById("root"));'+
   'window.renderDelivery=(props)=>root.render(<Selector {...props}/>);'+
   'window.renderPilot=(props)=>root.render(<DeliveryPilotStatePanel {...props}/>);',
-  resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,jsx:"automatic",define:{"process.env.NODE_ENV":'"production"'}})).outputFiles[0].text;
+  resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,jsx:"automatic",platform:"browser",format:"iife",plugins:[{
+    name:"isolate-next-and-supabase",
+    setup(builder){
+      builder.onResolve({filter:/^next\/link$|^@\/lib\/supabase\/client$/},args=>({path:args.path,namespace:"test-dependency"}));
+      builder.onLoad({filter:/.*/,namespace:"test-dependency"},args=>args.path==="next/link"
+        ?{loader:"jsx",resolveDir:process.cwd(),contents:'export default function Link(props){return <a {...props}/>;}'}
+        :{loader:"js",contents:'export function supabaseBrowser(){throw new Error("Unexpected mutation from read-only scenario");}'});
+    }
+  }],define:{"process.env.NODE_ENV":'"production"'}})).outputFiles[0].text;
  const css=fs.readFileSync(process.env.QUALIFIED_CSS,"utf8");
  const seen=[];
  const route="/api/client/paiements/livraison/confirmation/";
@@ -35,8 +43,11 @@ const {chromium}=require("playwright");
   for(const width of [360,1280]){
    const page=await browser.newPage({viewport:{width,height:900}});
    await page.route("**/*",r=>r.request().url().startsWith(local+"/")?r.continue():r.abort());
+   const pageErrors=[];
+   page.on("pageerror",err=>pageErrors.push(err.message));
    await page.goto(local);
-   await page.waitForFunction(()=>typeof window.renderDelivery==="function");
+   assert.deepEqual(pageErrors,[],"Browser fixture initialization errors");
+   assert.equal(await page.evaluate(()=>typeof window.renderDelivery),"function");
    const render=(id,status,mode)=>page.evaluate(({id,status,mode})=>window.renderDelivery({
       reservationId:id,stockConfirmedAt:"2026-12-20T08:00:00Z",paymentMode:mode??"orange_money",paymentStatus:status,paymentReference:status==="a_verifier"?"MANUEL-447":null,totalArticles:1900,fraisLivraison:200
    }),{id,status,mode});

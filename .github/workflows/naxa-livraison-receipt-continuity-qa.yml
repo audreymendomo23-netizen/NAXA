@@ -11,12 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: test "$(git rev-parse HEAD^)" = cc98258764ec2d68bab4807994cff90e15aa5af9
+      - run: git merge-base --is-ancestor cc98258764ec2d68bab4807994cff90e15aa5af9 HEAD
       - run: npm ci --ignore-scripts
       - run: bash scripts/e2e/install-playwright-isolated.sh --with-deps
       - run: |
