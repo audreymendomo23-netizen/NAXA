@@ -301,6 +301,7 @@ private fun ConsultationForm(ops: NativeOperations, busy: Boolean, save: (suspen
 private fun RecordActions(ops: NativeOperations, source: Register, row: JSONObject, busy: Boolean, save: (suspend () -> Unit) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
+            source == Register.CREDIT && ops.profile.effectiveRole=="responsable" -> ResponsibleCreditDecision(ops,row,busy,save)
             source == Register.INSURANCE -> InsuranceDossierActions(ops,row,busy,save)
             source == Register.CONVENTIONS -> InsuranceConventionEditor(ops,row,busy,save)
             source == Register.EQUIPMENT -> EquipmentForm(ops,row.getString("id"),busy,save)
