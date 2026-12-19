@@ -1,0 +1,24 @@
+name: NAXA+ — Assurance réseau et import adhérents
+on:
+  push:
+    branches: [qa/naxa-assurance-network-import-fix-20261219]
+permissions:
+  contents: read
+jobs:
+  assurance-web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - run: git diff --exit-code eca47ad27e846ecbeaad888b35c677b08c474233 HEAD -- src android scripts/test-assurance-import-membership.cjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/test-assurance-import-membership.cjs
+      - run: npm test
+      - run: npx tsc --noEmit
+      - run: node scripts/e2e/naxa-assurance-native-roster-http.cjs
