@@ -1,7 +1,7 @@
 name: NAXA+ — Qualification gestes et animations Android
 on:
   push:
-    branches: [qa/naxa-current-web-native-motion-20261220]
+    branches: [qa/naxa-current-native-motion-host-20261220]
 permissions:
   contents: read
 jobs:
