@@ -3,6 +3,7 @@
 import argparse
 import collections
 import json
+import hashlib
 import pathlib
 import re
 
@@ -111,6 +112,12 @@ def main():
                 name,args_,names,defs,replace_,tail=m
                 key=name+"("+",".join(args_)+")"
                 anchors[name].append({**where,"signature":key})
+                if name.split(".")[-1] in {"is_promoteur","my_pharmacie","stats_admin","stats_pharmacie","validites_pharmacies_admin"}:
+                    body=re.search(r"\bas\s+(\$(?:[a-zA-Z_]\w*)?\$)([\s\S]*?)\1",tail,re.I)
+                    if body:
+                        fingerprint=hashlib.sha256(re.sub(r"\s+"," ",body.group(2).strip()).encode()).hexdigest()
+                        print("HARDENING_HELPER_SOURCE",json.dumps({**where,"signature":key,"name":name,"fingerprint":fingerprint}))
+
                 previous=catalog.get(key)
                 if previous and replace_:
                     pnames,pdefs,pwhere=previous
