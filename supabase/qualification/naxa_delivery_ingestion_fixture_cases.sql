@@ -69,6 +69,41 @@ begin
     repeat('c',64),'600000001','600000002',received,clock_timestamp());
  assert not exists (select 1 from public.naxa_delivery_payment_confirmations where reservation_id=dossier);
  assert (select count(*) from naxa_delivery_authorization_pilot.canonical_ingestion_work where request_id=req)=2;
+ begin
+   perform public.naxa_delivery_pilot_process_ingestion((select id from naxa_delivery_authorization_pilot.canonical_ingestion_work where request_id=req and kind='merchant_credit'));
+   raise exception 'Un rapprochement dans la transaction d’arrivée a passé';
+ exception when object_not_in_prerequisite_state then null; end;
+ assert not exists(select 1 from public.naxa_delivery_payment_confirmations where reservation_id=dossier);
+end $$;
+
+do $$
+declare
+ payer uuid:='11111111-1111-4111-8111-111111111111';
+ receiver uuid:='22222222-2222-4222-8222-222222222222';
+ site uuid:='44444444-4444-4444-8444-444444444444';
+ dossier uuid:='55555555-5555-4555-8555-555555555555';
+ other_dossier uuid:='55555555-5555-4555-8555-555555555556';
+ race_dossier uuid:='55555555-5555-4555-8555-555555555557';
+ legacy uuid:='55555555-5555-4555-8555-555555555558';
+ legacy_intent uuid:='99999999-9999-4999-8999-999999999991';
+ method uuid:='66666666-6666-4666-8666-666666666666';
+ witness uuid:='77777777-7777-4777-8777-777777777777';
+ changed_witness uuid:='77777777-7777-4777-8777-777777777778';
+ race_witness uuid:='77777777-7777-4777-8777-777777777779';
+ merchant uuid:='88888888-8888-4888-8888-888888888888';
+ req uuid;
+ race_req uuid;
+ altered_req uuid;
+ payload jsonb;
+ reply jsonb;
+ received timestamptz;
+ denied int:=0;
+begin
+ perform set_config('test.actor',payer::text,true);
+ perform set_config('test.role','service_role',true);
+ select id into req from naxa_delivery_authorization_pilot.requests where reservation_id=dossier;
+ assert req is not null;
+ denied:=3;
  reply:=public.naxa_delivery_pilot_process_ingestion((select id from naxa_delivery_authorization_pilot.canonical_ingestion_work where request_id=req and kind='merchant_credit'));
  assert reply->>'status'='financially_confirmed_waiting_pos' and reply->>'receipt_number' like 'NAXA-LIV-%';
  assert reply->>'receipt_number'=public.naxa_delivery_pilot_process_ingestion((select id from naxa_delivery_authorization_pilot.canonical_ingestion_work where request_id=req and kind='merchant_credit'))->>'receipt_number';

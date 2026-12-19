@@ -7,6 +7,7 @@ create table naxa_delivery_authorization_pilot.canonical_ingestion_work(
   kind text not null check(kind in ('payer_record','merchant_credit')),
   source_row uuid not null,
   queued_at timestamptz not null default clock_timestamp(),
+  queued_xid xid8 not null default pg_current_xact_id(),
   processed_at timestamptz,
   outcome text,
   unique(request_id,kind,source_row)
@@ -123,6 +124,9 @@ begin
   -- The matcher serialises equivalent work under the canonical reference lock.
   select * into job from naxa_delivery_authorization_pilot.canonical_ingestion_work where id=p_work;
   if not found then raise exception using errcode='22023',message='Aucun signal de qualification';end if;
+  if job.queued_xid=pg_current_xact_id() then
+    raise exception using errcode='55000',message='Attendre le commit du signal avant le rapprochement';
+  end if;
   answer:=public.naxa_delivery_pilot_match_canonical(job.request_id);
   update naxa_delivery_authorization_pilot.canonical_ingestion_work
     set processed_at=clock_timestamp(),outcome=answer->>'status' where id=p_work;
