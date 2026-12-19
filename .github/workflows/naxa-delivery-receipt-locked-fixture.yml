@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          fetch-depth: 2
+          fetch-depth: 8
           persist-credentials: false
       - run: git diff --exit-code f4fccdf5f49dc74bf667174e9703ed6e14f59575 HEAD -- android src supabase
       - name: Recevoir du vrai matcher seulement après preuve distincte
