@@ -29,7 +29,7 @@ function doPost(e) {
         !/^naxa-access-inv-[a-f0-9-]{36}-[a-f0-9-]{36}$/.test(data.idempotencyKey||"") ||
         typeof data.text!=="string" ||data.subject!=="Votre invitation NAXA+")
       return response({sent:false,error:"not_allowed"});
-    var match=data.text.match(/https:\/\/[a-z0-9.-]+\/invitation\/acces#token=[0-9a-f]{64}$/);
+    var match=data.text.match(/https:\/\/[a-z0-9.-]+\/invitation\/acces#token=[0-9a-f]{64}(?![\s\S])/);
     if(!match||!match[0].startsWith(origin+"/invitation/acces#token="))
       return response({sent:false,error:"invalid_link"});
     lock.waitLock(10000);locked=true;
@@ -40,7 +40,7 @@ function doPost(e) {
     // Claim *before* the provider call. A lost/ambiguous acknowledgement
     // follows a fail-closed rule: never send a second message.
     props.setProperty("PILOT_INVITE_STATE","attempted:"+data.idempotencyKey);
-    MailApp.sendEmail(recipient,"Votre invitation NAXA+","Bonjour, une invitation de test NAXA+ vous attend : "+match[0],{name:"NAXA+"});
+    MailApp.sendEmail(recipient,"Votre invitation NAXA+","Bonjour, vous êtes invité(e) à accéder à NAXA+.\n\nConsulter et accepter mon invitation\n"+match[0],{name:"NAXA+"});
     props.setProperty("PILOT_INVITE_STATE","accepted:"+data.idempotencyKey);
     return response({sent:true,alreadySent:false});
   }catch(_){return response({sent:false,error:"provider_unconfirmed"});}
