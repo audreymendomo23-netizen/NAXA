@@ -330,7 +330,7 @@ internal fun MarketPage(ops: NativeOperations, market: Market, back: () -> Unit,
             if (cart.isNotEmpty()) {
                 Text("Une réservation par établissement")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { clear=true },enabled=!busy) { Text("Vider") }
+                    DraftCartHoldToConfirm(enabled=!busy, onConfirmRequest={ clear=true })
                     Button(onClick = { checkout = true }, enabled = basket.size == cart.size, modifier = Modifier.weight(1f)) {
                         Text(if (basket.size == cart.size) "Panier · "+nativeCartMoney(total) else "Disponibilité modifiée")
                     }

@@ -1,6 +1,9 @@
 package cm.naxa.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -53,6 +56,8 @@ internal fun NativeMedicalDirectory(auth:AuthRepository) {
     var specialties by remember{mutableStateOf<List<String>>(emptyList())}
     var source by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
+    var initialLoading by remember{mutableStateOf(true)}
+    var submitting by remember{mutableStateOf(false)}
     var notice by remember{mutableStateOf("")}
     var refresh by remember{mutableIntStateOf(0)}
     LaunchedEffect(repo,refresh) {
@@ -60,8 +65,12 @@ internal fun NativeMedicalDirectory(auth:AuthRepository) {
         try{rows=repo.directory();notice=""}
         catch(e:CancellationException){throw e}
         catch(_:Exception){rows=emptyList();notice="Annuaire indisponible. Vérifiez votre accès au suivi."}
-        finally{busy=false}
+        finally{busy=false;initialLoading=false}
     }
+    val directoryAlpha by animateFloatAsState(
+        targetValue = if (initialLoading) 0f else 1f,
+        animationSpec = tween(180), label = "Apparition de l’annuaire"
+    )
     val visible=rows.filter{row->
         val text=listOf("display_name","specialty","professional_role","partner_name","city","neighborhood").joinToString(" "){row.optString(it,"")}
         submitted.isBlank()||text.contains(submitted,true)||specialties.any{value->value.isNotBlank()&&text.contains(value,true)}
@@ -69,18 +78,18 @@ internal fun NativeMedicalDirectory(auth:AuthRepository) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=24.dp)){
         item{
             Text("Rechercher un professionnel",style=MaterialTheme.typography.titleLarge)
-            OutlinedTextField(query,{query=it.take(500)},Modifier.fillMaxWidth(),label={Text("Nom, spécialité ou besoin")},enabled=!busy)
+            DirectoryExpandingSearch(query,{query=it.take(500)},enabled=!busy)
             Row(verticalAlignment=Alignment.CenterVertically){
                 Checkbox(consent,{consent=it;specialties=emptyList();source=""},enabled=!busy)
                 Text("Autoriser l’analyse IA de ma description")
             }
             Text("N’indiquez aucun nom, numéro, adresse, dossier ni résultat médical si vous utilisez l’IA. Sans accord, recherche locale. Ceci n’est pas un diagnostic.",style=MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Button(onClick={
+                DirectoryMorphButton(submitting=submitting, enabled=!busy&&query.trim().length>=2, onClick={
                     val q=query.trim()
                     submitted=q;specialties=emptyList();source="";notice=""
                     if(q.length>=2){
-                        busy=true
+                        busy=true;submitting=true
                         scope.launch{
                             try{
                                 val result=repo.orientation(q,consent)
@@ -89,20 +98,21 @@ internal fun NativeMedicalDirectory(auth:AuthRepository) {
                                 source=if(result.optString("source")=="ai")"Suggestions IA ("+result.optString("provider","fournisseur")+")" else "Suggestions locales"
                             }catch(e:CancellationException){throw e}
                             catch(_:Exception){notice="Analyse indisponible. Recherche par mots-clés conservée."}
-                            finally{busy=false}
+                            finally{busy=false;submitting=false}
                         }
                     }
-                },enabled=!busy&&query.trim().length>=2){Text("Rechercher")}
+                })
                 TextButton({query="";submitted="";specialties=emptyList();source="";refresh++},enabled=!busy){Text("Actualiser")}
             }
-            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(busy&&!initialLoading&&!submitting)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(source.isNotBlank())Text(source,style=MaterialTheme.typography.labelMedium)
             if(specialties.isNotEmpty())Text(specialties.joinToString(" · "))
             if(notice.isNotBlank())Text(notice,color=MaterialTheme.colorScheme.error)
-            if(!busy&&visible.isEmpty())Text("Aucun professionnel correspondant.")
+            if(!initialLoading&&!busy&&visible.isEmpty())Text("Aucun professionnel correspondant.")
         }
+        if(initialLoading) item { DirectoryInitialSkeleton() }
         items(visible){row->
-            OutlinedCard(Modifier.fillMaxWidth()){
+            OutlinedCard(Modifier.fillMaxWidth().alpha(directoryAlpha)){
                 Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Text(row.optString("display_name"),style=MaterialTheme.typography.titleMedium)
                     Text(listOf(row.optString("specialty"),row.optString("partner_name"),row.optString("city")).filter{it.isNotBlank()&&it!="null"}.joinToString(" · "))
