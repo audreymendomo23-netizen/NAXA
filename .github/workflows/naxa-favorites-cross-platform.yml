@@ -49,6 +49,13 @@ jobs:
       - name: Compiler les APK de recette sans signature commerciale ni déploiement
         working-directory: android
         run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Installer le validateur vidéo si absent
+        run: |
+          if ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          ffprobe -version | head -n 1
       - name: Démarrer un émulateur Android 35 isolé
         shell: bash
         run: |
@@ -116,6 +123,7 @@ jobs:
             wait "$recorder" || true
             adb pull "$clip" "radius-proof/heart-$mode.mp4" || status=1
             test -s "radius-proof/heart-$mode.mp4" || status=1
+            set -o pipefail
             ffprobe -v error -select_streams v:0 -show_entries stream=width,height,duration "radius-proof/heart-$mode.mp4" | tee "radius-proof/heart-video-$mode.txt" || status=1
             adb logcat -d -s NaxaFavoriteQA AndroidRuntime | tee "radius-proof/logcat-$mode.txt"
             grep -Fx 'OK (1 test)' <(tr -d '\r' < "radius-proof/instrumentation-$mode.txt") || status=1
