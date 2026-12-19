@@ -52,7 +52,8 @@ async function run() {
       });
       const page = await ctx.newPage();
       await page.goto(origin.href);
-      // Diagnostic direct : la précache statique ne doit pas rediriger le worker.
+      await page.locator(home).waitFor({state:"visible"});
+      // La précache statique ne doit pas rediriger le worker.
       const anonymous = await browser.newContext();
       const fallback = await anonymous.request.get(new URL("/offline.html", origin).href, {maxRedirects:0});
       assert.equal(fallback.status(), 200, "Offline fallback is a public static asset");
