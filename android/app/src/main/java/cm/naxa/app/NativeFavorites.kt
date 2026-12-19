@@ -23,13 +23,26 @@ import org.json.JSONObject
 @Composable
 internal fun NativeProductFavorite(ops: NativeOperations, product: JSONObject) {
     val id = product.valueOfField("id")
+    NativeProductFavoriteControl(
+        identity = ops to id,
+        readSelected = { ops.favoriteRows(id).isNotEmpty() },
+        writeSelected = { if (it) ops.writeFavorite(product) else ops.removeFavorite(id) }
+    )
+}
+
+@Composable
+internal fun NativeProductFavoriteControl(
+    identity: Any,
+    readSelected: suspend () -> Boolean,
+    writeSelected: suspend (Boolean) -> Unit,
+) {
     val scope = rememberCoroutineScope()
-    var reload by remember(ops,id) { mutableIntStateOf(0) }
-    var selected by remember(ops,id) { mutableStateOf<Boolean?>(null) }
-    var pending by remember(ops,id) { mutableStateOf(false) }
-    var notice by remember(ops,id) { mutableStateOf("") }
-    LaunchedEffect(ops,id,reload) {
-        try { selected = ops.favoriteRows(id).isNotEmpty(); notice = "" }
+    var reload by remember(identity) { mutableIntStateOf(0) }
+    var selected by remember(identity) { mutableStateOf<Boolean?>(null) }
+    var pending by remember(identity) { mutableStateOf(false) }
+    var notice by remember(identity) { mutableStateOf("") }
+    LaunchedEffect(identity,reload) {
+        try { selected = readSelected(); notice = "" }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { notice = "Impossible de vérifier le favori." }
     }
@@ -37,14 +50,14 @@ internal fun NativeProductFavorite(ops: NativeOperations, product: JSONObject) {
     val label = if (active) "Retirer des favoris" else "Ajouter aux favoris"
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(enabled = selected != null && !pending,
-            modifier = Modifier.semantics { stateDescription = if (active) "En favori" else "Pas en favori" },
+            modifier = Modifier.semantics { stateDescription = when (selected) { null -> "État du favori indisponible"; true -> "En favori"; false -> "Pas en favori" } },
             onClick = {
                 if (!pending && selected != null) {
                     pending = true
                     notice = ""
                     scope.launch {
                         try {
-                            if (active) ops.removeFavorite(id) else ops.writeFavorite(product)
+                            writeSelected(!active)
                             selected = !active
                         } catch (e: CancellationException) { throw e }
                         catch (_: Exception) { notice = "Modification non confirmée. Actualisez puis réessayez." }
