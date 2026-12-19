@@ -16,11 +16,16 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Vérifier le candidat produit exact
-        run: test "$(git rev-parse HEAD^)" = 29044d200c66923ec9f8816f0d84e88dd99490d8
-      - name: Vérifier le candidat produit exact
-        run: test "$(git rev-parse HEAD^)" = 42caf43794849b3081f2ade6bdffde11bc00da83
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidate=42caf43794849b3081f2ade6bdffde11bc00da83
+          git cat-file -e "$candidate^{commit}"
+          git merge-base --is-ancestor "$candidate" HEAD
+          git diff --exit-code "$candidate" HEAD -- android/app/src/main android/app/build.gradle.kts android/settings.gradle.kts android/build.gradle.kts
+          echo "Candidat Android vérifié : $candidate"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
