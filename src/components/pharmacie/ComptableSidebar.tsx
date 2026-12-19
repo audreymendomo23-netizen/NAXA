@@ -10,6 +10,7 @@ const items = [
   { href: "/pharmacie/comptable/creances-bordereaux", label: "Créances & bordereaux" },
   { href: "/pharmacie/comptable/rejets-relances", label: "Rejets & relances" },
   { href: "/pharmacie/comptable/rapports-exports", label: "Rapports & exports" },
+  { href: "/pharmacie/comptable/dsf", label: "Déclaration fiscale (DSF)" },
   { href: "/pharmacie/comptable/clotures", label: "Clôtures comptables" },
   { href: "/pharmacie/comptable/journal-audit", label: "Journal d’audit" },
   { href: "/pharmacie/comptable/documents", label: "Documents" },

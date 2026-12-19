@@ -1,5 +1,5 @@
 import {NextResponse} from "next/server";
-import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
+import {authenticateDsf} from "@/lib/dsf/request-auth";
 import {supabaseAdmin} from "@/lib/supabase/server";
 import {DsfError,DsfTransport,validateCredentials,validateSelection} from "@/lib/dsf/transport";
 import {dsfModels,getDsfModel,nestedDsfBody,type DsfModel} from "@/lib/dsf/models";
@@ -13,7 +13,7 @@ export const dynamic="force-dynamic";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function handle(request:Request){
- const auth=await authenticateSupabaseBearer(request);
+ const auth=await authenticateDsf(request);
  if(!auth.ok)return reply({code:auth.code},auth.status);
  const requestedPharmacy=new URL(request.url).searchParams.get("pharmacy");
  if(!requestedPharmacy||!uuid.test(requestedPharmacy))return reply({code:"DSF_SELECTION_INVALID"},400);
@@ -43,6 +43,8 @@ async function handle(request:Request){
  while(true){const part=await reader.read();if(part.done)break;bytes+=part.value.byteLength;if(bytes>131072){await reader.cancel();return reply({code:"DSF_REQUEST_INVALID"},413)}raw+=decoder.decode(part.value,{stream:true})}
  raw+=decoder.decode();
  let body:Record<string,unknown>;try{body=JSON.parse(raw);if(!body||typeof body!=="object"||Array.isArray(body))throw Error()}catch{return reply({code:"DSF_REQUEST_INVALID"},400)}
+ if(auth.browser&&!["prepare","models","load_page","save_page","review_page"].includes(String(body.action)))
+  return reply({code:body.action==="submit"?"DSF_REMOTE_WRITES_LOCKED":"DSF_REQUEST_INVALID"},body.action==="submit"?409:400);
  if(body.action==="configure"||body.action==="disconnect"){
   if(initial!=="promoteur")return reply({code:"ACCESS_DENIED"},403);
   await guard();
