@@ -12,7 +12,10 @@ class NaxaNativeDeepLinksTest {
         listOf("guest","client","admin","partner","pharmacy","medical_exams").forEach {
             assertEquals(token,(NaxaNativeDeepLinks.resolve(path,it) as NaxaNativeDeepLink.AccessInvitation).token)
         }
-        listOf(path+"&token="+token,path+"#section","/invitation/%61cces?token="+token,
+        val canonical="/invitation/acces#token="+token
+        assertEquals(token,(NaxaNativeDeepLinks.resolve(canonical,"guest") as NaxaNativeDeepLink.AccessInvitation).token)
+        listOf(path+"&token="+token,path+"#section",path+"#token="+token,canonical+"&token="+token,
+            "/invitation/acces#token=%34"+token.drop(1),"/invitation/%61cces#token="+token,"/invitation/%61cces?token="+token,
             "/invitation/acces?token=short","/invitation/acces?next=https%3A%2F%2Fexample.org").forEach {
             assertTrue(NaxaNativeDeepLinks.resolve(it,"client") is NaxaNativeDeepLink.Unsupported)
         }
@@ -21,6 +24,22 @@ class NaxaNativeDeepLinksTest {
             assertTrue(NaxaNativeDeepLinks.resolve("/invitation/"+it+"?token="+legacy,"client")
                 is NaxaNativeDeepLink.Invitation)
         }
+    }
+    @Test fun verifiedAppLinkPassesOnlyAnInvitationFragment() {
+        val token = "4a".repeat(32)
+        val host = "official.example"
+        val path = "/invitation/acces"
+        fun open(scheme:String="https", authority:String=host, target:String=path, query:String?=null, fragment:String?="token="+token) =
+            NativeAccessInvitationPolicy.inboundMarketPath(scheme,authority,host,target,query,fragment)
+        assertEquals(path+"#token="+token,open())
+        assertEquals(path+"?token="+token,open(query="token="+token,fragment=null))
+        assertEquals(null,open(scheme="http"))
+        assertEquals(null,open(authority="official.example.evil.invalid"))
+        assertEquals(null,open(authority="other@official.example"))
+        assertEquals(null,open(target="/notifications"))
+        assertEquals(null,open(query="token="+token))
+        assertEquals(null,open(fragment="token=%34"+token.drop(1)))
+        assertEquals(null,open(fragment="token="+token+"&extra=1"))
     }
     @Test fun whatsAppHandoffNeverMeansSent() {
         val safe="https://wa.me/237612345678?text=Bonjour%20NAXA"

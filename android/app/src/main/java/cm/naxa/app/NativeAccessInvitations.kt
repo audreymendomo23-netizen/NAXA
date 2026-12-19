@@ -25,8 +25,23 @@ internal object NativeAccessInvitationPolicy {
     fun token(raw:String?):String? = raw?.takeIf(token::matches)
 
     fun inbound(uri:URI):String? {
-        if (uri.rawPath!="/invitation/acces" || uri.rawFragment!=null) return null
-        return exactQuery.matchEntire(uri.rawQuery.orEmpty())?.groupValues?.get(1)
+        if (uri.rawPath!="/invitation/acces" || (uri.rawQuery!=null && uri.rawFragment!=null)) return null
+        val payload = uri.rawFragment ?: uri.rawQuery ?: return null
+        return exactQuery.matchEntire(payload)?.groupValues?.get(1)
+    }
+
+    // Only the canonical invitation may carry a fragment into the native router.
+    // Keep encoded values until validation: encoded token characters are not accepted.
+    fun inboundMarketPath(
+        scheme:String?, authority:String?, expectedAuthority:String?, path:String?,
+        query:String?, fragment:String?
+    ):String? {
+        if (scheme!="https" || expectedAuthority.isNullOrEmpty() || authority!=expectedAuthority || path==null) return null
+        if (fragment!=null) {
+            if (path!="/invitation/acces" || query!=null || !exactQuery.matches(fragment)) return null
+            return path+"#"+fragment
+        }
+        return path+(query?.let { "?"+it } ?: "")
     }
 
     fun whatsAppUrl(raw:String):String? {
