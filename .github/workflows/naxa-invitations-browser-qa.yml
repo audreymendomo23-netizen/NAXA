@@ -1,7 +1,7 @@
 name: NAXA invitation Chromium isolated
 on:
   push:
-    branches: [qa/naxa-invitations-web-20261220]
+    branches: [qa/naxa-invitation-web-observable-20261220]
 permissions:
   contents: read
 jobs:
@@ -30,7 +30,8 @@ jobs:
           import Panel from "@/components/invitations/AccessInvitations";
           export default function Page(){return <Panel workspace="pharmacy" kind="holder" establishmentId="11111111-1111-4111-8111-111111111111"/>;}
           EOF
-      - run: node "$RUNNER_TEMP/invitations-browser.cjs"
+      - name: Recette bornée dans Chromium
+        run: timeout --kill-after=10s 2m node "$RUNNER_TEMP/invitations-browser.cjs"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

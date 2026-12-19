@@ -27,6 +27,7 @@ const fixture=http.createServer((q,r)=>{
  r.end("[]");
 }).listen(3651,"127.0.0.1");
 const server=spawn(process.execPath,[app.resolve("next/dist/bin/next"),"dev","--webpack","-H","localhost","-p","3650"],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:db,NEXT_PUBLIC_SUPABASE_ANON_KEY:"fixture",NEXT_TELEMETRY_DISABLED:"1"},stdio:"inherit"});
+const within=(value,ms,label)=>{let timer;return Promise.race([value,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+" timeout "+ms)),ms);})]).finally(()=>clearTimeout(timer));};
 const open=async(p,path)=>{const r=await p.goto(web+path,{timeout:65000});assert.equal(r.status(),200);};
 (async()=>{let browser;try{
  for(let i=0;i<90;i++){try{if((await fetch(web+"/",{signal:AbortSignal.timeout(3000)})).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
@@ -40,11 +41,14 @@ const open=async(p,path)=>{const r=await p.goto(web+path,{timeout:65000});assert
  const ageCheck=await page.waitForFunction(()=>Boolean(sessionStorage.getItem("naxa-pending-access-invitation")));
  assert(ageCheck);assert.equal(calls,0);
  await ctx.addCookies([{name:"naxa-age-status-v2",value:"adult",url:web},{name:"sb-127-auth-token",value:"base64-"+enc(session),url:web}]);
- await open(page,"/invitation/acces");
+ console.log("CLIENT_NAV", new URL(page.url()).origin); await open(page,"/invitation/acces");
+ page.setDefaultTimeout(12000);
+ page.on("pageerror",error=>console.log("PAGE_ERROR",error.name));
+ page.on("requestfailed",request=>console.log("REQUEST_FAILED",new URL(request.url()).pathname,request.failure()?.errorText));
  const accept=page.getByRole("button",{name:"Accepter l’invitation"});
- const refused=page.waitForResponse(r=>r.url().endsWith("/api/invitations/accept"));await accept.click();const refusal=await refused;console.log("REFUSAL_HTTP",refusal.status(),(await refusal.json()).error,"RPC count",calls);assert.equal(calls,1);await page.getByRole("alert").filter({hasText:"Cette invitation ne peut pas être acceptée"}).waitFor();
+ const refused=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/invitations/accept"&&r.request().method()==="POST",{timeout:14000}); console.log("REFUSAL_START"); const [,refusal]=await Promise.all([accept.click({timeout:12000}),refused]); console.log("REFUSAL_HTTP",refusal.status(),"RPC count",calls); const deny=await within(refusal.json(),5000,"Refusal body"); assert.equal(deny.error,"not_allowed");assert.equal(calls,1);await page.getByRole("alert").filter({hasText:"Cette invitation ne peut pas être acceptée"}).waitFor();
  assert.equal(await page.getByRole("link",{name:"Ouvrir mon espace"}).count(),0);
- allowed=true;const accepted=page.waitForResponse(r=>r.url().endsWith("/api/invitations/accept"));await accept.click();const approval=await accepted;console.log("ACCEPT_HTTP",approval.status(),"RPC count",calls);assert.equal(approval.status(),200);await page.getByText("Invitation acceptée.",{exact:true}).waitFor();assert.equal(calls,2);
+ allowed=true;const accepted=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/invitations/accept"&&r.request().method()==="POST",{timeout:14000}); console.log("ACCEPT_START"); const [,approval]=await Promise.all([accept.click({timeout:12000}),accepted]); console.log("ACCEPT_HTTP",approval.status(),"RPC count",calls);assert.equal(approval.status(),200);await page.getByText("Invitation acceptée.",{exact:true}).waitFor();assert.equal(calls,2);
  assert.equal(await page.getByRole("link",{name:"Ouvrir mon espace"}).getAttribute("href"),"/pharmacie");
  assert.equal(await page.evaluate(()=>sessionStorage.getItem("naxa-pending-access-invitation")),null);
  await open(page,"/test-invitation-manager");
@@ -59,5 +63,5 @@ const open=async(p,path)=>{const r=await p.goto(web+path,{timeout:65000});assert
  assert.deepEqual(errors,[]);
  await page.screenshot({path:"invitation-proof.png"});console.log("INVITATION_WEB_CHROMIUM_PASS synthetic age/connection/deny/accept/reload/whatsapp; no token URL");
  await ctx.close();
- } finally {if(browser)await browser.close();fixture.close();server.kill("SIGTERM");}
+ } finally { fixture.closeAllConnections();fixture.close();server.kill("SIGTERM"); if(browser)await within(browser.close(),6000,"Browser shutdown").catch(()=>{}); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
