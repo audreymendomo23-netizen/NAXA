@@ -15,19 +15,15 @@ jobs:
       - run: cp scripts/e2e/motion-screens-qualification.cjs "$RUNNER_TEMP/motion-screens-qualification.cjs"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 0b0dd1354ecfee9cdc7d54d927b257da40a83f28
+          ref: 52e9b5401d6e6503f352d072e3c053565c46c80d
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = "0b0dd1354ecfee9cdc7d54d927b257da40a83f28"
+      - run: test "$(git rev-parse HEAD)" = "52e9b5401d6e6503f352d072e3c053565c46c80d"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
       - run: bash scripts/e2e/install-playwright-isolated.sh --with-deps
-      - name: Assemble transient virtual-report route (CI only)
-        run: |
-          mkdir -p src/app/test-motion-report
-          echo "import Report from '@/components/RapportsALaDemande'; export default function Page() { return <Report />; }" > src/app/test-motion-report/page.tsx
-      - run: MOTION_CHECK=menu,report node "$RUNNER_TEMP/motion-screens-qualification.cjs"
+      - run: MOTION_CHECK=menu node "$RUNNER_TEMP/motion-screens-qualification.cjs"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

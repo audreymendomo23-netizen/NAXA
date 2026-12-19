@@ -52,12 +52,13 @@ let errors=0;
    menu:async (p,shot)=>{
     await open(p,"/resultats");
     await p.waitForLoadState("networkidle");
-    const b=p.getByRole("button",{name:"Autres services",exact:true}), panel=p.locator("#naxa-client-universes");
-    await b.waitFor();await panel.waitFor({state:"attached"});
+    const b=p.getByRole("button",{name:"Autres services",exact:true});
+    await b.waitFor();const menuId=await b.getAttribute("aria-controls");const panel=p.locator(`[id="${menuId}"]`);
+    await panel.waitFor({state:"attached"});assert.equal(await panel.count(),1);
     await b.click();
-    await p.waitForFunction(()=>document.querySelector("#naxa-client-universes")?.dataset.open==="true");
+    await p.waitForFunction(id=>document.getElementById(id)?.dataset.open==="true",menuId);
     const frames=await panel.evaluate(async el=>{
-     const result=[];for(let i=0;i<7;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(el), r=el.getBoundingClientRect(), a=document.querySelector('button[aria-controls="naxa-client-universes"]').getBoundingClientRect();
+     const result=[];for(let i=0;i<7;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(el), r=el.getBoundingClientRect(), a=document.querySelector('button[aria-controls="'+el.id+'"]').getBoundingClientRect();
       const [x,y]=s.transformOrigin.split(" ").map(parseFloat), scale=s.transform==="none"?1:new DOMMatrixReadOnly(s.transform).a;
       result.push([scale,s.transitionDuration,Math.abs(r.left+x*scale-a.left-a.width/2),Math.abs(r.top+y*scale-a.top-a.height/2)]);}
      return result;
@@ -66,7 +67,7 @@ let errors=0;
     console.log("ORIGIN_FRAMES",JSON.stringify(frames));
     assert(frames.every(v=>v[2]<3&&v[3]<3));
     if(reduced)assert(frames.every(v=>v[0]===1&&v[1]==="0s"));else assert(new Set(frames.map(v=>v[0])).size>2);
-    await p.keyboard.press("Escape");await p.waitForFunction(()=>document.querySelector("#naxa-client-universes")?.inert===true);await shot("menu-ferme");
+    await p.keyboard.press("Escape");await p.waitForFunction(id=>document.getElementById(id)?.inert===true,menuId);await shot("menu-ferme");
    },
    report:async (p,shot)=>{
     let count=0;
