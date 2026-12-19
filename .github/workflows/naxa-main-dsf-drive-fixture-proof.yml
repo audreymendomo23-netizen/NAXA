@@ -1,0 +1,21 @@
+name: NAXA main DSF and Drive fixture contracts
+on:
+  push:
+    branches: [qa/naxa-main-dsf-drive-contracts-20261220]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - run: test "$(git rev-parse HEAD^)" = 36a78953d2419876771ddb049dcbdd6f7bd923eb
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test scripts/test-dsf-connector.cjs scripts/test-dsf-workbooks.cjs scripts/test-drive-android-identity.cjs scripts/test-institutional-drive.cjs
