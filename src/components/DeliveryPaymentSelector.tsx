@@ -58,7 +58,8 @@ function DeliveryPaymentLegacySelector({
   const [defaultPaidAt] = useState(localDateTimeValue);
   const [paidAt, setPaidAt] = useState(defaultPaidAt);
   const [details, setDetails] = useState<PaymentDetails | null>(null);
-  const [financialConfirmation, setFinancialConfirmation] = useState<FinancialConfirmationState | null>(null);
+  const [loadedConfirmation, setLoadedConfirmation] = useState<{ reservation: string; value: FinancialConfirmationState } | null>(null);
+  const financialConfirmation = loadedConfirmation?.reservation === reservationId ? loadedConfirmation.value : null;
   const [local, setLocal] = useState<LocalDeclaration>(null);
   const [now, setNow] = useState(0);
   const [probe, setProbe] = useState(0);
@@ -94,8 +95,8 @@ function DeliveryPaymentLegacySelector({
   }, []);
 
   useEffect(() => {
-    if (!stockConfirmedAt || paymentStatus === "effectue") {
-      setFinancialConfirmation(null);
+    if (!stockConfirmedAt) {
+      setLoadedConfirmation(null);
       return;
     }
     let active = true;
@@ -105,16 +106,16 @@ function DeliveryPaymentLegacySelector({
           "/api/client/paiements/livraison/confirmation/" + encodeURIComponent(reservationId),
           { cache: "no-store" }
         );
-        if (!response.ok) { if(active) setFinancialConfirmation(null); return; }
+        if (!response.ok) { if(active) setLoadedConfirmation(null); return; }
         const value = await response.json() as FinancialConfirmationState;
-        if (active) setFinancialConfirmation(value);
+        if (active) setLoadedConfirmation({ reservation: reservationId, value });
       } catch {
-        if(active) setFinancialConfirmation(null);
+        if(active) setLoadedConfirmation(null);
       }
     };
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 10000);
-    return () => { active = false; window.clearInterval(timer); };
+    const timer = paymentStatus === "effectue" ? null : window.setInterval(() => void refresh(), 10000);
+    return () => { active = false; if (timer !== null) window.clearInterval(timer); };
   }, [reservationId, paymentStatus, stockConfirmedAt, probe]);
 
   useEffect(() => {
@@ -144,7 +145,7 @@ function DeliveryPaymentLegacySelector({
     else {
       setMode(nextMode);
       setMessage(nextMode === "especes_livraison"
-        ? "Paiement en espèces à la remise enregistré. Préparez le montant exact."
+        ? "Mode de règlement choisi : espèces à la remise. Préparez le montant exact."
         : "Mode de paiement enregistré. Effectuez le transfert au code marchand de la pharmacie.");
       setDetails(null);
     }
@@ -204,9 +205,11 @@ function DeliveryPaymentLegacySelector({
   }
 
   if (paymentStatus === "effectue") {
+    const receipt = financialConfirmation?.status === "financially_confirmed_waiting_pos" ? financialConfirmation.confirmation : null;
     return <section className="carte space-y-2">
       <h2 className="font-extrabold">Paiement confirmé</h2>
       <p className="text-sm text-emerald-800">La pharmacie a enregistré l’encaissement. La livraison peut se poursuivre.</p>
+      {receipt?.receiptNumber && <p className="text-sm">Reçu NAXA : <strong>{receipt.receiptNumber}</strong> · {receipt.amount.toLocaleString("fr-FR")} FCFA</p>}
     </section>;
   }
 
@@ -220,7 +223,7 @@ function DeliveryPaymentLegacySelector({
         ? <>
             <div>
               <h2 className="font-extrabold text-emerald-800">Paiement confirmé par NAXA</h2>
-              <p className="mt-1 text-sm text-emerald-900">Les SMS de débit du payeur et de crédit de la pharmacie ont été rapprochés par leur ID de transaction et leurs informations concordantes.</p>
+              <p className="mt-1 text-sm text-emerald-900">La pharmacie a bien reçu votre paiement.</p>
             </div>
             <dl className="grid gap-2 rounded-xl border border-emerald-200 p-3 text-sm sm:grid-cols-2">
               <div><dt className="text-slate-500">Reçu de rapprochement NAXA</dt><dd className="font-extrabold">{confirmation.receiptNumber}</dd></div>
@@ -230,16 +233,16 @@ function DeliveryPaymentLegacySelector({
               <div><dt className="text-slate-500">Bénéficiaire</dt><dd className="font-semibold">{confirmation.merchantName ?? "Pharmacie"}</dd></div>
               <div><dt className="text-slate-500">Date de confirmation</dt><dd className="font-semibold">{new Date(confirmation.confirmedAt).toLocaleString("fr-FR", { timeZone: "Africa/Douala" })}</dd></div>
             </dl>
-            <p className="text-sm text-slate-700">La transaction est financièrement confirmée. La pharmacie doit encore enregistrer le ticket POS dans sa session Caisse ; cette étape comptable ne remet pas en cause le rapprochement des deux SMS.</p>
+            <p className="text-sm text-slate-700">Votre paiement est confirmé. La pharmacie doit encore l’enregistrer en caisse.</p>
           </>
         : <>
             <h2 className="font-extrabold">{local==="uncertain" && !financialConfirmation?.transactionReference ? "Déclaration à vérifier" : "Paiement à vérifier"}</h2>
             <p className="text-sm text-amber-900">
               {isManualReview
-                ? "Les informations reçues présentent un écart ou une ambiguïté. Le dossier reste en revue manuelle ; NAXA ne présume pas d'un échec opérateur."
+                ? "Certaines informations ne concordent pas. Votre paiement doit être vérifié manuellement."
                 : isAwaitingMerchant
-                  ? "Votre SMS de débit est enregistré. NAXA attend le SMS de crédit sur le téléphone de la pharmacie. L'absence de ce SMS dans NAXA ne signifie pas que l'opérateur a échoué."
-                  : "NAXA attend les deux éléments nécessaires au rapprochement. Le paiement n'est pas encore confirmé dans NAXA."}
+                  ? "Votre preuve de débit est enregistrée. La réception du paiement reste à vérifier."
+                  : "Nous vérifions les informations de votre paiement. Il n’est pas encore confirmé."}
             </p>
             {(paymentReference || financialConfirmation?.transactionReference) &&
               <p className="text-sm">ID / Référence : <strong>{paymentReference ?? financialConfirmation?.transactionReference}</strong></p>}
@@ -267,7 +270,7 @@ function DeliveryPaymentLegacySelector({
     {!mode && <div className="grid gap-2">
       <button type="button" disabled={busy} onClick={() => void choosePayment("mtn_marchand")} className="min-h-11 rounded-xl border px-4 py-3 text-left text-sm font-bold">MTN Mobile Money · paiement électronique</button>
       <button type="button" disabled={busy} onClick={() => void choosePayment("orange_money")} className="min-h-11 rounded-xl border px-4 py-3 text-left text-sm font-bold">Orange Money · paiement électronique</button>
-      {installedPwa && <button type="button" disabled={busy} onClick={() => void choosePayment("especes_livraison")} className="min-h-11 rounded-xl border px-4 py-3 text-left text-sm font-bold">Espèces à la livraison · PWA installée</button>}
+      {installedPwa && <button type="button" disabled={busy} onClick={() => void choosePayment("especes_livraison")} className="min-h-11 rounded-xl border px-4 py-3 text-left text-sm font-bold">Espèces à la livraison</button>}
     </div>}
 
     {mode === "especes_livraison" && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">Le règlement se fera à la remise. La Caisse de la pharmacie rapprochera les espèces déclarées avant clôture de la livraison.</p>}

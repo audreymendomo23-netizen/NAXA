@@ -1,0 +1,25 @@
+name: NAXA qualification reçu Livraison
+on:
+  push:
+    branches: [qa/naxa-livraison-receipt-continuity-20261220]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: test "$(git rev-parse HEAD^)" = cc98258764ec2d68bab4807994cff90e15aa5af9
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/e2e/install-playwright-isolated.sh --with-deps
+      - run: |
+          ./node_modules/.bin/tailwindcss -i src/app/globals.css -o "$RUNNER_TEMP/livraison.css"
+          QUALIFIED_CSS="$RUNNER_TEMP/livraison.css" node .github/fixtures/livraison-receipt-browser.cjs
+      - run: npx tsc --noEmit --incremental false

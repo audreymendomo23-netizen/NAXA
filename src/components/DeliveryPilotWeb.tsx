@@ -81,10 +81,10 @@ export function DeliveryPilotStatePanel({reservationId,initial,receiver=false}:{
     {notice&&<p role="status">{notice}</p>}
     <button className="btn btn-clair" type="button" disabled={pending} onClick={()=>void execute("refresh")}>Actualiser le dossier</button>
     {!state&&!receiver&&!snapshot.receipt&&<button className="btn btn-vert" type="button" disabled={pending} onClick={()=>void execute("request")}>Demander l’autorisation</button>}
+    {state?.ticket_code&&<p>Ticket : <strong>{state.ticket_code}</strong></p>}
     {snapshot.receipt?<p role="status">Reçu de rapprochement : <strong>{snapshot.receipt.number}</strong> · {money(snapshot.receipt.amount)}</p>:state&&<>
       <p><strong>{statuses[state.status]??"Vérification en cours"}</strong> · {money(state.amount)}</p>
       {state.approval_by&&state.status==="pending_approval"&&<p>Réponse attendue avant {date(state.approval_by)} (heure de Douala).</p>}
-      {state.ticket_code&&<p>Ticket : <strong>{state.ticket_code}</strong></p>}
       {receiver&&state.status==="pending_approval"&&<>
         <label htmlFor="pilot-dest">Destinataire de qualification</label>
         <select id="pilot-dest" value={method} disabled={pending} className="champ" onChange={e=>setMethod(e.target.value)}>
