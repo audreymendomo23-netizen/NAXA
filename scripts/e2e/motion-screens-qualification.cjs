@@ -51,7 +51,11 @@ let errors=0;
    },
    profil:async (p,shot)=>{
     await open(p,"/client/profil");
-    await p.locator('input[type="file"]').setInputFiles({name:"recette.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jOioAAAAASUVORK5CYII=","base64")});
+    await p.getByRole("button",{name:"Modifier la photo de profil"}).click();
+    await p.getByRole("dialog",{name:"Photo de profil"}).waitFor();
+    const image=await p.evaluate(()=>{const c=document.createElement("canvas");c.width=120;c.height=100;
+      const x=c.getContext("2d");x.fillStyle="#1e7b3a";x.fillRect(0,0,120,100);return c.toDataURL("image/png").split(",")[1];});
+    await p.locator('input[type="file"]').setInputFiles({name:"recette.png",mimeType:"image/png",buffer:Buffer.from(image,"base64")});
     const zoom=p.getByRole("slider",{name:"Zoom de la photo"});await zoom.waitFor();
     assert.equal(await zoom.getAttribute("min"),"1");assert.equal(await zoom.getAttribute("max"),"2.5");
     assert.equal(await zoom.getAttribute("step"),"0.05");await shot("recadrage");
@@ -59,12 +63,13 @@ let errors=0;
     await shot("zoom");await p.getByRole("button",{name:"Annuler le recadrage"}).click();await zoom.waitFor({state:"detached"});
    }
   })){
+   if(process.env.MOTION_CHECK&&process.env.MOTION_CHECK!==label)continue;
    const ctx=await browser.newContext({viewport:{width:390,height:914},reducedMotion,colorScheme:theme==="nuit"?"dark":"light",serviceWorkers:"block"});
    await ctx.tracing.start({screenshots:true,snapshots:true});
    await ctx.addCookies([{name:"naxa-age-status-v2",value:"adult",url:web},{name:"sb-127-auth-token",value:"base64-"+enc(session),url:web}]);
-   await ctx.addInitScript(({theme,product})=>{localStorage.setItem("naxa-theme-night-v1",theme==="nuit"?"night":"day");if(!localStorage.getItem("naxa-panier-v1"))localStorage.setItem("naxa-panier-v1",JSON.stringify([{produit_id:product,nom:"Produit recette",dosage:"100 mg",quantite:1}]));},{theme,product});
-   const page=await ctx.newPage();const shot=state=>page.screenshot({path:"motion-proof/"+theme+"-"+label+"-"+state+".png"});
-   try {await test(page,shot);console.log("WEB_MOTION_SCREEN_PASS",theme,reducedMotion,label);}
+   await ctx.addInitScript(({theme,product,seed})=>{localStorage.setItem("naxa-theme-night-v1",theme==="nuit"?"night":"day");if(seed && !localStorage.getItem("naxa-panier-v1"))localStorage.setItem("naxa-panier-v1",JSON.stringify([{produit_id:product,nom:"Produit recette",dosage:"100 mg",quantite:1}]));},{theme,product,seed:label==="panier" || process.env.BASELINE_PROBE==="1"});
+   const page=await ctx.newPage();const hydration=[];page.on("pageerror",err=>{if(/Hydration failed|hydrated/i.test(err.message)){hydration.push(err.message);console.log("HYDRATION_NOTE",theme,label,err.message.slice(0,160));}});const shot=state=>page.screenshot({path:"motion-proof/"+theme+"-"+label+"-"+state+".png"});
+   try {await test(page,shot);console.log("WEB_MOTION_SCREEN_PASS",theme,reducedMotion,label,"hydration-errors",hydration.length);}
    catch(e){errors++;console.error("WEB_MOTION_SCREEN_FAIL",theme,label,e.message,(await page.locator("body").innerText().catch(()=>"" )).slice(0,450));await shot("erreur").catch(()=>{});}
    finally{await ctx.tracing.stop({path:"motion-proof/"+theme+"-"+label+"-trace.zip"});await ctx.close();}
   }
