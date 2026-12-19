@@ -1,5 +1,14 @@
 # NAXA+ · Intégration des dix animations
 
+## 19 décembre 2026 · Audit de clôture (04 h 50, Douala)
+
+**Ouvert.** Le prompt maître et les vidéos restent normatifs, et seul le périmètre de l’action justifie un changement d’interface.
+
+- Web : [Messages / Panier](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50438964394), [Profil](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50439618428) et [Favoris](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50438319485) vérifiés par scénarios Chromium réels sur fixtures isolées. Le profil a passé sans changement produit après attente du chargement de l’identité. Le défaut d’hydratation lié au panier prérempli a été reproduit sur le témoin, non imputable aux changements d’animation sur ces preuves. Les squelettes statiques restent volontaires hors exceptions animées validées ; ne pas extrapoler une couverture dynamique globale.
+- Android : [cœur accessible vert](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50439415262/job/155631816320), correctif sémantique uniquement `edd37874`, intégré au candidat `331aff6f`. [Comparatif sous le vrai thème](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50438089107) vert sur composants, captures fixes. [Diagnostic groupé Annuaire/Officine/Panier/Fiche produit](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50439715342) en cours : tests précédents incomplets sur la recherche, l’enregistrement en officine et l’initialisation du panier. Séparer une absence de repère ou de donnée fictive d’un défaut de l’interface.
+- Non-régression dynamique à prouver dans les écrans réels : ouverture/fermeture, interruption, mode réduit et continuité, références vidéos à l’appui. Aucun déploiement ni test sur téléphone du propriétaire.
+
+
 Références : le prompt utilisateur est normatif pour les comportements ; la vidéo « Clic Droit — 10 animations que l’IA ne fait pas », dans le dossier VIDEOS de FAMILLE-NAXA, donne l’illustration. L’audit ne demande pas de remplacer une animation déjà présente. Cette branche ne modifie pas les services, les API métier, les permissions, les migrations ni le déploiement.
 
 | Effet | Première cible Web | Première cible Android / limite |
