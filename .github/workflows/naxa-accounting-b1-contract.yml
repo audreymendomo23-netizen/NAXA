@@ -1,0 +1,26 @@
+name: NAXA+ — Contrat comptable commun Web et Android
+on:
+  push:
+    branches: [qa/naxa-accounting-b1-contract-20261219]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Vérifier le candidat et les sources de sa recette
+        run: |
+          git merge-base --is-ancestor bcaa5a7acf3565c0e0489a54bdf119b3b10849eb HEAD
+          git diff --exit-code bcaa5a7acf3565c0e0489a54bdf119b3b10849eb HEAD -- src android scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/test-bulk1-session-and-document-scope.cjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: node scripts/e2e/naxa-accounting-export-http.cjs
