@@ -229,6 +229,8 @@ private fun RegisterPageBody(ops: NativeOperations, source: Register, title: Str
                             confirmButton={ Button(onClick={ confirm=false; save { ops.shift(active?.getString("id"),note); note="" } }) { Text("Confirmer") } },
                             dismissButton={ TextButton(onClick={ confirm=false }) { Text("Retour") } })
                     }
+                    if (source == Register.STAFF && ops.profile.activeWorkspace == "medical_exams")
+                        item { ExamStaffAssignmentEditor(ops,busy,::save) }
                     if (source == Register.INCIDENT && ops.profile.activeWorkspace == "medical_exams")
                         item { IncidentForm(ops,busy,::save) }
                     if (source == Register.COUNTS) item { NewInventory(ops, busy, ::save) }
@@ -301,6 +303,8 @@ private fun ConsultationForm(ops: NativeOperations, busy: Boolean, save: (suspen
 private fun RecordActions(ops: NativeOperations, source: Register, row: JSONObject, busy: Boolean, save: (suspend () -> Unit) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
+            ops.profile.activeWorkspace == "medical_exams" && source in setOf(Register.INCIDENT,Register.STAFF,Register.FINANCE) ->
+                ExamCenterRecordAction(ops,source,row,busy,save)
             source == Register.INSURANCE -> InsuranceDossierActions(ops,row,busy,save)
             source == Register.CONVENTIONS -> InsuranceConventionEditor(ops,row,busy,save)
             source == Register.EQUIPMENT -> EquipmentForm(ops,row.getString("id"),busy,save)

@@ -1,5 +1,8 @@
 package cm.naxa.app
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -117,6 +120,14 @@ internal fun NativeExamCenterResults(ops: NativeOperations) {
             finally { busy=false }
         }
     }
+    val resolver=LocalContext.current.contentResolver
+    var attachmentId by remember(ops) { mutableStateOf<String?>(null) }
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
+        val id=attachmentId;attachmentId=null
+        if(uri!=null && id!=null)perform({
+            ops.examProfessionalAction("upload-result-file",mapOf("result_id" to id),resolver to uri)
+        },"Pièce jointe ajoutée au brouillon.")
+    }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=20.dp),contentPadding=PaddingValues(vertical=16.dp),
         verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
@@ -146,6 +157,9 @@ internal fun NativeExamCenterResults(ops: NativeOperations) {
                     Column(Modifier.padding(14.dp)) {
                         Text(row.optString("title"),style=MaterialTheme.typography.titleMedium)
                         Text(examStatus(row.optString("status")))
+                        if(row.optString("status")=="draft") OutlinedButton({
+                            attachmentId=id;picker.launch(ExamProfessionalActions.mime)
+                        },enabled=!busy&&attachmentId==null){Text("Ajouter une pièce jointe") }
                         if (canReview && body != null) {
                             TextButton(onClick={ reviewing=if(reviewing==id) null else id }) {
                                 Text(if(reviewing==id) "Masquer le compte rendu" else "Lire le compte rendu")
