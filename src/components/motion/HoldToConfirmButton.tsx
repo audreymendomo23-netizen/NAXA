@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import styles from "./motion.module.css";
 
-export function HoldToConfirmButton({ onConfirm, label, directLabel, question }: {
-  onConfirm: () => void; label: string; directLabel: string; question: string;
+export function HoldToConfirmButton({ onConfirm, label, directLabel, question, animate = false }: {
+  onConfirm: () => void; label: string; directLabel: string; question: string; animate?: boolean;
 }) {
   const [holding,setHolding] = useState(false);
   const source = useRef<number | "space" | null>(null);
@@ -23,7 +23,7 @@ export function HoldToConfirmButton({ onConfirm, label, directLabel, question }:
     }, 1400);
   };
   return <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-    <button type="button" className={styles.holdConfirm} data-holding={holding}
+    <button type="button" className={styles.holdConfirm} data-holding={holding} data-motion-active={animate || undefined}
       onPointerDown={event => {
         if (event.button !== 0 || !event.isPrimary) return;
         event.currentTarget.setPointerCapture(event.pointerId);

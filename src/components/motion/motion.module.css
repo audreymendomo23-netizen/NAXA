@@ -221,3 +221,10 @@
     animation: naxaMotionToggleBack 350ms ease both !important;
   }
 }
+
+/* The local cart hold requires visible feedback throughout its existing timer.
+   Keep the global performance policy and the reduced-motion fallback intact. */
+@media (prefers-reduced-motion: no-preference) {
+  .holdConfirm[data-motion-active="true"] .holdFill { transition: transform 300ms ease-out !important; }
+  .holdConfirm[data-motion-active="true"][data-holding="true"] .holdFill { transition: transform 1400ms linear !important; }
+}
