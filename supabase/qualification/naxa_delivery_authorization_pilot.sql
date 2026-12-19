@@ -227,7 +227,7 @@ begin
 end $$;
 
 create function naxa_delivery_authorization_pilot.cancel(key uuid, expected integer, reason text) returns jsonb
-language plpgsql security invoker set search_path='' as $
+language plpgsql security invoker set search_path='' as $$
 declare
   actor uuid:=naxa_delivery_authorization_pilot.assert_actor();
   request naxa_delivery_authorization_pilot.requests%rowtype;
@@ -244,7 +244,7 @@ begin
   update naxa_delivery_authorization_pilot.requests set state='cancelled',cancellation_reason=trim(reason),
     revision=revision+1 where id=key;
   return naxa_delivery_authorization_pilot.read_request(key);
-end $;
+end $$;
 
 create function naxa_delivery_authorization_pilot.lookup_ticket(code text) returns jsonb
 language plpgsql security invoker set search_path='' as $$
