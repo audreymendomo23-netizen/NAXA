@@ -20,3 +20,5 @@ jobs:
           grep -ilE '(agent_accueil|ASSIGN_USER_TO_PHARMACY)' supabase/schema.sql supabase/migration_*.sql supabase/migrations/*.sql || true
           echo 'Files needing external-effects review before execution (names only):'
           grep -ilE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' supabase/schema.sql supabase/migration_*.sql supabase/migrations/*.sql || true
+          echo 'Canonical popular-products definition and moves into private:'
+          git grep -ilEi 'produits_populaires' -- 'supabase/*.sql' 'supabase/migrations/*.sql'
