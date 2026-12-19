@@ -6,6 +6,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NaxaNativeDeepLinksTest {
+    @Test fun accessInvitationUsesOnlyTheExactPathAndToken() {
+        val token="4a".repeat(32)
+        val path="/invitation/acces?token="+token
+        listOf("guest","client","admin","partner","pharmacy","medical_exams").forEach {
+            assertEquals(token,(NaxaNativeDeepLinks.resolve(path,it) as NaxaNativeDeepLink.AccessInvitation).token)
+        }
+        listOf(path+"&token="+token,path+"#section","/invitation/%61cces?token="+token,
+            "/invitation/acces?token=short","/invitation/acces?next=https%3A%2F%2Fexample.org").forEach {
+            assertTrue(NaxaNativeDeepLinks.resolve(it,"client") is NaxaNativeDeepLink.Unsupported)
+        }
+        val legacy="12345678-1234-4234-8234-123456789abc"
+        listOf("livreur","personnel-examen").forEach {
+            assertTrue(NaxaNativeDeepLinks.resolve("/invitation/"+it+"?token="+legacy,"client")
+                is NaxaNativeDeepLink.Invitation)
+        }
+    }
+    @Test fun whatsAppHandoffNeverMeansSent() {
+        val safe="https://wa.me/237612345678?text=Bonjour%20NAXA"
+        assertEquals(safe,NativeAccessInvitationPolicy.whatsAppUrl(safe))
+        listOf("http://wa.me/237612345678?text=message","https://wa.me.example.org/237612345678?text=message",
+            "https://wa.me@evil.example/237612345678?text=message","https://wa.me:443/237612345678?text=message",
+            safe+"&next=https://example.com",safe+"#fragment").forEach {
+                assertEquals(null,NativeAccessInvitationPolicy.whatsAppUrl(it))
+        }
+        assertEquals(null,NativeAccessInvitationPolicy.maskedPhone("+237 612 34 56 78"))
+        assertEquals("••••5678",NativeAccessInvitationPolicy.maskedPhone("••••5678"))
+        assertEquals("En attente",NativeAccessInvitationPolicy.statusLabel("pending"))
+        assertEquals("Envoi confirmé",NativeAccessInvitationPolicy.statusLabel("sent"))
+        assertEquals("État indisponible",NativeAccessInvitationPolicy.statusLabel("opened"))
+    }
     @Test fun sectionRequiresActualRole() {
         val user="f21d9ad2-9c94-48ed-96bf-27cdb7891788"
         val accountant=NaxaProfile(user,"comptable",true,activePharmacyId=user)

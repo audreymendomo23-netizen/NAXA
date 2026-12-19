@@ -79,6 +79,7 @@
                 <data android:path="/examens" />
                 <data android:path="/prestations" />
                 <data android:path="/suivi" />
+                <data android:path="/invitation/acces" />
                 <data android:path="/invitation/livreur" />
                 <data android:path="/invitation/personnel-examen" />
                 <data android:path="/recherche" />
