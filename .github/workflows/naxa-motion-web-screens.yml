@@ -1,0 +1,34 @@
+name: NAXA+ Motion Web screens Chromium
+on:
+  push:
+    branches: [qa/naxa-current-web-native-motion-20261220]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: cp scripts/e2e/motion-screens-qualification.cjs "$RUNNER_TEMP/motion-screens-qualification.cjs"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: bash scripts/e2e/install-playwright-isolated.sh --with-deps
+      - run: MOTION_CHECK=menu,profil,messages,panier node "$RUNNER_TEMP/motion-screens-qualification.cjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: naxa-motion-web-screens
+          path: |
+            motion-proof/
+
+# UI notice includes a caret; assert the exact message inside the toast.
