@@ -1,6 +1,6 @@
 package cm.naxa.app
 import java.nio.file.Files
-import java.nio.file.Path
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -19,12 +19,12 @@ class NativeFavoritesCrossPlatformTest {
         val portFile=temp.resolve("ready-port")
         val nodeLog=temp.resolve("server.log").toFile()
         val server=ProcessBuilder("node","scripts/qa-favorites-http-fixture.cjs",portFile.toString(),account,other)
-            .directory(Path.of(requireNotNull(root)).toFile()).redirectErrorStream(true).redirectOutput(nodeLog).start()
+            .directory(File(requireNotNull(root))).redirectErrorStream(true).redirectOutput(nodeLog).start()
         try {
             val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10)
             while (!Files.exists(portFile) && server.isAlive && System.nanoTime()<deadline) Thread.sleep(50)
             assertTrue(nodeLog.readText(),Files.exists(portFile))
-            val endpoint="http://127.0.0.1:"+Files.readString(portFile).trim()
+            val endpoint="http://127.0.0.1:"+portFile.toFile().readText().trim()
             val client=OkHttpClient()
             fun writes() = client.newCall(okhttp3.Request.Builder().url("$endpoint/__writes").build()).execute().use {
                 check(it.isSuccessful)
@@ -39,7 +39,7 @@ class NativeFavoritesCrossPlatformTest {
             fun web(user: String, step: String) {
                 val log=Files.createTempFile(temp,"node",".log").toFile()
                 val process=ProcessBuilder("node","scripts/qa-favorites-cross-platform.cjs",endpoint,user,step,
-                    temp.resolve("same-browser-cache.json").toString(),product).directory(Path.of(requireNotNull(root)).toFile())
+                    temp.resolve("same-browser-cache.json").toString(),product).directory(File(requireNotNull(root)))
                     .redirectErrorStream(true).redirectOutput(log).start()
                 if (!process.waitFor(18,TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Node timeout") }
                 assertEquals(log.readText(),0,process.exitValue())
