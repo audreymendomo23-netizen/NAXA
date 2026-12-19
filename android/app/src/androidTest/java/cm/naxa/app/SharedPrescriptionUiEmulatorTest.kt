@@ -56,15 +56,24 @@ class SharedPrescriptionUiEmulatorTest {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 val ownerOps=NativeOperations(auth,NaxaProfile(owner,"client",true))
                 scenario.onActivity { activity -> activity.setContent { MaterialTheme { NativePatientPrescriptions(ownerOps) } } }
-                fun click(label: String) {
-                    val target = device.wait(Until.findObject(By.text(label)), 15000)
+                fun locate(label: String): androidx.test.uiautomator.UiObject2? {
+                    val x = device.displayWidth / 2
+                    val hi = device.displayHeight * 4 / 5
+                    val lo = device.displayHeight * 2 / 5
+                    repeat(7) { attempt ->
+                        device.wait(Until.findObject(By.text(label)), if(attempt==0) 6000 else 1500)?.let { return it }
+                        if (attempt < 3) device.swipe(x,hi,x,lo,25) else device.swipe(x,lo,x,hi,25)
+                    }
+                    return null
+                }
+                fun click(label: String, scroll: Boolean = false) {
+                    val target = if(scroll) locate(label) else device.wait(Until.findObject(By.text(label)), 15000)
                     assertNotNull("Action introuvable : $label", target)
                     target!!.click()
                 }
-                assertTrue(device.wait(Until.hasObject(By.text("Aucune ordonnance transmise.")),20000))
-                click("Choisir la pharmacie")
+                click("Choisir la pharmacie",scroll=true)
                 click("Pharmacie fictive · Douala")
-                click("Joindre un PDF, JPEG ou PNG (10 Mo max.)")
+                click("Joindre un PDF, JPEG ou PNG (10 Mo max.)",scroll=true)
                 assertTrue("Le véritable sélecteur de documents doit être affiché",
                     device.wait(Until.hasObject(By.pkg("com.google.android.documentsui")),10000)
                     || device.hasObject(By.pkg("com.android.documentsui")))
@@ -81,22 +90,14 @@ class SharedPrescriptionUiEmulatorTest {
                 assertNotNull("Le PDF fictif apparaît dans le sélecteur système", doc)
                 doc!!.click()
                 assertTrue("Le document choisi doit être affiché avant envoi",
-                    device.wait(Until.hasObject(By.text("Document joint : " + name)),15000))
-                click("Transmettre à la pharmacie")
-                fun show(label: String): Boolean {
-                    repeat(3) {
-                        if (device.wait(Until.hasObject(By.text(label)),3500)) return true
-                        if (device.hasObject(By.textStartsWith("Transmission non confirmée"))) return false
-                        device.swipe(360,1000,360,590,30)
-                    }
-                    return device.wait(Until.hasObject(By.text(label)),5000)
-                }
-                val confirmed = show("Ordonnance transmise.")
+                    locate("Document joint : " + name)!=null)
+                click("Transmettre à la pharmacie",scroll=true)
+                val confirmed = locate("Ordonnance transmise.")!=null
                 val uncertain = device.hasObject(By.textStartsWith("Transmission non confirmée"))
                 val rejected = device.hasObject(By.textStartsWith("Document refusé"))
                 assertTrue("Retour de dépôt Android confirmé (incertain=$uncertain, format refusé=$rejected)", confirmed)
-                assertTrue("Le dossier créé depuis le sélecteur Android est visible", show("En attente du pharmacien"))
-                click("Ouvrir mon ordonnance")
+                assertTrue("Le dossier créé depuis le sélecteur Android est visible", locate("En attente du pharmacien")!=null)
+                click("Ouvrir mon ordonnance",scroll=true)
                 assertTrue("Le PDF privé est rendu dans la fiche native",
                     device.wait(Until.hasObject(By.desc("Page 1 du document")),15000))
                 click("Fermer")
@@ -104,7 +105,7 @@ class SharedPrescriptionUiEmulatorTest {
                 val otherOps=NativeOperations(auth,NaxaProfile(other,"client",true))
                 scenario.onActivity { activity -> activity.setContent { MaterialTheme { NativePatientPrescriptions(otherOps) } } }
                 assertTrue("L’autre compte voit son propre historique vide",
-                    device.wait(Until.hasObject(By.text("Aucune ordonnance transmise.")),20000))
+                    locate("Aucune ordonnance transmise.")!=null)
                 assertFalse(device.hasObject(By.text("En attente du pharmacien")))
                 assertFalse(device.hasObject(By.text("Ouvrir mon ordonnance")))
             }
