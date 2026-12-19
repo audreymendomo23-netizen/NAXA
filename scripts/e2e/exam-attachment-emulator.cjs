@@ -15,9 +15,11 @@ function makePng(){
   const len=Buffer.alloc(4),sum=Buffer.alloc(4);len.writeUInt32BE(data.length);sum.writeUInt32BE((~crc)>>>0);
   return Buffer.concat([len,content,sum]);
  }
- const meta=Buffer.alloc(13);meta.writeUInt32BE(1,0);meta.writeUInt32BE(1,4);meta[8]=8;meta[9]=2;
+ const meta=Buffer.alloc(13);meta.writeUInt32BE(96,0);meta.writeUInt32BE(64,4);meta[8]=8;meta[9]=2;
+ const raster=Buffer.alloc((1+96*3)*64);
+ for(let y=0;y<64;y++)for(let x=0;x<96;x++){const i=y*(1+96*3)+1+x*3;raster[i]=42;raster[i+1]=126;raster[i+2]=220;}
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',meta),
-   chunk('IDAT',zlib.deflateSync(Buffer.from([0,42,126,220]))),chunk('IEND',Buffer.alloc(0))]);
+   chunk('IDAT',zlib.deflateSync(raster)),chunk('IEND',Buffer.alloc(0))]);
 }
 const contents={[pdf]:makePdf(),[png]:makePng()};
 const files=[pdf,png].map((id,n)=>({id,result_id:result,center_id:center,

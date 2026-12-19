@@ -40,9 +40,14 @@ class PatientExamPrivateFileEmulatorTest {
                 tap("Voir le détail")
                 for (kind in listOf("PDF","PNG")) {
                     tap("Ouvrir : Pièce fictive "+kind)
-                    assertTrue(kind,device.wait(Until.hasObject(By.desc("Page 1 du document")),15000))
+                    assertTrue("Dialogue "+kind,device.wait(Until.hasObject(By.text("Mon résultat d’examen")),5000))
+                    val image = device.wait(Until.hasObject(By.desc("Page 1 du document")),15000)
+                    assertTrue("Aperçu "+kind+" affiché (message d’erreur : "+
+                        device.hasObject(By.text("Impossible d’ouvrir ce document depuis votre session."))+")",image)
                     tap("Fermer")
+                    assertTrue(device.wait(Until.gone(By.text("Mon résultat d’examen")),8000))
                     assertTrue(device.wait(Until.gone(By.desc("Page 1 du document")),5000))
+                    device.waitForIdle(2000)
                 }
             }
             store.save("fixture-other","fixture-refresh-other")
