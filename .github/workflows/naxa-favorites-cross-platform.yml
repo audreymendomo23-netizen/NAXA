@@ -112,7 +112,7 @@ jobs:
             adb shell am force-stop "$pkg"
             adb logcat -c
             adb shell am instrument -w -r -e class cm.naxa.app.FavoriteMotionQaTest -e motion "$mode" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "radius-proof/instrumentation-$mode.txt" || status=1
-            adb logcat -d -s NaxaRadiusQA AndroidRuntime | tee "radius-proof/logcat-$mode.txt"
+            adb logcat -d -s NaxaFavoriteQA AndroidRuntime | tee "radius-proof/logcat-$mode.txt"
             grep -Fx 'OK (1 test)' <(tr -d '\r' < "radius-proof/instrumentation-$mode.txt") || status=1
           done
           adb pull "/sdcard/Android/data/$pkg/files/motion-proof" radius-proof/ || status=1

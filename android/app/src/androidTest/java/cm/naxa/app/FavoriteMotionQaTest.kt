@@ -33,7 +33,8 @@ class FavoriteMotionQaTest {
         }
         fun node(n: AccessibilityNodeInfo?, label: String, enabled: Boolean): AccessibilityNodeInfo? {
             if (n == null) return null
-            if (n.stateDescription!=null && n.isEnabled==enabled && labelled(n,label)) return n
+            if (n.stateDescription!=null && n.isEnabled==enabled && labelled(n,label) &&
+                (!enabled || (n.className?.toString()=="android.widget.Button" && n.isClickable))) return n
             for(i in 0 until n.childCount) node(n.getChild(i),label,enabled)?.let { return it }
             return null
         }
@@ -44,6 +45,13 @@ class FavoriteMotionQaTest {
                 if (match != null) return match
                 android.os.SystemClock.sleep(50)
             }
+            fun inspect(n: AccessibilityNodeInfo?, depth: Int=0) {
+                if (n == null || depth > 10) return
+                if (labelled(n,label) || n.stateDescription!=null)
+                    android.util.Log.i("NaxaFavoriteQA", "depth=$depth class=${n.className} enabled=${n.isEnabled} click=${n.isClickable} name=${n.contentDescription} text=${n.text} state=${n.stateDescription}")
+                for(i in 0 until n.childCount) inspect(n.getChild(i),depth+1)
+            }
+            inspect(inst.uiAutomation.rootInActiveWindow)
             error("Bouton accessible introuvable : $label ; activé=$enabled")
         }
         fun tap(n: AccessibilityNodeInfo) {
@@ -58,8 +66,8 @@ class FavoriteMotionQaTest {
             val removeGate=CompletableDeferred<Unit>()
             val calls=mutableListOf<Boolean>()
             ActivityScenario.launch(MotionQaHostActivity::class.java).use { scenario ->
-                scenario.onActivity { activity -> activity.setContent {
-                    MaterialTheme(colorScheme=if(dark) darkColorScheme() else lightColorScheme()) {
+                scenario.onActivity { activity -> activity.getSharedPreferences("naxa_display", 0).edit().putString("appearance", if (dark) "dark" else "light").apply(); activity.setContent {
+                    NaxaTheme {
                         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
                             NativeProductFavoriteControl("fixture", readSelected={readGate.await()}, writeSelected={
                                 calls+=it
