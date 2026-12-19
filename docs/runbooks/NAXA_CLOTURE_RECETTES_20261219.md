@@ -90,3 +90,9 @@ Pause temporaire autorisée uniquement si Replay-2 n’est plus utilisé par les
 ### Reprise de 17 h 39 (Douala) · Projet dédié
 
 Le projet Supabase dédié aux invitations NAXA+ a été créé sur une place du plan gratuit dans l’organisation choisie, en Europe de l’Ouest. Contrôle indépendant : projet actif et sain, zéro compte Auth, ni table ni opération d’invitation installées. JOBLY-PROD, JOBLY-E2E, Replay-2 et la production NAXA+ n’ont pas été modifiés. Prochain lot : installer et qualifier le socle strictement réservé au pilote puis raccorder la passerelle et vérifier le lien avant l’unique envoi approuvé. Aucun courriel n’est parti.
+
+### Reprise de 17 h 41 (Douala) · Raccordement du pilote dédié
+
+Le [Worker isolé](https://github.com/audreymendomo23-netizen/NAXA/commit/f1ea69278b9e98959f60240217dc32671adc40b7) est désormais épinglé au nouveau projet et refuse les anciennes cibles. La [CI](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50512603807/job/155859999768) vérifie le mode désarmé et le parcours Auth, PostgREST et PostgreSQL sur environnement jetable, avec fournisseur mail fictif. Aucune route publique ni publication du Worker à ce stade.
+
+Sur la cible vide, le [socle canonique requis](https://github.com/audreymendomo23-netizen/NAXA/blob/beae538df581929ce809fc1c588c543757a99e09/docs/qualification/NAXA-INVITATIONS-EMPTY-PILOT-BOOTSTRAP.md) est distinct du montage précédent : ce dernier simule des règles de rôles et ne doit pas être installé. [Rejeu canonique lancé sur base jetable sans réseau](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50512742852). Aucun socle fictif installé dans le projet vide, aucun compte ni invitation réels créés. Le lien et l'envoi réel restent désarmés en attendant le verdict, le rôle autorisé et une origine HTTPS dédiée vérifiée.
