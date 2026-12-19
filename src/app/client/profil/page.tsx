@@ -1,5 +1,7 @@
 "use client";
 
+import { VelocityTiltSlider } from "@/components/motion/VelocityTiltSlider";
+
 import NextImage from "next/image";
 import Link from "next/link";
 import { IllustrationPageClient } from "@/components/IllustrationPageClient";
@@ -404,7 +406,7 @@ export default function ProfilClientPage() {
           <NextImage width={960} height={960} unoptimized src={cropSource} alt={savedLanguage === "en" ? "Crop preview" : "Aperçu du recadrage"} draggable={false} className="pointer-events-none absolute left-1/2 top-1/2 max-w-none select-none" style={{ width: `${Math.max(240 / cropDims.width, 240 / cropDims.height) * cropDims.width * zoom}px`, height: `${Math.max(240 / cropDims.width, 240 / cropDims.height) * cropDims.height * zoom}px`, transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`, objectFit: "cover" }}/>
         </div>
       </div>
-      <label className="mx-auto mb-8 flex w-full max-w-[300px] items-center gap-3 text-sm"><span>−</span><input aria-label={savedLanguage === "en" ? "Photo zoom" : "Zoom de la photo"} type="range" min="1" max="2.5" step=".05" value={zoom} onChange={e => setZoom(Number(e.target.value))} className="w-full accent-[#F4C430]"/><span>+</span></label>
+      <label className="mx-auto mb-8 flex w-full max-w-[300px] items-center gap-3 text-sm"><span>−</span><VelocityTiltSlider aria-label={savedLanguage === "en" ? "Photo zoom" : "Zoom de la photo"} min={1} max={2.5} step={0.05} value={zoom} unit="×" onChange={e => setZoom(Number(e.target.value))} className="w-full accent-[#F4C430]"/><span>+</span></label>
       <button type="button" onClick={() => void saveCrop()} disabled={saving} className="min-h-12 w-full rounded-xl bg-[#F4C430] font-extrabold text-[#0F4D26] disabled:opacity-60">{saving ? (savedLanguage === "en" ? "Saving…" : "Enregistrement…") : (savedLanguage === "en" ? "Use this photo" : "Utiliser cette photo")}</button>
       <button type="button" onClick={() => { setCropSource(null); setSheet("photo"); }} className="mt-2 min-h-11 font-semibold text-white/80">{savedLanguage === "en" ? "Retake / choose another" : "Reprendre / choisir une autre"}</button>
     </div>}

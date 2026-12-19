@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { IconeNAXA } from "@/components/IconeNAXA";
 import { notifierNAXA } from "@/components/NotificationGlobale";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { ecouterFavoris, ecrireFavoris, lireFavoris, synchroniserFavorisCompte, type FavoriNAXA } from "@/lib/favoris-client";
+import { ecouterFavoris, retirerFavori, lireFavoris, synchroniserFavorisCompte, type FavoriNAXA } from "@/lib/favoris-client";
 
 type Proposition = { id: string; reservation_id: string; produit_id: string; produit_nom: string; dosage: string | null; prix: number; created_at: string };
 type Rappel = { id: string; produit_ref: string; produit_nom: string; reminder_date: string; source: string; notified_at: string | null };
@@ -106,10 +106,13 @@ export default function FavorisClientPage() {
     (filtre === "tous" || !f.demo)
   ), [favoris, recherche, filtre]);
 
-  const retirer = (id: string, nom: string) => {
-    ecrireFavoris(favoris.filter(f => f.id !== id));
-    setFavoris(lireFavoris());
-    notifierNAXA(nom + " a été retiré de vos favoris.");
+  const retirer = async (id: string, nom: string) => {
+    try {
+      setFavoris(await retirerFavori(id));
+      notifierNAXA(nom + " a été retiré de vos favoris.");
+    } catch {
+      setErreur("Le favori n’a pas été retiré. Réessayez.");
+    }
   };
 
   const accepter = async (p: Proposition) => {

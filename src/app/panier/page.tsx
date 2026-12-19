@@ -1,5 +1,7 @@
 "use client";
 
+import { SkeletonReveal } from "@/components/motion/SkeletonReveal";
+
 import { HoldToConfirmButton } from "@/components/motion/HoldToConfirmButton";
 import Link from "next/link";
 import { cartOwner } from "@/lib/panier-owner";
@@ -39,7 +41,7 @@ export default function Panier() {
       <div className="mb-4 flex justify-end"><Link href="/client" className="text-sm font-semibold text-naxa-green-900 underline">Continuer mes achats</Link></div>
       <h1 className="text-2xl font-extrabold">Mon panier</h1>
       <p className="mt-1 text-sm text-slate-600">Médicaments et articles Bébé &amp; Maman sont réunis ici. Chaque demande conserve son circuit professionnel.</p>
-      {!pret && <p>Chargement…</p>}
+      {!pret && <SkeletonReveal pending reveal={false} label="Chargement du panier" variant="threads">{null}</SkeletonReveal>}
       {pret && lignes.length === 0 && <div className="carte mt-6"><p className="font-bold">Votre panier est vide.</p><Link href="/" className="btn btn-vert mt-4 w-full">Chercher un produit</Link></div>}
       {pret && bebeMaman.length > 0 && <section className="carte mt-6 border-rose-200">
         <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-extrabold text-rose-800">Bébé &amp; Maman</h2><span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-800">{bebeMaman.reduce((n,x)=>n+x.quantite,0)} article(s)</span></div>

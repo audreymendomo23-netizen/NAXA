@@ -1,5 +1,7 @@
 "use client";
 
+import { SkeletonReveal } from "@/components/motion/SkeletonReveal";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -54,7 +56,7 @@ export default function ProfilAdmin() {
 
   return <main className="space-y-5">
     <header><div><p className="text-xs font-extrabold uppercase tracking-widest text-emerald-800">Compte administrateur</p><h1>Profil</h1><p className="mt-2 text-sm text-slate-600">Consultez et mettez à jour les informations de votre profil.</p></div><Link href="/admin" className="rounded-full border px-4 py-2 text-sm font-bold">Retour au tableau de bord</Link></header>
-    {loading ? <section className="carte">Chargement du profil…</section> : <form onSubmit={save} className="carte max-w-3xl space-y-4">
+    {loading ? <div className="max-w-3xl"><SkeletonReveal animate pending reveal={false} label="Chargement du profil" variant="card">{null}</SkeletonReveal></div> : <form onSubmit={save} className="carte max-w-3xl space-y-4">
       <label className="block text-sm font-semibold">Adresse e-mail (lecture seule)<input value={email} readOnly className="champ mt-1 opacity-70"/></label>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm font-semibold">Prénom<input value={profile.first_name ?? ""} onChange={(event) => setProfile({...profile,first_name:event.target.value})} maxLength={100} className="champ mt-1"/></label>

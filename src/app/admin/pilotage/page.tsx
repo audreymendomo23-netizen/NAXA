@@ -1,5 +1,7 @@
 "use client";
 
+import { SkeletonReveal } from "@/components/motion/SkeletonReveal";
+
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -138,7 +140,7 @@ export default function Page() {
             </button>
           </div>
         )}
-        {chargement && !d && !err && <div role="status" className="rounded-3xl bg-white p-6">Chargement des statistiques…</div>}
+        {chargement && !d && !err && <SkeletonReveal pending reveal={false} label="Chargement des statistiques" variant="grid">{null}</SkeletonReveal>}
 
         {d && e && (
           <>
