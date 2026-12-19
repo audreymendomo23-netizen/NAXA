@@ -5,7 +5,7 @@ type Row={id:string;email:string;role:string;status:string;expiresAt:string;emai
 type Data={canCreate:boolean;roles:string[];invitations:Row[]};
 type Props={workspace:"pharmacy"|"partner"|"medical_exams";establishmentId:string;kind:"holder"|"staff"};
 const posts:Record<string,string>={accueil:"Accueil",caissier:"Caisse",comptable:"Comptabilité",technicien_laboratoire:"Technicien de laboratoire",biologiste:"Biologiste",manipulateur_imagerie:"Manipulateur en imagerie",radiologue:"Radiologue",responsable_qualite:"Responsable qualité",responsable_securite:"Responsable sécurité",promoteur:"Promoteur",partenaire:"Partenaire"};
-const labels:Record<string,string>={pending:"Envoi non confirmé",sent:"Envoi confirmé",confirmed:"Envoi confirmé",failed:"Échec de l’envoi",accepted:"Acceptée",expired:"Expirée",revoked:"Annulée"};
+const labels:Record<string,string>={pending:"Envoi non confirmé",sent:"Envoi confirmé",confirmed:"Envoi confirmé",failed:"Échec de l’envoi",unconfirmed:"Envoi non confirmé",not_requested:"Aucun e-mail demandé",accepted:"Acceptée",expired:"Expirée",revoked:"Annulée"};
 const errors:Record<number,string>={400:"Vérifiez les informations de l’invitation.",401:"Reconnectez-vous pour poursuivre.",403:"Cette action n’est pas autorisée pour votre poste.",409:"Une invitation existe déjà ou a changé. Actualisez la liste."};
 const idPattern=/^[0-9a-f-]{36}$/i;
 export function invitationHref(value:unknown) {
@@ -54,7 +54,7 @@ function InvitationPanel({workspace,establishmentId,kind}:Props) {
         if(!id||!url||typeof result.maskedPhone!=="string") throw new Error("WhatsApp n’a pas pu être préparé.");
         setShare({id,url,phone:result.maskedPhone});
       } else {
-        const state=result.invitation?.emailStatus||result.invitation?.status;
+        const state=result.emailStatus||result.invitation?.emailStatus||result.invitation?.status;
         setNotice(action==="revoke"?"Invitation annulée.":labels[state]||"Invitation enregistrée. Envoi non confirmé.");
         if(action==="create") setEmail("");
         setVersion(x=>x+1);
