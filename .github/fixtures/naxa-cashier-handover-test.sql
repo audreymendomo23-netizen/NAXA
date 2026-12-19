@@ -48,6 +48,14 @@ begin
     assert (data->>'repetition')::boolean;
     assert (select count(*) from private.naxa_cashier_physical_handover)=1;
     assert (select count(*) from public.vente_paiements)=2;
+    -- An unrelated cash reservation confirms with conserved split-payment rows.
+    r:='50000000-0000-4000-8000-000000000002'; v:='60000000-0000-4000-8000-000000000002';
+    insert into public.reservations values(r,site,'reservation','CASH02','payee','prete_au_retrait',now()+interval '1 hour',v,500,null,'effectue',other);
+    insert into public.ventes values(v,site,sess,r,'payee',500);
+    insert into public.vente_paiements values(v,500);
+    data:=public.caisse_confirmer_remise_reservation(r,sess,'CASH02');
+    assert data->>'statut'='retiree' and not (data->>'repetition')::boolean;
+    assert (select sum(montant) from public.vente_paiements)=1000;
     assert not has_function_privilege('anon','public.caisse_confirmer_remise_reservation(uuid,uuid,text)','execute');
     assert not has_table_privilege('authenticated','private.naxa_cashier_physical_handover','insert');
 end $$;

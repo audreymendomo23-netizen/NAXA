@@ -237,7 +237,7 @@ export function CaisseRetraitsMarketplace({
     if(row.statut!=="confirmee"||row.paiement_statut==="effectue"){
       setError("Cette réservation n’est plus éligible. Actualisez la liste avant toute nouvelle action.");return;
     }
-    if(new Date(row.expires_at).getTime()<=Date.now()){setError("Cette réservation a expiré. Aucun paiement ne peut être validé.");return;}
+    if(new Date(row.expires_at ?? 0).getTime()<=Date.now()){setError("Cette réservation a expiré. Aucun paiement ne peut être validé.");return;}
     if(!normalizedCode||normalizedCode!==row.code_paiement.toUpperCase()){
       setError("Scannez le QR code ou saisissez le code de paiement exact de cette facture.");return;
     }
@@ -284,7 +284,7 @@ export function CaisseRetraitsMarketplace({
       setError("Cette réservation n’est pas liée à une demande de crédit approuvée et retirable.");
       return;
     }
-    if (new Date(row.expires_at).getTime() <= Date.now()) {
+    if (new Date(row.expires_at ?? 0).getTime() <= Date.now()) {
       setError("Cette réservation a expiré. Aucun retrait à crédit ne peut être validé.");
       return;
     }
@@ -377,7 +377,7 @@ export function CaisseRetraitsMarketplace({
       ) : (
         <ul className="space-y-3 print:hidden">
           {rows.map((row) => {
-            const expired = new Date(row.expires_at).getTime() <= Date.now() && row.statut !== "payee";
+            const expired = new Date(row.expires_at ?? 0).getTime() <= Date.now() && row.statut !== "payee";
             const isSelected = selected?.id === row.id;
             const assurance=assuranceByReservation[row.id]??null;
             const clientDue=assurance?Number(assurance.montant_client_fcfa):row.total;
@@ -391,7 +391,7 @@ export function CaisseRetraitsMarketplace({
                   <div>
                     <p className="font-bold">Transaction {row.code_paiement}</p>
                     {row.credit_request_id && <p className="mt-1 inline-flex rounded-full bg-blue-100 px-2 py-1 text-xs font-bold text-blue-900">Crédit Marketplace approuvé · aucun paiement comptant</p>}
-                    <p className="text-xs text-slate-500">Créée le {new Date(row.created_at).toLocaleString("fr-FR")} · expire le {new Date(row.expires_at).toLocaleString("fr-FR")}</p>
+                    <p className="text-xs text-slate-500">Créée le {new Date(row.created_at).toLocaleString("fr-FR")} · {row.expires_at ? "Expire le " + new Date(row.expires_at).toLocaleString("fr-FR") : "Sans échéance"}</p>
                   </div>
                   <span className="rounded-full bg-gray-100 px-2 py-1 text-xs font-bold">{expired ? "Expirée" : row.credit_request_id && row.statut === "payee" ? "Crédit enregistré · retrait à confirmer" : statusLabel[row.statut] ?? row.statut}</span>
                 </div>
