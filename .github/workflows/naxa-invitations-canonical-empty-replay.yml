@@ -196,6 +196,35 @@ jobs:
                 exit 1
               fi
               echo "PRELOADED_EXACT_EMPTY_PRIVATE_CIMA_SCHEMA $label"
+              cat >"$scratch/310-unaccent.sql" <<'SQL'
+          do $official_extension$
+          declare n text; v text; movable boolean;
+          begin
+           select ns.nspname,e.extversion,e.extrelocatable into n,v,movable
+            from pg_extension e join pg_namespace ns on ns.oid=e.extnamespace where e.extname='unaccent';
+           if not found then
+            create extension unaccent with schema extensions version '1.1';
+           elsif v <> '1.1' then
+            raise exception 'unaccent version differs from verified deployment';
+           elsif n <> 'extensions' then
+            if not movable then raise exception 'Cannot safely relocate unaccent'; end if;
+            alter extension unaccent set schema extensions;
+           end if;
+           if to_regprocedure('extensions.unaccent(text)') is null or not exists (
+            select 1 from pg_extension e join pg_namespace ns on ns.oid=e.extnamespace
+            where e.extname='unaccent' and e.extversion='1.1' and ns.nspname='extensions'
+           ) then raise exception 'Canonical unaccent prerequisite not present'; end if;
+          end
+          $official_extension$;
+          SQL
+          docker cp "$scratch/310-unaccent.sql" "$db:/tmp/naxa-310-unaccent.sql"
+              if ! docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -d postgres -f /tmp/naxa-310-unaccent.sql >"$scratch/replay.log" 2>&1; then
+                echo "FIRST_FAILURE official extension prerequisite for $label (applied=$applied)"
+                tail -n 35 "$scratch/replay.log"
+                exit 1
+              fi
+              echo "CANONICAL_UNACCENT_1_1_EXTENSIONS_VERIFIED $label"
+
             fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
