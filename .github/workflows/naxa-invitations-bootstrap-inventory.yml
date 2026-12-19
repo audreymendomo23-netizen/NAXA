@@ -22,3 +22,5 @@ jobs:
           grep -ilE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' supabase/schema.sql supabase/migration_*.sql supabase/migrations/*.sql || true
           echo 'Canonical popular-products definition and moves into private:'
           git grep -ilEi 'produits_populaires' -- 'supabase/*.sql' 'supabase/migrations/*.sql'
+          echo 'Stock-role canonical migration trace:'
+          git grep -inEi '(function|regprocedure|to_regprocedure).*naxa_stock_manager_actor|naxa_stock_manager_actor.*search_path' -- 'supabase/*.sql' 'supabase/migrations/*.sql'
