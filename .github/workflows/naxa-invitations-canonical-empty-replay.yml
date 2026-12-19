@@ -116,6 +116,15 @@ jobs:
                 echo "SUPPRESSED_AUDITED_SCHEDULER_BLOCKS $label"
                 ;;
             esac
+            if [[ "$label" == "supabase/migration_212_reservation_holds_stock_service_inventory.sql" ]]; then
+              echo "PRELOAD_EXACT_DEPLOYED_PRIVATE_ADMIN $label"
+              docker cp "$src/scripts/e2e/naxa-replay-private-is-admin-prerequisite.sql" "$db:/tmp/naxa-private-is-admin-prerequisite.sql"
+              if ! docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -d postgres -f /tmp/naxa-private-is-admin-prerequisite.sql >"$scratch/replay.log" 2>&1; then
+                echo "FIRST_FAILURE prerequisite for $label (applied=$applied)"
+                tail -n 35 "$scratch/replay.log"
+                exit 1
+              fi
+            fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
