@@ -26,7 +26,7 @@ const fixture=http.createServer((q,r)=>{
  if(q.url.startsWith("/auth/v1/user")) return r.end(JSON.stringify(u));
  r.end("[]");
 }).listen(3651,"127.0.0.1");
-const server=spawn(process.execPath,[app.resolve("next/dist/bin/next"),"dev","--webpack","-H","localhost","-p","3650"],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:db,NEXT_PUBLIC_SUPABASE_ANON_KEY:"fixture",NEXT_TELEMETRY_DISABLED:"1"},stdio:"inherit"});
+const server=spawn(process.execPath,[app.resolve("next/dist/bin/next"),"dev","--webpack","-H","localhost","-p","3650"],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:db,NEXT_PUBLIC_SUPABASE_ANON_KEY:"fixture",NEXT_PUBLIC_SITE_URL:"https://invitations.example.test",NEXT_TELEMETRY_DISABLED:"1"},stdio:"inherit"});
 const within=(value,ms,label)=>{let timer;return Promise.race([value,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+" timeout "+ms)),ms);})]).finally(()=>clearTimeout(timer));};
 const open=async(p,path)=>{const r=await p.goto(web+path,{timeout:65000});assert.equal(r.status(),200);};
 (async()=>{let browser;try{
@@ -59,7 +59,11 @@ const open=async(p,path)=>{const r=await p.goto(web+path,{timeout:65000});assert
  await page.getByRole("button",{name:"Préparer WhatsApp"}).click();
  await page.getByText("Rien n’a été envoyé.",{exact:false}).waitFor();
  assert.equal(prepared,1);assert.equal(rowStatus,"pending");
- assert.match(await page.getByRole("link",{name:"Ouvrir WhatsApp"}).getAttribute("href"),/^https:\/\/wa\.me\//);
+ const wa = new URL(await page.getByRole("link",{name:"Ouvrir WhatsApp"}).getAttribute("href"));
+ assert.equal(wa.origin,"https://wa.me");
+ assert.equal(wa.pathname,"/237600000111");
+ assert.ok(wa.searchParams.get("text").includes("https://invitations.example.test/invitation/acces#token="+"7".repeat(64)));
+ assert.equal(new URL(page.url()).origin,web); // aucune navigation vers WhatsApp
  assert.deepEqual(errors,[]);
  await page.screenshot({path:"invitation-proof.png"});console.log("INVITATION_WEB_CHROMIUM_PASS synthetic age/connection/deny/accept/reload/whatsapp; no token URL");
  await ctx.close();
