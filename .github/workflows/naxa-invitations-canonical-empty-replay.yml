@@ -130,6 +130,13 @@ jobs:
             applied=$((applied+1))
           }
           apply "$src/supabase/schema.sql"
-          for file in "$src"/supabase/migration_*.sql "$src"/supabase/migrations/*.sql; do apply "$file"; done
+          for file in "$src"/supabase/migration_*.sql "$src"/supabase/migrations/*.sql; do
+            if [[ "$file" == "$src/supabase/migration_209_reservation_expiry_scheduler.sql" ]]; then
+              echo "INSTALL_EXACT_209_DEPENDENCY_BEFORE_209_SCHEDULER_METADATA"
+              # Then reapply in its original position, to preserve the canonical final definition/metadata.
+              apply "$src/supabase/migration_209_reservation_expiry_stock_restore.sql"
+            fi
+            apply "$file"
+          done
           apply "$src/scripts/e2e/naxa-access-invitation-pilot-guard.sql"
           echo "CANONICAL_FILTERED_REPLAY_PASS files=$applied"
