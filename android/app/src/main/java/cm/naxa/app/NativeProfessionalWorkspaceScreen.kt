@@ -428,6 +428,9 @@ internal fun NativeProfessionalWorkspaceScreen(
                     Text(definition.scopeNotice ?: "Accès indisponible pour ce poste.", Modifier.padding(20.dp))
                 } else {
                     RegisterPage(scoped, source, page.title) {
+                        if (workspace == "medical_exams" && page.title == "Tableau" && profile.effectiveRole in setOf("directeur","accueil","caissier")) {
+                            key(scoped) { NativeExamJ1Reminders(scoped) }
+                        }
                         if (source == Register.STAFF && profile.effectiveRole == "directeur") {
                             TeamInvitations(operations)
                         }

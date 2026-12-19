@@ -431,59 +431,22 @@ export async function prepareExamDailySummary(form:FormData){
 export async function prepareExamReminders(form:FormData){
   const centerId=textValue(form,"center_id",64);
   const path=BASE+"/ia";
-  const {sb,user,assignment}=await requireActor(centerId,["ai_use","appointments_read","communications_write"],path);
-  const now=new Date();
-  const end=new Date(now.getTime()+24*60*60*1000);
-  const {data:appointments,error}=await sb.from("exam_appointments")
-    .select("id,exam_slots!inner(starts_at)").eq("center_id",centerId)
-    .in("status",["booked","confirmed"]).gte("exam_slots.starts_at",now.toISOString())
-    .lte("exam_slots.starts_at",end.toISOString()).limit(500);
-  if(error) fail(path,centerId);
-  const count=(appointments??[]).length;
-  const {data:log,error:logError}=await sb.from("exam_ai_action_audit").insert({
-    center_id:centerId,actor_id:user.id,actor_role:assignment.role_key,
-    action_key:"prepare_appointment_reminders",
-    scope_summary:count+" rendez-vous identifiés sur les prochaines 24 heures. Aucune notification créée avant confirmation.",
-    status:"prepared"
-  }).select("id").single();
-  if(logError||!log?.id) fail(path,centerId);
+  const {sb}=await requireActor(centerId,["ai_use","appointments_read","communications_write"],path);
+  const {data,error}=await sb.rpc("exam_j1_reminders",{p_center_id:centerId,p_action:"prepare"});
+  const auditId=data?.audit_id;
+  if(error||typeof auditId!=="string"||!validUuid(auditId)) fail(path,centerId);
   revalidatePath(path);
-  redirect(path+"?centre="+encodeURIComponent(centerId)+"&aConfirmer="+encodeURIComponent(log.id));
+  redirect(path+"?centre="+encodeURIComponent(centerId)+"&aConfirmer="+encodeURIComponent(auditId));
 }
 
 export async function confirmExamReminders(form:FormData){
   const centerId=textValue(form,"center_id",64);
   const auditId=textValue(form,"audit_id",64);
   const path=BASE+"/ia";
-  const {sb,user}=await requireActor(centerId,["ai_use","appointments_read","communications_write"],path);
+  const {sb}=await requireActor(centerId,["ai_use","appointments_read","communications_write"],path);
   if(!validUuid(auditId)) fail(path,centerId);
-  const {data:log}=await sb.from("exam_ai_action_audit").select("id,action_key,status")
-    .eq("id",auditId).eq("center_id",centerId).eq("actor_id",user.id).maybeSingle();
-  if(!log||log.action_key!=="prepare_appointment_reminders"||log.status!=="prepared") fail(path,centerId);
-  const now=new Date();
-  const end=new Date(now.getTime()+24*60*60*1000);
-  const {data:appointments,error}=await sb.from("exam_appointments")
-    .select("id,client_id,item_name,exam_slots!inner(starts_at)")
-    .eq("center_id",centerId).in("status",["booked","confirmed"])
-    .gte("exam_slots.starts_at",now.toISOString()).lte("exam_slots.starts_at",end.toISOString()).limit(500);
+  const {error}=await sb.rpc("exam_j1_reminders",{p_center_id:centerId,p_action:"confirm",p_audit_id:auditId});
   if(error) fail(path,centerId);
-  let created=0;
-  for(const appointment of appointments??[]){
-    const slot=(appointment as any).exam_slots;
-    const startsAt=Array.isArray(slot)?slot[0]?.starts_at:slot?.starts_at;
-    const date=startsAt?new Intl.DateTimeFormat("fr-FR",{dateStyle:"medium",timeStyle:"short"}).format(new Date(startsAt)):"prochainement";
-    const {error:insertError}=await sb.from("exam_notifications").insert({
-      center_id:centerId,user_id:appointment.client_id,appointment_id:appointment.id,
-      notification_type:"appointment_reminder_24h",title:"Rappel de rendez-vous",
-      body:"Votre rendez-vous « "+appointment.item_name+" » est prévu le "+date+". Le règlement s’effectue directement auprès du centre."
-    });
-    if(!insertError) created++;
-    else if(insertError.code!=="23505") fail(path,centerId);
-  }
-  const {error:updateError}=await sb.from("exam_ai_action_audit").update({
-    status:"executed",result_summary:created+" rappel(s) ajouté(s) dans les notifications de l’espace Client. Les doublons ont été ignorés."
-  }).eq("id",auditId).eq("status","prepared");
-  if(updateError) fail(path,centerId);
   finish(path,centerId,"rappels");
 }
 
