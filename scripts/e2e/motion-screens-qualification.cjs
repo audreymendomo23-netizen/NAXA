@@ -51,6 +51,7 @@ let errors=0;
    },
    profil:async (p,shot)=>{
     await open(p,"/client/profil");
+    await p.getByText("patient@fixture.test",{exact:true}).waitFor();
     await p.getByRole("button",{name:"Modifier la photo de profil"}).click();
     await p.getByRole("dialog",{name:"Photo de profil"}).waitFor();
     const image=await p.evaluate(()=>{const c=document.createElement("canvas");c.width=120;c.height=100;

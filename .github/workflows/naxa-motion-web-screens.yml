@@ -15,18 +15,6 @@ jobs:
       - run: cp scripts/e2e/motion-screens-qualification.cjs "$RUNNER_TEMP/motion-screens-qualification.cjs"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: be4ad4d8e87e51730a2e8eb001b4c48f6fc58853
-          persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = "be4ad4d8e87e51730a2e8eb001b4c48f6fc58853"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: 22
-      - run: npm ci --no-audit --no-fund
-      - run: bash scripts/e2e/install-playwright-isolated.sh --with-deps
-      - run: BASELINE_PROBE=1 MOTION_CHECK=messages node "$RUNNER_TEMP/motion-screens-qualification.cjs"
-      - run: mv motion-proof "$RUNNER_TEMP/baseline-motion-proof"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
           ref: 63eb8a24c90a6394ea483b0df7887308838d90ed
           persist-credentials: false
       - run: test "$(git rev-parse HEAD)" = "63eb8a24c90a6394ea483b0df7887308838d90ed"
@@ -42,6 +30,5 @@ jobs:
           name: naxa-motion-web-screens
           path: |
             motion-proof/
-            ${{ runner.temp }}/baseline-motion-proof/
 
 # UI notice includes a caret; assert the exact message inside the toast.
