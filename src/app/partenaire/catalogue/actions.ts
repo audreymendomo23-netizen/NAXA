@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
+import { setParapharmacyCatalogueState, type CatalogueState } from "@/lib/partner-catalogue-state";
 import { isMedicationProduct } from "@/lib/universe-product-rules";
 
 const universes = ["parapharmacie", "bebe-maman"] as const;
@@ -283,7 +284,13 @@ export async function changerEtatProduitCatalogue(form: FormData) {
   const { data: product } = await sb.from("partner_products").select("id,partner_id,universe_slug,name,brand,category,description")
     .eq("id", productId).eq("partner_id", partnerId).maybeSingle();
   if (!product) redirect("/partenaire/catalogue?erreur=produit");
-  if (status === "active" && product.universe_slug === "parapharmacie" && isMedicationProduct(product)) redirect("/partenaire/catalogue?erreur=produit");
+  if (product.universe_slug === "parapharmacie") {
+    const error=await setParapharmacyCatalogueState(sb,partnerId,productId,status as CatalogueState);
+    if(error) redirect("/partenaire/catalogue?erreur="+error);
+    revalidatePath("/partenaire/catalogue");
+    revalidatePath("/parapharmacie");
+    redirect("/partenaire/catalogue?ok=etat");
+  }
   if (status === "active") {
     const [association, universe, flag] = await Promise.all([
       sb.from("partner_universes").select("enabled").eq("partner_id", partnerId).eq("universe_slug", product.universe_slug).maybeSingle(),

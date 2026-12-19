@@ -1,5 +1,6 @@
 package cm.naxa.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,6 +50,12 @@ internal object PartnerOperationsValidation {
         slug in partnerUniverses && (!enabled || slug !in setOf("suivi","bebe-maman"))
 }
 
+internal fun partnerDate(raw:String):String? {
+    val format=java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm",java.util.Locale.FRANCE)
+        .withResolverStyle(java.time.format.ResolverStyle.STRICT)
+    return runCatching { java.time.LocalDateTime.parse(raw.trim(),format).toString() }.getOrNull()
+}
+
 @Composable
 internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()->Unit)? = null) {
     val admin=id=="partner-universes"
@@ -60,6 +67,17 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
     var selected by remember(ops,id){mutableStateOf<JSONObject?>(null)}
     var associations by remember(ops,id){mutableStateOf<Map<String, Boolean>?>(null)}
     var maySeeStock by remember(ops,id){mutableStateOf(false)}
+    var mayCreate by remember(ops,id){mutableStateOf(false)}
+    var mayEdit by remember(ops,id){mutableStateOf(false)}
+    var mayArchive by remember(ops,id){mutableStateOf(false)}
+    var newProduct by remember(ops,id){mutableStateOf(false)}
+    var name by remember(ops,id){mutableStateOf("")}
+    var brand by remember(ops,id){mutableStateOf("")}
+    var category by remember(ops,id){mutableStateOf("")}
+    var description by remember(ops,id){mutableStateOf("")}
+    var price by remember(ops,id){mutableStateOf("")}
+    var privilegeAction by remember(ops,id){mutableStateOf<Pair<String,Boolean>?>(null)}
+    var targetState by remember(ops,id){mutableStateOf<String?>(null)}
     var mayAdjust by remember(ops,id){mutableStateOf(false)}
     var feedback by remember(ops,id){mutableStateOf<String?>(null)}
     var busy by remember(ops,id){mutableStateOf(false)}
@@ -67,6 +85,8 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
     var kind by remember(ops,id){mutableStateOf("")}
     var reason by remember(ops,id){mutableStateOf("")}
     var username by remember(ops,id){mutableStateOf("")}
+    var starts by remember(ops,id){mutableStateOf("")}
+    var expires by remember(ops,id){mutableStateOf("")}
     var fn by remember(ops,id){mutableStateOf("")}
     var slug by remember(ops,id){mutableStateOf("")}
     var confirmation by remember(ops,id){mutableStateOf<String?>(null)}
@@ -87,6 +107,9 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
             }
             else -> {
                 val partner=ops.partnerChecked("VIEW_PRODUCTS")
+                mayCreate=ops.partnerPrivilege(partner,"CREATE_PRODUCT")
+                mayEdit=ops.partnerPrivilege(partner,"EDIT_PRODUCT")
+                mayArchive=ops.partnerPrivilege(partner,"ARCHIVE_PRODUCT")
                 maySeeStock=ops.partnerPrivilege(partner,"VIEW_STOCK")
                 mayAdjust=maySeeStock && ops.partnerPrivilege(partner,"EDIT_STOCK_QUANTITY")
                 ops.lookup("partner_products",if(maySeeStock)"id,name,stock_quantity,status" else "id,name,status","partner_id" to "eq."+partner,
@@ -108,6 +131,9 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
     }
     LaunchedEffect(ops,id,offset) { safely { rows=null; refresh() } }
     val draft=selected
+    BackHandler(enabled=(newProduct || draft!=null) && confirmation==null && !busy) {
+        selected=null;newProduct=false;targetState=null;privilegeAction=null
+    }
     val expected=associations?.get(slug)==true
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
@@ -117,6 +143,26 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             else TextButton(onClick={scope.launch{safely{refresh();if(admin && draft!=null) associations=associationsFor(draft)}}}){Text("Actualiser")}
         }
+        if(!admin && !team && mayCreate && rows!=null && draft==null && !newProduct) item {
+            Button(onClick={name="";brand="";category="";description="";price="";newProduct=true},enabled=!busy) {
+                Text("Créer un produit")
+            }
+        }
+        if(newProduct) item {
+            TextButton(onClick={newProduct=false},enabled=!busy){Text("Revenir au catalogue")}
+            Text("Nouveau produit de parapharmacie",style=MaterialTheme.typography.titleMedium)
+            OutlinedTextField(name,{name=it},enabled=!busy,singleLine=true,label={Text("Nom du produit")})
+            OutlinedTextField(brand,{brand=it},enabled=!busy,singleLine=true,label={Text("Marque")})
+            OutlinedTextField(category,{category=it},enabled=!busy,singleLine=true,label={Text("Catégorie")})
+            OutlinedTextField(description,{description=it},enabled=!busy,label={Text("Description")})
+            OutlinedTextField(price,{price=it},enabled=!busy,singleLine=true,label={Text("Prix en FCFA")},
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+            Text("Le produit reste un brouillon. Le stock est enregistré séparément.")
+            Button(onClick={confirmation="Enregistrer ce brouillon ?"},
+                enabled=!busy && name.trim().length in 2..180 && (price.trim().toLongOrNull() ?: -1L) in 0L..999999999999L) {
+                Text("Vérifier le brouillon")
+            }
+        }
         if(team && rows!=null && draft==null) item {
             Text("Nouvelle affectation",style=MaterialTheme.typography.titleMedium)
             OutlinedTextField(username,{username=it},enabled=!busy,singleLine=true,label={Text("Identifiant du collaborateur")})
@@ -124,10 +170,16 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
                 FilterChip(selected=fn==key,onClick={fn=key},enabled=!busy,label={Text(label)})
             }
             OutlinedTextField(reason,{reason=it},enabled=!busy,label={Text("Motif")})
-            Button(onClick={confirmation="Accorder cette affectation ?"},enabled=!busy && username.isNotBlank() && fn.isNotEmpty() && reason.trim().length>=5){Text("Vérifier l’affectation")}
+            OutlinedTextField(starts,{starts=it},enabled=!busy,singleLine=true,
+                label={Text("Début (facultatif)")},placeholder={Text("JJ/MM/AAAA HH:mm")})
+            OutlinedTextField(expires,{expires=it},enabled=!busy,singleLine=true,
+                label={Text("Fin (facultative)")},placeholder={Text("JJ/MM/AAAA HH:mm")})
+            Text("Heure de Douala. Sans date de début, l’affectation démarre maintenant.")
+            Button(onClick={confirmation="Accorder cette affectation ?"},enabled=!busy && username.isNotBlank() && fn.isNotEmpty() && reason.trim().length>=5 &&
+                (starts.isBlank() || partnerDate(starts)!=null) && (expires.isBlank() || partnerDate(expires)!=null)){Text("Vérifier l’affectation")}
         }
-        if(draft==null && rows?.isEmpty()==true) item {Text("Aucun élément dans cette liste.")}
-        if(draft==null) rows?.take(25)?.forEach { row ->
+        if(draft==null && !newProduct && rows?.isEmpty()==true) item {Text("Aucun élément dans cette liste.")}
+        if(draft==null && !newProduct) rows?.take(25)?.forEach { row ->
             item(key=row.getString("id")) {
                 val label=row.optString("name")
                 val detail=if(team) (teamFunctions[row.optString("role_code")]?:"Collaborateur")+" · "+
@@ -139,7 +191,7 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
                 }},enabled=!busy) { Text(label+" · "+detail) }
             }
         }
-        if(draft==null) item {
+        if(draft==null && !newProduct) item {
             Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 if(offset>0) TextButton(onClick={offset-=25},enabled=!busy){Text("Page précédente")}
                 if(rows.orEmpty().size>25) TextButton(onClick={offset+=25},enabled=!busy){Text("Page suivante")}
@@ -161,6 +213,19 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
             } else if(team) {
                 Text(draft.optString("name"),style=MaterialTheme.typography.titleMedium)
                 Text(teamFunctions[draft.optString("role_code")]?:"Collaborateur")
+                val permissions=draft.optJSONArray("privileges")
+                if(permissions!=null && permissions.length()>0) {
+                    Text("Droits délégués",style=MaterialTheme.typography.titleMedium)
+                    repeat(permissions.length()) { index ->
+                        val entry=permissions.getJSONObject(index)
+                        val label=entry.getString("label")
+                        val enabled=entry.getBoolean("enabled")
+                        OutlinedButton(onClick={
+                            privilegeAction=entry.getString("code") to !enabled
+                            confirmation=(if(enabled)"Retirer ce droit : " else "Accorder ce droit : ")+label+" ?"
+                        },enabled=!busy) { Text((if(enabled)"Retirer : " else "Accorder : ")+label) }
+                    }
+                }
                 // No change without an explicit reason, exact selected assignment and server authorization.
                 if(draft.optBoolean("may_revoke")) {
                     OutlinedTextField(reason,{reason=it},enabled=!busy,label={Text("Motif du retrait")})
@@ -168,6 +233,12 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
                 }
             } else {
                 Text(draft.optString("name"),style=MaterialTheme.typography.titleMedium)
+                Text(workLabel(draft))
+                val status=draft.optString("status")
+                fun select(next:String,message:String) {targetState=next;confirmation=message}
+                if(mayEdit && status!="active") OutlinedButton(onClick={select("active","Publier ce produit ?")},enabled=!busy){Text("Publier")}
+                if(mayEdit && status!="draft") OutlinedButton(onClick={select("draft","Remettre ce produit en brouillon ?")},enabled=!busy){Text("Remettre en brouillon")}
+                if(mayArchive && status!="archived") OutlinedButton(onClick={select("archived","Archiver ce produit ?")},enabled=!busy){Text("Archiver")}
                 if(maySeeStock) Text(draft.optString("stock_quantity")+" en stock")
                 if(mayAdjust) {
                     stockKinds.forEach { (key,label) ->
@@ -184,10 +255,12 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
         }
     }
     confirmation?.let { message ->
-        AlertDialog(onDismissRequest={confirmation=null},title={Text(message)},
-            dismissButton={TextButton(onClick={confirmation=null}){Text("Annuler")}},
+        AlertDialog(onDismissRequest={confirmation=null;targetState=null;privilegeAction=null},title={Text(message)},
+            dismissButton={TextButton(onClick={confirmation=null;targetState=null;privilegeAction=null}){Text("Annuler")}},
             confirmButton={Button(onClick={
-                confirmation=null
+                val requestedState=targetState
+                val requestedPrivilege=privilegeAction
+                confirmation=null; targetState=null; privilegeAction=null
                 scope.launch { safely {
                     when {
                         admin -> {
@@ -202,12 +275,33 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
                         }
                         team -> {
                             val partner=ops.partnerChecked("VIEW_TEAM")
-                            val action=if(draft==null)"grant" else "revoke"
-                            val payload=JSONObject().put("partner_id",partner).put("action",action).put("reason",reason.trim())
-                            if(draft==null) payload.put("username",username.trim()).put("function_code",fn)
-                            else payload.put("assignment_id",draft.getString("id"))
+                            val action=if(requestedPrivilege!=null)"privilege" else if(draft==null)"grant" else "revoke"
+                            val payload=JSONObject().put("partner_id",partner).put("action",action)
+                            if(requestedPrivilege!=null) payload.put("assignment_id",requireNotNull(draft).getString("id"))
+                                .put("privilege_code",requestedPrivilege.first).put("enabled",requestedPrivilege.second)
+                            else payload.put("reason",reason.trim())
+                            if(action=="grant") payload.put("username",username.trim()).put("function_code",fn)
+                                .put("starts_at",partnerDate(starts)?:JSONObject.NULL).put("expires_at",partnerDate(expires)?:JSONObject.NULL)
+                            else if(action=="revoke") payload.put("assignment_id",requireNotNull(draft).getString("id"))
                             val r=ops.lotPost("/api/v1/partenaire/affectations",payload)
                             check(r.getString("partner_id")==partner && r.getString("action")==action)
+                        }
+                        newProduct || requestedState!=null -> {
+                            val next=if(newProduct)"draft" else requireNotNull(requestedState)
+                            val privilege=if(newProduct)"CREATE_PRODUCT" else if(next=="archived")"ARCHIVE_PRODUCT" else "EDIT_PRODUCT"
+                            val partner=ops.partnerChecked(privilege)
+                            val payload=JSONObject().put("partner_id",partner)
+                            if(newProduct) {
+                                payload.put("action","create").put("name",name.trim()).put("brand",brand.trim())
+                                    .put("category",category.trim()).put("description",description.trim())
+                                    .put("price_fcfa",price.trim().toLong())
+                            } else {
+                                payload.put("action","state").put("product_id",requireNotNull(draft).getString("id")).put("status",next)
+                            }
+                            val result=ops.lotPost("/api/v1/partenaire/catalogue",payload)
+                            val product=result.getString("product_id")
+                            check(result.getString("partner_id")==partner && result.getString("status")==next && isNaxaUuid(product))
+                            if(!newProduct) check(product==requireNotNull(draft).getString("id"))
                         }
                         else -> {
                             val partner=ops.partnerChecked("EDIT_STOCK_QUANTITY")
@@ -224,7 +318,7 @@ internal fun PartnerAdministrationModule(id:String,ops:NativeOperations,back:(()
                         }
                     }
                     refresh()
-                    selected=null; reason=""; username=""; fn=""; delta=""
+                    selected=null;newProduct=false;targetState=null; reason=""; username=""; fn=""; delta=""; starts=""; expires=""
                     feedback="Modification confirmée."
                 } }
             }){Text("Confirmer")}})
