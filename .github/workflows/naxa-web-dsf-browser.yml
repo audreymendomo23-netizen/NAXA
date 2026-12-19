@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          fetch-depth: 3
+          fetch-depth: 0
           persist-credentials: false
       - name: Vérifier le candidat produit
         run: git diff --exit-code 7f34d552a9d7a299cd6a850733a44448cbcc52fe HEAD -- src supabase android && git merge-base --is-ancestor 7f34d552a9d7a299cd6a850733a44448cbcc52fe HEAD

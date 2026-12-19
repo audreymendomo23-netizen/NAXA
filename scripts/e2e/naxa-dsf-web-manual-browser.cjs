@@ -58,7 +58,7 @@ const portal="https://teledeclaration-dgi.cm/?d=DSF";
    await page.getByText("Brouillon enregistré.").waitFor();
    await page.getByLabel("J’ai relu la page enregistrée").check();
    await page.getByRole("button",{name:"Confirmer la relecture de la page"}).click();
-   await page.getByText(/Page relue dans NAXA\+/).waitFor();
+   await page.getByRole("status").filter({hasText:/^Page relue dans NAXA\+/}).waitFor();
    const download=page.waitForEvent("download");
    await page.getByRole("button",{name:"Télécharger le modèle "+label}).click();
    assert.equal((await download).suggestedFilename(),"DSF_"+label+".xlsx");
