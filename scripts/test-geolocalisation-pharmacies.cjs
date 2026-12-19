@@ -226,7 +226,7 @@ test("Accueil gardes : réseau NAXA national uniquement, périodes confirmées e
 });
 
 test("Accueil public : l'échec GPS ne prétend plus utiliser Yaoundé par défaut", () => {
-  const page = fs.readFileSync(path.join(__dirname, "..", "src", "app", "page.tsx"), "utf8");
+  const page = fs.readFileSync(path.join(__dirname, "..", "src", "components", "auth", "PortailEntree.tsx"), "utf8");
   const dictionary = fs.readFileSync(path.join(__dirname, "..", "src", "lib", "accueil-textes.ts"), "utf8");
   assert.match(page, /setPosition\("indisponible"\)/);
   assert.match(page, /t\.localisationIndisponible/);
