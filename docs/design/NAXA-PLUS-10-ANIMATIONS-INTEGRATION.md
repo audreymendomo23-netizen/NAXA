@@ -1,5 +1,10 @@
 # NAXA+ · Intégration des dix animations
 
+## 19 décembre 2026 · Qualification du cœur Android
+
+La [recette finale](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50449363362/job/155663726597) passe sur `cd149440`: vague à 800/250 ms (assertions de durée), états accessibles et mouvement réduit sur émulateur ; [vidéos de recette](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50449363362/artifacts/17294480775). La boîte « Pixel Launcher isn't responding » du précédent run était visible sur la vidéo et a été traitée uniquement dans l’émulateur. Le delta cœur et ses tests sont intégrés au candidat. Aucun changement des écrans hors périmètre. [Candidat `a3ccf835`](https://github.com/audreymendomo23-netizen/NAXA/commit/a3ccf835bead9622d886e3fd6b39e2b5663961bf) · [Contrôle Web + Android sur ce SHA](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50450848486) lancé, verdict attendu au moment de cette entrée. Aucun déploiement ni test téléphone.
+
+
 ## 19 décembre 2026 · Audit de clôture (04 h 50, Douala)
 
 **Ouvert.** Le prompt maître et les vidéos restent normatifs, et seul le périmètre de l’action justifie un changement d’interface.
