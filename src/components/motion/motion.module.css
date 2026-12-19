@@ -221,3 +221,31 @@
     animation: naxaMotionToggleBack 350ms ease both !important;
   }
 }
+
+/* The local cart hold requires visible feedback throughout its existing timer.
+   Keep the global performance policy and the reduced-motion fallback intact. */
+@media (prefers-reduced-motion: no-preference) {
+  .holdConfirm[data-motion-active="true"] .holdFill { transition: transform 300ms ease-out !important; }
+  .holdConfirm[data-motion-active="true"][data-holding="true"] .holdFill { transition: transform 1400ms linear !important; }
+}
+
+/* Only the existing interactive motion components opt in. SSR, flows, scrolling,
+   loading placeholders, and already animated product surfaces are not affected. */
+@media (prefers-reduced-motion: no-preference) {
+  .liquidHeart .liquid { transition: transform 250ms ease-in !important; }
+  .liquidHeart[data-selected="true"] .liquid { transition: transform 800ms cubic-bezier(.22,.7,.24,1) !important; }
+  .liquidHeart .liquidFlat { transition: opacity 140ms linear !important; }
+  .liquidHeart[data-selected="true"] .liquidFlat { transition: opacity 140ms linear 600ms !important; }
+  .liquidHeart .heartHighlight { transition: opacity 160ms linear !important; }
+  .liquidHeart[data-selected="true"] .heartHighlight { transition: opacity 160ms linear 620ms !important; }
+  .liquidHeart[data-selected="true"] .liquidWave { animation: naxaMotionWave 530ms linear 2 !important; }
+
+  .searchPanel { transition: visibility 0s 250ms !important; }
+  .searchPanel[data-open="true"] { transition: visibility 0s !important; }
+  .searchPanel .searchExpansion { transition: clip-path 245ms var(--search-ease), opacity 70ms 175ms linear !important; }
+  .searchPanel[data-open="true"] .searchExpansion { transition: clip-path 400ms var(--search-ease), opacity 70ms linear !important; }
+  .searchPanel .searchLens { transition: transform 245ms var(--search-ease) !important; }
+  .searchPanel[data-open="true"] .searchLens { transition: transform 400ms var(--search-ease) !important; }
+  .searchPanel .searchInputs { transition: opacity 90ms !important; }
+  .searchPanel[data-open="true"] .searchInputs { transition: opacity 190ms 120ms !important; }
+}
