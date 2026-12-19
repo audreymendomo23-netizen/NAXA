@@ -5,22 +5,30 @@ const issuer={id:"11111111-1111-4111-8111-111111111111",email:"issuer@example.te
 const recipient={id:"22222222-2222-4222-8222-222222222222",email:"recipient@example.test",email_confirmed_at:"2026-12-01"};
 const outsider={id:"99999999-9999-4999-8999-999999999999",email:"outsider@example.test",email_confirmed_at:"2026-12-01"};
 const site="33333333-3333-4333-8333-333333333333", id="44444444-4444-4444-8444-444444444444", generation="55555555-5555-4555-8555-555555555555";
-const token="a".repeat(64), sha="ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb";
+const token="a".repeat(64);
 const origin="https://pilot.example.test", replay="https://pwfftcsjyeibxxqhwysw.supabase.co";
 const users=[issuer,recipient,outsider], jwt=user=>"jwt."+user.id+".mock", pwd="Test-only!12345678";
 const env={NAXA_INVITATION_PILOT_ENABLED:"true",NEXT_PUBLIC_SUPABASE_URL:replay,NEXT_PUBLIC_SITE_URL:origin,
- NEXT_PUBLIC_SUPABASE_ANON_KEY:"fixture",SUPABASE_SECRET_KEY:"sb_secret_fixture",GOOGLE_APPS_SCRIPT_URL:"https://script.google.com/macros/s/fake_deployment/exec",
+ NEXT_PUBLIC_SUPABASE_ANON_KEY:"fixture",NAXA_INVITATION_PILOT_ATTEST_SECRET:"a_dedicated_test_token_value_min32",GOOGLE_APPS_SCRIPT_URL:"https://script.google.com/macros/s/fake_deployment/exec",
  GOOGLE_APPS_SCRIPT_SECRET:"fixture",PILOT_ISSUER_ID:issuer.id,PILOT_RECIPIENT_ID:recipient.id,PILOT_ISSUER_EMAIL:issuer.email,
  NAXA_INVITATION_PILOT_RECIPIENT:recipient.email,NAXA_INVITATION_PILOT_ESTABLISHMENT:site,PILOT_END_EPOCH_MS:String(Date.now()+600000)};
 const J=(data,status=200)=>Response.json(data,{status});
-function fixture({canSend=true,hasRole=true,auth=null}={}){
- let row=null,accepted=0,attempts=0;
+function fixture({canSend=true,hasRole=true,auth=null,lostProviderAck=false,lostAttestOnce=false,badReceipt=false}={}){
+ let row=null,accepted=0,attempts=0,checks=0,attests=0;
+ const key="naxa-access-inv-"+id+"-"+generation;
  const app=makePilot(async(input,init)=>{
   const u=new URL(input), p=u.pathname, payload=init.body?JSON.parse(init.body):null;
   if(u.hostname==="script.google.com"){
-   assert.equal(init.redirect,"manual"); assert.equal(payload.to,recipient.email); assert.equal(payload.secret,"fixture");
-   assert.equal(payload.idempotencyKey,"naxa-access-inv-"+id+"-"+generation);assert.ok(payload.text.endsWith(origin+"/invitation/acces#token="+token));
-   attempts++; return J({sent:canSend});
+   assert.equal(init.redirect,"manual"); assert.equal(payload.secret,"fixture");
+   assert.equal(payload.idempotencyKey,key);
+   if(payload.action==="status"){
+    assert.deepEqual(Object.keys(payload).sort(),["action","idempotencyKey","secret"]);
+    checks++; return J(canSend&&attempts===1?{status:"accepted",idempotencyKey:badReceipt?key+"wrong":key}:{status:"unknown"});
+   }
+   assert.equal(payload.to,recipient.email); assert.ok(payload.text.endsWith(origin+"/invitation/acces#token="+token));
+   attempts++;
+   if(lostProviderAck)throw Error("provider acknowledgement lost");
+   return J({sent:canSend});
   }
   assert.equal(u.origin,replay);
   const user=users.find(x=>init.headers.Authorization==="Bearer "+jwt(x));
@@ -36,22 +44,25 @@ function fixture({canSend=true,hasRole=true,auth=null}={}){
     if(row)return J({},409); row={id,accepted_at:null,sent_at:null,revoked_at:null,expires_at:new Date(Date.now()+60000).toISOString()};
     return J({invitation:{id,kind:"staff",workspace:"pharmacy",establishmentId:site,role:"agent_accueil",email:recipient.email},delivery:{email:recipient.email,token,generation}});
    }
-   assert.equal(payload.p_action,"accept");assert.equal(payload.p_payload.token,token);
+   assert.equal(payload.p_action,"accept");
+   if(user!==recipient||payload.p_payload.token!==token||!row?.sent_at||row.accepted_at)return J({},403);
    accepted++; row.accepted_at=new Date().toISOString();row.accepted_by=env.PILOT_RECIPIENT_ID;
    return J({accepted:true,workspace:"pharmacy",establishmentId:site});
   }
-  assert.equal(init.headers.apikey,"sb_secret_fixture");assert.equal(init.headers.Authorization,undefined);
-  if(p==="/rest/v1/naxa_access_invitations"){
-   assert.equal(u.searchParams.get("establishment_id"),"eq."+site); assert.equal(u.searchParams.get("role_code"),"eq.agent_accueil");
-   assert.equal(u.searchParams.get("invited_by"),"eq."+env.PILOT_ISSUER_ID);
-   const digest=u.searchParams.get("email_digest");return J(row&&(!digest||digest==="eq.\\x"+sha)?[row]:[]);
+  assert.equal(init.headers.apikey,"fixture");assert.ok(user);
+  if(p==="/rest/v1/rpc/naxa_invitation_pilot_status"){
+   assert.deepEqual(payload,{});
+   if(!row)return J({status:"not_created"});
+   if(row.accepted_at)return J(hasRole?{status:"accepted",role:"agent_accueil"}:{status:"assignment_unconfirmed"});
+   if(row.sent_at)return J({status:"provider_accepted"});
+   return J(user===issuer?{status:"pending",invitationId:id,generation}:{status:"pending"});
   }
-  if(p==="/rest/v1/naxa_professional_assignments"){
-   assert.equal(u.searchParams.get("profile_id"),"eq."+env.PILOT_RECIPIENT_ID);assert.equal(u.searchParams.get("statut"),"eq.active");
-   assert.equal(u.searchParams.get("pharmacie_id"),"eq."+site);return J(hasRole?[{role_code:"agent_accueil"}]:[]);
-  }
-  if(p==="/rest/v1/rpc/naxa_invitation_sent"){
-   assert.deepEqual(payload,{p_id:id,p_generation:generation});row.sent_at=new Date().toISOString();return J(true);
+  if(p==="/rest/v1/rpc/naxa_invitation_pilot_attest"){
+   assert.equal(user,issuer);
+   assert.deepEqual(payload,{p_id:id,p_generation:generation,p_secret:env.NAXA_INVITATION_PILOT_ATTEST_SECRET});
+   attests++;
+   if(lostAttestOnce&&attests===1)throw Error("attestation response lost before write");
+   row.sent_at=new Date().toISOString();return J(true);
   }
   throw Error(p);
  });
@@ -64,7 +75,7 @@ function fixture({canSend=true,hasRole=true,auth=null}={}){
   assert.match(q.headers.get("set-cookie"),/HttpOnly; SameSite=Strict/);
   const cookie=q.headers.get("set-cookie").split(";")[0];assert.deepEqual(await q.json(),{ok:true});return {headers:{cookie}};
  };
- return {req,login,attempts:()=>attempts,accepted:()=>accepted};
+ return {req,login,attempts:()=>attempts,accepted:()=>accepted,checks:()=>checks,attests:()=>attests};
 }
 test("default off; public surface no data; private identity and same-origin enforcement",async()=>{
  const f=fixture();
@@ -117,4 +128,28 @@ test("two confirmed password accounts from disposable Supabase Auth", {skip:!pro
  env.PILOT_ISSUER_ID=issuer.id;env.PILOT_RECIPIENT_ID=recipient.id;
  const f=fixture({auth:(u,init)=>fetch(new URL(u.pathname+u.search,local),{...init,headers:{...init.headers,apikey:anon}})});
  await flow(f);
+});
+
+test("lost provider acknowledgement or failed SQL write can recover by reading the exact receipt, without another send",async()=>{
+ for(const options of [{lostProviderAck:true},{lostAttestOnce:true}]){
+  const f=fixture(options),a=await f.login(issuer),b=await f.login(recipient);
+  assert.deepEqual(await (await f.req("/api/pilot/create",{},a)).json(),{status:"pending"});
+  const pending=await (await f.req("/api/pilot/status",undefined,a)).json();
+  assert.deepEqual(pending,{status:"pending",side:"issuer"});
+  assert.equal((await f.req("/api/pilot/recover",{},b)).status,403);
+  assert.equal((await f.req("/api/pilot/recover",{generation:"other"},a)).status,400);
+  assert.deepEqual(await (await f.req("/api/pilot/recover",{},a)).json(),{status:"provider_accepted"});
+  assert.deepEqual(await (await f.req("/api/pilot/recover",{},a)).json(),{status:"provider_accepted"});
+  assert.equal(f.attempts(),1);assert.equal(f.checks(),1);
+  assert.equal((await f.req("/api/pilot/accept",{token},b)).status,200);
+ }
+});
+test("durably unknown or wrong-generation provider receipt never attests or resends, even on repeats",async()=>{
+ for(const options of [{canSend:false},{lostProviderAck:true,badReceipt:true}]){
+  const f=fixture(options),a=await f.login(issuer),b=await f.login(recipient);
+  await f.req("/api/pilot/create",{},a);
+  for(let i=0;i<3;i++)assert.deepEqual(await (await f.req("/api/pilot/recover",{},a)).json(),{status:"pending"});
+  assert.equal((await f.req("/api/pilot/accept",{token},b)).status,403);
+  assert.equal(f.attempts(),1);assert.equal(f.checks(),3);assert.equal(f.attests(),0);
+ }
 });

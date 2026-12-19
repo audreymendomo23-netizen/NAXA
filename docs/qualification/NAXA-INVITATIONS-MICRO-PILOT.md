@@ -48,11 +48,21 @@ adresse, statut, ni donnée médicale n'est exposé aux anonymes.
    `PILOT_ISSUER_EMAIL`, `PILOT_RECIPIENT_ID`,
    `NAXA_INVITATION_PILOT_RECIPIENT`, `NAXA_INVITATION_PILOT_ESTABLISHMENT`,
    `PILOT_END_EPOCH_MS`, clé publique `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-   clé spécifique à la cible `SUPABASE_SECRET_KEY` (opaque et serveur
-   seulement), `GOOGLE_APPS_SCRIPT_URL` et nouveau secret éphémère
+   secret Worker `NAXA_INVITATION_PILOT_ATTEST_SECRET` (distinct du secret Google, empreinte seule côté SQL), `GOOGLE_APPS_SCRIPT_URL` et nouveau secret éphémère
    `GOOGLE_APPS_SCRIPT_SECRET` du script séparé, non du projet de production.
    Les secrets ne vont jamais dans le dépôt, le navigateur ou l’APK.
 4. Qualifier l'origine, les refus anonymes et mauvais comptes, les deux
    connexions et le droit réel sur le domaine dédié, sans fournisseur
    réel. Seulement ensuite, préparer l’unique POST approuvé. Désarmer
    à l’échéance ou après l’envoi ; ne pas réinitialiser l’état du script.
+
+### Accusé fournisseur perdu
+
+L’émetteur peut sélectionner « Vérifier l’envoi sans renvoyer ». Seules les
+identités Replay et la génération active configurées sont autorisées. Le
+Worker interroge Apps Script en mode `status`, sans adresse ni corps de
+message. Le script lit l’état durable exact sous verrou et n’appelle jamais
+MailApp sur ce chemin. Seul `accepted:<clé de la génération>` correspond à
+un accusé fournisseur exploitable. Un état inconnu ou tenté reste en attente.
+Le Worker utilise les RPC Replay `naxa_invitation_pilot_status()` et
+`naxa_invitation_pilot_attest(uuid,uuid,text)`, sans clé service_role.

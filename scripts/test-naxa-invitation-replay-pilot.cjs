@@ -14,6 +14,8 @@ function sender(fails=false){
  const post=vm.runInContext(fs.readFileSync("scripts/google-invitation-private-pilot.gs","utf8")+"\ndoPost;",ctx);
  return {attempts:()=>attempts,send:(overrides={})=>post({postData:{contents:JSON.stringify({
   secret:"dummy-secret",to:recipient,subject:"Votre invitation NAXA+",text:"Invitation "+origin+"/invitation/acces#token="+"a".repeat(64),idempotencyKey:key,...overrides
+ })}}),status:(overrides={})=>post({postData:{contents:JSON.stringify({
+  secret:"dummy-secret",action:"status",idempotencyKey:key,...overrides
  })}})};
 }
 test("dedicated sender allows only one recipient, valid link, and one attempt",()=>{
@@ -51,4 +53,17 @@ test("private worker refuses production project, other roles, site, recipient an
  const cfg=JSON.parse(fs.readFileSync("wrangler.invitations-replay-pilot.jsonc","utf8"));
  assert.equal(cfg.workers_dev,false);assert.equal(cfg.preview_urls,false);assert.deepEqual(cfg.routes,[]);
  assert.equal(cfg.vars.NAXA_INVITATION_PILOT_ENABLED,"false");assert.equal(cfg.triggers,undefined);
+});
+
+test("status reports only identical generation with a durable accepted receipt; does not send",()=>{
+ const f=sender();
+ assert.deepEqual(f.status(),{status:"unknown"});
+ assert.equal(f.send().sent,true);
+ assert.deepEqual(f.status(),{status:"accepted",idempotencyKey:key});
+ assert.deepEqual(f.status({idempotencyKey:key.slice(0,-1)+"3"}),{status:"unknown"});
+ assert.notEqual(f.status({secret:"wrong"}).status,"accepted");
+ for(let i=0;i<3;i++)assert.equal(f.status().status,"accepted");
+ assert.equal(f.attempts(),1);
+ const failed=sender(true);failed.send();
+ assert.deepEqual(failed.status(),{status:"unknown"});assert.equal(failed.attempts(),1);
 });

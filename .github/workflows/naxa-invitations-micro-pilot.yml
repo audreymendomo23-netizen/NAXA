@@ -1,7 +1,7 @@
 name: NAXA invitations - isolated micro-pilot
 on:
   push:
-    branches: [work/naxa-invitations-micro-replay-pilot-20261220]
+    branches: [work/naxa-invitations-pilot-receipt-recovery-20261220]
   workflow_dispatch:
 permissions:
   contents: read
