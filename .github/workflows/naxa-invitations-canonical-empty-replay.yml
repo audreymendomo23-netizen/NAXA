@@ -42,6 +42,14 @@ jobs:
           apply() {
             local file="$1"
             local label="${file#"$src"/}"
+            if [[ "$label" == "supabase/migration_009_pilotage_360.sql" ]]; then
+              # Retain tables/constraints/views; exclude exactly the four audited scheduler registrations.
+              pattern="^[[:space:]]*begin perform cron[.]schedule\('naxa-(alertes-360|rapports-quotidiens|rapports-hebdo-360|rapports-mensuel-360)'"
+              [ "$(grep -Ec "$pattern" "$file")" = 4 ]
+              grep -Ev "$pattern" "$file" >"$scratch/pilotage-009-no-scheduler.sql"
+              file="$scratch/pilotage-009-no-scheduler.sql"
+              echo "SUPPRESSED_EXACT_SCHEDULER_LINES $label count=4"
+            fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
