@@ -233,7 +233,7 @@ internal fun OfficePage(ops:NativeOperations,back:()->Unit,initial:String = "") 
                     val dates=officeDates(start,end)
                     Button(enabled=dates!=null,onClick={ period=requireNotNull(dates); version++ }) { Text("Calculer") }
                     if(dates==null) Text("Vérifiez les dates et leur ordre.")
-                    Text("Consultez les exports ici. Créez un nouvel export depuis le Web.",style=MaterialTheme.typography.bodySmall)
+                    AccountingExportPanel(ops,dates)
                 }
                 if(section==OfficeSection.MERCHANT) Text("100 dernières ventes réglées. La configuration des destinations marchandes est réservée au service Web.")
                 if(notice.isNotEmpty()) Text(notice)
