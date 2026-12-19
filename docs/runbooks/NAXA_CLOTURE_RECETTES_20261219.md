@@ -136,3 +136,7 @@ Le [dernier rejeu jetable](https://github.com/audreymendomo23-netizen/NAXA/actio
 ### Reprise de 18 h 18 · Portée et correction ciblée
 
 Le courriel n'est pas la preuve suffisante : le lien doit identifier la bonne invitation puis attribuer seulement le rôle autorisé dans l'établissement pilote. Le rejeu depuis zéro a mis en évidence des dépendances historiques d'autres modules. Pour 266, le catalogue Replay-2 en lecture seule confirme le défaut canonique `PHARMACIE` du troisième argument de la façade de périmètre. La copie temporaire du script de qualification conserve ce défaut sans enlever de règle métier ni modifier les droits. [Rejeu jetable lancé](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50516445044), commit de QA `e91930a4`, sans réseau ni écriture hébergée. Ne pas assimiler cette étape à un socle d'invitations minimal qualifié.
+
+### Contrôle de la relance 266
+
+[Le rejeu isolé](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50516445044/job/155871929530) franchit 266 et atteint 339 scripts ; nouvel arrêt dans la migration 296, `P0001 Helper Stock actif introuvable`. Cet arrêt du bootstrap large ne prouve pas un défaut du parcours d’invitation et ne justifie pas de neutraliser les droits Stock. Identifier et qualifier séparément les seules dépendances canoniques de l’invitation ; le projet dédié, le Replay et la production n’ont pas reçu cette chaîne. Aucun courriel créé ni envoyé.
