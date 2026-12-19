@@ -140,3 +140,7 @@ Le courriel n'est pas la preuve suffisante : le lien doit identifier la bonne in
 ### Contrôle de la relance 266
 
 [Le rejeu isolé](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50516445044/job/155871929530) franchit 266 et atteint 339 scripts ; nouvel arrêt dans la migration 296, `P0001 Helper Stock actif introuvable`. Cet arrêt du bootstrap large ne prouve pas un défaut du parcours d’invitation et ne justifie pas de neutraliser les droits Stock. Identifier et qualifier séparément les seules dépendances canoniques de l’invitation ; le projet dédié, le Replay et la production n’ont pas reçu cette chaîne. Aucun courriel créé ni envoyé.
+
+### Reprise du rejeu complet demandée à 18 h 24
+
+L'arrêt 296 survient parce que la fonction Stock existe mais n'a plus le corps textuel de 198 : 232 a ajouté les affectations professionnelles actives. Le registre Replay-2 observé en lecture seule confirme l'ordre 295, 296, 297, 298, 299. La [relance complète sur base jetable](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50517075540), commit QA `d02876ba`, prend comme entrée attendue la définition versionnée de 232 et conserve l'assertion et la substitution de sécurité de 296 ; aucun changement SQL produit ou hébergé. Quand la chaîne passe, vérifier encore les droits finaux, les refus et le parcours d'invitation avant toute opération réelle.
