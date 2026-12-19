@@ -1,7 +1,7 @@
 name: NAXA+ — Cœur natif ondulé et accessibilité
 on:
   push:
-    branches: [qa/naxa-motion-native-heart-wave-20261219]
+    branches: [qa/naxa-motion-native-heart-timing-20261219]
 permissions:
   contents: read
 jobs:
@@ -21,7 +21,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          candidate=7a1034654d49f8b715e34c09cbb5d8ace9118c0c
+          candidate=cd149440957c77fd95bbaf2dd18d96531df3b01a
           git cat-file -e "$candidate^{commit}"
           git merge-base --is-ancestor "$candidate" HEAD
           git diff --exit-code "$candidate" HEAD -- android/app/src/main android/app/build.gradle.kts android/settings.gradle.kts android/build.gradle.kts
@@ -125,7 +125,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: naxa-android-heart-wave-emulator
+          name: naxa-android-heart-wave-800-250-emulator
           path: |
             radius-proof/
             ${{ runner.temp }}/naxa-radius-emulator.log
