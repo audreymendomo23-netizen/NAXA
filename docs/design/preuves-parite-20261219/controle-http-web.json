@@ -1,0 +1,65 @@
+[
+  {
+    "n": "Conditions publiques",
+    "p": "/conditions-utilisation",
+    "status": 200,
+    "to": null,
+    "pass": true
+  },
+  {
+    "n": "Retour après vérification d’âge",
+    "p": "/pharmacie/caisse",
+    "status": 307,
+    "to": "/?retourAge=%2Fpharmacie%2Fcaisse",
+    "pass": true
+  },
+  {
+    "n": "Accès sans session",
+    "p": "/client/ordonnances",
+    "status": 307,
+    "to": "/connexion?espace=client&retour=%2Fclient%2Fordonnances",
+    "pass": true
+  },
+  {
+    "n": "Accès sans session",
+    "p": "/pharmacie/caisse",
+    "status": 307,
+    "to": "/connexion?espace=pharmacie&retour=%2Fpharmacie%2Fcaisse",
+    "pass": true
+  },
+  {
+    "n": "Accès sans session",
+    "p": "/pharmacie/gestionnaire-stock",
+    "status": 307,
+    "to": "/connexion?espace=pharmacie&retour=%2Fpharmacie%2Fgestionnaire-stock",
+    "pass": true
+  },
+  {
+    "n": "Accès sans session",
+    "p": "/admin/univers",
+    "status": 307,
+    "to": "/connexion?espace=client&retour=%2Fadmin%2Funivers",
+    "pass": true
+  },
+  {
+    "n": "Accès sans session",
+    "p": "/centre-examens/agenda",
+    "status": 307,
+    "to": "/connexion?espace=client&retour=%2Fcentre-examens%2Fagenda",
+    "pass": true
+  },
+  {
+    "n": "Accès sans session",
+    "p": "/equipe-support",
+    "status": 307,
+    "to": "/connexion?espace=client&retour=%2Fequipe-support",
+    "pass": true
+  },
+  {
+    "n": "Univers examens désactivé",
+    "p": "/examens",
+    "status": 307,
+    "to": "/?choisirEcosysteme=1&universVerrouille=examens",
+    "pass": true
+  }
+]
