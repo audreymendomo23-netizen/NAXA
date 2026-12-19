@@ -1,4 +1,4 @@
-name: NAXA+ — Invitations : candidat Web Android PostgreSQL
+name: NAXA+ — Invitations - candidat Web Android PostgreSQL
 on:
   push:
     branches: [qa/naxa-access-invitations-candidate-20261220]
