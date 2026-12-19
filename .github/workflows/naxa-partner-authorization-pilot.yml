@@ -1,0 +1,31 @@
+name: "NAXA+ : Autorisation partenaire, PostgreSQL isolé"
+on:
+  push:
+    branches: [qa/naxa-partner-payment-authorization-pilot-20261220]
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      pg:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports: [5432:5432]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 8
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: fixture
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Vérifier le candidat serveur exact
+        run: git diff --exit-code 2f34cf2754fe3cc2159d4f5d836be78cf10e612d HEAD -- src android supabase && git merge-base --is-ancestor 2f34cf2754fe3cc2159d4f5d836be78cf10e612d HEAD
+      - name: Qualifier autorisation et rapprochement canonique sans mouvement réel
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/e2e/naxa-partner-authorization-pilot.sql
