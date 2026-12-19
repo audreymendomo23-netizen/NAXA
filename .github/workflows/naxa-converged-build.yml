@@ -18,12 +18,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 1061f8eb19458289c5951d8c0654c0c915578f63
+          ref: a3ccf835bead9622d886e3fd6b39e2b5663961bf
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
-      - run: test "$(git rev-parse HEAD)" = "1061f8eb19458289c5951d8c0654c0c915578f63"
+      - run: test "$(git rev-parse HEAD)" = "a3ccf835bead9622d886e3fd6b39e2b5663961bf"
       - run: '! git grep -n ecrireFavoris -- src'
       - run: node --test scripts/test-favorites-account-sync.cjs
       - run: npm ci --no-audit --no-fund
@@ -41,9 +41,9 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: 1061f8eb19458289c5951d8c0654c0c915578f63
+          ref: a3ccf835bead9622d886e3fd6b39e2b5663961bf
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = "1061f8eb19458289c5951d8c0654c0c915578f63"
+      - run: test "$(git rev-parse HEAD)" = "a3ccf835bead9622d886e3fd6b39e2b5663961bf"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
