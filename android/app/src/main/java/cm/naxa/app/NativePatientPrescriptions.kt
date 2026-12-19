@@ -166,7 +166,7 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
                 scope.launch {
                     try {
                         val (mime,bytes)=withContext(Dispatchers.IO) { PatientPrescriptionFile.read(resolver,chosen) }
-                        try { repo.submit(pharmacy,mime,bytes) } finally { bytes.fill(0) }
+                        try { repo.submit(pharmacy,mime,bytes,memo) } finally { bytes.fill(0) }
                         uri=null;note="";feedback="Ordonnance transmise.";refresh++
                     } catch (e: CancellationException) { throw e }
                     catch (_: IllegalArgumentException) { feedback="Document refusé : PDF, JPEG ou PNG, 10 Mo maximum." }
