@@ -1,0 +1,53 @@
+name: Livraison — dispatcher post-commit et reprise fictive
+on:
+  push:
+    branches: [qa/naxa-delivery-dispatcher-retry-20261219]
+permissions:
+  contents: read
+jobs:
+  postgres-arrival:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: naxa_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U fixture -d naxa_fixture" --health-interval 5s --health-timeout 3s --health-retries 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: git diff --exit-code 696b13f0860fd1253b006a3592435d43208c0b98 HEAD -- android src supabase
+      - name: Appliquer les triggers d’arrivée et le matcher canonique sans réseau métier
+        shell: bash
+        run: |
+          set -euo pipefail
+          lab="$(docker ps --filter ancestor=postgres:17-bookworm --format '{{.ID}}')"
+          test -n "$lab"
+          files=(
+            supabase/qualification/naxa_delivery_canonical_fixture_schema.sql
+            .github/fixtures/naxa-universe-unused-matcher-bootstrap.sql
+            supabase/migrations/20261113185202_delivery_sms_pair_arrival_triggers.sql
+            supabase/migrations/20261113190429_delivery_payment_intent_destination_snapshot.sql
+            supabase/migrations/20261113190601_delivery_sms_trigger_submits_intent_before_match.sql
+            supabase/migrations/20261113191614_delivery_dual_sms_financial_confirmation.sql
+            supabase/migrations/20261113192546_delivery_reject_reused_confirmed_sms.sql
+            supabase/migrations/20261113224519_payment_reference_advisory_locks.sql
+            supabase/migrations/20261113224605_payment_reference_lock_before_matching.sql
+            supabase/qualification/naxa_delivery_authorization_pilot.sql
+            supabase/qualification/naxa_delivery_authorization_web_pilot.sql
+            supabase/qualification/naxa_delivery_pilot_canonical_binding.sql
+            supabase/qualification/naxa_delivery_pilot_ingestion.sql
+            supabase/qualification/naxa_delivery_pilot_dispatcher.sql
+            supabase/qualification/naxa_delivery_dispatcher_fixture_cases.sql
+          )
+          for f in "${files[@]}"; do
+            docker cp "$f" "$lab:/tmp/${f##*/}"
+            docker exec "$lab" psql -v ON_ERROR_STOP=1 -U fixture -d naxa_fixture -f "/tmp/${f##*/}"
+          done
