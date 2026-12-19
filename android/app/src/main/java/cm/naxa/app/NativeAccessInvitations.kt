@@ -221,7 +221,10 @@ internal fun NativeInvitationsPanel(ops:NativeOperations,place:NativeInvitationS
                     val result=if(action=="create"){
                         val body=JSONObject().put("kind",place.kind).put("workspace",place.workspace).put("establishmentId",place.establishment)
                         // Re-read capabilities immediately before mutation for an expired or changed delegation.
-                        val capability=ops.loadInvitations(place)
+                        val capability=try { ops.loadInvitations(place) }
+                        catch(e:CancellationException){throw e}
+                        catch(e:Exception){list=null;throw e}
+                        list=capability
                         check(capability.canCreate)
                         if(place.kind=="staff") {
                             check(configuredRole in capability.roles &&
