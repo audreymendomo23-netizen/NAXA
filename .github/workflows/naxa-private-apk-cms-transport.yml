@@ -1,0 +1,32 @@
+name: "NAXA+ — qualification du transport chiffré privé"
+on:
+  push:
+    branches: [qa/naxa-private-apk-cms-transport-20261220]
+    paths: ['.github/workflows/naxa-private-apk-cms-transport.yml']
+permissions:
+  contents: read
+jobs:
+  delivery-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Préparer et chiffrer un colis fictif, sans APK ni secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          printf '%s' 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVRVENDQXFtZ0F3SUJBZ0lVUWtpSGh3WmdLOHNOZ1lKcDlTTkFYMlNSZkxRd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0tERW1NQ1FHQTFVRUF3d2RUa0ZZUVNCUWNtbDJZWFJsSUVGUVN5QlVjbUZ1YzNCdmNuUWdVVUV3SGhjTgpNall4TWpFNU1USXlNVE00V2hjTk1qWXhNakl4TVRJeU1UTTRXakFvTVNZd0pBWURWUVFEREIxT1FWaEJJRkJ5CmFYWmhkR1VnUVZCTElGUnlZVzV6Y0c5eWRDQlJRVENDQWFJd0RRWUpLb1pJaHZjTkFRRUJCUUFEZ2dHUEFEQ0MKQVlvQ2dnR0JBS002QmJCOWRZUmY4Sm1PVEl1ZjlzWGw4U3VXS05yakRpZzVpWUFmOVlxSDJ6QlYybmpsc3lIZQpLbmhDd2VZdnRIYnhEUkoxaFdnazhFVmx0RWdaR01qdnFIZlZMSHA2Nkh2UUExNVdxa3FXdklXclpEeWdJMHlzClIybE1KR3dzVmFxUG5JVXhyRWFhS2kxczcvcEVPbUpzem1XUVliSGVEbEhDOEJJeWVyd2tocHJzeGFUYWN6Ri8KV3dzKytqRlB0ZzdTNWUxRUZXcnY2QzlzeGhKRXJyUTVMOGs0LzQyTSthckVwY2hTQldnYjYzZENHVDY5WWQyZgpoTEljTHdyU3pLT3YxcFM4TnFRTFk5UWl6QmozQnQydmVIS0RNR3hJVVhtRDczYnMrdTFOUG9MTS9SYTdETjZTCjN4R09JUEk4M2Z3S1hlbkVmZFpIU1RWWjNqWmZ4MkRMbWx0UkFQMTFlVXd1Mm1VdU10Z000Q2dpN3UvS3hIVkcKSEVsd3l6V0ZzTHNDOWg3bWFjVTNkYWFwNlRoUTVLem1oU2Yzc012b3lNV1JaSFZyTnUwa3JkbVAzaFNxNEs4NQpmMGJWM3lnZzYya0xCR0pya0pXSi9yai9jR1dnd29DN05hakVpc2RkeGpEaW5kSkxLMmY2YlhmNk4rM1dJd3VKClJ4cHpWNWQ2MlFJREFRQUJvMk13WVRBZEJnTlZIUTRFRmdRVWk2ZGdTTVhlZjlNUUJwRW5kUmo4d1ExMUpCa3cKSHdZRFZSMGpCQmd3Rm9BVWk2ZGdTTVhlZjlNUUJwRW5kUmo4d1ExMUpCa3dEd1lEVlIwVEFRSC9CQVV3QXdFQgovekFPQmdOVkhROEJBZjhFQkFNQ0JTQXdEUVlKS29aSWh2Y05BUUVMQlFBRGdnR0JBSEdUT0wwNFUrNSt4cU5jClJCNUU2L2M2LytndVgrOEZhS0ZvcDQzSXJ2UENLdVRnc2xyWWV0RGV1RE85Z0ZvYm1nV3lMSU5NTkdJRkhqYi8KLzFGL3NxZGhQTTllRU5BUUpPcHV4bEtNRmRVUlJmWnJlZStZckZzS1llcDZtTHNZeE8rVkpmOXpVVTBMTzdteQo1SHQ4MEJaeXhLNTlmeDVCSDN5ZXZYMm5jYVNtc1NuUjBBeUdGb3hEaE1HMG5BYWdVL0V3ZFZyVk0vekRDbjVtCjJ1L3l2Y2o0RWtJOFRXN1J0R1hmUmNkZ2NEQnY0U253NkhJeFFkV2x3MmladzBuNDlCL3lFTEtLL2REdXNmc2QKMXFJcnBTRTBTZnl0VXpFbUdveE81NDRoaXV1cEZvWnd4Z0tzb1hjVmdLbVdZSWNCVnpSajZLYmh0QTIwNVM2TApDbXNlcXYxT2RIRnh3QlVUTUFGaUFPU1Zab202Z2RuZFptaXFneXBBK2l5SnBYd3RXcGJVd0xOdWRnREtGdHNwCkgrWURzME01UWZnVnFhOVpVdm9YcTJIRFFTSzNPZ2J5Ri9mdEExMWlqSW53VTE3cERTd2h6dnlzelo5WUJlNmwKV29DWm9UMWxnckxGMkg1Z1c2UnNRS2lzbkE2OVdXcTlsRWh0WC95UkxIUjdCMkdQOVE9PQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==' | base64 -d > "$d/recipient.crt"
+          printf '%s' 'NAXA private transport verification; synthetic fixture only; not an APK' > "$d/fixture.txt"
+          sha256sum "$d/fixture.txt" | cut -d' ' -f1 > "$RUNNER_TEMP/cms-fixture.sha256"
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$d/fixture.txt" -out "$RUNNER_TEMP/cms-fixture.der" "$d/recipient.crt"
+          test -s "$RUNNER_TEMP/cms-fixture.der"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: naxa-cms-transport-fixture
+          path: |
+            ${{ runner.temp }}/cms-fixture.der
+            ${{ runner.temp }}/cms-fixture.sha256
+          retention-days: 1
+          if-no-files-found: error
