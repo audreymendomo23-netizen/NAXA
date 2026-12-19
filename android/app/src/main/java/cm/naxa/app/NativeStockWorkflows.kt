@@ -32,6 +32,7 @@ internal object NativeStockRules {
 }
 
 private data class StockChoice(val id: String,val title: String)
+private data class ReceiptItem(val line:String,val quantity:Int,val lot:String,val expiry:String,val location:String)
 private fun JSONObject.rows(key: String): List<JSONObject> = optJSONArray(key)?.let { a ->
     (0 until a.length()).map { a.getJSONObject(it) }
 }.orEmpty()
@@ -55,6 +56,10 @@ private class StockDesk(private val ops: NativeOperations) {
     suspend fun orders(office: String) = ops.lookup("commandes_fournisseurs",
         "id,pharmacie_id,reference,statut,fournisseurs(nom),commandes_fournisseurs_lignes(id,quantite_commandee,quantite_recue,produits(nom))",
         "pharmacie_id" to "eq.$office","order" to "date_commande.desc,id","limit" to "100")
+        .also { list -> require(list.all {it.getString("pharmacie_id")==office}) }
+    suspend fun receipts(office: String) = ops.lookup("receptions_fournisseurs",
+        "id,commande_id,pharmacie_id,reference_reception,recu_at,commandes_fournisseurs(reference,fournisseurs(nom)),receptions_fournisseurs_lignes(quantite_recue)",
+        "pharmacie_id" to "eq.$office","order" to "recu_at.desc,id","limit" to "30")
         .also { list -> require(list.all {it.getString("pharmacie_id")==office}) }
     suspend fun suppliers() = ops.lookup("fournisseurs","id,nom,actif","actif" to "eq.true","order" to "nom,id","limit" to "200")
     suspend fun products(office: String, limit: Int) = ops.lookup("stocks","pharmacie_id,produit_id,quantite,produits(nom,dosage)",
@@ -99,18 +104,26 @@ private class StockDesk(private val ops: NativeOperations) {
         require(NativeStockRules.canSend(row.getString("statut"),row.rows("commandes_fournisseurs_lignes").size))
         check(ops.send("fournisseur_commande_envoyer",JSONObject().put("p_commande",id)).trim()=="true")
     }
-    suspend fun receive(office: String,id: String, line: String, quantity: Int, lot: String, expiry: String,
-        location: String, reference: String, note: String) {
+    suspend fun receive(office: String,id: String, lines: List<ReceiptItem>, reference: String, note: String) {
         val row=order(office,id)
-        val matching=row.rows("commandes_fournisseurs_lignes").single { it.getString("id")==line }
-        require(NativeStockRules.canReceive(row.getString("statut"),quantity,matching.getInt("quantite_commandee"),matching.getInt("quantite_recue")))
-        require(lot.trim().isNotBlank() && location.trim().length<=160 && reference.trim().length<=100 && note.trim().length<=500)
-        val date=LocalDate.parse(expiry.trim()).toString()
-        val lines=JSONArray().put(JSONObject().put("commande_ligne_id",line).put("quantite_recue",quantity)
-            .put("numero_lot",lot.trim()).put("date_peremption",date).put("emplacement",location.trim()))
-        val result = ops.send("fournisseur_reception_enregistrer",JSONObject().put("p_commande",id).put("p_lignes",lines)
+        require(lines.isNotEmpty() && lines.map { it.line }.distinct().size==lines.size)
+        require(reference.trim().length<=100 && note.trim().length<=500)
+        val allowed=row.rows("commandes_fournisseurs_lignes").associateBy { it.getString("id") }
+        val payload=JSONArray()
+        lines.forEach { line ->
+            val matching=requireNotNull(allowed[line.line])
+            require(NativeStockRules.canReceive(row.getString("statut"),line.quantity,matching.getInt("quantite_commandee"),matching.getInt("quantite_recue")))
+            require(line.lot.trim().isNotBlank() && line.location.trim().length<=160)
+            val date=LocalDate.parse(line.expiry.trim()).toString()
+            payload.put(JSONObject().put("commande_ligne_id",line.line).put("quantite_recue",line.quantity)
+                .put("numero_lot",line.lot.trim()).put("date_peremption",date).put("emplacement",line.location.trim()))
+        }
+        val result = ops.send("fournisseur_reception_enregistrer",JSONObject().put("p_commande",id).put("p_lignes",payload)
             .put("p_reference",reference.nullableStock()).put("p_commentaire",note.nullableStock()))
-        check(isNaxaUuid(result.trim().removeSurrounding("\"")))
+        val receiptId=result.trim().removeSurrounding("\"")
+        check(isNaxaUuid(receiptId))
+        val logged=ops.lookup("receptions_fournisseurs","id,commande_id,pharmacie_id","id" to "eq.$receiptId","pharmacie_id" to "eq.$office").single()
+        check(logged.getString("id")==receiptId && logged.getString("commande_id")==id)
     }
     suspend fun transfer(source: String,dest: String,product: String,lot: String?,qty: Int,reason: String) {
         require(isNaxaUuid(product) && reason.trim().length in 3..500)
@@ -124,12 +137,16 @@ private class StockDesk(private val ops: NativeOperations) {
         require(NativeStockRules.canTransfer(source,dest,offices,qty,minOf(available,selected?.getInt("quantite") ?: available)))
         val result=ops.send("gestionnaire_stock_transfert_atomique",JSONObject().put("p_source",source).put("p_destination",dest)
             .put("p_produit",product).put("p_lot",lot ?: JSONObject.NULL).put("p_quantite",qty).put("p_motif",reason.trim()))
-        check(isNaxaUuid(result.trim().removeSurrounding("\"")))
+        val transferId=result.trim().removeSurrounding("\"")
+        check(isNaxaUuid(transferId))
+        val logged=ops.lookup("stock_manager_transfers","id,source_pharmacie_id,destination_pharmacie_id,produit_id,quantite",
+            "id" to "eq.$transferId","source_pharmacie_id" to "eq.$source").single()
+        check(logged.getString("destination_pharmacie_id")==dest && logged.getString("produit_id")==product && logged.getInt("quantite")==qty)
     }
 }
 
 @Composable
-internal fun StockWorkflowPanel(ops: NativeOperations,source: Register) {
+internal fun StockWorkflowPanel(ops: NativeOperations,source: Register,onChanged:()->Unit) {
     if (ops.profile.activeWorkspace!="pharmacy" || ops.profile.effectiveRole !in NativeStockRules.roles) return
     if(source !in setOf(Register.PURCHASES,Register.STOCK_SHIFT,Register.MOVEMENTS)) return
     val desk=remember(ops){StockDesk(ops)}
@@ -198,7 +215,7 @@ internal fun StockWorkflowPanel(ops: NativeOperations,source: Register) {
                 if(NativeStockRules.canSubmit(busy,review) && lockStore.edit().putBoolean(lockKey,true).commit()) {
                     busy=true; review=true; notice=""
                     scope.launch {
-                        try { call();notice="Opération enregistrée.";review=!lockStore.edit().remove(lockKey).commit() }
+                        try { call();notice="Opération enregistrée.";review=!lockStore.edit().remove(lockKey).commit();onChanged() }
                         catch (e:CancellationException){throw e}
                         catch(_:IllegalArgumentException){notice="Données ou droits à vérifier. Relisez les écritures avant de continuer."}
                         catch(_:Exception){notice="Enregistrement non confirmé. Ne répétez pas l’opération ; vérifiez le registre."}
@@ -225,6 +242,7 @@ private fun StockField(label:String,value:String,enabled:Boolean,onValue:(String
 @Composable
 private fun StockPurchases(desk:StockDesk,office:String,enabled:Boolean,plan:(String,suspend ()->Unit)->Unit) {
     var orders by remember {mutableStateOf<List<JSONObject>?>(null)}
+    var receipts by remember {mutableStateOf<List<JSONObject>>(emptyList())}
     var suppliers by remember {mutableStateOf<List<StockChoice>>(emptyList())}
     var products by remember {mutableStateOf<List<StockChoice>>(emptyList())}
     var error by remember {mutableStateOf(false)}
@@ -232,6 +250,7 @@ private fun StockPurchases(desk:StockDesk,office:String,enabled:Boolean,plan:(St
         try {
             suppliers=desk.suppliers().map {StockChoice(it.getString("id"),it.optString("nom","Fournisseur"))}
             products=desk.products(office,1000).map {StockChoice(it.getString("produit_id"),it.named("produits","Produit"))}
+            receipts=desk.receipts(office)
             orders=desk.orders(office)
         }catch(e:CancellationException){throw e}catch(_:Exception){error=true}
     }
@@ -248,6 +267,14 @@ private fun StockPurchases(desk:StockDesk,office:String,enabled:Boolean,plan:(St
     val options=rows.map {StockChoice(it.getString("id"),it.named("fournisseurs","Fournisseur")+" · "+it.optString("reference").takeIf {v->v.isNotBlank() && v!="null" }.orEmpty()+" · "+(labels[it.optString("statut")] ?: "État à vérifier"))}
     StockChoiceField("Choisir une commande",options,choice,enabled){choice=it}
     if(options.isEmpty()) Text("Aucune commande fournisseur.")
+    Text("Réceptions récentes",style=MaterialTheme.typography.titleMedium)
+    if(receipts.isEmpty()) Text("Aucune réception enregistrée.")
+    receipts.filter {choice==null || it.getString("commande_id")==choice?.id}.take(8).forEach { row ->
+        val order=row.optJSONObject("commandes_fournisseurs")
+        val refReceipt=row.optString("reference_reception").takeIf{it.isNotBlank() && it!="null"} ?: "Sans référence fournie"
+        Text((order?.named("fournisseurs","Fournisseur") ?: "Fournisseur")+" · "+refReceipt+" · "+
+            row.optString("recu_at").take(10)+" · "+row.rows("receptions_fournisseurs_lignes").sumOf{it.getLong("quantite_recue")}+" unité(s)")
+    }
     val row=rows.find{it.getString("id")==choice?.id} ?: return
     key(choice?.id) {
         val id=row.getString("id");val status=row.getString("statut");val lines=row.rows("commandes_fournisseurs_lignes")
@@ -266,6 +293,7 @@ private fun StockPurchases(desk:StockDesk,office:String,enabled:Boolean,plan:(St
                 enabled=enabled && NativeStockRules.canSend(status,lines.size)){Text("Marquer comme envoyée")}
         } else if(status in setOf("envoyee","partielle")) {
             var line by remember {mutableStateOf<StockChoice?>(null)}
+            val draft=remember { mutableStateMapOf<String,ReceiptItem>() }
             val choices=lines.filter{it.getInt("quantite_recue")<it.getInt("quantite_commandee")}
                 .map{StockChoice(it.getString("id"),it.named("produits","Produit"))}
             StockChoiceField("Ligne à réceptionner",choices,line,enabled){line=it}
@@ -281,9 +309,19 @@ private fun StockPurchases(desk:StockDesk,office:String,enabled:Boolean,plan:(St
             val q=NativeStockRules.quantity(qty,1,Int.MAX_VALUE)
             val valid=matching!=null && q!=null && NativeStockRules.canReceive(status,q,matching.getInt("quantite_commandee"),matching.getInt("quantite_recue")) &&
                 lot.isNotBlank() && runCatching{LocalDate.parse(expiry)}.isSuccess
-            Button({val lineId=line!!.id;val values=listOf(lot,expiry,location,refR,note)
-                plan("Enregistrer la réception"){desk.receive(office,id,lineId,q!!,values[0],values[1],values[2],values[3],values[4])}
-            },enabled=enabled && valid){Text("Enregistrer la réception")}
+            OutlinedButton({
+                val lineId=line!!.id
+                draft[lineId]=ReceiptItem(lineId,q!!,lot,expiry,location)
+                line=null;qty="";lot="";expiry="";location=""
+            },enabled=enabled && valid){Text("Préparer cette ligne")}
+            draft.values.sortedBy { it.line }.forEach { item ->
+                val title=choices.find {it.id==item.line}?.title ?: "Produit"
+                Text(title+" · "+item.quantity+" · lot "+item.lot)
+                TextButton({draft.remove(item.line)},enabled=enabled){Text("Retirer "+title+" de la réception")}
+            }
+            Button({val linesToReceive=draft.values.toList();val r=refR;val n=note
+                plan("Enregistrer les ${linesToReceive.size} ligne(s) de réception"){desk.receive(office,id,linesToReceive,r,n)}
+            },enabled=enabled && draft.isNotEmpty()){Text("Enregistrer la réception")}
         }
     }
 }
@@ -415,7 +453,9 @@ private fun StockTransfer(ops:NativeOperations,desk:StockDesk,office:StockChoice
     movements.orEmpty().forEach { m ->
         val direction=if(m.getString("source_pharmacie_id")==office.id)"Sortie" else "Entrée"
         val lotLabel=m.optString("numero_lot").takeUnless{it.isBlank() || it=="null"}
-        Text(direction+" · "+m.named("produits","Produit")+" · "+m.getInt("quantite")+(lotLabel?.let{" · lot "+it} ?: "")+" · "+m.getString("motif"))
+        val counterpartId=m.getString(if(direction=="Sortie")"destination_pharmacie_id" else "source_pharmacie_id")
+        val counterpart=offices.find{it.id==counterpartId}?.title ?: "Autre pharmacie"
+        Text(direction+" · "+counterpart+" · "+m.named("produits","Produit")+" · "+m.getInt("quantite")+(lotLabel?.let{" · lot "+it} ?: "")+" · "+m.getString("motif"))
     }
     Text("Écarts d’inventaire appliqués",style=MaterialTheme.typography.titleMedium)
     if(adjustments.orEmpty().isEmpty()) Text("Aucun ajustement enregistré.")
