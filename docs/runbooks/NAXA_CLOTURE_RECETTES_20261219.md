@@ -82,3 +82,7 @@ Avant activation : prévoir une consultation de l’accusé qui n’appelle jama
 ### Reprise de 16 h 22 (Douala) · Envoi réel
 
 Script de la passerelle pilote NAXA+ mis à jour et sauvegardé dans Apps Script avec la récupération de l’accusé de la génération précise, sans renvoi. Le projet dédié reste non déployé et désarmé. Aucun courrier envoyé ni aucun accès accordé. Vérification en lecture seule des projets NAXA : production et Replay-2 partagé actifs, ancien Replay inactif. Pas de cible dédiée disponible dans cette organisation sans réaffecter une place ou prévoir un autre hébergement. Aucun arrêt, coût, changement de Replay-2, ni changement de production autorisé par ce contrôle. Avant l’envoi unique : cible et comptes dédiés réellement vérifiés, lien d’acceptation actif, puis preuve du prestataire et de l’arrivée en boîte.
+
+### Reprise de 17 h 36 (Douala) · Précontrôle de pause
+
+Pause temporaire autorisée uniquement si Replay-2 n’est plus utilisé par les recettes. Contrôle en lecture seule : neuf tâches planifiées actives, dont huit exécutées pendant l’heure écoulée. Le suivi des appels tourne chaque minute, la comptabilité et le cycle des réservations toutes les cinq minutes. Les journaux récents montrent leur activité ; aucune fenêtre d’interruption validée. Replay-2 est resté actif, l’ancien Replay inactif, et la production inchangée. Aucun courriel réel. Maintenir le verrou de l’envoi tant qu’une cible isolée ou une fenêtre validée n’est pas confirmée.
