@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - run: git diff --exit-code 696b13f0860fd1253b006a3592435d43208c0b98 HEAD -- android src supabase
       - name: Appliquer les triggers d’arrivée et le matcher canonique sans réseau métier
