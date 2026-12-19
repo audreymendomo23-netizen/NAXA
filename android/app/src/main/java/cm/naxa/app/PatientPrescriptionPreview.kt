@@ -61,6 +61,11 @@ private fun renderPrescription(cache: File, mime: String, bytes: ByteArray, inde
 
 @Composable
 internal fun PatientPrescriptionPreview(id:String, repo:NativePatientPrescriptionRepository, close:()->Unit) = key(id,repo) {
+    PatientPrivateFilePreview("Mon ordonnance", { repo.open(id) }, close)
+}
+
+@Composable
+internal fun PatientPrivateFilePreview(title:String, open:suspend ()->Pair<String,ByteArray>, close:()->Unit) {
     val cache=LocalContext.current.cacheDir
     var index by remember { mutableIntStateOf(0) }
     var count by remember { mutableIntStateOf(1) }
@@ -72,7 +77,7 @@ internal fun PatientPrescriptionPreview(id:String, repo:NativePatientPrescriptio
         try {
             // A fresh authenticated read also rechecks the active session when paging.
             val ready=withContext(Dispatchers.IO) {
-                val (mime,bytes)=repo.open(id)
+                val (mime,bytes)=open()
                 try { renderPrescription(cache,mime,bytes,index) } finally { bytes.fill(0) }
             }
             count=ready.count;page=ready.bitmap
@@ -82,7 +87,7 @@ internal fun PatientPrescriptionPreview(id:String, repo:NativePatientPrescriptio
     Dialog(onDismissRequest=close,properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn)) {
         Surface(shape=MaterialTheme.shapes.large) {
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                Text("Mon ordonnance",style=MaterialTheme.typography.titleLarge)
+                Text(title,style=MaterialTheme.typography.titleLarge)
                 if(error) {
                     Text("Impossible d’ouvrir ce document depuis votre session.")
                     TextButton(onClick={retry++}) { Text("Réessayer") }
