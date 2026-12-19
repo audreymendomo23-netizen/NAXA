@@ -1,4 +1,4 @@
-name: Qualification stock natif : comptage complet et pagination
+name: Qualification stock natif — comptage complet et pagination
 on:
   push:
     branches: [qa/naxa-stock-service-complete-pagination-20261219]
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Vérifier le code stock exact, sans déploiement
         run: git diff --exit-code 582ca73d8b6f8f271397a1b425b829b2e6a98cf2 HEAD -- android
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
