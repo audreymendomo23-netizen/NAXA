@@ -21,7 +21,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
@@ -86,7 +89,13 @@ internal fun DeliveryPressButton(enabled: Boolean, action: () -> Unit) {
 
 @Composable
 internal fun ShortOriginMenu(expanded: Boolean,onDismissRequest: () -> Unit,content: @Composable ColumnScope.() -> Unit) {
-    if (!expanded) return
+    var retained by remember { mutableStateOf(false) }
+    val fraction by animateFloatAsState(
+        targetValue=if (expanded) 1f else 0f, animationSpec=tween(150), label="Transition du menu",
+        finishedListener={ if (it == 0f && !expanded) retained=false }
+    )
+    LaunchedEffect(expanded) { if (expanded) retained=true }
+    if (!expanded && !retained) return
     val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
     var origin by remember { mutableStateOf(TransformOrigin(0f,0f)) }
     val position = remember(gap) {
@@ -104,12 +113,15 @@ internal fun ShortOriginMenu(expanded: Boolean,onDismissRequest: () -> Unit,cont
             }
         }
     }
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown=true }
-    val fraction by animateFloatAsState(if(shown) 1f else 0f,tween(150),label="Entrée du menu")
-    Popup(popupPositionProvider=position,onDismissRequest=onDismissRequest,properties=PopupProperties(focusable=true)) {
+    Popup(popupPositionProvider=position,onDismissRequest={ if (expanded) onDismissRequest() },
+        properties=PopupProperties(focusable=expanded)) {
+        val exitGuard = if (expanded) Modifier else Modifier.clearAndSetSemantics { }.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+            }
+        }
         Surface(
-            modifier=Modifier.widthIn(min=148.dp,max=280.dp).heightIn(max=292.dp).graphicsLayer {
+            modifier=Modifier.then(exitGuard).widthIn(min=148.dp,max=280.dp).heightIn(max=292.dp).graphicsLayer {
                 alpha=fraction
                 scaleX=.94f+.06f*fraction
                 scaleY=scaleX

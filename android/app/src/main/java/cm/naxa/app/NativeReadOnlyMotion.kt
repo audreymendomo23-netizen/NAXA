@@ -1,11 +1,14 @@
 package cm.naxa.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -22,23 +25,33 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun DirectoryExpandingSearch(value: String, onChange: (String) -> Unit, enabled: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    fun collapse() { focusManager.clearFocus(); open = false }
+    BackHandler(enabled = open) { collapse() }
     if (!open) {
         OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-            Text("Nom, spécialité ou besoin")
+            Text(value.ifBlank { "Nom, spécialité ou besoin" }, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
-    AnimatedVisibility(visible = open, enter = expandVertically() + fadeIn()) {
+    AnimatedVisibility(visible = open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
         OutlinedTextField(
             value, onChange, Modifier.fillMaxWidth().focusRequester(focus),
-            enabled = enabled, label = { Text("Nom, spécialité ou besoin") }
+            enabled = enabled && open, label = { Text("Nom, spécialité ou besoin") },
+            trailingIcon = {
+                TextButton(
+                    onClick = { if (value.isNotEmpty()) onChange(""); collapse() },
+                    enabled = enabled && open
+                ) { Text(if (value.isEmpty()) "Fermer" else "Effacer") }
+            }
         )
-        LaunchedEffect(Unit) { focus.requestFocus() }
+        LaunchedEffect(open) { if (open) focus.requestFocus() }
     }
 }
 
