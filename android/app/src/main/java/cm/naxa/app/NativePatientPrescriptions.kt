@@ -83,6 +83,45 @@ internal class NativePatientPrescriptionRepository(private val ops: NativeOperat
         val rows = JSONArray(ops.send("naxa_client_mes_ordonnances",JSONObject()))
         return List(rows.length()) { rows.getJSONObject(it) }
     }
+    suspend fun open(id: String): Pair<String,ByteArray> = withContext(Dispatchers.IO) {
+        patient()
+        require(isNaxaUuid(id))
+        val token=ops.auth.currentAccessToken()
+        val row=list().single { it.optString("id")==id }
+        check(token==ops.auth.currentAccessToken())
+        val path=NaxaBackupPrescription.safePath(row.getString("document_ref"),ops.profile.userId,row.getString("pharmacie_id"))
+        val root=BuildConfig.SUPABASE_URL.toHttpUrl()
+        require(root.isHttps)
+        val url=root.newBuilder().addPathSegments("storage/v1/object/authenticated/naxa-client-prescriptions")
+            .apply { path.forEach { addPathSegment(it) } }.build()
+        val request=Request.Builder().url(url).header("apikey",BuildConfig.SUPABASE_ANON_KEY)
+            .header("Authorization","Bearer "+token).header("Cache-Control","no-store").build()
+        val doc=http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Document inaccessible.")
+            val body=requireNotNull(response.body)
+            val mime=body.contentType()?.let { it.type+"/"+it.subtype }.orEmpty()
+            require(mime in PatientPrescriptionFile.mimeTypes)
+            require(body.contentLength()<=PatientPrescriptionFile.MAX)
+            val bytes=body.byteStream().use { input ->
+                val output=ByteArrayOutputStream()
+                val buffer=ByteArray(8192)
+                try {
+                    while (true) {
+                        val n=input.read(buffer)
+                        if(n<0) break
+                        require(n<=PatientPrescriptionFile.MAX-output.size())
+                        output.write(buffer,0,n)
+                    }
+                    output.toByteArray()
+                } finally { buffer.fill(0) }
+            }
+            if(PatientPrescriptionFile.extension(mime,bytes)==null) {bytes.fill(0);throw IOException("Format de document inconnu.")}
+            mime to bytes
+        }
+        try { check(token==ops.auth.currentAccessToken()); doc }
+        catch(e: Exception) { doc.second.fill(0); throw e }
+    }
+
     suspend fun submit(pharmacy: String, mime: String, bytes: ByteArray, note: String) = withContext(Dispatchers.IO) {
         patient()
         val root = BuildConfig.SUPABASE_URL.toHttpUrl()
@@ -131,6 +170,7 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
     var records by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var offices by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selected by remember { mutableStateOf<JSONObject?>(null) }
+    var preview by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var uri by remember { mutableStateOf<Uri?>(null) }
     var note by remember { mutableStateOf("") }
@@ -149,6 +189,7 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { feedback="Liste des pharmacies indisponible." }
     }
+    preview?.let { id -> PatientPrescriptionPreview(id,repo) { preview=null } }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),
         contentPadding=PaddingValues(bottom=24.dp)) {
         item {
@@ -168,6 +209,7 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
             OutlinedButton(onClick={picker.launch(PatientPrescriptionFile.mimeTypes)},enabled=!busy) {
                 Text(if(uri==null) "Joindre un PDF, JPEG ou PNG (10 Mo max.)" else "Remplacer le document joint")
             }
+            if(uri!=null) TextButton(onClick={uri=null},enabled=!busy && !uncertain) { Text("Retirer la pièce jointe") }
             OutlinedTextField(note,{note=it.take(2000)},Modifier.fillMaxWidth(),enabled=!busy,label={Text("Note facultative")})
             Button(onClick={
                 val chosen=uri ?: return@Button
@@ -219,6 +261,10 @@ internal fun NativePatientPrescriptions(ops: NativeOperations) = key(ops) {
                     }
                     for (field in listOf("motif_rejet","motif_complement")) {
                         if (!row.isNull(field)) row.optString(field).takeIf(String::isNotBlank)?.let { Text(it) }
+                    }
+                    val id=row.optString("id")
+                    if(isNaxaUuid(id) && !row.isNull("document_ref") && row.optString("document_ref").isNotBlank()) {
+                        OutlinedButton(onClick={preview=id},enabled=!busy) { Text("Ouvrir mon ordonnance") }
                     }
                 }
             }
