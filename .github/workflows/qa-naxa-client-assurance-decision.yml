@@ -1,0 +1,34 @@
+name: Android Client Assurance Decision
+on:
+  push:
+    branches: [qa/naxa-client-assurance-decision-20261220]
+permissions:
+  contents: read
+jobs:
+  android-client-assurance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 2145b10f30b20586c0a7874055b3a7f10357ca87
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.11.1'
+      - name: SDK Android
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Decisions, transport, historique et compilation
+        working-directory: android
+        shell: bash
+        run: |
+          set -o pipefail
+          for delay in 30 60 0; do
+            if gradle -PNAXA_PARALLEL_ALPHA=true :app:testDebugUnitTest --tests 'cm.naxa.app.ClientAssuranceProposalsTest' --tests 'cm.naxa.app.ClientHistoryRepositoryTest' 2>&1 | tee /tmp/naxa-gradle.log; then exit 0; fi
+            if [[ "$delay" == 0 ]] || ! grep -qi '429' /tmp/naxa-gradle.log; then exit 1; fi
+            sleep "$delay"
+          done
