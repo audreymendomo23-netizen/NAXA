@@ -226,6 +226,25 @@ jobs:
               echo "CANONICAL_UNACCENT_1_1_EXTENSIONS_VERIFIED $label"
 
             fi
+            if [[ "$label" == "supabase/migrations/20261024193000_reservation_cycle_dependencies.sql" ]]; then
+              validity_sig="$(docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -d postgres -Atc "select pg_get_function_arguments('private.naxa_promoteur_valide(uuid)'::regprocedure)")"
+              scope_sig="$(docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -d postgres -Atc "select pg_get_function_arguments('public.naxa_scope_allows(uuid,uuid,text)'::regprocedure)")"
+              [ "$validity_sig" = "p_promoteur uuid DEFAULT auth.uid()" ]
+              [ "$(grep -Fxc 'create or replace function private.naxa_promoteur_valide(p_promoteur uuid)' "$file")" = 1 ]
+              draft="$scratch/241930-preserve-canonical-signatures.sql"
+              if [[ "$scope_sig" == "p_actor uuid, p_pharmacie uuid, p_scope text DEFAULT 'PHARMACIE'::text" ]]; then
+                [ "$(grep -owa p_profile "$file" | wc -l)" = 9 ]
+                ! grep -qw p_actor "$file"
+                sed -E -e 's/\bp_profile\b/p_actor/g' -e 's/^create or replace function private[.]naxa_promoteur_valide[(]p_promoteur uuid[)]$/create or replace function private.naxa_promoteur_valide(p_promoteur uuid default auth.uid())/' "$file" >"$draft"
+              elif [[ "$scope_sig" == "p_profile uuid, p_pharmacie uuid, p_scope text DEFAULT 'PHARMACIE'::text" ]]; then
+                sed -E 's/^create or replace function private[.]naxa_promoteur_valide[(]p_promoteur uuid[)]$/create or replace function private.naxa_promoteur_valide(p_promoteur uuid default auth.uid())/' "$file" >"$draft"
+              else
+                echo "FIRST_FAILURE unexpected existing scope signature for $label (applied=$applied)"
+                exit 1
+              fi
+              file="$draft"
+              echo "PRESERVED_241930_EXISTING_CANONICAL_DEFAULTS_AND_ARGUMENTS $label"
+            fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
@@ -260,6 +279,11 @@ jobs:
                or not has_function_privilege('authenticated',h,'execute')
                or not has_function_privilege('service_role',h,'execute')
             then raise exception 'Stock helper final authorization differs from observed canonical deployment'; end if;
+            if not (select prosecdef and pg_get_function_arguments(oid)='p_promoteur uuid DEFAULT auth.uid()' from pg_proc where oid='private.naxa_promoteur_valide(uuid)'::regprocedure)
+              or has_function_privilege('anon','private.naxa_promoteur_valide(uuid)','EXECUTE')
+              or has_function_privilege('authenticated','private.naxa_promoteur_valide(uuid)','EXECUTE')
+              or has_function_privilege('service_role','private.naxa_promoteur_valide(uuid)','EXECUTE')
+            then raise exception 'Promoteur private final signature or ACL drift'; end if;
             if not (select not prosecdef and pg_get_function_arguments(oid)='p_actor uuid, p_pharmacie uuid, p_scope text DEFAULT ''PHARMACIE''::text' from pg_proc where oid=a)
               or has_function_privilege('anon',a,'execute') or not has_function_privilege('authenticated',a,'execute')
             then raise exception 'Scope public final signature or ACL drift'; end if;
