@@ -1,0 +1,70 @@
+const assert=require("node:assert/strict"), {spawn}=require("node:child_process"), fs=require("node:fs"),{createRequire}=require("node:module");
+const requireApp=createRequire(process.cwd()+"/package.json"), {chromium}=requireApp("playwright");
+const port=3634, origin="http://127.0.0.1:"+port;
+const uid="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", id="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", pharmacy="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const user={id:uid,email:"patient@fixture.test",app_metadata:{provider:"email"},user_metadata:{},role:"authenticated",aud:"authenticated",created_at:"2026-01-01T00:00:00Z"};
+const enc=(j)=>Buffer.from(JSON.stringify(j)).toString("base64url"), exp=Math.floor(Date.now()/1000)+3600;
+const session={access_token:[enc({alg:"HS256",typ:"JWT"}),enc({sub:uid,exp,role:"authenticated",aud:"authenticated"}),"test"].join("."),refresh_token:"fixture",expires_at:exp,expires_in:3600,token_type:"bearer",user};
+const next=spawn(process.execPath,[requireApp.resolve("next/dist/bin/next"),"dev","--webpack","-H","127.0.0.1","-p",String(port)],{stdio:"inherit",env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:"https://build-test.supabase.co",NEXT_PUBLIC_SUPABASE_ANON_KEY:"fixture",NEXT_TELEMETRY_DISABLED:"1"}});
+async function ready(){
+ for(let i=0;i<90;i++) { try{const r=await fetch(origin+"/", {signal:AbortSignal.timeout(2000)});if(r.ok)return;}catch{} await new Promise(r=>setTimeout(r,500)); }
+ throw Error("Next ne répond pas");
+}
+const name="Médicament recette";
+const row={pharmacie_id:pharmacy,nom:"Pharmacie recette",lat:4.04,lng:9.7,adresse:"Douala",quartier:"Centre",distance_km:1.2,trouves:1,total_prix:1200,items:[{produit_id:id,nom:name,dosage:"100 mg",prix:1200}]};
+const initialPath="/resultats?q=recette";
+(async()=>{let browser;try{
+  await ready();
+  fs.mkdirSync("favorites-proof",{recursive:true});
+  browser=await chromium.launch({headless:true});
+  for(const mode of [{theme:"jour",reducedMotion:"no-preference"},{theme:"nuit",reducedMotion:"reduce"}]){
+   let saved=null, writes=0, fail=false, hold;
+   const ctx=await browser.newContext({viewport:{width:390,height:914},reducedMotion:mode.reducedMotion,colorScheme:mode.theme==="nuit"?"dark":"light",serviceWorkers:"block"});
+   await ctx.tracing.start({screenshots:true,snapshots:true});
+   await ctx.addCookies([{name:"naxa-age-status-v2",value:"adult",url:origin},{name:"sb-build-test-auth-token",value:"base64-"+enc(session),url:origin}]);
+   await ctx.addInitScript(t=>localStorage.setItem("naxa-theme-night-v1",t==="nuit"?"night":"day"),mode.theme);
+   await ctx.route("https://build-test.supabase.co/**",async r=>{
+    const {pathname}=new URL(r.request().url()), method=r.request().method();
+    const headers={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,DELETE,OPTIONS"};
+    if(method==="OPTIONS")return r.fulfill({status:204,headers});
+    const send=(json,status=200)=>r.fulfill({json,status,headers});
+    if(pathname==="/auth/v1/user")return send(user);
+    if(pathname==="/rest/v1/rpc/search_pharmacies")return send([row]);
+    if(pathname==="/rest/v1/pharmacies")return send([{id:pharmacy,ville:"Douala",visible_recherche:true,est_demo:false,archivee_le:null}]);
+    if(pathname==="/rest/v1/favoris_client"){
+     if(method==="POST"){
+      if(fail){if(hold)await hold;return send({message:"fixture refused"},500);}
+      const data=r.request().postDataJSON();saved=Array.isArray(data)?data[0]:data;writes++;return send([]);
+     }
+     if(method==="DELETE"){saved=null;writes++;return send([]);}
+     return send(saved?[saved]:[]);
+    }
+    return send([]);
+   });
+   await ctx.route("**/api/medicaments/recherche?**",r=>r.fulfill({json:{results:[]}}));
+   const page=await ctx.newPage();
+   try{
+    const response=await page.goto(origin+initialPath,{timeout:65000});assert.equal(response.status(),200);assert.equal(new URL(page.url()).pathname,"/resultats");
+    const add=page.getByRole("button",{name:"Ajouter "+name+" aux favoris",exact:true});
+    const remove=page.getByRole("button",{name:"Retirer "+name+" des favoris",exact:true});
+    const shot=async label=>page.screenshot({path:"favorites-proof/"+mode.theme+"-"+label+".png"});
+    await add.waitFor();assert.equal(await add.getAttribute("aria-pressed"),"false");
+    const before=await add.boundingBox();assert(before && before.x>=0 && before.x+before.width<=390);
+    await shot("01-initial");
+    await add.click();await remove.waitFor();assert.equal(await remove.getAttribute("aria-pressed"),"true");
+    const after=await remove.boundingBox();assert.deepEqual([after.width,after.height],[before.width,before.height]);
+    assert.equal(saved.produit_ref,id);assert.equal(saved.user_id,uid);assert.equal(writes,1);await shot("02-favori");
+    saved=null; // isolated synthetic deletion at shared storage, not execution of Android UI
+    await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await add.waitFor();assert.equal(writes,1);await shot("03-retrait-distant");
+    let release;hold=new Promise(resolve=>release=resolve);fail=true;
+    const sent=page.waitForRequest(r=>r.method()==="POST"&&r.url().includes("/rest/v1/favoris_client"));
+    try{
+     await add.click();await sent;assert.equal(await add.getAttribute("aria-pressed"),"false");await shot("04-attente");
+    } finally{release();}
+    await page.getByText("Les favoris n’ont pas été modifiés. Réessayez.",{exact:true}).last().waitFor();
+    assert.equal(await add.getAttribute("aria-pressed"),"false");assert.equal(writes,1);await shot("05-erreur");
+    console.log("WEB_FAVORITES_BROWSER_PASS",mode.theme,mode.reducedMotion);
+   }finally{await ctx.tracing.stop({path:"favorites-proof/"+mode.theme+"-trace.zip"});await ctx.close();}
+  }
+ }finally{if(browser)await browser.close();next.kill("SIGTERM");}})().catch(e=>{console.error(e);process.exitCode=1;});
