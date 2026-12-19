@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "naxa-plus-invitations-micro-pilot",
+  "main": "cloudflare/invitations-micro-pilot.mjs",
+  "compatibility_date": "2025-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [],
+  "keep_vars": false,
+  "observability": {"enabled": false},
+  "vars": {
+    "NAXA_INVITATION_PILOT_ENABLED": "false",
+    "NEXT_PUBLIC_SUPABASE_URL": "https://pwfftcsjyeibxxqhwysw.supabase.co"
+  }
+}

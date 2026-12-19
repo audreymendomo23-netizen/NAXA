@@ -1,0 +1,33 @@
+name: NAXA invitations - isolated micro-pilot
+on:
+  push:
+    branches: [work/naxa-invitations-micro-replay-pilot-20261220]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/test-naxa-invitation-micro-pilot.mjs scripts/test-naxa-invitation-replay-pilot.cjs
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.39.2
+      - name: Two confirmed identities in locally discarded Auth
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          trap '(cd "$root" && supabase stop --no-backup >/dev/null 2>&1) || true; rm -rf "$root"' EXIT
+          cd "$root"
+          supabase init
+          supabase start -x realtime,storage-api,imgproxy,studio,inbucket,edge-runtime,logflare,vector,postgres-meta,supavisor
+          supabase status -o env > fixture.env
+          readval() { sed -n 's/^'"$1"'="\(.*\)"$/\1/p' fixture.env; }
+          PILOT_LOCAL_AUTH="$(readval API_URL)" PILOT_LOCAL_ANON="$(readval ANON_KEY)" PILOT_LOCAL_SERVICE="$(readval SERVICE_ROLE_KEY)" \
+            node --test "$GITHUB_WORKSPACE/scripts/test-naxa-invitation-micro-pilot.mjs"
