@@ -178,6 +178,7 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
                             Text("Nouvelle prestation")
                         }
                     }
+                    if (source == Register.CONVENTIONS && !loading && error==null && offset==0) item { InsuranceConventionEditor(ops,null,busy,::save) }
                     if (source == Register.DOSAGE) item { ScheduleForm(ops,null,busy,::save) }
                     if (source == Register.EQUIPMENT) item { EquipmentForm(ops,null,busy,::save) }
                     if (!loading && error == null && offset == 0 && source in setOf(Register.ACCOUNT_SHIFT, Register.PHARMACIST_SHIFT)) item {
@@ -265,6 +266,8 @@ private fun ConsultationForm(ops: NativeOperations, busy: Boolean, save: (suspen
 private fun RecordActions(ops: NativeOperations, source: Register, row: JSONObject, busy: Boolean, save: (suspend () -> Unit) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
+            source == Register.INSURANCE -> InsuranceDossierActions(ops,row,busy,save)
+            source == Register.CONVENTIONS -> InsuranceConventionEditor(ops,row,busy,save)
             source == Register.EQUIPMENT -> EquipmentForm(ops,row.getString("id"),busy,save)
             source == Register.DOSAGE -> ScheduleForm(ops,row,busy,save)
             source == Register.THREAD -> ExamThread(ops,row.getString("id"),busy,save)

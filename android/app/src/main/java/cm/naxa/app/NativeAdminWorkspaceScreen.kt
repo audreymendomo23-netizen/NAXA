@@ -146,6 +146,7 @@ internal fun NativeAdminWorkspaceScreen(
                     }
                     when (selectedSection) {
                         2 -> PromoterContracts(operations)
+                        3 -> RegisterPage(operations, source, section.title) { AdminUniverseStatus(operations) }
                         6 -> RegisterPage(operations, source, "Journal d’audit") { NetworkReport(operations) }
                         else -> RegisterPage(operations, source, section.title)
                     }
