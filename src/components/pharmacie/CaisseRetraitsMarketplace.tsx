@@ -17,7 +17,8 @@ type Reservation = {
   statut: string;
   total: number;
   created_at: string;
-  expires_at: string;
+  expires_at: string | null;
+  preparation_statut: string | null;
   paiement_statut: string | null;
   paiement_mode: string | null;
   paiement_ref: string | null;
@@ -109,7 +110,7 @@ export function CaisseRetraitsMarketplace({
     setError("");
     const { data, error: queryError } = await supabaseBrowser()
       .from("reservations")
-      .select("id,code_paiement,statut,total,created_at,expires_at,paiement_statut,paiement_mode,paiement_ref,credit_request_id,reservation_items(quantite,prix_unitaire,produits(nom,dosage))")
+      .select("id,code_paiement,statut,total,created_at,expires_at,preparation_statut,paiement_statut,paiement_mode,paiement_ref,credit_request_id,reservation_items(quantite,prix_unitaire,produits(nom,dosage))")
       .eq("pharmacie_id", pharmacieId)
       .eq("mode", "reservation")
       .in("statut", ["en_attente", "confirmee", "payee"])
@@ -190,7 +191,7 @@ export function CaisseRetraitsMarketplace({
     setMessage("");
     setReceipt(null);
     const sb = supabaseBrowser();
-    const columns = "id,code_paiement,statut,total,created_at,expires_at,paiement_statut,paiement_mode,paiement_ref,credit_request_id,reservation_items(quantite,prix_unitaire,produits(nom,dosage))";
+    const columns = "id,code_paiement,statut,total,created_at,expires_at,preparation_statut,paiement_statut,paiement_mode,paiement_ref,credit_request_id,reservation_items(quantite,prix_unitaire,produits(nom,dosage))";
     const byCode = await sb.from("reservations").select(columns).eq("pharmacie_id", pharmacieId).eq("mode", "reservation").eq("code_paiement", normalizedCode).maybeSingle();
     let found = byCode.data as unknown as Reservation | null;
     let lookupError = byCode.error;
@@ -315,31 +316,40 @@ export function CaisseRetraitsMarketplace({
   }
 
   async function confirmerRetrait(row: Reservation) {
-    if (!sessionId) {
+    if (!sessionId || !pharmacieId) {
       setError("Ouvrez une session de caisse avant de confirmer le retrait.");
       return;
     }
     if (busyId) return;
-    if (row.statut !== "payee" || (!row.credit_request_id && row.paiement_statut !== "effectue")) {
-      setError("Le retrait ne peut être confirmé qu’après validation du paiement par la pharmacie.");
+    if (row.statut !== "payee" || row.preparation_statut !== "prete_au_retrait" ||
+        (row.expires_at !== null && !(Date.parse(row.expires_at) > Date.now())) ||
+        !normalizedCode || normalizedCode !== row.code_paiement.toUpperCase() ||
+        (!row.credit_request_id && row.paiement_statut !== "effectue")) {
+      setError("Vérifiez le code et que la commande est prête, réglée et non expirée.");
       return;
     }
     if (!window.confirm("Confirmer la remise des produits de la réservation " + row.code_paiement + " ?")) return;
     setBusyId(row.id);
     setError("");
     setMessage("");
-    const { error: transitionError } = await supabaseBrowser().rpc("set_reservation_status", {
-      p_id: row.id,
-      p_statut: "retiree",
-    });
-    if (transitionError) {
-      setError("Retrait non confirmé. Vérifiez le statut actuel avant de réessayer.");
-    } else {
+    try {
+      const sb = supabaseBrowser();
+      const { data, error: transitionError } = await sb.rpc("caisse_confirmer_remise_reservation", {
+        p_reservation: row.id, p_session: sessionId, p_code_retrait: normalizedCode,
+      });
+      if (transitionError || data?.reservation_id !== row.id || data?.session_id !== sessionId || data?.statut !== "retiree")
+        throw new Error("Remise non confirmée");
+      const { data: updated, error: readError } = await sb.from("reservations")
+        .select("id,statut").eq("id",row.id).eq("pharmacie_id",pharmacieId).eq("code_paiement",normalizedCode).maybeSingle();
+      if (readError || updated?.id !== row.id || updated?.statut !== "retiree") throw new Error("Remise non relue");
       setMessage("Retrait confirmé pour la réservation " + row.code_paiement + ".");
       setCodeInput("");
       await load();
+    } catch {
+      setError("Retrait non confirmé. Retrouvez la transaction et vérifiez son état avant de recommencer.");
+    } finally {
+      setBusyId(null);
     }
-    setBusyId(null);
   }
 
   return (
@@ -397,7 +407,7 @@ export function CaisseRetraitsMarketplace({
                     <p className="text-xs text-slate-600">Canal enregistré : {row.paiement_mode ?? "à sélectionner au retrait"}</p>
                   </div>
                   {canCredit && isSelected && <button type="button" className="btn btn-vert" disabled={!sessionId || !!busyId || !normalizedCode} onClick={() => void validerRetraitCredit(row)}>{busyId === row.id ? "Enregistrement…" : "Valider le retrait à crédit"}</button>}
-                  {paid && <button type="button" className="btn btn-vert" disabled={!!busyId || !sessionId} onClick={() => void confirmerRetrait(row)}>{busyId === row.id ? "Confirmation…" : "Confirmer la remise des produits"}</button>}
+                  {paid && <button type="button" className="btn btn-vert" disabled={!!busyId || !sessionId || row.preparation_statut !== "prete_au_retrait" || normalizedCode !== row.code_paiement.toUpperCase()} onClick={() => void confirmerRetrait(row)}>{busyId === row.id ? "Confirmation…" : "Confirmer la remise des produits"}</button>}
                 </div>
                 {canPay && isSelected && (
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">

@@ -327,14 +327,6 @@ private fun RecordActions(ops: NativeOperations, source: Register, row: JSONObje
             source == Register.ORDERS && ops.profile.effectiveRole in setOf("gestionnaire_stock", "magasinier") ->
                 PreparationActions(ops, row, busy, save)
             source == Register.SALES && ops.profile.effectiveRole == "caisse" -> SaleTicket(ops, row.getString("id"))
-            source == Register.PICKUPS && row.canCollect() -> {
-                var confirm by remember { mutableStateOf(false) }
-                Button({ confirm = true }, enabled = !busy) { Text("Remettre la commande") }
-                if (confirm) AlertDialog(onDismissRequest = { confirm = false },
-                    title = { Text("Confirmer le retrait " + row.optString("code_paiement") + " ?") },
-                    confirmButton = { Button({ confirm = false; save { ops.pickup(row) } }) { Text("Confirmer la remise") } },
-                    dismissButton = { TextButton({ confirm = false }) { Text("Annuler") } })
-            }
             source == Register.SCRIPTS && ops.profile.effectiveRole == "pharmacien" && row.optString("statut") == "en_attente" -> {
                 var reason by remember { mutableStateOf("") }
                 OutlinedTextField(reason, { reason = it }, label = { Text("Motif du complément") }, enabled = !busy)
