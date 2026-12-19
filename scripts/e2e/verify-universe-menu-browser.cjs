@@ -179,7 +179,7 @@ async function run(env = process.env) {
     process.stdout.write("PASS — accueil public et connexion sur deux écrans.\n");
     for (const [width,height] of [[320,568],[390,844],[768,1024],[1440,900],[1920,1080]]) {
       await publicPage.setViewportSize({width,height});
-      const g=await publicPage.locator("[data-naxa-public-home]").evaluate(el=>{
+      const g=await publicPage.locator("[data-naxa-login-page]").evaluate(el=>{
         const rect=s=>el.querySelector(s).getBoundingClientRect().toJSON();
         return {page:el.getBoundingClientRect().toJSON(),header:rect("header"),footer:rect("footer"),quick:rect("[data-naxa-public-quick]"),scroll:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth};
       });

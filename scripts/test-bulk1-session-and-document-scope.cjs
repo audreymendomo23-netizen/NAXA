@@ -22,7 +22,7 @@ test("B1 : le profil de navigation ne lance pas de requête Supabase sous le ver
 });
 test("B1 : connexion SSR remonte le contexte authentifié après réception des cookies", () => {
   const s = read("src/components/auth/ConnexionFormulaire.tsx");
-  assert.match(read("src/app/(auth)/connexion/page.tsx"), /export \{ default \} from "\.\.\/\.\.\/page"/);
+  assert.match(read("src/app/(auth)/connexion/page.tsx"), /<PortailEntree vue="connexion" \/>/);
   assert.match(s, /const retour = safeInternalPath\(/);
   assert.match(s, /window\.location\.replace\(destination\)/);
 });

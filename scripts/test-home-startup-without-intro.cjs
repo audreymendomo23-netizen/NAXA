@@ -2,20 +2,21 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const ts = require('typescript');
-const source = readFileSync('src/app/page.tsx', 'utf8');
+const source = readFileSync('src/components/auth/PortailEntree.tsx', 'utf8');
 const file = ts.createSourceFile('page.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const home = file.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'Accueil');
+const home = file.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'PortailEntree');
 const startup = home.body.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'initialiserAccueil');
 const code = ts.transpileModule(startup.getText(file), {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 function fixture({age='adult', destination=null, selected='pharmacie', query='', role=null, available=true, pathname='/'}={}) {
   const events=[];
-  const fn = new Function('ageStatus','enregistrerCookieAge','setAgeGate','destinationApresAge','window','setSelectionEcosystemeVisible','lireEcosystemeSelectionne','fetch','ECOSYSTEME_PAR_ID','setStartupReady','supabaseBrowser',code+';return initialiserAccueil;')(
+  const fn = new Function('ageStatus','enregistrerCookieAge','setAgeGate','destinationApresAge','window','setSelectionEcosystemeVisible','lireEcosystemeSelectionne','fetch','ECOSYSTEME_PAR_ID','setStartupReady','supabaseBrowser','signInOnly',code+';return initialiserAccueil;')(
     ()=>age, value=>events.push(['cookie',value]), value=>events.push(['age',value]), ()=>destination,
     {location:{pathname,search:query,replace:value=>events.push(['redirect',value])}},
     value=>events.push(['selector',value]), ()=>selected,
     async()=>({ok:true,json:async()=>({universes:{[selected]:available}})}),{examens:{href:'/examens'}},
     value=>events.push(['ready',value]),
-    ()=>({auth:{getSession:async()=>({data:{session:role?{user:{id:'fixture'}}:null}})},from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{role}})})})})})
+    ()=>({auth:{getSession:async()=>({data:{session:role?{user:{id:'fixture'}}:null}})},from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{role}})})})})}),
+    pathname==='/connexion'
   );
   return {events,run:fn};
 }
@@ -45,8 +46,8 @@ test('saved universe is checked and public pharmacy is immediately ready',async(
 test('public layout uses viewport height, separates authentication and keeps responsive universe columns',()=>{
   const header=readFileSync('src/components/EnTeteAccueil.tsx','utf8');
   const selector=readFileSync('src/components/SelectionEcosysteme.tsx','utf8');
-  assert.match(source,/data-naxa-public-home className="flex min-h-screen min-h-\[100dvh\] w-full/);
-  assert.match(source,/const signInOnly = usePathname\(\) === "\/connexion"/);
+  assert.match(source,/data-naxa-login-page=[^>]+? className="flex min-h-screen min-h-\[100dvh\] w-full/);
+  assert.match(source,/const signInOnly = vue === "connexion"/);
   assert.match(source,/!signInOnly && <div data-naxa-public-search/);
   assert.match(source,/signInOnly \? <div data-naxa-public-quick data-naxa-public-login/);
   assert.match(source,/setLangue=\{setLangue\} publicWide/);
@@ -91,12 +92,15 @@ test('direct sign-in URL preserves auth query and never redirects via a saved un
   const f=fixture({pathname:'/connexion',selected:'examens',query:'?retour=%2Fadmin&espace=pharmacie&redirectionRole=1'});
   await f.run(); assert.deepEqual(f.events,[['cookie',true],['ready',true]]);
 });
-test('public pharmacy search and the original authentication form share a single portal',()=>{
+test('distinct route entries use one guarded shell without mixing public search and sign-in',()=>{
   const login=readFileSync('src/components/auth/ConnexionFormulaire.tsx','utf8');
-  const legacy=readFileSync('src/app/(auth)/connexion/page.tsx','utf8');
+  const auth=readFileSync('src/app/(auth)/connexion/page.tsx','utf8');
+  const publicHome=readFileSync('src/app/page.tsx','utf8');
   assert.match(source,/<ConnexionFormulaire langue=\{langue\} \/>/);
   assert.match(source,/<Recherche langue=\{langue\} flat \/>/);
-  assert.match(legacy,/export \{ default \} from "\.\.\/\.\.\/page"/);
+  assert.match(auth,/<PortailEntree vue="connexion" \/>/);
+  assert.match(publicHome,/<PortailEntree vue="public" \/>/);
+  assert.doesNotMatch(auth,/export \{ default \}/);
   assert.match(login,/fetch\("\/api\/auth\/login"/);
   assert.match(login,/naxa_business_function/);
   assert.match(login,/\/api\/auth\/google\?next=/);

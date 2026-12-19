@@ -54,9 +54,9 @@ const runtimeCaching = [
   },
   {
     matcher: ({ request, url }) =>
-      request.mode === "navigate" && url.pathname === "/connexion",
+      request.mode === "navigate" && url.pathname === "/connexion" && url.search === "",
     handler: new NetworkFirst({
-      cacheName: "naxa-pharmacy-login-v5",
+      cacheName: "naxa-pharmacy-login-v6",
       networkTimeoutSeconds: 5,
       plugins: [
         new ExpirationPlugin({
@@ -69,9 +69,9 @@ const runtimeCaching = [
   },
   {
     matcher: ({ request, url }) =>
-      request.mode === "navigate" && publicNavigationPaths.has(url.pathname),
+      request.mode === "navigate" && url.search === "" && publicNavigationPaths.has(url.pathname),
     handler: new NetworkFirst({
-      cacheName: "naxa-navigation-public-v1",
+      cacheName: "naxa-navigation-public-v2",
       networkTimeoutSeconds: 8,
       plugins: [
         new ExpirationPlugin({
@@ -111,6 +111,8 @@ self.addEventListener("activate", (event) => {
     const names = await caches.keys();
     const obsolete = names.filter((name) =>
       name.startsWith("naxa-pharmacy-login-v4") ||
+      name.startsWith("naxa-pharmacy-login-v5") ||
+      name.startsWith("naxa-navigation-public-v1") ||
       name.startsWith("naxa-navigation-v4") ||
       name.startsWith("naxa-production-refresh-20261018")
     );

@@ -228,17 +228,17 @@ export function ConnexionFormulaire({ langue }: { langue: Langue }) {
         {(["client", "pharmacie"] as const).map(espace => <Link key={espace} href={espaceHref(espace)} aria-current={search.get("espace") === espace ? "page" : undefined} className={`inline-flex min-h-11 items-center rounded-full border border-naxa-green-100 px-3 text-sm font-semibold ${search.get("espace") === espace ? "bg-naxa-green-900 text-white" : "bg-white text-naxa-green-900"}`}>{espace === "client" ? t.espaceClient : t.espacePharmacie}</Link>)}
       </nav>
       <div className="connexion-titre text-center">
-        <h2
+        <h1
           className="naxa-family-heading !m-0 !p-0 text-center text-naxa-green-900"
           style={d(1)}
         >
-          Connexion
-        </h2>
+          {langue === "en" ? "Sign in" : "Me connecter"}
+        </h1>
         <p
           className="!mb-0 !mt-1 !p-0 text-center text-sm font-semibold !leading-[1.3]"
           style={{ ...d(2), color: "#064B2A" }}
         >
-          Entrez votre Nom d'utilisateur et votre Mot de passe
+          {langue === "en" ? "Access your NAXA+ workspace" : "Retrouvez votre espace NAXA+"}
         </p>
       </div>
 

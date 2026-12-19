@@ -82,3 +82,12 @@ test("l'écran hors ligne est précaché et les caches privés historiques sont 
   assert.match(worker, /naxa-navigation-v4/);
 });
 process.stdout.write("Contrat PWA NAXA/Serwist vérifié.\n");
+
+test("le cache PWA écarte les retours et invitations et nettoie les anciens écrans", () => {
+  assert.match(worker, /url\.pathname === "\/connexion" && url\.search === ""/);
+  assert.match(worker, /url\.search === "" && publicNavigationPaths\.has\(url\.pathname\)/);
+  assert.match(worker, /cacheName: "naxa-pharmacy-login-v6"/);
+  assert.match(worker, /cacheName: "naxa-navigation-public-v2"/);
+  assert.match(worker, /name\.startsWith\("naxa-pharmacy-login-v5"\)/);
+  assert.match(worker, /name\.startsWith\("naxa-navigation-public-v1"\)/);
+});
