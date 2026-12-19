@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { authenticateSupabaseBearer } from "@/lib/supabase/bearer-auth";
-import { supabaseServer } from "@/lib/supabase/server";
+import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
+import { buildInvitationWhatsApp, dispatchInvitationEmail } from "@/lib/access-invitations/delivery";
 
-const origin = "https://naxa-plus.naxa-home.workers.dev";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const token = /^[a-f0-9]{64}$/;
 const workspace = /^(pharmacy|partner|medical_exams)$/;
@@ -77,16 +77,40 @@ export async function invitationApi(request:Request,action:Action,id?:string) {
     if(action==="whatsapp") {
       if(typeof data.phone!=="string" || !/^[1-9][0-9]{10,14}$/.test(data.phone) ||
          typeof data.token!=="string" || !token.test(data.token)) return refuse("unavailable",503);
-      const link=origin+"/invitation/acces?token="+encodeURIComponent(data.token);
-      const message="Bonjour, une invitation NAXA+ vous attend. Connectez-vous au compte destiné à cette invitation : "+link;
-      return reply({whatsappUrl:"https://wa.me/"+data.phone+"?text="+encodeURIComponent(message),
-        maskedPhone:"••• "+data.phone.slice(-3)});
+      const handoff=buildInvitationWhatsApp({phone:"+"+data.phone,token:data.token});
+      if(!handoff)return refuse("unavailable",503);
+      return reply({whatsappUrl:handoff.url,maskedPhone:handoff.maskedPhone});
     }
     if(action==="create" || action==="resend") {
-      // The mail dispatch adapter must attest this exact generation before promoting pending to sent.
-      // Never emit the dispatch envelope (or its token) in the public API result.
-      return reply({invitation:data.invitation},action==="create"?201:200);
+      const inv=data.invitation;
+      if(!inv || typeof inv!=="object" || typeof inv.id!=="string" || !uuid.test(inv.id))
+        return refuse("unavailable",503);
+      // Disclose only the authorized invitation projection, never the sending envelope.
+      const invitation=Object.fromEntries(
+        ["id","kind","workspace","establishmentId","role","email","expiresAt","status"]
+          .filter(key=>typeof inv[key]==="string").map(key=>[key,inv[key]])
+      );
+      let emailStatus:"not_requested"|"sent"|"unconfirmed"="not_requested";
+      const delivery=data.delivery;
+      if(delivery && typeof delivery==="object") {
+        emailStatus="unconfirmed";
+        if(typeof delivery.generation==="string"&&uuid.test(delivery.generation) &&
+           typeof delivery.email==="string"&&delivery.email===inv.email &&
+           typeof delivery.token==="string"&&token.test(delivery.token)) {
+          try {
+            const result=await dispatchInvitationEmail({
+              invitationId:inv.id,email:delivery.email,token:delivery.token,generation:delivery.generation
+            });
+            if(result.status==="accepted") {
+              const mark=await supabaseAdmin().rpc("naxa_invitation_sent",{p_id:inv.id,p_generation:delivery.generation});
+              if(!mark.error&&mark.data===true) { invitation.status="sent";emailStatus="sent"; }
+            }
+          } catch { /* Preserve the pending invitation; a provider response or attestation was uncertain. */ }
+        }
+      }
+      return reply({invitation,emailStatus},action==="create"?201:200);
     }
     return reply(data);
   } catch { return refuse("unavailable",503); }
 }
+
