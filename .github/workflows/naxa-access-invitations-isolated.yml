@@ -1,0 +1,55 @@
+name: NAXA+ — Invitations transactionnelles isolées
+on:
+  push:
+    branches: [qa/naxa-access-invitations-foundation-20261220]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports: [5432:5432]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: fixture
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Vérifier le produit exact
+        run: test "$(git rev-parse HEAD^)" = 8de71649fcf3898484cb8ef71b79064764d41fd6
+      - name: Vérifier le contrat PostgreSQL, puis deux acceptations concurrentes
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -X -f scripts/e2e/naxa-access-invitation-isolated.sql
+          token="$(psql -XAtq -v ON_ERROR_STOP=1 <<'SQL'
+          select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',false) where false;
+          set request.jwt.claim.sub='00000000-0000-4000-8000-000000000004';
+          select public.naxa_invitation_command('create','{"kind":"staff","workspace":"medical_exams","establishmentId":"00000000-0000-4000-8000-000000000012","role":"comptable","email":"staff@example.invalid"}')->'delivery'->>'token';
+          SQL
+          )"
+          accept() {
+            psql -XAtq -v ON_ERROR_STOP=1 -v token="$token" <<'SQL'
+          set request.jwt.claim.sub='00000000-0000-4000-8000-000000000003';
+          select public.naxa_invitation_command('accept',jsonb_build_object('token',:'token'))->>'accepted';
+          SQL
+          }
+          (accept >"$RUNNER_TEMP/accept1" 2>"$RUNNER_TEMP/reject1" || true) & one=$!
+          (accept >"$RUNNER_TEMP/accept2" 2>"$RUNNER_TEMP/reject2" || true) & two=$!
+          wait "$one" "$two"
+          test "$(cat "$RUNNER_TEMP/accept1" "$RUNNER_TEMP/accept2" | grep -xc true)" = 1
+          test "$(cat "$RUNNER_TEMP/reject1" "$RUNNER_TEMP/reject2" | grep -c 'ERROR:.*not_allowed')" = 1
+          test "$(psql -XAtq -c "select count(*) from public.exam_staff_assignments where role_key='comptable'")" = 1
+      - name: Contrôler le typage Web
+        run: |
+          npm ci
+          npx tsc --noEmit
