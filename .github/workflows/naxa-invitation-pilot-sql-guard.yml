@@ -1,0 +1,24 @@
+name: NAXA invitations - disposable SQL gate
+on:
+  push:
+    branches: [qa/naxa-invitation-pilot-sql-guard-20261220]
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      pg:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: temporary-fixture-only
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 12
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run exact invitation migrations and gated fixture
+        run: |
+          docker run --rm --network host -e PGPASSWORD=temporary-fixture-only -v "$GITHUB_WORKSPACE:/repo:ro" postgres:16 \
+            psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f /repo/scripts/e2e/naxa-access-invitation-pilot-guard-test.sql
