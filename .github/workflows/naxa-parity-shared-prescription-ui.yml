@@ -75,13 +75,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # An isolated Gradle init script is used only after Maven Central HTTP 429.
+          cat > "$RUNNER_TEMP/rx-central-junit.gradle" <<'INIT'
+          settingsEvaluated { settings ->
+            settings.dependencyResolutionManagement.repositories {
+              exclusiveContent {
+                forRepository { maven { url = uri('https://repo1.maven.org/maven2') } }
+                filter { includeModule('junit', 'junit') }
+              }
+            }
+          }
+          INIT
+          fallback=()
           for attempt in 1 2 3; do
-            if gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/naxa-exam-attachment-gradle.log"; then
+            if gradle --no-daemon "${fallback[@]}" -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/naxa-exam-attachment-gradle.log"; then
               exit 0
             fi
             if [[ "$attempt" -eq 3 ]] || ! grep -Ei '429|too many requests' "$RUNNER_TEMP/naxa-exam-attachment-gradle.log" >/dev/null; then
               exit 1
             fi
+            fallback=(-I "$RUNNER_TEMP/rx-central-junit.gradle")
             sleep "$((30*attempt))"
           done
       - name: Démarrer un émulateur Android 35 isolé
