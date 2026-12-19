@@ -2,7 +2,7 @@ name: NAXA+ - Qualification entree Web PWA
 on:
   push:
     branches:
-      - qa/naxa-parity-access-pwa-20261220
+      - qa/naxa-parity-access-pwa-browser-20261220
 permissions:
   contents: read
 concurrency:

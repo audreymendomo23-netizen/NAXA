@@ -14,6 +14,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_CORE_PATH);
   assert.equal(await p.getByRole("button",{name:"Accepter l’invitation"}).count(),0);
   assert.equal(await link.getAttribute("href"),"/connexion?retour=%2Finvitation%2Facces");
   await ctx.addCookies([{name:"naxa-age-status-v2",value:"adult",url:base}]);
+  await p.evaluate(()=>localStorage.setItem("naxa-home-age-declaration-v1", JSON.stringify({confirmed:true,at:Date.now()})));
   await link.click();
   await p.waitForURL(url=>url.pathname==="/connexion"&&url.searchParams.get("retour")===path);
   await p.locator("[data-naxa-login-page] #username").waitFor({state:"visible"});
