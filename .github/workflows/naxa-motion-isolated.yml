@@ -43,9 +43,12 @@ jobs:
           test -x "$SDKMANAGER"
           printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;35.0.0" >/dev/null
+      - name: Vérifier tous les tests JVM avec l’origine HTTPS canonique (sans trafic)
+        working-directory: android
+        run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true -PNAXA_BASE_URL=https://naxa-plus.naxa-home.workers.dev :app:testDebugUnitTest
       - name: Compiler les APK de recette sans signature commerciale ni déploiement
         working-directory: android
-        run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+        run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Démarrer un émulateur Android 35 isolé
         shell: bash
         run: |
