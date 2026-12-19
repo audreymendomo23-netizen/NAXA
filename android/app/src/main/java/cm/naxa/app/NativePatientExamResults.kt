@@ -13,13 +13,23 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
+internal data class PatientExamAttachment(val id:String,val name:String)
+
 internal data class PatientExamResult(
     val id: String, val title: String, val date: String, val report: String,
-    val conclusion: String, val methodology: String, val fileNames: List<String>
+    val conclusion: String, val methodology: String, val fileNames: List<String>,
+    val attachments: List<PatientExamAttachment> = emptyList()
 )
 
 internal object PatientExamResultsProjection {
-    const val columns = "id,client_id,title,status,published_at,exam_result_contents(report_text,conclusion,methodology),exam_result_files(file_name)"
+    const val columns = "id,client_id,title,status,published_at,exam_result_contents(report_text,conclusion,methodology),exam_result_files(id,file_name)"
+    fun fileActions(rows:org.json.JSONArray?):List<PatientExamAttachment> =
+        (0 until (rows?.length() ?: 0)).mapNotNull { index ->
+            val row=rows?.optJSONObject(index) ?: return@mapNotNull null
+            val id=row.optString("id")
+            val name=row.optString("file_name").takeIf { !row.isNull("file_name") && it.isNotBlank() }
+            if(isNaxaUuid(id) && name!=null) PatientExamAttachment(id,name) else null
+        }.distinctBy { it.id }
     fun filters(userId: String): Array<Pair<String, String>> {
         require(isNaxaUuid(userId))
         return arrayOf("client_id" to "eq."+userId, "status" to "eq.published",
@@ -40,7 +50,7 @@ internal object PatientExamResultsProjection {
                 body.label("report_text"),body.label("conclusion"),body.label("methodology"),
                 (0 until (attachments?.length() ?: 0)).mapNotNull { i ->
                     attachments?.optJSONObject(i).label("file_name").takeIf { it.isNotBlank() }
-                })
+                }, fileActions(attachments))
         }
     }
 }
@@ -59,17 +69,30 @@ internal fun NativePatientExamResults(ops: NativeOperations) {
     var loading by remember(ops) { mutableStateOf(true) }
     var unavailable by remember(ops) { mutableStateOf(false) }
     var revision by remember(ops) { mutableIntStateOf(0) }
+    var preview by remember(ops) { mutableStateOf<Pair<String,PatientExamAttachment>?>(null) }
     var expanded by remember(ops) { mutableStateOf<String?>(null) }
     LaunchedEffect(ops,revision) {
         loading = true
         results = emptyList()
         unavailable = false
         expanded = null
+        preview = null
         try {
             results = ops.patientPublishedExamResults()
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { unavailable = true }
         finally { loading = false }
+    }
+    preview?.let { (resultId,file) ->
+        key(ops,file.id) {
+            PatientPrivateFilePreview("Mon résultat d’examen", {
+                val session = ops.auth.currentAccessToken()
+                val document=ops.backupPublishedExamFile(file.id)
+                check(session==ops.auth.currentAccessToken())
+                check(document.getString("file_id")==file.id && document.getString("result_id")==resultId)
+                document.getString("mime") to NaxaBackupExamFile.bytes(document)
+            }) { preview=null }
+        }
     }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 20.dp),
@@ -100,8 +123,12 @@ internal fun NativePatientExamResults(ops: NativeOperations) {
                             if (result.conclusion.isNotBlank()) { Text("Conclusion",style=MaterialTheme.typography.titleSmall); Text(result.conclusion) }
                             if (result.methodology.isNotBlank()) { Text("Méthode",style=MaterialTheme.typography.titleSmall); Text(result.methodology) }
                             if (result.fileNames.isNotEmpty()) {
-                                Text("Pièces associées (consultables dans l’espace Web)",style=MaterialTheme.typography.titleSmall)
-                                result.fileNames.forEach { file -> Text(file) }
+                                Text("Pièces associées",style=MaterialTheme.typography.titleSmall)
+                                result.attachments.forEach { file ->
+                                    TextButton(onClick={preview=result.id to file}) { Text("Ouvrir : "+file.name) }
+                                }
+                                result.fileNames.filter { name -> result.attachments.none { it.name==name } }
+                                    .forEach { Text(it) }
                             }
                             if (result.report.isBlank() && result.conclusion.isBlank() && result.methodology.isBlank() && result.fileNames.isEmpty()) {
                                 Text("Ce résultat ne contient pas de compte rendu détaillé.")
