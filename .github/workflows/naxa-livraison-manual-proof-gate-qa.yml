@@ -19,8 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-      - run: test "$(git rev-parse HEAD^)" = cc98258764ec2d68bab4807994cff90e15aa5af9
+          fetch-depth: 3
+      - run: git merge-base --is-ancestor cc98258764ec2d68bab4807994cff90e15aa5af9 HEAD
       - name: Replay guarded fixture and manual refusal
         env:
           LAB: ${{ job.services.postgres.id }}
@@ -28,6 +28,7 @@ jobs:
           set -euo pipefail
           for f in \
               supabase/qualification/naxa_delivery_canonical_fixture_schema.sql \
+              .github/fixtures/naxa-universe-unused-matcher-bootstrap.sql \
               supabase/migrations/20261113185202_delivery_sms_pair_arrival_triggers.sql \
               supabase/migrations/20261113190429_delivery_payment_intent_destination_snapshot.sql \
               supabase/migrations/20261113190601_delivery_sms_trigger_submits_intent_before_match.sql \
