@@ -7,7 +7,19 @@ function makePdf(){
  const x=Buffer.byteLength(data);data+='xref\n0 5\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n'+x+'\n%%EOF\n';
  return Buffer.from(data);
 }
-const contents={[pdf]:makePdf(),[png]:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX2sAAAAASUVORK5CYII=','base64')};
+function makePng(){
+ const zlib=require('node:zlib');
+ function chunk(name,data){
+  const content=Buffer.concat([Buffer.from(name),data]);let crc=0xffffffff;
+  for(const byte of content){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+  const len=Buffer.alloc(4),sum=Buffer.alloc(4);len.writeUInt32BE(data.length);sum.writeUInt32BE((~crc)>>>0);
+  return Buffer.concat([len,content,sum]);
+ }
+ const meta=Buffer.alloc(13);meta.writeUInt32BE(1,0);meta.writeUInt32BE(1,4);meta[8]=8;meta[9]=2;
+ return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',meta),
+   chunk('IDAT',zlib.deflateSync(Buffer.from([0,42,126,220]))),chunk('IEND',Buffer.alloc(0))]);
+}
+const contents={[pdf]:makePdf(),[png]:makePng()};
 const files=[pdf,png].map((id,n)=>({id,result_id:result,center_id:center,
  storage_path:center+'/'+result+'/'+id+'_fictif.'+(n?'png':'pdf'),file_name:'Pièce fictive '+(n?'PNG':'PDF'),content_type:n?'image/png':'application/pdf',size_bytes:contents[id].length}));
 let audit=0; const downloads=[];
