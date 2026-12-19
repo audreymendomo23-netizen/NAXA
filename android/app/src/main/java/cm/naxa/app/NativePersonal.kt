@@ -81,6 +81,14 @@ internal fun ProfessionalProfile(ops: NativeOperations, back: () -> Unit) {
 internal fun validHours(hours: List<String>) = hours.size in 1..8 && hours.distinct().size==hours.size &&
     hours.all { it.matches(Regex("([01][0-9]|2[0-3]):[0-5][0-9]")) }
 
+internal fun intervalSchedule(start: String, interval: Int?, count: Int?): List<String> {
+    if (!validHours(listOf(start)) || interval !in setOf(4,6,8,12,24) || count == null || count !in 1..8) return emptyList()
+    val first = java.time.LocalTime.parse(start)
+    val format = java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.ROOT)
+    return List(count) { first.plusHours(it * interval!!.toLong()).format(format) }
+        .takeIf(::validHours).orEmpty()
+}
+
 @Composable
 internal fun ScheduleForm(ops: NativeOperations, row: JSONObject?, busy: Boolean, save: (suspend () -> Unit) -> Unit) {
     var show by remember { mutableStateOf(false) }
@@ -90,15 +98,30 @@ internal fun ScheduleForm(ops: NativeOperations, row: JSONObject?, busy: Boolean
     var unit by remember { mutableStateOf(row?.valueOfField("unite").orEmpty()) }
     var times by remember { mutableStateOf(row?.optJSONArray("heures")?.join(", ")?.replace("\"","").orEmpty()) }
     var reminders by remember { mutableStateOf(row?.optBoolean("rappels")==true) }
-    val hours=times.split(",").map { it.trim() }
+    var byInterval by remember { mutableStateOf(false) }
+    var first by remember { mutableStateOf("") }
+    var interval by remember { mutableStateOf("") }
+    var count by remember { mutableStateOf("") }
+    val hours = if (byInterval) intervalSchedule(first.trim(),interval.toIntOrNull(),count.toIntOrNull())
+        else times.split(",").map { it.trim() }
     Column(Modifier.animateContentSize(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick={ show=!show }) { Text(if (show) "Fermer" else if (row==null) "Ajouter une posologie" else "Modifier") }
         if (show) {
             OutlinedTextField(name,{name=it.take(100)},label={ Text("Médicament") })
             OutlinedTextField(dose,{dose=it.take(40)},label={ Text("Dose prescrite") })
             OutlinedTextField(unit,{unit=it.take(40)},label={ Text("Unité") })
-            OutlinedTextField(times,{times=it},label={ Text("Heures de Douala · HH:MM, HH:MM") },isError=times.isNotEmpty() && !validHours(hours))
-            Text(when {
+            OptionPicker(mapOf("fixe" to "Heures fixes", "intervalle" to "Intervalle"), if (byInterval) "intervalle" else "fixe") {
+                byInterval = it == "intervalle"
+            }
+            if (byInterval) {
+                OutlinedTextField(first,{first=it.take(5)},label={Text("Première heure prescrite · HH:MM")},singleLine=true)
+                OptionPicker((listOf(4,6,8,12,24).associate { it.toString() to "$it h" }),interval) { interval=it }
+                OutlinedTextField(count,{count=it.filter(Char::isDigit).take(1)},label={Text("Nombre de prises prescrit")},singleLine=true)
+                Text("Vérifiez que les heures calculées correspondent exactement à votre prescription.")
+                if (hours.isEmpty() && first.isNotBlank() && interval.isNotBlank() && count.isNotBlank())
+                    Text("Les horaires doivent être valides, distincts et tenir sur une seule journée de rappels.")
+            } else OutlinedTextField(times,{times=it},label={ Text("Heures de Douala · HH:MM, HH:MM") },isError=times.isNotEmpty() && !validHours(hours))
+            if (!byInterval) Text(when {
                 times.isBlank() -> "De 1 à 8 horaires distincts, séparés par des virgules."
                 hours.size>8 -> "Vous pouvez indiquer huit horaires au maximum."
                 hours.distinct().size!=hours.size -> "Un horaire est répété. Supprimez le doublon."
@@ -122,7 +145,7 @@ internal fun ScheduleForm(ops: NativeOperations, row: JSONObject?, busy: Boolean
             }
             Button(enabled=!busy && name.isNotBlank() && dose.isNotBlank() && unit.isNotBlank() && validHours(hours),onClick={
                 save { ops.schedule(row?.getString("id"),name,dose,unit,hours,reminders)
-                    show=false; name=""; dose=""; unit=""; times=""; reminders=false }
+                    show=false; name=""; dose=""; unit=""; times=""; reminders=false; byInterval=false; first=""; interval=""; count="" }
             }) { Text("Enregistrer") }
         }
         if (row!=null) {

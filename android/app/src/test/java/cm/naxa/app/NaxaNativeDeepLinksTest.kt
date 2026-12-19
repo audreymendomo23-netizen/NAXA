@@ -23,7 +23,7 @@ class NaxaNativeDeepLinksTest {
         assertFalse(canOpenModule(accountant.copy(ageVerified=false),ModuleRoute("office","REPORTS")))
     }
     @Test fun exactWorkspaceOnly() {
-        assertEquals(27,workspaceLinks.size)
+        assertEquals(30,workspaceLinks.size)
         workspaceLinks.forEach { (path, pair) ->
             val (space,target) = pair
             assertEquals(NaxaNativeDeepLink.Module(target.substringBefore('.'),target.substringAfter('.', "")),
@@ -32,6 +32,16 @@ class NaxaNativeDeepLinksTest {
                 assertTrue(path,NaxaNativeDeepLinks.resolve(path,it) is NaxaNativeDeepLink.Unsupported)
             }
         }
+    }
+    @Test fun partnerOperationsValidation() {
+        assertEquals("2.5",PartnerOperationsValidation.delta("2,5")?.toPlainString())
+        assertEquals(null,PartnerOperationsValidation.delta("1.0002"))
+        assertEquals(null,PartnerOperationsValidation.delta("NaN"))
+        assertEquals(null,PartnerOperationsValidation.delta("1000001"))
+        assertFalse(PartnerOperationsValidation.allowedAssociation("bebe-maman",true))
+        assertFalse(PartnerOperationsValidation.allowedAssociation("suivi",true))
+        assertTrue(PartnerOperationsValidation.allowedAssociation("suivi",false))
+        assertTrue(PartnerOperationsValidation.allowedAssociation("parapharmacie",true))
     }
     @Test fun personalLinks() {
         mapOf("/assistance" to SupportRoute,"/achats/credit/suivi" to ClientCreditRoute,

@@ -109,7 +109,7 @@ internal fun additionalRegisters(workspace: String, role: String): Map<String,Re
         when (role) {
             "comptable" -> { put("Mon service",ACCOUNT_SHIFT); putAll(accountingPages) }
             "pharmacien" -> put("Mon service",PHARMACIST_SHIFT)
-            "gestionnaire_stock" -> put("Mon service",STOCK_SHIFT)
+            "gestionnaire_stock","magasinier" -> put("Mon service",STOCK_SHIFT)
         }
         if (role in setOf("pharmacien","comptable","gestionnaire_stock","responsable","promoteur"))
             put("Rappels de lots", RECALL)
@@ -119,6 +119,7 @@ internal fun additionalRegisters(workspace: String, role: String): Map<String,Re
             put("Conventions",CONVENTIONS)
         }
         if (role == "promoteur") {
+            put("Transferts et écarts",MOVEMENTS)
             put("Livraisons",DELIVERIES)
             put("Crédits",CREDIT)
             put("Paiements",PAYMENTS)

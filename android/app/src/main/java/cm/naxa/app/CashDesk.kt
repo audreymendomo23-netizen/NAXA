@@ -162,7 +162,17 @@ internal fun CashDesk(ops: NativeOperations, till: JSONObject) {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
 
         if (current == null) return@Column
-        if (session != null) Text("Fond initial · " + fcfa(session.getLong("fond_initial")))
+        if (session != null) {
+            Text("Fond initial · " + fcfa(session.getLong("fond_initial")))
+            val sessionId=session.getString("id")
+            CashWithdrawalHistory(ops,sessionId,enabled=!busy)
+            CashWithdrawalButton(sessionId,enabled=!busy){value,category,reason,proof,pin->
+                perform {
+                    val reference=ops.cashWithdrawal(id,sessionId,value,category,reason,proof,pin)
+                    "Décaissement enregistré. Référence : "+reference.take(8).uppercase(Locale.ROOT)+"."
+                }
+            }
+        }
         if (draft != null) {
             val sale = draft.getString("id")
             val lines = draft.getJSONArray("vente_lignes")

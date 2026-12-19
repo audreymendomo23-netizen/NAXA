@@ -34,6 +34,8 @@ internal fun NativeNotificationsScreen(
     repository: NativeNotificationsRepository,
     currentUserId: String,
     push: FcmRegistrationRepository? = null,
+    examNotifications: PatientExamThreadRepository? = null,
+    onPatientTarget: ((PatientNotificationTarget) -> Unit)? = null,
     onBack: () -> Unit
 ) = key(currentUserId) {
     var settings by rememberSaveable { mutableStateOf(false) }
@@ -45,6 +47,8 @@ internal fun NativeNotificationsScreen(
         }
     }
     var messages by remember { mutableStateOf<List<NaxaNotificationItem>>(emptyList()) }
+    var examItems by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
+    var examError by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var marking by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -58,6 +62,7 @@ internal fun NativeNotificationsScreen(
     reportId?.let { id -> NativeServiceReportDialog(repository,id) { reportId=null } }
     val unread=messages.filter { it.readAt==null }
     var query by remember(currentUserId) { mutableStateOf("") }
+    val unreadExamCount=examItems.count { it.isNull("read_at") }
     val filtered=if(unreadOnly) unread else messages
     val visible=if(query.isBlank()) filtered else filtered.filter {
         it.title.matchesNaxaQuery(query) || it.body.matchesNaxaQuery(query)
@@ -69,9 +74,14 @@ internal fun NativeNotificationsScreen(
         try { messages = repository.load(); attendance=try { repository.attendanceState() } catch(e:CancellationException){throw e} catch(_:Exception){null} }
         catch(e:CancellationException){ throw e }
         catch (_:Exception){ error="Notifications indisponibles. Actualisez pour réessayer." }
-        finally { loading=false }
+        if(examNotifications != null) {
+            try { examItems=examNotifications.notifications();examError=false }
+            catch(e:CancellationException) { throw e }
+            catch(_:Exception) { examError=true }
+        }
+        loading=false
     }
-    LaunchedEffect(repository) { refresh() }
+    LaunchedEffect(repository,examNotifications) { refresh() }
     Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal=18.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Retour") }
@@ -89,6 +99,21 @@ internal fun NativeNotificationsScreen(
             else RecoveryNotice(it)
         }
         LazyColumn(contentPadding=PaddingValues(bottom=24.dp)) {
+            if(examError) item { Text("Certaines notifications d’examen sont indisponibles.", color=MaterialTheme.colorScheme.error) }
+            val visibleExams=examItems.filter { row ->
+                (!unreadOnly || row.isNull("read_at")) &&
+                    (query.isBlank() || row.optString("title").matchesNaxaQuery(query) || row.optString("body").matchesNaxaQuery(query))
+            }
+            if(visibleExams.isNotEmpty()) item { Text("Mes rendez-vous d’examen",style=MaterialTheme.typography.titleMedium) }
+            items(visibleExams,key={"exam-"+it.getString("id")}) { row ->
+                Column(Modifier.fillMaxWidth().padding(vertical=8.dp)) {
+                    Text(row.optString("title"),style=MaterialTheme.typography.titleMedium)
+                    Text(row.optString("body"))
+                    examNotificationTarget(row.optString("appointment_id"))?.let { target ->
+                        if(onPatientTarget!=null) TextButton(onClick={onPatientTarget(target)}) { Text("Ouvrir le rendez-vous") }
+                    }
+                }
+            }
             attendance?.let { state -> item {
                 val openId=state.optString("open_id").takeIf { isNaxaUuid(it) }
                 Card(Modifier.fillMaxWidth().padding(vertical=8.dp)) {
@@ -121,12 +146,12 @@ internal fun NativeNotificationsScreen(
                 NaxaBinarySegmentedControl(
                     secondSelected = unreadOnly,
                     firstLabel = "Toutes",
-                    secondLabel = if (loading && messages.isEmpty()) "Non lues" else "Non lues · ${unread.size}",
+                    secondLabel = if (loading && messages.isEmpty()) "Non lues" else "Non lues · ${unread.size + unreadExamCount}",
                     onSelect = { unreadOnly = it }
                 )
             }
-            if (loading && messages.isEmpty()) item { NaxaLoadingRows() }
-            else if(visible.isEmpty() && error==null && query.isNotBlank() && messages.isNotEmpty()) item {
+            if (loading && messages.isEmpty() && visibleExams.isEmpty()) item { NaxaLoadingRows() }
+            else if(visible.isEmpty() && visibleExams.isEmpty() && error==null && query.isNotBlank() && messages.isNotEmpty()) item {
                 WorkEmpty("Aucun message pour cette recherche.")
             }
             else if (visible.isEmpty() && error==null) item {
@@ -152,6 +177,15 @@ internal fun NativeNotificationsScreen(
                             if(opened && item.type in setOf("naxa_service_opening","naxa_service_closing")) {
                                 item.relatedEntityId?.takeIf { isNaxaUuid(it) }?.let { id ->
                                     TextButton(onClick={reportId=id}) {Text("Consulter le rapport")}
+                                }
+                            }
+                            if(opened && onPatientTarget!=null) item.patientTarget(currentUserId)?.let { target ->
+                                TextButton(onClick={onPatientTarget(target)}) {
+                                    Text(when(target) {
+                                        is PatientNotificationTarget.Order -> "Suivre ma réservation"
+                                        is PatientNotificationTarget.PharmacyThread -> "Ouvrir la conversation"
+                                        is PatientNotificationTarget.Exam -> "Ouvrir le rendez-vous"
+                                    })
                                 }
                             }
                             if (fresh && item.userId == currentUserId) {

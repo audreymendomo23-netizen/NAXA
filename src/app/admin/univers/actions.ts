@@ -10,8 +10,9 @@ async function admin() {
   return { sb, actor: user.id };
 }
 
+import { setPartnerUniverse } from "@/lib/admin/partner-universe";
+
 const field = (form: FormData, key: string, max = 160) => String(form.get(key) ?? "").trim().slice(0, max);
-const slugs = ["parapharmacie", "bebe-maman", "examens", "suivi", "prestations", "aide"];
 
 export async function creerPartenaire(_form: FormData) {
   redirect("/admin?erreur=canal_unique");
@@ -98,59 +99,17 @@ export async function changerActivationUnivers(form: FormData) {
 
 
 export async function changerAssociationPartenaire(form: FormData) {
-  const { sb, actor } = await admin();
-  const partnerId = field(form, "partner_id", 40);
-  const universe = field(form, "universe_slug", 40);
-  const enabled = field(form, "enabled", 5) === "true";
-  if (!/^[0-9a-f-]{36}$/i.test(partnerId) || !slugs.includes(universe) || (universe === "suivi" && enabled)) redirect("/admin/univers?erreur=parametres");
-  if (universe === "bebe-maman" && enabled) redirect("/admin/univers?erreur=service_pharmacie");
-  const { data: partner, error: partnerError } = await sb.from("partners").select("status").eq("id", partnerId).maybeSingle();
-  if (partnerError || !partner) redirect("/admin/univers?erreur=schema");
-  if (enabled && partner.status !== "active") redirect("/admin/univers?erreur=partenaire_inactif");
-
-  // Contrôle de cohérence : une association ne doit pas être ouverte si
-  // l'univers lui-même ou son drapeau fonctionnel est désactivé.
-  if (enabled) {
-    const [{ data: universeRow, error: universeError }, { data: feature, error: featureError }] = await Promise.all([
-      sb.from("universes").select("enabled").eq("slug", universe).maybeSingle(),
-      universe === "aide"
-        ? Promise.resolve({ data: null, error: null })
-        : sb.from("feature_flags").select("enabled").eq("flag_key", "universe." + universe).maybeSingle(),
-    ]);
-    if (universeError || featureError || !universeRow) redirect("/admin/univers?erreur=schema");
-    if (!universeRow.enabled || (universe !== "aide" && !feature?.enabled)) {
-      redirect("/admin/univers?erreur=univers_inactif");
-    }
-  }
-
-  const { error } = await sb.rpc("admin_set_partner_universe", {
-    p_partner_id: partnerId, p_universe_slug: universe, p_enabled: enabled,
-  });
-  if (error) redirect("/admin/univers?erreur=association");
-
-  const { data: association, error: associationError } = await sb
-    .from("partner_universes")
-    .select("enabled")
-    .eq("partner_id", partnerId)
-    .eq("universe_slug", universe)
-    .maybeSingle();
-  if (associationError || !association || association.enabled !== enabled) {
-    redirect("/admin/univers?erreur=association_verification");
-  }
-
-  const { error: journalError } = await sb.from("audit_log").insert({
-    actor_id: actor,
-    action: "partner.universe_association_changed",
-    entity_type: "partner",
-    entity_id: partnerId,
-    metadata: { universe_slug: universe, enabled, verified: true },
-  });
-  if (journalError) redirect("/admin/univers?erreur=journal");
+  const {sb,actor}=await admin();
+  const partnerId=field(form,"partner_id",40);
+  const universe=field(form,"universe_slug",40);
+  const raw=field(form,"enabled",5);
+  if (raw!=="true" && raw!=="false") redirect("/admin/univers?erreur=parametres");
+  const error=await setPartnerUniverse(sb,actor,partnerId,universe,raw==="true");
+  if(error) redirect("/admin/univers?erreur="+error);
   revalidatePath("/admin/univers");
-  revalidatePath("/" + universe);
+  revalidatePath("/"+universe);
   redirect("/admin/univers?ok=association");
 }
-
 
 export async function ajouterCompteTestSuivi(form: FormData) {
   const { sb, actor } = await admin();

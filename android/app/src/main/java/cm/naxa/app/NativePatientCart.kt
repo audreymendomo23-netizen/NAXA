@@ -216,6 +216,7 @@ internal fun NativePatientCartScreen(
     pharmacies: PharmacyRepository,
     creditRepository: NativePatientCreditRepository,
     clientId: String,
+    basketSearch: suspend (List<NativeCartLine>, Double, Double) -> List<CompleteBasketPharmacy>,
     onOpenOrder: (String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -361,7 +362,10 @@ internal fun NativePatientCartScreen(
                 CareHero(R.drawable.naxa_cart,"Votre panier est vide","Mes achats")
                 OutlinedButton(onClick = onBack) { Text("Revenir au catalogue") }
             }
-            if (cart.lines.isNotEmpty()) Text("Les quantités et prix sont à confirmer avant la commande.")
+            if (cart.lines.isNotEmpty()) {
+                Text("Les quantités et prix sont à confirmer avant la commande.")
+                key(cart.lines) { CompleteBasketSearch(cart.lines,basketSearch) }
+            }
             if (groups.size>1) {
                 Text("Choisir une pharmacie",style=MaterialTheme.typography.titleLarge)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {

@@ -22,6 +22,29 @@ class NativeOfficeTest {
         assertFalse(OfficeSection.entries.any { it.allows(owner.copy(activeWorkspace="client")) })
     }
 
+    @Test fun accountingPreviewUsesOnlyTheActiveAccountingPost() {
+        val owner=NaxaProfile(id,"promoteur",true)
+        for(section in listOf(OfficeSection.RECONCILIATION, OfficeSection.INSURERS)) {
+            assertFalse(section.allows(owner))
+            assertTrue(section.allows(owner.copy(activeRole="comptable")))
+            assertFalse(section.allows(owner.copy(activeRole="comptable",activeWorkspace="client")))
+        }
+    }
+
+    @Test fun accountingPreviewUsesExplicitLoadedSaleAndExactAmounts() {
+        assertTrue(officeSaleLinked("vente",id,setOf(id)))
+        assertFalse(officeSaleLinked("autre",id,setOf(id)))
+        assertFalse(officeSaleLinked("vente",id,emptySet()))
+        assertFalse(officeSaleLinked("vente",null,setOf(id)))
+        assertTrue(officeSampleIncomplete(22,200))
+        assertFalse(officeSampleIncomplete(199,10))
+        assertTrue(officeRowsBelongToSite(id,listOf(JSONObject().put("pharmacie_id",id))))
+        assertFalse(officeRowsBelongToSite(id,listOf(JSONObject().put("pharmacie_id","other"))))
+        assertFalse(officeRowsBelongToSite(id,listOf(JSONObject())))
+        val amounts=listOf(JSONObject().put("n","10.10"),JSONObject().put("n","0.20"))
+        assertEquals("10.30",amounts.sumOf { it.officeAmount("n") }.toPlainString())
+    }
+
     @Test fun rejectInvalidOrReversedAccountingDates() {
         assertNotNull(officeDates("2024-02-29","2024-02-29"))
         assertNull(officeDates("2026-02-29","2026-03-01"))

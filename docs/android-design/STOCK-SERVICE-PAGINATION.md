@@ -1,0 +1,8 @@
+# Comptages de service Android : contrat et pagination
+
+- Le Web envoie le tableau complet `p_counts` à `stock_service_record_count`, puis appelle `stock_service_close` seulement en fin de service.
+- Les définitions versionnées dans `supabase/migration_236_assignment_stock_service_session_guards.sql` imposent **5 000 références maximum par appel**. Aucun lot fractionné n'est envoyé pour simuler un comptage supérieur à la limite. Au-delà, il faut faire évoluer et qualifier le contrat serveur avant d'activer ce scénario. Le Web ne supprime pas de fait cette limite.
+- Android lit les références de l'officine ou de la session par curseur UUID `produit_id.asc`, strictement croissant, jusqu'à une page vide (même après réponse courte). Un doublon, un hors-périmètre ou un résultat incomplet bloque l'envoi. L'utilisateur parcourt 30 lignes à la fois ; les quantités restent associées aux produits, indépendamment de l'écran affiché.
+- Avant émission, Android relit le périmètre réel et compare les identifiants du tableau complet. Après réponse, Android relit le comptage persistant et compare chaque quantité, puis seulement enchaîne sur la clôture. L'état final affiché vient de la session serveur. Si des références sont ajoutées entre-temps, la clôture canonique vérifie que toutes sont comptées ; aucune réussite locale n'est fabriquée.
+- Après une coupure, les chiffres déjà sauvegardés pour la phase de fermeture sont restaurés depuis le serveur ; une réponse incertaine ne provoque pas de réessai automatique.
+- Aucune migration ni écriture de qualification en production. Les tests utilisent uniquement des identifiants et quantités fictifs ; la campagne Replay connectée et le rendu sur appareil restent des preuves distinctes.

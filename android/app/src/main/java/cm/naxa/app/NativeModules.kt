@@ -16,6 +16,7 @@ internal fun availableModules(p: NaxaProfile) = buildMap<String, String> {
         put("language", "Langue")
     }
     if (admin) {
+        put("partner-universes", "Rattachements aux univers")
         put("staff", "Équipe et messagerie")
         put("settlements", "Règlements promoteurs")
         put("channels", "Comptes de règlement")
@@ -31,6 +32,10 @@ internal fun availableModules(p: NaxaProfile) = buildMap<String, String> {
     if (NaxaNativeRole.supportsPartnerWorkspace(p.effectiveRole,p.activeWorkspace,p.activePartnerId)) {
         if (p.activePartnerType == "professionnel_domicile") put("reminders","Rappels de prestations")
         if (p.effectiveRole in setOf("owner","manager")) put("exams","Centres et rendez-vous")
+    }
+    if(partnerParapharmacyAllowed(p)) {
+        put("partner-catalogue","Catalogue et stock")
+        if(p.effectiveRole in setOf("promoteur","responsable")) put("partner-team","Affectations")
     }
     put("follow", "Suivi professionnel")
     put("govern", if (admin) "Administration et alertes" else "Mes cumuls")
@@ -75,6 +80,7 @@ internal fun ModulePage(id: String, source: NativeOperations, back: () -> Unit, 
             "settlements","channels" -> SettlementsPage(ops, id=="channels", back)
             "merchant" -> PartnerMerchantPage(ops, back)
             "receipts" -> PromoterReceiptPage(ops, back)
+            "partner-universes","partner-catalogue","partner-team" -> PartnerAdministrationModule(id,ops,back)
             "staff" -> StaffSupportPage(ops, back)
             "govern" -> GovernancePage(ops, back, initial)
             "assistant", "exams", "reminders" -> ClinicalOperationsPage(id, ops, back)

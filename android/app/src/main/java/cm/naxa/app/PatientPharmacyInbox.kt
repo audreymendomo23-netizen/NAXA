@@ -66,7 +66,7 @@ internal class PatientInboxRepository(
 }
 
 @Composable
-internal fun PatientPharmacyInbox(ops: NativeOperations) {
+internal fun PatientPharmacyInbox(ops: NativeOperations, initialThread: String? = null) {
     key(ops.profile.userId, ops.profile.activeWorkspace) {
         val repo=remember(ops){ PatientInboxRepository(ops) }
         val scope=rememberCoroutineScope()
@@ -100,7 +100,14 @@ internal fun PatientPharmacyInbox(ops: NativeOperations) {
             offset=page.size
             hasMore=page.size==30
         }
-        LaunchedEffect(repo) { work("Impossible de charger les conversations.") { refresh(false) } }
+        LaunchedEffect(repo,initialThread) {
+            if(initialThread==null) work("Impossible de charger les conversations.") { refresh(false) }
+            else work("Cette conversation n’est plus accessible.") {
+                shown=repo.open(initialThread)
+                active=initialThread
+                anonymous=repo.anonymity(initialThread)
+            }
+        }
         val thread=active
         LazyColumn(Modifier.fillMaxSize(), contentPadding=PaddingValues(16.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
             item {

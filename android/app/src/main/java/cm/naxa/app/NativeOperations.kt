@@ -88,6 +88,18 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
         check(JSONArray(saved).marketRecords().single().getString("id")==profile.userId)
     }
 
+    suspend fun completeBasketPharmacies(lines: List<NativeCartLine>, lat: Double, lng: Double): List<CompleteBasketPharmacy> {
+        checkPatient()
+        val requested = basketRequiredStock(lines)
+        require(requested.isNotEmpty())
+        val items = JSONArray(requested.map { (id, count) ->
+            JSONObject().put("produit_id",id).put("quantite",count)
+        })
+        val response = send("search_pharmacies_panier",JSONObject()
+            .put("p_items",items).put("p_lat",lat).put("p_lng",lng).put("p_rayon_km",35))
+        return completeBasketResults(JSONArray(response).marketRecords(),requested)
+    }
+
     suspend fun schedule(id: String?, name: String, dose: String, unit: String, hours: List<String>, reminders: Boolean) {
         checkPatient()
         require(name.trim().length in 1..100 && dose.trim().length in 1..40 && unit.trim().length in 1..40)
@@ -518,7 +530,8 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
                         it.getInt("reserved_count") < it.getInt("capacity")
                     }.groupBy { it.getString("center_id") } }
                 listOf("exam_services","exam_packs").map { table -> async {
-                    lookup(table,"id,center_id,name,description,price_fcfa","status" to "eq.active","order" to "name")
+                    lookup(table,if(table=="exam_services") "id,center_id,name,category,description,price_fcfa"
+                        else "id,center_id,name,description,price_fcfa","status" to "eq.active","order" to "name")
                         .mapNotNull { item ->
                             val id = item.getString("center_id")
                             val center = centers.await()[id] ?: return@mapNotNull null

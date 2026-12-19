@@ -1,7 +1,6 @@
 "use server";
-import { normalizeProfessionalTarget, resolveProfessionalTarget } from "@/lib/auth/professional-target";
+import * as shared from "@/lib/examens/professional-actions";
 
-import { randomUUID } from "node:crypto";
 import { examOperationsSuggestion } from "@/lib/ai/exam-summary";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -156,36 +155,28 @@ export async function createExamStaffAccount(form:FormData){
 }
 
 export async function assignExamStaff(form:FormData){
-  const centerId=textValue(form,"center_id",64);
-  const identifier=textValue(form,"identifier",254);
-  const roleKey=textValue(form,"role_key",80);
   const path=BASE+"/personnel";
-  const {sb}=await requireActor(centerId,["staff_manage"],path);
-  if(!normalizeProfessionalTarget(identifier)||!ROLE_KEYS.includes(roleKey as typeof ROLE_KEYS[number])) fail(path,centerId);
-  let target:Awaited<ReturnType<typeof resolveProfessionalTarget>>;
-  try{target=await resolveProfessionalTarget(supabaseAdmin(),identifier)}catch{fail(path,centerId)}
-  if(!target)fail(path,centerId);
-
-  const {data,error}=await sb.rpc("exam_assign_existing_staff",{
-    p_center_id:centerId,
-    p_identifier:target.username,
-    p_role_key:roleKey
-  });
-  if(error||!data?.assigned||data.center_id!==centerId) fail(path,centerId);
+  const centerId=textValue(form,"center_id",64);
+  const sb=supabaseServer();
+  const {data:auth}=await sb.auth.getUser();
+  if(!auth.user) redirect("/connexion?retour=%2Fcentre-examens");
+  try { await shared.assignExamStaff(sb,auth.user,form); } catch(error) {
+    if(error instanceof shared.ExamActionRefused) fail(path,centerId);
+    throw error;
+  }
   finish(path,centerId,"affectation");
 }
 
 export async function revokeExamStaff(form:FormData){
-  const centerId=textValue(form,"center_id",64);
-  const assignmentId=textValue(form,"assignment_id",64);
   const path=BASE+"/personnel";
-  const {sb}=await requireActor(centerId,["staff_manage"],path);
-  if(!validUuid(assignmentId)) fail(path,centerId);
-  const {data,error}=await sb.rpc("exam_revoke_staff_assignment",{
-    p_center_id:centerId,
-    p_assignment_id:assignmentId
-  });
-  if(error||data!==true) fail(path,centerId);
+  const centerId=textValue(form,"center_id",64);
+  const sb=supabaseServer();
+  const {data:auth}=await sb.auth.getUser();
+  if(!auth.user) redirect("/connexion?retour=%2Fcentre-examens");
+  try { await shared.revokeExamStaff(sb,auth.user,form); } catch(error) {
+    if(error instanceof shared.ExamActionRefused) fail(path,centerId);
+    throw error;
+  }
   finish(path,centerId,"retrait");
 }
 
@@ -233,28 +224,14 @@ export async function transitionExamResult(form:FormData){
 }
 
 export async function uploadExamResultFile(form:FormData){
-  const centerId=textValue(form,"center_id",64);
-  const resultId=textValue(form,"result_id",64);
-  const file=form.get("file");
   const path=BASE+"/resultats";
-  const {sb,user}=await requireActor(centerId,["results_draft"],path);
-  if(!validUuid(resultId)||!(file instanceof File)||file.size<1||file.size>10*1024*1024
-    ||!["application/pdf","image/jpeg","image/png"].includes(file.type)) fail(path,centerId);
-  const {data:result}=await sb.from("exam_results").select("id,status").eq("id",resultId).eq("center_id",centerId).eq("status","draft").maybeSingle();
-  if(!result) fail(path,centerId);
-  const cleanName=file.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-120)||"piece";
-  const storagePath=centerId+"/"+resultId+"/"+randomUUID()+"_"+cleanName;
-  const uploaded=await sb.storage.from("exam-results").upload(storagePath,new Uint8Array(await file.arrayBuffer()),{
-    contentType:file.type,upsert:false
-  });
-  if(uploaded.error) fail(path,centerId);
-  const {error}=await sb.from("exam_result_files").insert({
-    result_id:resultId,center_id:centerId,storage_path:storagePath,
-    file_name:file.name.slice(0,180),content_type:file.type,size_bytes:file.size,uploaded_by:user.id
-  });
-  if(error){
-    try{await supabaseAdmin().storage.from("exam-results").remove([storagePath]);}catch{}
-    fail(path,centerId);
+  const centerId=textValue(form,"center_id",64);
+  const sb=supabaseServer();
+  const {data:auth}=await sb.auth.getUser();
+  if(!auth.user) redirect("/connexion?retour=%2Fcentre-examens");
+  try { await shared.uploadExamResultFile(sb,auth.user,form); } catch(error) {
+    if(error instanceof shared.ExamActionRefused) fail(path,centerId);
+    throw error;
   }
   finish(path,centerId,"piece-jointe");
 }
@@ -321,16 +298,15 @@ export async function createExamIncident(form:FormData){
 }
 
 export async function transitionExamIncident(form:FormData){
-  const centerId=textValue(form,"center_id",64);
-  const incidentId=textValue(form,"incident_id",64);
-  const state=textValue(form,"state",32);
-  const resolution=textValue(form,"resolution_summary",2000);
   const path=BASE+"/securite";
-  const {sb}=await requireActor(centerId,["security_manage"],path);
-  if(!validUuid(incidentId)||!["EN_ANALYSE","CONFINEMENT","CORRECTION","SURVEILLANCE","CLOTURE"].includes(state)) fail(path,centerId);
-  const {error}=await sb.from("exam_security_incidents").update({state,resolution_summary:resolution||null})
-    .eq("id",incidentId).eq("center_id",centerId);
-  if(error) fail(path,centerId);
+  const centerId=textValue(form,"center_id",64);
+  const sb=supabaseServer();
+  const {data:auth}=await sb.auth.getUser();
+  if(!auth.user) redirect("/connexion?retour=%2Fcentre-examens");
+  try { await shared.transitionExamIncident(sb,auth.user,form); } catch(error) {
+    if(error instanceof shared.ExamActionRefused) fail(path,centerId);
+    throw error;
+  }
   finish(path,centerId,"incident");
 }
 
@@ -358,14 +334,15 @@ export async function createExamAccountingEvent(form:FormData){
 }
 
 export async function postExamAccountingEvent(form:FormData){
-  const centerId=textValue(form,"center_id",64);
-  const entryId=textValue(form,"entry_id",64);
   const path=BASE+"/comptabilite";
-  const {sb}=await requireActor(centerId,["finance_approve"],path);
-  if(!validUuid(entryId)) fail(path,centerId);
-  const {error}=await sb.from("exam_accounting_events").update({status:"posted"})
-    .eq("id",entryId).eq("center_id",centerId).eq("status","draft");
-  if(error) fail(path,centerId);
+  const centerId=textValue(form,"center_id",64);
+  const sb=supabaseServer();
+  const {data:auth}=await sb.auth.getUser();
+  if(!auth.user) redirect("/connexion?retour=%2Fcentre-examens");
+  try { await shared.postExamAccountingEvent(sb,auth.user,form); } catch(error) {
+    if(error instanceof shared.ExamActionRefused) fail(path,centerId);
+    throw error;
+  }
   finish(path,centerId,"validation");
 }
 
