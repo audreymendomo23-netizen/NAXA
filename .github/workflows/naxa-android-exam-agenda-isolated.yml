@@ -38,7 +38,18 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;35.0.0" >/dev/null
       - name: Compiler les APK de recette sans signature commerciale ni déploiement
         working-directory: android
-        run: gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug :app:assembleDebugAndroidTest
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gradle --no-daemon -PNAXA_PARALLEL_ALPHA=true :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/naxa-agenda-gradle.log"; then
+              exit 0
+            fi
+            if [[ "$attempt" -eq 3 ]] || ! grep -Ei '429|too many requests' "$RUNNER_TEMP/naxa-agenda-gradle.log" >/dev/null; then
+              exit 1
+            fi
+            sleep "$((30*attempt))"
+          done
       - name: Démarrer un émulateur Android 35 isolé
         shell: bash
         run: |
