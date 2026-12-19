@@ -50,7 +50,15 @@ internal fun NativeProductFavoriteControl(
     val label = if (active) "Retirer des favoris" else "Ajouter aux favoris"
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(enabled = selected != null && !pending,
-            modifier = Modifier.semantics { stateDescription = when (selected) { null -> "État du favori indisponible"; true -> "En favori"; false -> "Pas en favori" } },
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = label
+                stateDescription = when (selected) {
+                    null -> "État du favori indisponible"
+                    true -> "En favori"
+                    false -> "Pas en favori"
+                }
+            },
             onClick = {
                 if (!pending && selected != null) {
                     pending = true
@@ -67,7 +75,7 @@ internal fun NativeProductFavoriteControl(
             }) {
             NativeLiquidHeart(active)
             Spacer(Modifier.width(8.dp))
-            Text(label)
+            Text(label, Modifier.clearAndSetSemantics {})
         }
         if (notice.isNotEmpty()) TextButton({ reload++ }, enabled = !pending) { Text("Actualiser") }
     }
