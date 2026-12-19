@@ -18,12 +18,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 711b585b3ecf70762e130a30631031243e939d08
+          ref: 63eb8a24c90a6394ea483b0df7887308838d90ed
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
-      - run: test "$(git rev-parse HEAD)" = "711b585b3ecf70762e130a30631031243e939d08"
+      - run: test "$(git rev-parse HEAD)" = "63eb8a24c90a6394ea483b0df7887308838d90ed"
       - run: '! git grep -n ecrireFavoris -- src'
       - run: node --test scripts/test-favorites-account-sync.cjs
       - run: npm ci --no-audit --no-fund
