@@ -32,3 +32,5 @@ jobs:
           git grep -inEi '(create|alter|drop).*function .*comptable_service_(demarrer|terminer)|create.*table.*comptable.*sessions' -- 'supabase/*.sql' 'supabase/migrations/*.sql' || true
           echo 'CIMA canonical private jobs sources:'
           git grep -inEi '(create|alter).*table .*medicaments_cima_bdpm_jobs' -- 'supabase/*.sql' 'supabase/migrations/*.sql' || true
+          echo 'All tracked CIMA references:'
+          git grep -Il 'medicaments_cima_bdpm_jobs' || true
