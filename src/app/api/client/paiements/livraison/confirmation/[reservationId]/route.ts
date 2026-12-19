@@ -32,7 +32,7 @@ export async function GET(
       }
     }
 
-    if (bearer?.ok) {
+    {
       const { data: order, error: orderError } = await sb.from("reservations")
         .select("id").eq("id", reservationId).eq("client_id", auth.user.id).eq("mode", "commande").maybeSingle();
       if (orderError) return NextResponse.json({ error: "Commande indisponible." }, { status: 503 });

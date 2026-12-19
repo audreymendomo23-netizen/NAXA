@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { clientPaymentStage, paymentInstructionsAvailable, type LocalDeclaration } from "@/lib/client-payment-stage";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { buildTelephoneUri } from "@/lib/merchant-payment";
 import { parsePromoteurPaymentSms } from "@/lib/promoteurPaymentSms";
 import { isoToCameroonDateTime } from "@/lib/cameroon-datetime";
@@ -74,6 +76,13 @@ export function PartnerUniversePaymentPanel({
   const [reference,setReference]=useState("");
   const [referenceSource,setReferenceSource]=useState<"sms_extracted"|"manual_entry">("manual_entry");
   const [payerNumberSource,setPayerNumberSource]=useState<"sms_extracted"|"manual_entry"|"not_provided">("not_provided");
+  const [local,setLocal]=useState<LocalDeclaration>(null);
+  const [now,setNow]=useState(0);
+  const stage=clientPaymentStage(confirmation?.status,local,Boolean(confirmation?.confirmation?.receiptNumber));
+  const canUseInstructions=stage==="payable" && paymentInstructionsAvailable(details?.expires_at,now)
+    && details?.status==="active";
+  const declaring=useRef(false);
+  const declaring=useRef(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
@@ -84,13 +93,19 @@ export function PartnerUniversePaymentPanel({
         "/api/client/paiements/univers/confirmation/"+encodeURIComponent(reservationId),
         {cache:"no-store"}
       );
-      if(!response.ok) return;
+      if(!response.ok){setConfirmation(null);return;}
       const value=await response.json() as ConfirmationState;
       setConfirmation(value);
     } catch {
-      // Une panne réseau n'altère pas l'état financier du dossier.
+      setConfirmation(null);
     }
   },[reservationId]);
+
+  useEffect(()=>{
+    setNow(Date.now());
+    const tick=window.setInterval(()=>setNow(Date.now()),1000);
+    return ()=>window.clearInterval(tick);
+  },[]);
 
   useEffect(()=>{
     if(totalFcfa<=0) return;
@@ -102,7 +117,7 @@ export function PartnerUniversePaymentPanel({
 
 
   async function chooseChannel(next:"orange_money"|"mtn_momo") {
-    if(busy) return;
+    if(busy || stage!=="payable") return;
     setBusy(true);setError("");setMessage("");setDetails(null);setCanal(next);
     setSmsText("");
     setPayerNumber("");setPayerNumberSource("not_provided");
@@ -121,7 +136,7 @@ export function PartnerUniversePaymentPanel({
   }
 
   async function cancelIntent() {
-    if(!details||details.status!=="active"||busy) return;
+    if(!details||!canUseInstructions||busy) return;
     setBusy(true);setError("");setMessage("");
     try {
       const response=await fetch("/api/client/paiements/univers/cancel",{
@@ -162,7 +177,7 @@ export function PartnerUniversePaymentPanel({
   }
 
   async function submit() {
-    if(!canal||!details||busy) return;
+    if(declaring.current||!canal||!details||!canUseInstructions||busy) return;
     const numericAmount=Number(amount);
     if(reference.trim().length<5||!Number.isSafeInteger(numericAmount)||numericAmount<=0||!paidAt) {
       setError("Indiquez la référence, le montant et la date du paiement.");
@@ -170,11 +185,14 @@ export function PartnerUniversePaymentPanel({
     }
     setBusy(true);setError("");setMessage("");
     try {
+      const paidAtIso=cameroonDateTimeToIso(paidAt);
+      declaring.current=true;
+      setLocal("uncertain");
       const response=await fetch("/api/client/paiements/univers/share",{
         method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",
         body:JSON.stringify({
           reservationId,canal,smsText,payerNumber,amount:numericAmount,
-          paidAt:cameroonDateTimeToIso(paidAt),reference:reference.trim(),
+          paidAt:paidAtIso,reference:reference.trim(),
           fieldSources:{
             amount:amountSource,
             paidAt:paidAtSource,
@@ -185,6 +203,7 @@ export function PartnerUniversePaymentPanel({
       });
       const result=await response.json().catch(()=>({})) as {error?:string;message?:string;status?:string;receiptNumber?:string};
       if(!response.ok) throw new Error(result.error||"Déclaration non enregistrée.");
+      setLocal("submitted");
       setMessage(result.status==="financially_confirmed"&&result.receiptNumber
         ? "Paiement confirmé. Reçu : "+result.receiptNumber+"."
         : "Paiement déclaré. Il reste à confirmer.");
@@ -192,7 +211,7 @@ export function PartnerUniversePaymentPanel({
       await refresh();
     } catch(reason) {
       setError("La déclaration n’a pas pu être confirmée. Vérifiez son état avant de réessayer. Ne payez pas une deuxième fois.");
-    } finally {setBusy(false);}
+    } finally {void refresh();setBusy(false);}
   }
 
   if(!["confirmed","ready","picked_up"].includes(reservationStatus)||totalFcfa<=0) return null;
@@ -216,7 +235,7 @@ export function PartnerUniversePaymentPanel({
     </section>;
   }
 
-  const locked=confirmation?.status==="awaiting_pair"||confirmation?.status==="manual_review";
+  const locked=stage!=="payable";
   const activeIntent=confirmation?.status==="intent_active";
   return <section className="carte mt-4 space-y-3">
     <div>
@@ -232,12 +251,15 @@ export function PartnerUniversePaymentPanel({
     {confirmation?.status==="awaiting_pair"&&
       <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">Votre déclaration est enregistrée. NAXA attend le SMS de crédit du partenaire. L'absence de ce SMS dans NAXA ne signifie pas un échec chez l'opérateur.</p>}
 
-    {!canal&&<div className="grid gap-2 sm:grid-cols-2">
+    {stage==="checking"&&<div role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">État du dossier indisponible. Ne payez pas avant vérification. <button type="button" className="min-h-11 font-semibold underline" onClick={()=>void refresh()}>Actualiser</button></div>}
+    {stage==="review"&&<div role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">Si vous avez été débité, ne payez pas de nouveau. <Link href="/assistance" className="font-semibold underline">Contacter l’assistance</Link></div>}
+    {!canal&&!locked&&<div className="grid gap-2 sm:grid-cols-2">
       <button type="button" disabled={busy||locked} onClick={()=>void chooseChannel("mtn_momo")} className="min-h-11 rounded-xl border px-4 py-3 text-left font-bold disabled:opacity-40">MTN Mobile Money</button>
       <button type="button" disabled={busy||locked} onClick={()=>void chooseChannel("orange_money")} className="min-h-11 rounded-xl border px-4 py-3 text-left font-bold disabled:opacity-40">Orange Money</button>
     </div>}
 
-    {details&&canal&&<div className="space-y-3">
+    {details&&canal&&stage==="payable"&&!canUseInstructions&&<div role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">Les instructions ont expiré ou ne sont plus vérifiables. Si vous avez déjà payé, <Link href="/assistance" className="font-semibold underline">contactez l’assistance</Link> sans repayer.</div>}
+    {details&&canal&&canUseInstructions&&<div className="space-y-3">
       <div className="rounded-xl bg-emerald-50 p-3">
         <p className="text-xs font-semibold text-emerald-900">Bénéficiaire figé pour cette intention</p>
         <p className="mt-1 text-lg font-black">{details.merchant_name}</p>

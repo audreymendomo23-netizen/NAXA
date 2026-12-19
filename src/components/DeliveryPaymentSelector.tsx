@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { clientPaymentStage, paymentInstructionsAvailable, type LocalDeclaration } from "@/lib/client-payment-stage";
+import Link from "next/link";
 import { buildTelephoneUri } from "@/lib/merchant-payment";
 
 type Props = {
@@ -14,7 +16,7 @@ type Props = {
   fraisLivraison: number;
 };
 
-type PaymentDetails = { canal: "mtn_momo" | "orange_money"; merchant_name: string; merchant_phone: string; merchant_code: string; code_marchand: string; total: number; ussd: string; devise?: string };
+type PaymentDetails = { canal: "mtn_momo" | "orange_money"; merchant_name: string; merchant_phone: string; merchant_code: string; code_marchand: string; total: number; ussd: string; devise?: string; intent_expires_at?: string };
 type FinancialConfirmationState = {
   status: string;
   transactionReference?: string | null;
@@ -62,6 +64,15 @@ export function DeliveryPaymentSelector({
   const [paidAt, setPaidAt] = useState(defaultPaidAt);
   const [details, setDetails] = useState<PaymentDetails | null>(null);
   const [financialConfirmation, setFinancialConfirmation] = useState<FinancialConfirmationState | null>(null);
+  const [local, setLocal] = useState<LocalDeclaration>(null);
+  const [now, setNow] = useState(0);
+  const [probe, setProbe] = useState(0);
+  const stage = clientPaymentStage(financialConfirmation?.status, local,
+    Boolean(financialConfirmation?.confirmation?.receiptNumber), paymentStatus === "effectue");
+  const inReview = stage === "review" || (paymentStatus === "a_verifier" && Boolean(paymentReference));
+  const canPay = stage === "payable" && !inReview;
+  const canUseInstructions = canPay && paymentInstructionsAvailable(details?.intent_expires_at, now);
+  const declaring=useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -82,7 +93,13 @@ export function DeliveryPaymentSelector({
   }, []);
 
   useEffect(() => {
-    if (paymentStatus !== "a_verifier") {
+    setNow(Date.now());
+    const tick=window.setInterval(()=>setNow(Date.now()),1000);
+    return ()=>window.clearInterval(tick);
+  }, []);
+
+  useEffect(() => {
+    if (!stockConfirmedAt || paymentStatus === "effectue") {
       setFinancialConfirmation(null);
       return;
     }
@@ -93,21 +110,20 @@ export function DeliveryPaymentSelector({
           "/api/client/paiements/livraison/confirmation/" + encodeURIComponent(reservationId),
           { cache: "no-store" }
         );
-        if (!response.ok) return;
+        if (!response.ok) { if(active) setFinancialConfirmation(null); return; }
         const value = await response.json() as FinancialConfirmationState;
         if (active) setFinancialConfirmation(value);
       } catch {
-        // La déclaration reste en attente ; une indisponibilité réseau ne change pas son état financier.
+        if(active) setFinancialConfirmation(null);
       }
     };
     void refresh();
     const timer = window.setInterval(() => void refresh(), 10000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [reservationId, paymentStatus]);
+  }, [reservationId, paymentStatus, stockConfirmedAt, probe]);
 
   useEffect(() => {
-    if (!stockConfirmedAt || !mode || mode === "especes_livraison" ||
-        paymentStatus === "effectue" || paymentStatus === "a_verifier") return;
+    if (!stockConfirmedAt || !mode || mode === "especes_livraison" || !canPay) return;
     let active = true;
     void fetch("/api/pay/" + encodeURIComponent(reservationId), { cache: "no-store" })
       .then(async response => {
@@ -117,10 +133,10 @@ export function DeliveryPaymentSelector({
       .then(value => { if (active) setDetails(value); })
       .catch(reason => { if (active) setError("Impossible d’afficher le paiement. Réessayez."); });
     return () => { active = false; };
-  }, [reservationId, stockConfirmedAt, mode, paymentStatus]);
+  }, [reservationId, stockConfirmedAt, mode, canPay]);
 
   async function choosePayment(nextMode: "mtn_marchand" | "orange_money" | "especes_livraison") {
-    if (busy) return;
+    if (busy || !canPay) return;
     if (nextMode === "especes_livraison" && !installedPwa) {
       setError("Pour payer en espèces à la livraison, ouvrez NAXA depuis l’application installée.");
       return;
@@ -142,12 +158,15 @@ export function DeliveryPaymentSelector({
 
   async function submitManualDeclaration() {
     const numericAmount = Number(amount);
-    if (busy || reference.trim().length < 5 || !Number.isSafeInteger(numericAmount) || numericAmount <= 0 || !paidAt) return;
+    if (declaring.current || busy || !canUseInstructions || reference.trim().length < 5 || !Number.isSafeInteger(numericAmount) || numericAmount <= 0 || !paidAt) return;
     setBusy(true); setError(""); setMessage("");
     try {
       const { data: sessionData, error: sessionError } = await supabaseBrowser().auth.getSession();
       const accessToken = sessionData.session?.access_token;
       if (sessionError || !accessToken) throw new Error("Reconnectez-vous pour transmettre la déclaration.");
+      const paidAtIso=cameroonDateTimeToIso(paidAt);
+      declaring.current=true;
+      setLocal("uncertain");
       const response = await fetch("/api/client/paiements/livraison/share", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
@@ -158,7 +177,7 @@ export function DeliveryPaymentSelector({
           smsText: "",
           payerNumber,
           amount: numericAmount,
-          paidAt: cameroonDateTimeToIso(paidAt),
+          paidAt: paidAtIso,
           reference: reference.trim(),
           fieldSources: {
             amount: numericAmount === totalArticles + fraisLivraison ? "generated_default" : "manual_entry",
@@ -170,12 +189,14 @@ export function DeliveryPaymentSelector({
       });
       const result = await response.json().catch(() => ({})) as { error?: string; status?: string; receiptNumber?: string };
       if (!response.ok) throw new Error(result.error || "Déclaration non enregistrée.");
+      setLocal("submitted");
       setMessage(result.status === "financially_confirmed_waiting_pos" && result.receiptNumber
         ? "Paiement confirmé. Reçu : " + result.receiptNumber + ". La pharmacie doit encore enregistrer le ticket de caisse."
         : "Paiement déclaré. La pharmacie doit encore confirmer la réception.");
     } catch (reason) {
       setError("La déclaration n’a pas pu être confirmée. Vérifiez son état avant de réessayer. Ne payez pas une deuxième fois.");
     } finally {
+      setProbe(value=>value+1);
       setBusy(false);
     }
   }
@@ -190,11 +211,11 @@ export function DeliveryPaymentSelector({
   if (paymentStatus === "effectue") {
     return <section className="carte space-y-2">
       <h2 className="font-extrabold">Paiement confirmé</h2>
-      <p className="text-sm text-emerald-800">La pharmacie a vérifié le crédit et enregistré le ticket de Caisse. La préparation et la livraison peuvent se poursuivre.</p>
+      <p className="text-sm text-emerald-800">La pharmacie a enregistré l’encaissement. La livraison peut se poursuivre.</p>
     </section>;
   }
 
-  if (paymentStatus === "a_verifier") {
+  if (inReview || stage === "confirmed") {
     const confirmation = financialConfirmation?.confirmation;
     const isFinanciallyConfirmed = financialConfirmation?.status === "financially_confirmed_waiting_pos" && Boolean(confirmation);
     const isAwaitingMerchant = financialConfirmation?.status === "awaiting_merchant_sms";
@@ -217,7 +238,7 @@ export function DeliveryPaymentSelector({
             <p className="text-sm text-slate-700">La transaction est financièrement confirmée. La pharmacie doit encore enregistrer le ticket POS dans sa session Caisse ; cette étape comptable ne remet pas en cause le rapprochement des deux SMS.</p>
           </>
         : <>
-            <h2 className="font-extrabold">Déclaration transmise</h2>
+            <h2 className="font-extrabold">{local==="uncertain" && !financialConfirmation?.transactionReference ? "Déclaration à vérifier" : "Paiement à vérifier"}</h2>
             <p className="text-sm text-amber-900">
               {isManualReview
                 ? "Les informations reçues présentent un écart ou une ambiguïté. Le dossier reste en revue manuelle ; NAXA ne présume pas d'un échec opérateur."
@@ -227,9 +248,19 @@ export function DeliveryPaymentSelector({
             </p>
             {(paymentReference || financialConfirmation?.transactionReference) &&
               <p className="text-sm">ID / Référence : <strong>{paymentReference ?? financialConfirmation?.transactionReference}</strong></p>}
+            <p className="text-sm font-semibold">Si vous avez été débité, ne payez pas de nouveau.</p>
+            <Link href="/assistance" className="btn btn-clair min-h-11 w-full sm:w-auto">Contacter l’assistance</Link>
           </>}
+      {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+      {message && <p role="status" className="text-sm text-emerald-900">{message}</p>}
     </section>;
   }
+
+  if(stage==="checking" && mode!=="especes_livraison") return <section className="carte space-y-2">
+    <h2 className="font-extrabold">Vérification de votre paiement</h2>
+    <p className="text-sm text-slate-700">Ne payez pas tant que l’état du dossier n’a pas pu être vérifié.</p>
+    <div className="flex flex-wrap gap-2"><button type="button" className="btn btn-clair min-h-11 w-full sm:w-auto" onClick={()=>setProbe(value=>value+1)}>Actualiser</button><Link href="/assistance" className="btn btn-clair min-h-11 w-full sm:w-auto">Contacter l’assistance</Link></div>
+  </section>;
 
   return <section className="carte space-y-3">
     <div>
@@ -259,12 +290,14 @@ export function DeliveryPaymentSelector({
           : <p className="mt-1 text-sm text-slate-600">Chargement des coordonnées marchandes…</p>}
         <p className="mt-2 text-sm text-emerald-950">Montant exact à payer : <strong>{(totalArticles + fraisLivraison).toLocaleString("fr-FR")} FCFA</strong></p>
       </div>
-      {details?.ussd && <a
+      {canUseInstructions && details?.ussd && <a
         href={buildTelephoneUri(details.ussd)}
         className="flex min-h-12 w-full items-center justify-center rounded-xl bg-naxa-green-900 px-4 py-3 text-center font-bold text-white"
       >
         Ouvrir le composeur et préparer le paiement {mode === "mtn_marchand" ? "MTN" : "Orange"}
       </a>}
+      {details && !canUseInstructions && <div role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">Les instructions ont expiré ou ne sont plus vérifiables. Si vous avez déjà payé, <Link href="/assistance" className="font-semibold underline">contactez l’assistance</Link> sans repayer.</div>}
+      {canUseInstructions && <>
       <p className="text-xs text-slate-600">Après ouverture du composeur, vérifiez le bénéficiaire et confirmez vous-même la commande chez l'opérateur. Votre code secret est saisi uniquement dans l'interface MTN ou Orange, jamais dans NAXA.</p>
       <div className="rounded-xl border border-emerald-100 p-3">
         <p className="font-bold">Après le paiement</p>
@@ -284,8 +317,9 @@ export function DeliveryPaymentSelector({
       </label>
       <button type="button" disabled={busy || reference.trim().length < 5 || Number(amount) <= 0 || !paidAt} onClick={() => void submitManualDeclaration()} className="btn btn-vert w-full">{busy ? "Transmission…" : "Transmettre ma déclaration manuellement"}</button>
       <p className="text-xs text-slate-500">Le montant et la date sont préremplis à partir de la commande et de l'heure locale de votre téléphone. Une déclaration manuelle n'est pas une preuve d'encaissement : la pharmacie doit confirmer dans sa Caisse.</p>
+      </>}
     </>}
-    {mode && <button type="button" disabled={busy} onClick={() => { setMode(""); setDetails(null); setError(""); }} className="min-h-10 rounded-lg border px-3 py-2 text-sm font-semibold">Changer de mode de paiement</button>}
+    {mode && canPay && <button type="button" disabled={busy} onClick={() => { setMode(""); setDetails(null); setError(""); }} className="min-h-10 rounded-lg border px-3 py-2 text-sm font-semibold">Changer de mode de paiement</button>}
     {message && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{message}</p>}
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
   </section>;
