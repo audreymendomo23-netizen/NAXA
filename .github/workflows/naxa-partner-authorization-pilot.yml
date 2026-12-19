@@ -26,6 +26,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Vérifier le candidat serveur exact
-        run: git diff --exit-code 2f34cf2754fe3cc2159d4f5d836be78cf10e612d HEAD -- src android supabase && git merge-base --is-ancestor 2f34cf2754fe3cc2159d4f5d836be78cf10e612d HEAD
+        run: git diff --exit-code e81b41cac08aa35ba0aafa49cc8f33d61d6b9979 HEAD -- src android supabase && git merge-base --is-ancestor e81b41cac08aa35ba0aafa49cc8f33d61d6b9979 HEAD
       - name: Qualifier autorisation et rapprochement canonique sans mouvement réel
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/e2e/naxa-partner-authorization-pilot.sql

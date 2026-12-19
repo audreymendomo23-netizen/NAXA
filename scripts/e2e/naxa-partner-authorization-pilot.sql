@@ -84,7 +84,9 @@ begin
  -- One stable time value keeps the check exact.
  select approved_at into old_approval from naxa_partner_authorization_pilot.windows where request_id=id1;
  update public.naxa_merchant_payment_destinations set merchant_code='445566' where id=method;
- view_:=naxa_partner_authorization_pilot.restart_or_cancel(id1,2,'reauthorize');
+ begin perform naxa_partner_authorization_pilot.restart_or_cancel(id1,2,'reauthorize');
+  raise exception 'Expired payment reauthorized without explicit no-debit attestation';exception when invalid_parameter_value then null;end;
+ view_:=naxa_partner_authorization_pilot.restart_or_cancel(id1,2,'reauthorize',true);
  if view_->>'ticket'<>ticket_ or view_?'instructions' then raise exception 'Reapproval leaked or rotated the ticket';end if;
  perform set_config('request.jwt.claim.sub',receiver::text,true);
  perform naxa_partner_authorization_pilot.approve(id1,3,method);
@@ -118,7 +120,7 @@ begin
  view_:=naxa_partner_authorization_pilot.declare_payment(id2,'orange_money','LATE 12345',4300,old_approval,'manual_entry');
  if view_->>'status'<>'needs_review' or view_?'receipt_number' then raise exception 'Wrong amount/window ignored';end if;
  perform naxa_partner_authorization_pilot.open_claim(id2,'debit_not_confirmed','Débit signalé, aucun nouvel envoi');
- begin perform naxa_partner_authorization_pilot.restart_or_cancel(id2,3,'reauthorize');
+ begin perform naxa_partner_authorization_pilot.restart_or_cancel(id2,3,'reauthorize',true);
   raise exception 'Can repay after reporting debit';exception when invalid_parameter_value then null;end;
 
  id3:=(naxa_partner_authorization_pilot.request_payment(ord3)->>'id')::uuid;
@@ -131,7 +133,7 @@ begin
  perform set_config('request.jwt.claim.sub',receiver::text,true);
  perform naxa_partner_authorization_pilot.approve(id4,1,method);
  perform set_config('request.jwt.claim.sub',payer::text,true);
- ticket_:=(naxa_partner_authorization_pilot.restart_or_cancel(id4,2,'cancel')->>'ticket');
+ ticket_:=(naxa_partner_authorization_pilot.restart_or_cancel(id4,2,'cancel',true)->>'ticket');
  view_:=naxa_partner_authorization_pilot.lookup_ticket(ticket_);
  if view_->>'status'<>'cancelled' or view_?'instructions' or ticket_ is null then raise exception 'Cancelled ticket did not stay lookup-only';end if;
  raise notice 'QUALIFICATION PASS partner approval 5/10, stable single-use ticket, scope, immutable destination, claim, and actual canonical fixture receipt';
