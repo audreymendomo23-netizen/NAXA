@@ -302,6 +302,8 @@ internal fun OfficePage(ops:NativeOperations,back:()->Unit,initial:String = "") 
 internal fun JSONObject.officeAmount(key:String) =
     if(isNull(key)) java.math.BigDecimal.ZERO else get(key).toString().toBigDecimal()
 
+internal fun officeRowsBelongToSite(site:String, rows:List<JSONObject>) = rows.all { it.optString("pharmacie_id")==site }
+
 internal fun officeSampleIncomplete(vararg sizes:Int)=sizes.any { it>=200 }
 
 internal fun officeSaleLinked(type:String?, source:String?, actualSaleIds:Set<String>) =
@@ -315,7 +317,7 @@ private suspend fun NativeOperations.reconciliation(period:Pair<LocalDate,LocalD
     val site=scopeId()
     suspend fun rows(table:String, columns:String, time:String, vararg extras:Pair<String,String>) =
         lookup(table,"id,pharmacie_id,$columns","pharmacie_id" to "eq.$site",time to "gte.$from",time to "lt.$until",
-            "order" to "$time.desc,id","limit" to "201",*extras).also { check(it.all { row -> row.optString("pharmacie_id")==site }) }
+            "order" to "$time.desc,id","limit" to "201",*extras).also { check(officeRowsBelongToSite(site,it)) }
     val movementSource=rows("tresorerie_mouvements","source_type,source_id,montant,libelle,nature,date_operation","date_operation")
     val saleSource=rows("ventes","numero_vente,total_net,mode_paiement,paid_at","paid_at","statut" to "eq.payee")
     val movements=movementSource.take(200)
@@ -337,7 +339,7 @@ private suspend fun NativeOperations.insurerPreview():List<OfficeLine> {
     val site=scopeId()
     val source=lookup("dossiers_assurance","id,pharmacie_id,couverture_id,statut,montant_total,montant_prise_en_charge,montant_client",
         "pharmacie_id" to "eq.$site","order" to "created_at.desc,id","limit" to "201")
-    check(source.all { it.optString("pharmacie_id")==site })
+    check(officeRowsBelongToSite(site,source))
     val rows=source.take(200)
     suspend fun related(table:String, columns:String, ids:List<String>):List<JSONObject> =
         if(ids.isEmpty()) emptyList() else {
@@ -349,7 +351,7 @@ private suspend fun NativeOperations.insurerPreview():List<OfficeLine> {
         .associate { it.getString("id") to it.optString("assureur_id") }
     val names=related("assureurs","id,nom",links.values.filter { isNaxaUuid(it) }.distinct())
         .associate { it.getString("id") to it.getString("nom") }
-    val incomplete=officeSampleIncomplete(source.size) || rows.any { names[links[it.optString("couverture_id")]]==null }
+    val incomplete=officeSampleIncomplete(source.size) || rows.any { links[it.optString("couverture_id")].orEmpty() !in names }
     return listOf(OfficeLine(if(incomplete) "Aperçu incomplet : certains dossiers ou assureurs ne sont pas disponibles. Aucun bordereau n’est enregistré." else "Consultation uniquement. Aucun bordereau n’est enregistré.")) + rows.map {
         val insurerId=links[it.optString("couverture_id")].orEmpty()
         val name=names[insurerId] ?: "Assureur non disponible"
