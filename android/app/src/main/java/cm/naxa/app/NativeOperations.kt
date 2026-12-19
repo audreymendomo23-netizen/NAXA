@@ -739,6 +739,16 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
         return send(action, data.put("p_center_id", scopeId()))
     }
 
+    suspend fun examJ1Reminders(audit: String? = null): JSONObject {
+        require(profile.ageVerified &&
+            NaxaNativeRole.supportsMedicalExamsWorkspace(profile.effectiveRole,profile.activeWorkspace,profile.activeCenterId) &&
+            profile.effectiveRole in setOf("directeur","accueil","caissier"))
+        require(audit == null || isNaxaUuid(audit))
+        val args = JSONObject().put("p_center_id",scopeId()).put("p_action",if(audit==null) "prepare" else "confirm")
+        if(audit!=null) args.put("p_audit_id",audit)
+        return JSONObject(send("exam_j1_reminders",args))
+    }
+
     internal suspend fun send(name: String, args: JSONObject): String {
         val result = execute(Request.Builder().url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/rpc/" + name)
             .post(args.toString().toRequestBody("application/json; charset=utf-8".toMediaType())))
