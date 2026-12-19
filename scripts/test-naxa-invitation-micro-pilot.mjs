@@ -15,6 +15,7 @@ const env={NAXA_INVITATION_PILOT_ENABLED:"true",NEXT_PUBLIC_SUPABASE_URL:replay,
 const J=(data,status=200)=>Response.json(data,{status});
 function fixture({canSend=true,hasRole=true,auth=null,lostProviderAck=false,lostAttestOnce=false,badReceipt=false}={}){
  let row=null,accepted=0,attempts=0,checks=0,attests=0;
+ const localJwtUsers=new Map();
  const key="naxa-access-inv-"+id+"-"+generation;
  const app=makePilot(async(input,init)=>{
   const u=new URL(input), p=u.pathname, payload=init.body?JSON.parse(init.body):null;
@@ -31,8 +32,19 @@ function fixture({canSend=true,hasRole=true,auth=null,lostProviderAck=false,lost
    return J({sent:canSend});
   }
   assert.equal(u.origin,replay);
-  const user=users.find(x=>init.headers.Authorization==="Bearer "+jwt(x));
-  if(p.startsWith("/auth/v1/")&&auth)return auth(u,init);
+  if(p.startsWith("/auth/v1/")&&auth){
+   const response=await auth(u,init);
+   if(p==="/auth/v1/token"&&response.ok){
+    // Keep only in test process memory; do not log signed fixture credentials.
+    const signed=await response.clone().json();
+    const verified=users.find(x=>x.id===signed.user?.id&&x.email===signed.user?.email);
+    if(verified&&typeof signed.access_token==="string")
+     localJwtUsers.set("Bearer "+signed.access_token,verified);
+   }
+   return response;
+  }
+  const user=auth?localJwtUsers.get(init.headers.Authorization)
+    :users.find(x=>init.headers.Authorization==="Bearer "+jwt(x));
   if(p==="/auth/v1/token"){
    const a=users.find(x=>x.email===payload.email);return a&&payload.password===pwd?J({user:a,access_token:jwt(a),expires_in:3600}):J({},400);
   }
