@@ -86,3 +86,7 @@ Script de la passerelle pilote NAXA+ mis à jour et sauvegardé dans Apps Script
 ### Reprise de 17 h 36 (Douala) · Précontrôle de pause
 
 Pause temporaire autorisée uniquement si Replay-2 n’est plus utilisé par les recettes. Contrôle en lecture seule : neuf tâches planifiées actives, dont huit exécutées pendant l’heure écoulée. Le suivi des appels tourne chaque minute, la comptabilité et le cycle des réservations toutes les cinq minutes. Les journaux récents montrent leur activité ; aucune fenêtre d’interruption validée. Replay-2 est resté actif, l’ancien Replay inactif, et la production inchangée. Aucun courriel réel. Maintenir le verrou de l’envoi tant qu’une cible isolée ou une fenêtre validée n’est pas confirmée.
+
+### Reprise de 17 h 39 (Douala) · Projet dédié
+
+Le projet Supabase dédié aux invitations NAXA+ a été créé sur une place du plan gratuit dans l’organisation choisie, en Europe de l’Ouest. Contrôle indépendant : projet actif et sain, zéro compte Auth, ni table ni opération d’invitation installées. JOBLY-PROD, JOBLY-E2E, Replay-2 et la production NAXA+ n’ont pas été modifiés. Prochain lot : installer et qualifier le socle strictement réservé au pilote puis raccorder la passerelle et vérifier le lien avant l’unique envoi approuvé. Aucun courriel n’est parti.
