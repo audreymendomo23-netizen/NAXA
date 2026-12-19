@@ -16,9 +16,17 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-          ref: 42caf43794849b3081f2ade6bdffde11bc00da83
+          fetch-depth: 0
       - name: Vérifier le commit produit exact
-        run: test "$(git rev-parse HEAD)" = 42caf43794849b3081f2ade6bdffde11bc00da83
+        run: |
+          git merge-base --is-ancestor 63eb8a24c90a6394ea483b0df7887308838d90ed HEAD
+          diff="$(git diff --name-only 63eb8a24c90a6394ea483b0df7887308838d90ed HEAD)"
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/naxa-rx-parity-isolated.yml|scripts/e2e/rx-shared-*.cjs|android/app/src/test/java/cm/naxa/app/PatientPrescriptionSharedHttpTest.kt) ;;
+              *) echo "Écart produit interdit"; exit 1 ;;
+            esac
+          done <<< "$diff"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
@@ -36,6 +44,9 @@ jobs:
           test -x "$SDKMANAGER"
           printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;35.0.0" >/dev/null
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Installer le SDK Web épinglé
         run: npm ci --ignore-scripts
       - name: Ordonnance fictive Android puis lecture Web
