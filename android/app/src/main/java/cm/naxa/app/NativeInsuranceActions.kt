@@ -28,11 +28,12 @@ internal fun insuranceOptions(role:String, state:InsuranceActions): Set<String> 
     if (state.status=="accepte" && state.remaining>0 && role in insuranceRepaymentRoles) add("repayment")
 }
 
-private suspend fun NativeOperations.insuranceVerify(roles:Set<String>): String {
+internal suspend fun NativeOperations.insuranceVerify(roles:Set<String>, requested:String?=null): String {
     require(profile.activeWorkspace=="pharmacy" && profile.effectiveRole in roles)
     val role=send("naxa_business_function",JSONObject()).trim().trim('"')
     require(role==profile.effectiveRole && role in roles)
-    val pharmacy=scopeId()
+    val pharmacy=requested ?: scopeId()
+    require(isNaxaUuid(pharmacy))
     if(role=="promoteur") {
         check(lookup("promoteur_pharmacies","pharmacie_id","pharmacie_id" to "eq.$pharmacy",
             "promoteur_id" to "eq."+profile.userId,"actif" to "eq.true").singleOrNull()?.optString("pharmacie_id")==pharmacy)
@@ -42,8 +43,8 @@ private suspend fun NativeOperations.insuranceVerify(roles:Set<String>): String 
     return pharmacy
 }
 
-private suspend fun NativeOperations.insuranceState(id:String): InsuranceActions {
-    val pharmacy=insuranceVerify(insuranceReviewRoles+insuranceRepaymentRoles)
+private suspend fun NativeOperations.insuranceState(id:String,site:String?): InsuranceActions {
+    val pharmacy=insuranceVerify(insuranceReviewRoles+insuranceRepaymentRoles,site)
     require(isNaxaUuid(id))
     val item=lookup("dossiers_assurance","id,statut,reservation_id,montant_prise_en_charge,montant_rembourse",
         "id" to "eq.$id","pharmacie_id" to "eq.$pharmacy").single()
@@ -62,6 +63,7 @@ private suspend fun NativeOperations.insuranceState(id:String): InsuranceActions
 internal fun InsuranceDossierActions(ops:NativeOperations,row:JSONObject,busy:Boolean,save:(suspend ()->Unit)->Unit) {
     if(ops.profile.effectiveRole !in insuranceReviewRoles+insuranceRepaymentRoles || ops.profile.activeWorkspace!="pharmacy") return
     val id=row.getString("id")
+    val site=row.optString("pharmacie_id").takeIf { isNaxaUuid(it) }
     var state by remember(ops,id){mutableStateOf<InsuranceActions?>(null)}
     var error by remember(ops,id){mutableStateOf(false)}
     var action by remember(ops,id){mutableStateOf<String?>(null)}
@@ -69,11 +71,12 @@ internal fun InsuranceDossierActions(ops:NativeOperations,row:JSONObject,busy:Bo
     var reference by remember(ops,id){mutableStateOf("")}
     var date by remember(ops,id){mutableStateOf(LocalDate.now().toString())}
     LaunchedEffect(ops,id) {
-        try { state=ops.insuranceState(id) } catch(e: CancellationException){throw e} catch(_:Exception){error=true}
+        try { state=ops.insuranceState(id,site) } catch(e: CancellationException){throw e} catch(_:Exception){error=true}
     }
     if(error) Text("Les actions de ce dossier sont indisponibles. Actualisez avant de continuer.")
     val current=state ?: return
     val options=insuranceOptions(ops.profile.effectiveRole,current)
+    InsuranceHistory(ops,row,false)
     if(current.pending) Text("Une proposition attend la réponse du client. La prise en charge ne peut pas encore être confirmée.")
     if ("documents" in options) {
         OutlinedButton({action="conforme"},enabled=!busy){Text("Justificatifs conformes")}
@@ -115,7 +118,7 @@ internal fun InsuranceDossierActions(ops:NativeOperations,row:JSONObject,busy:Bo
         val captured=reference.trim()
         action=null
         save {
-            val fresh=ops.insuranceState(id)
+            val fresh=ops.insuranceState(id,site)
             val required=if(choice in setOf("conforme","non_conforme")) "documents" else choice
             check(required in insuranceOptions(ops.profile.effectiveRole,fresh))
             if (choice=="repayment") check(n!=null && n in 1..fresh.remaining)
@@ -183,7 +186,7 @@ internal fun InsuranceConventionEditor(ops:NativeOperations,row:JSONObject?,busy
         error=false
         ready=false
         try {
-            ops.insuranceVerify(insuranceSettingsRoles)
+            ops.insuranceVerify(insuranceSettingsRoles,row?.optString("pharmacie_id")?.takeIf { isNaxaUuid(it) })
             choices=when {
                 !editingRule -> ops.lookup("assureurs","id,nom","actif" to "eq.true","order" to "nom.asc","limit" to "200")
                 scope=="produit" && query.trim().length>=2 -> {
@@ -198,6 +201,7 @@ internal fun InsuranceConventionEditor(ops:NativeOperations,row:JSONObject?,busy
     }
     if(!open) {
         OutlinedButton({open=true},enabled=!busy){Text(if(editingRule) "Ajouter une règle" else "Nouvelle convention")}
+        if (row!=null) InsuranceHistory(ops,row,true)
         return
     }
     val form=insuranceTerms(start,end,rate,cap,deductible)
@@ -243,7 +247,7 @@ internal fun InsuranceConventionEditor(ops:NativeOperations,row:JSONObject?,busy
             val exclusionValues=org.json.JSONArray(exclusions.split(',', ';').map(String::trim).filter(String::isNotEmpty))
             val documentValues=org.json.JSONArray(documents.split(',', ';').map(String::trim).filter(String::isNotEmpty))
             save {
-                val pharmacy=ops.insuranceVerify(insuranceSettingsRoles)
+                val pharmacy=ops.insuranceVerify(insuranceSettingsRoles,row?.optString("pharmacie_id")?.takeIf { isNaxaUuid(it) })
                 val args=terms.args()
                 if(row==null) {
                     require(selected!=null && isNaxaUuid(selected))

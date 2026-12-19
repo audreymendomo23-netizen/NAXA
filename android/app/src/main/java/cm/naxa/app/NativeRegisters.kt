@@ -46,9 +46,10 @@ private val fieldNames = mapOf(
 )
 
 private fun JSONObject.fields(source: Register): List<Pair<String, String>> = buildList {
+    optString("insurance_office_name").takeIf{it.isNotBlank()}?.let{add("Pharmacie" to it)}
     optJSONObject("produits")?.let { add("Produit" to it.optString("nom")) }
     for (field in source.columns.substringBefore('(').split(',')) {
-        if (field in setOf("id", "user_id", "center_id", "exam_slots", "prescription_id", "credit_request_id", "reservation_items", "produits") || isNull(field)) continue
+        if (field in setOf("id", "pharmacie_id", "user_id", "center_id", "exam_slots", "prescription_id", "credit_request_id", "reservation_items", "produits") || isNull(field)) continue
         val label = fieldNames[field] ?: field.replace('_', ' ').replaceFirstChar { it.uppercase() }
         val value = when {
             field in setOf("status","statut","state") -> workLabel(this@fields)
@@ -100,6 +101,8 @@ internal fun RegisterPage(ops: NativeOperations, source: Register, title: String
 @Composable
 private fun RegisterPageBody(ops: NativeOperations, source: Register, title: String, tools: @Composable () -> Unit) {
     key(ops, source, title) {
+        var insuranceNetwork by rememberSaveable { mutableStateOf(false) }
+        val canChooseInsuranceNetwork=source in setOf(Register.INSURANCE,Register.COVER_EVENTS,Register.CONVENTIONS) && ops.profile.activeWorkspace=="pharmacy" && ops.profile.effectiveRole=="promoteur"
         var offset by rememberSaveable { mutableIntStateOf(0) }
         var refresh by remember { mutableIntStateOf(0) }
         var query by rememberSaveable { mutableStateOf("") }
@@ -111,12 +114,12 @@ private fun RegisterPageBody(ops: NativeOperations, source: Register, title: Str
         var creating by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
-        LaunchedEffect(offset, refresh) {
+        LaunchedEffect(offset, refresh, insuranceNetwork) {
             rows = emptyList()
             loading = true
             error = null
             try {
-                rows = ops.read(source, offset)
+                rows = ops.read(source, offset, canChooseInsuranceNetwork && insuranceNetwork)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -196,13 +199,20 @@ private fun RegisterPageBody(ops: NativeOperations, source: Register, title: Str
                     item { RecordActions(ops, source, row, busy, ::save) }
                 } else {
                     item { tools() }
+                    if(canChooseInsuranceNetwork) item { Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        FilterChip(!insuranceNetwork,onClick={offset=0;query="";filter=null;insuranceNetwork=false},label={Text("Pharmacie active")},enabled=!busy)
+                        FilterChip(insuranceNetwork,onClick={offset=0;query="";filter=null;insuranceNetwork=true},label={Text("Mon réseau")},enabled=!busy)
+                    } }
                     if (source==Register.HOME_OFFERS && ops.profile.activeWorkspace=="partner" &&
                         ops.profile.activePartnerType=="professionnel_domicile" && !loading && error==null) item {
                         Button({creating=true; message=null},Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=!busy) {
                             Text("Nouvelle prestation")
                         }
                     }
-                    if (source == Register.CONVENTIONS && !loading && error==null && offset==0) item { InsuranceConventionEditor(ops,null,busy,::save) }
+                    if (source == Register.CONVENTIONS && !loading && error==null && offset==0) item {
+                        if(!insuranceNetwork) { InsuranceConventionEditor(ops,null,busy,::save);InsuranceRosterImport(ops) }
+                        if(ops.profile.effectiveRole=="promoteur") InsuranceDirectoryEditor(ops,busy,::save)
+                    }
                     if (source == Register.DOSAGE) item { ScheduleForm(ops,null,busy,::save) }
                     if (source == Register.EQUIPMENT) item { EquipmentForm(ops,null,busy,::save) }
                     if (!loading && error == null && offset == 0 && source in setOf(Register.ACCOUNT_SHIFT, Register.PHARMACIST_SHIFT)) item {
