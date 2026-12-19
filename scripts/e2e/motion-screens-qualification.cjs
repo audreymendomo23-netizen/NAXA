@@ -56,6 +56,7 @@ let errors=0;
     await open(p,"/panier");
     const hold=p.getByRole("button",{name:"Maintenir pour vider"});
     await hold.waitFor();await hold.scrollIntoViewIfNeeded();await shot("avant");
+    const reduced=await p.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
     let b=await hold.boundingBox();await p.mouse.move(b.x+b.width/2,b.y+b.height/2);await p.mouse.down();
     try {await p.waitForFunction(el=>el.dataset.holding==="true",await hold.elementHandle());const held=await hold.evaluate(async b=>{
      const fill=b.querySelector("span[aria-hidden=true]");
@@ -63,7 +64,6 @@ let errors=0;
      for(let i=0;i<5;i++){await new Promise(requestAnimationFrame);const s=getComputedStyle(fill);frames.push({scale:s.transform==="none"?1:new DOMMatrix(s.transform).a,opacity:s.opacity,transition:s.transitionDuration});}
      return frames;
     });console.log("WEB_HOLD_INTERMEDIATE",JSON.stringify(held));
-    const reduced=await p.evaluate(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
     if(reduced) assert(held.every(f=>f.transition==="0s"&&f.opacity==="1"));
     else {
      assert(held.every(f=>f.transition==="1.4s"));
