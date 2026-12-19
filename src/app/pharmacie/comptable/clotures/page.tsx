@@ -59,6 +59,7 @@ export default async function CloturesComptablesPage({
     chevauchement_periode: "Ouverture refusée : cette période chevauche une période déjà enregistrée.",
     ouverture_refusee: "La période n’a pas pu être ouverte. Vérifiez les dates, les droits et le journal d’audit.",
     periode_ouverte: "Période ouverte et action journalisée.",
+    preuve_invalide: "Renseignez la référence de preuve ou le motif demandé.",
     controle_invalide: "Le contrôle demandé est invalide.",
     enregistrement_refuse: "Le contrôle n’a pas été enregistré. Vérifiez la période, votre périmètre et les champs requis.",
     controle_enregistre: "Contrôle enregistré et journalisé.",
@@ -81,6 +82,7 @@ export default async function CloturesComptablesPage({
       <h2 className="text-lg font-bold">Ouvrir une période comptable</h2>
       <p className="mt-1 text-sm text-slate-600">Les dates sont validées côté serveur. Les périodes qui chevauchent une période existante sont refusées et chaque ouverture est journalisée.</p>
       <form method="post" action="/api/pharmacie/comptable/clotures" className="mt-3 grid gap-3 sm:grid-cols-3">
+          <input type="hidden" name="pharmacie_id" value={pharmacieId} />
         <input type="hidden" name="action" value="ouvrir" />
         <label className="text-sm">Début<input required type="date" name="date_debut" className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3" /></label>
         <label className="text-sm">Fin<input required type="date" name="date_fin" className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3" /></label>
@@ -95,12 +97,14 @@ export default async function CloturesComptablesPage({
       return <section key={period.id} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><h2 className="text-lg font-bold">{period.date_debut} — {period.date_fin}</h2><p className="mt-1 text-sm text-slate-600">Statut : {period.statut === "cloturee" ? "Clôturée" : "Ouverte"}{period.cloturee_le ? " · clôturée le " + new Date(period.cloturee_le).toLocaleString("fr-CM") : ""}</p></div>
-          {period.statut === "ouverte" ? <form method="post" action="/api/pharmacie/comptable/clotures"><input type="hidden" name="action" value="cloturer" /><input type="hidden" name="periode" value={period.id} /><button className="min-h-11 rounded-xl bg-naxa-green-900 px-4 font-semibold text-white">Clôturer la période</button></form> : <span className="rounded-xl border px-3 py-2 text-sm">Écritures verrouillées par période</span>}
+          {period.statut === "ouverte" ? <form method="post" action="/api/pharmacie/comptable/clotures">
+          <input type="hidden" name="pharmacie_id" value={pharmacieId} /><input type="hidden" name="action" value="cloturer" /><input type="hidden" name="periode" value={period.id} /><button className="min-h-11 rounded-xl bg-naxa-green-900 px-4 font-semibold text-white">Clôturer la période</button></form> : <span className="rounded-xl border px-3 py-2 text-sm">Écritures verrouillées par période</span>}
         </div>
         <div className="grid gap-3 lg:grid-cols-2">
           {codes.map(code => {
             const item = controlMap.get(period.id + ":" + code);
             return <form key={code} method="post" action="/api/pharmacie/comptable/clotures" className="space-y-2 rounded-xl border border-slate-200 p-3">
+          <input type="hidden" name="pharmacie_id" value={pharmacieId} />
               <input type="hidden" name="action" value="controle" /><input type="hidden" name="periode" value={period.id} /><input type="hidden" name="controle_code" value={code} />
               <div className="flex items-start justify-between gap-2"><h3 className="font-semibold">{labels[code]}</h3><span className="text-xs text-slate-500">{item ? statusLabels[item.statut] ?? item.statut : "À contrôler"}</span></div>
               <label className="block text-sm">État du contrôle<select name="statut" defaultValue={item?.statut ?? "a_controler"} disabled={period.statut !== "ouverte"} className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3">{Object.entries(statusLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>

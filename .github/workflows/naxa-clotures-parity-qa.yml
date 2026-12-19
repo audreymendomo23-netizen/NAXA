@@ -1,0 +1,23 @@
+name: NAXA QA clôtures Web Android
+on:
+  push:
+    branches: [qa/naxa-clotures-parity-20261220]
+permissions:
+  contents: read
+jobs:
+  closure-http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD^)" = 7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d
+      - run: npm ci --ignore-scripts
+      - run: node --test scripts/test-android-clotures.cjs scripts/test-clotures-cross-client.cjs
+      - run: npx tsc --noEmit --incremental false

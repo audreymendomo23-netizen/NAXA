@@ -12,21 +12,22 @@ export async function POST(request: Request) {
   if (!auth.ok) return reply(auth.code, auth.status);
   const sb = auth.supabase;
   const { data: profile, error: profileError } = await sb.from("profiles")
-    .select("id,actif,pharmacie_id").eq("id", auth.user.id).single();
-  if (profileError || !profile || profile.actif !== true || !profile.pharmacie_id) {
+    .select("id,actif").eq("id", auth.user.id).single();
+  if (profileError || !profile || profile.actif !== true) {
     return reply("acces_refuse", 403);
   }
-  const [role, office, scope] = await Promise.all([
+  const [role, office] = await Promise.all([
     sb.rpc("naxa_business_function"),
     sb.rpc("naxa_active_role_pharmacy"),
-    sb.rpc("compta_scope_autorise", {p_pharmacie: profile.pharmacie_id}),
   ]);
-  if (role.error || office.error || scope.error || role.data !== "comptable" ||
-      office.data !== profile.pharmacie_id || scope.data !== true) return reply("acces_refuse", 403);
-  const { data: allowed, error: permissionError } = await sb.rpc("naxa_can", {
-    p_privilege: "MANAGE_ACCOUNTING", p_pharmacie: profile.pharmacie_id, p_target: null,
-  });
-  if (permissionError || allowed !== true) return reply("acces_refuse", 403);
+  if (role.error || office.error || role.data !== "comptable" ||
+      typeof office.data !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(office.data)) return reply("acces_refuse", 403);
+  const pharmacieId = office.data;
+  const [scope, permission] = await Promise.all([
+    sb.rpc("compta_scope_autorise", { p_pharmacie: pharmacieId }),
+    sb.rpc("naxa_can", { p_privilege: "MANAGE_ACCOUNTING", p_pharmacie: pharmacieId, p_target: null }),
+  ]);
+  if (scope.error || permission.error || scope.data !== true || permission.data !== true) return reply("acces_refuse", 403);
 
   let form: FormData;
   try {
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
     return reply("formulaire_invalide");
   }
   // The requested office must match the server-resolved membership.
-  if (form.get("pharmacie_id") !== profile.pharmacie_id) return reply("acces_refuse", 403);
+  if (form.get("pharmacie_id") !== pharmacieId) return reply("acces_refuse", 403);
   const action = String(form.get("action") ?? "");
   const periode = String(form.get("periode") ?? "");
   const admin = supabaseAdmin();
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
       return reply("dates_periode_invalides");
     }
     const { error } = await admin.rpc("compta_ouvrir_periode", {
-      p_pharmacie: profile.pharmacie_id,
+      p_pharmacie: pharmacieId,
       p_date_debut: debut,
       p_date_fin: fin,
       p_acteur: auth.user.id,
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
     if ((statut === "valide" && !reference) || (statut === "non_applicable" && !motif)
         || reference.length > 200 || motif.length > 500) return reply("preuve_invalide");
     const { error } = await admin.rpc("compta_enregistrer_controle_cloture", {
-      p_pharmacie: profile.pharmacie_id,
+      p_pharmacie: pharmacieId,
       p_periode: periode,
       p_controle_code: code,
       p_statut: statut,
@@ -88,7 +89,7 @@ export async function POST(request: Request) {
 
   if (action === "cloturer") {
     const { error } = await admin.rpc("compta_cloturer_periode", {
-      p_pharmacie: profile.pharmacie_id,
+      p_pharmacie: pharmacieId,
       p_periode: periode,
       p_acteur: auth.user.id,
     });
