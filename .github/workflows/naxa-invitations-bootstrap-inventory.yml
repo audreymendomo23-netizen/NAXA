@@ -26,3 +26,5 @@ jobs:
           git grep -inEi '(function|regprocedure|to_regprocedure).*naxa_stock_manager_actor|naxa_stock_manager_actor.*search_path' -- 'supabase/*.sql' 'supabase/migrations/*.sql'
           echo 'Promoteur confirmation and trigger common source:'
           git grep -inEi '(create|alter).*function .*admin_confirmer_reglement_promoteur|create.*function .*ia_360' -- 'supabase/*.sql' 'supabase/migrations/*.sql' || true
+          echo 'Admin metrics canonical source:'
+          git grep -inEi '(create|alter|drop).*function .*admin_comptes_indicateurs' -- 'supabase/*.sql' 'supabase/migrations/*.sql' || true
