@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {makePilot} from "../../cloudflare/invitations-micro-pilot.mjs";
 const local=new URL(process.env.PILOT_LOCAL_AUTH), db=new URL(process.env.PILOT_LOCAL_DB);
 for(const u of [local,db])assert.ok(["127.0.0.1","localhost"].includes(u.hostname));
 const service=process.env.PILOT_LOCAL_SERVICE, anon=process.env.PILOT_LOCAL_ANON;
-const origin="https://pilot.example.test", replay="https://pwfftcsjyeibxxqhwysw.supabase.co", site="33333333-3333-4333-8333-333333333333";
+const origin="https://pilot.example.test", replay="https://bonszyroouophbyfhyqe.supabase.co", site="33333333-3333-4333-8333-333333333333";
 const provider="https://script.google.com/macros/s/fake_deployment/exec";
 const password="Test-fixture-only!9654321";
 async function account(email){
@@ -49,6 +50,25 @@ async function direct(email,path,body){
  headers:{apikey:anon,authorization:"Bearer "+jwt,"content-type":"application/json"},body:JSON.stringify(body)});
 }
 assert.ok(outsider);
+const landing = new Request(origin+"/invitation/acces");
+for (const override of [
+ {NAXA_INVITATION_PILOT_ENABLED:"false"},
+ {NEXT_PUBLIC_SUPABASE_URL:"https://pwfftcsjyeibxxqhwysw.supabase.co"},
+ {NEXT_PUBLIC_SUPABASE_URL:replay+"/"},
+ {NEXT_PUBLIC_SUPABASE_URL:"https://production.example.test"}
+]) {
+ const rejected = makePilot(()=>{throw Error("wrong project must never trigger fetch");});
+ assert.equal((await rejected.fetch(landing,{...env,...override})).status,503);
+}
+const config = JSON.parse(readFileSync("wrangler.invitations-micro-pilot.jsonc","utf8"));
+assert.equal(config.name,"naxa-invitations-bonszy-pilot");
+assert.equal(config.vars.NAXA_INVITATION_PILOT_ENABLED,"false");
+assert.equal(config.vars.NEXT_PUBLIC_SUPABASE_URL,replay);
+assert.equal(config.workers_dev,false);assert.equal(config.preview_urls,false);
+assert.deepEqual(config.routes,[]);
+assert.equal(config.triggers,undefined);
+assert.equal((await app.fetch(landing,env)).status,200);
+console.log("DEDICATED_TARGET_ONLY_AND_OFF_BY_DEFAULT_PASS");
 const a=await login(issuerEmail),b=await login(recipientEmail);
 assert.equal((await direct("outsider@example.test","naxa_invitation_pilot_status",{})).status,403);
 assert.equal((await req("/api/pilot/create",{},b)).status,403);

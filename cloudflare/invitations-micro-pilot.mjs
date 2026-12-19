@@ -1,5 +1,5 @@
 // Standalone Replay-only pilot; no OpenNext, assets, runtime routing or scheduled handler.
-const REPLAY="https://pwfftcsjyeibxxqhwysw.supabase.co";
+const DEDICATED_PILOT="https://bonszyroouophbyfhyqe.supabase.co";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const EMAIL=/^[a-z0-9._+\-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 const TOKEN=/^[a-f0-9]{64}$/;
@@ -12,7 +12,7 @@ const denied=()=>json(403,{error:"not_allowed"});
 const unavailable=()=>json(503,{error:"unavailable"});
 const roleName="Agent d’accueil";
 function config(e){
-  if(e.NAXA_INVITATION_PILOT_ENABLED!=="true"||e.NEXT_PUBLIC_SUPABASE_URL!==REPLAY)return null;
+  if(e.NAXA_INVITATION_PILOT_ENABLED!=="true"||e.NEXT_PUBLIC_SUPABASE_URL!==DEDICATED_PILOT)return null;
   let origin,provider;
   try { origin=new URL(e.NEXT_PUBLIC_SITE_URL);provider=new URL(e.GOOGLE_APPS_SCRIPT_URL); }catch{return null;}
   if(origin.protocol!=="https:"||origin.origin!==e.NEXT_PUBLIC_SITE_URL||origin.username||origin.password||origin.port||
@@ -53,7 +53,7 @@ function supa(c,fetcher,path,{token,method="GET",payload}={}){
  const headers={apikey:c.anon};
  if(token)headers.Authorization="Bearer "+token;
  if(payload)headers["Content-Type"]="application/json";
- return fetcher(REPLAY+path,{method,headers,body:payload?JSON.stringify(payload):undefined,redirect:"error",signal:AbortSignal.timeout(10000)});
+ return fetcher(DEDICATED_PILOT+path,{method,headers,body:payload?JSON.stringify(payload):undefined,redirect:"error",signal:AbortSignal.timeout(10000)});
 }
 const rpc=(c,f,action,payload,token)=>supa(c,f,"/rest/v1/rpc/naxa_invitation_command",{token,method:"POST",payload:{p_action:action,p_payload:payload}});
 const scope=c=>({kind:"staff",workspace:"pharmacy",establishmentId:c.est});

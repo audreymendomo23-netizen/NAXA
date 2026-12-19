@@ -1,7 +1,7 @@
-name: NAXA invitations - real isolated Auth and RPC
+name: NAXA invitations - dedicated target pin and real isolated Auth/RPC
 on:
   push:
-    branches: [qa/naxa-invitation-pilot-integrated-20261220]
+    branches: [work/naxa-invitation-dedicated-pilot-20261220]
 permissions:
   contents: read
 jobs:
@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate the standalone Worker module
+        run: node --check cloudflare/invitations-micro-pilot.mjs
       - uses: supabase/setup-cli@v1
         with:
           version: 2.39.2
