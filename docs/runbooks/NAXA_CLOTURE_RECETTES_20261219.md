@@ -1,0 +1,29 @@
+# NAXA+ · Registre de clôture des recettes du 19 décembre 2026
+
+Fenêtre de travail : 12 h 17–13 h 17, heure de Douala. État intermédiaire, avant verdict final. Le contrôle de provenance des médicaments est hors périmètre. Ne pas appliquer en production ni publier un APK depuis cette branche documentaire.
+
+## Candidat Web et Android
+
+Candidat applicatif : `7d009eb0f9ed68abc7f6bc89e63fd5788d721c1d`. La référence de `main` au début de la fenêtre est `36a78953`.
+
+- [Web/PWA Chromium](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50474742512) : cinq formats d’écran, accès hors ligne, cache et retour local d’invitation avec authentification simulée.
+- [Invitations Web, Android et PostgreSQL](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50474238599) : 3/3. Aucun envoi réel dans cette campagne.
+- [Dépôt Android vers pharmacie Web](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50474238593) : sélecteur Android, PDF fictif, un dépôt, lecture privée.
+- [Packaging release Android](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50479164007) : clé de test, paquet HTTPS, sans lecture ni réception générale de SMS. [Contrôle de signature officielle sur le même SHA](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50480865708) : à suivre. Ni preuve de remise d’APK installable ni validation de Play Protect.
+
+## Supabase : migrations du candidat
+
+Les cinq objets correspondants étaient absents de Replay et de production au dernier inventaire lecture seule. La recette d’installation transactionnelle annulée passe sur Replay pour les trois premiers, sans changement durable. Les scénarios métier fictifs Assurance et J-1 passent également dans des transactions annulées. La remise caisse reste à qualifier avec des témoins métier.
+
+| Lot | Version | État |
+| --- | --- | --- |
+| Rappels d’examen J-1 | `20261219035557` | Préflight et témoin authentifié fictif sur Replay |
+| Résumé assurance | `20261219044500` | Préflight et témoin authentifié fictif sur Replay |
+| Remise physique en caisse | `20261219080000` | Préflight Replay sans persistance |
+| Invitations privées | `20261220062000` | Recette intégrée isolée passée, pas de déploiement hébergé |
+| Personnel et habilitations d’invitation | `20261220062500` | Recette intégrée isolée passée, pas de déploiement hébergé |
+
+## Paiement Livraison et invitation pilote
+
+- Paiement : [reçu canonique PostgreSQL](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50475990108), [affichage Chromium mobile](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50477093122) et [ingestion HTTP/SQL](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50477379213) verts avec données fictives. Le reçu est unique après rapprochement de deux preuves. Distinguer la source autorisée du témoin de débit, le traitement automatique après validation en base et l’essai hébergé. Pas de débit, pas d’activation générale.
+- Invitations : un envoi réel du nouveau circuit est autorisé pour un seul destinataire de test, seulement depuis un pilote isolé, avec le vrai prestataire, une fois les contrôles d’accès/anti-doublon validés. Aucun envoi réel à cet état ; une recette de l’ancien circuit n’est pas un substitut.
