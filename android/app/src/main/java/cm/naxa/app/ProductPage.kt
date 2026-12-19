@@ -129,6 +129,7 @@ internal fun currentOffer(stock: JSONObject, pharmacy: String): NativePartnerOff
                     val name = row.getString("nom")
                     VerifiedPhoto(row)
                     Text(name,style=MaterialTheme.typography.headlineLarge)
+                    NativeProductFavorite(ops,row)
                     Text(listOf("dci","forme").map { row.valueOfField(it) }.filter { it.isNotBlank() }.joinToString(" · "))
                     offer?.let { current ->
                         val medicine=NativeMedicine(route.id,name,null,null,null,"disponible",1,
