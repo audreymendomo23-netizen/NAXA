@@ -361,6 +361,17 @@ private fun Partner(ops: NativeOperations, row: JSONObject, busy: Boolean, submi
                 if (partner.field("partner_type") == "professionnel_domicile") {
                     Text("Position Admin · " + partner.field("latitude") + " / " + partner.field("longitude"))
                     Text("Position professionnelle prioritaire · " + partner.field("provider_latitude") + " / " + partner.field("provider_longitude"))
+                    AdminPartnerPositionForm(
+                        initialLatitude=partner.valueOfField("latitude"),
+                        initialLongitude=partner.valueOfField("longitude"),
+                        enabled=!busy
+                    ) { latitude,longitude ->
+                        submit {
+                            ops.changeAdminPartnerPosition(id,latitude,longitude)
+                            file=ops.partnerFile(id)
+                            "Position de référence enregistrée."
+                        }
+                    }
                 }
                 Text("Promoteur · " + owner.line("first_name","last_name","username","phone","date_of_birth"))
                 Text("Pièces déclarées reçues",style = MaterialTheme.typography.titleSmall)

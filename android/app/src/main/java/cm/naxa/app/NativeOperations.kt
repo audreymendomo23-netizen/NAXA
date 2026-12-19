@@ -648,7 +648,7 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
         ExamAgendaTransition.requireResponse(raw,status)
     }
 
-    suspend fun read(source: Register, offset: Int): List<JSONObject> {
+    suspend fun read(source: Register, offset: Int, insuranceNetwork:Boolean=false): List<JSONObject> {
         val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder()
             .addPathSegments("rest/v1/" + source.table)
             .addQueryParameter("select", source.columns)
@@ -688,12 +688,20 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
             }
             else -> error("Espace inconnu")
         }
-        if (column != null) url.addQueryParameter(column, "eq." + scopeId())
+        val insuranceSites=if(insuranceNetwork) {
+            require(source in setOf(Register.INSURANCE,Register.COVER_EVENTS,Register.CONVENTIONS))
+            insuranceOfficeNames()
+        } else emptyMap()
+        if(insuranceNetwork && insuranceSites.isEmpty()) return emptyList()
+        if(insuranceNetwork) url.addQueryParameter("pharmacie_id", insuranceSites.keys.joinToString(",", "in.(", ")"))
+        else if (column != null) url.addQueryParameter(column, "eq." + scopeId())
         if (source == Register.TILLS) url.addQueryParameter("actif", "eq.true")
         if (source == Register.PICKUPS) url.addQueryParameter("mode", "eq.reservation")
         if (source == Register.SCRIPTS) url.addQueryParameter("source", "eq.client")
         val array = JSONArray(execute(Request.Builder().url(url.build())))
-        return List(array.length()) { array.getJSONObject(it) }
+        return List(array.length()) { array.getJSONObject(it).also { row ->
+            if (insuranceNetwork) row.put("insurance_office_name", insuranceSites[row.getString("pharmacie_id")].orEmpty())
+        } }
     }
 
     suspend fun counterState(till: String): CounterState {
@@ -817,9 +825,9 @@ internal enum class Register(val table: String, val columns: String, val order: 
     STOCK_SHIFT("stock_service_sessions","id,opened_at,closed_at,status,opening_note,closing_note","opened_at.desc,id"),
     PERIOD("compta_periodes", "id,date_debut,date_fin,statut,cloturee_le", "date_debut.desc,id"),
     CONTROL("compta_controles_cloture", "controle_code,statut,reference_preuve,motif,controle_le", "controle_le.desc,periode_id,controle_code"),
-    INSURANCE("dossiers_assurance","id,statut,montant_total,montant_prise_en_charge,montant_client,montant_rembourse,statut_remboursement,created_at"),
-    COVER_EVENTS("assurance_evenements","id,type,montant_fcfa,reference,created_at"),
-    CONVENTIONS("assurance_conventions","id,reference_convention,statut,date_debut,date_fin","date_debut.desc,id"),
+    INSURANCE("dossiers_assurance","id,pharmacie_id,statut,montant_total,montant_prise_en_charge,montant_client,montant_rembourse,statut_remboursement,created_at"),
+    COVER_EVENTS("assurance_evenements","id,pharmacie_id,type,montant_fcfa,reference,created_at"),
+    CONVENTIONS("assurance_conventions","id,pharmacie_id,reference_convention,statut,date_debut,date_fin","date_debut.desc,id"),
     CLAIM("dossiers_assurance", "id,reference_externe,statut,montant_total,montant_prise_en_charge,montant_client,soumis_at,traite_at"),
     REJECT("dossiers_assurance", "id,reference_externe,statut,motif_refus,montant_total,traite_at"),
     DOC("rapports", "id,periode,du,au,texte,created_at"),

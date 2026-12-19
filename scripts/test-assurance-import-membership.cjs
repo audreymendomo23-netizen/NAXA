@@ -13,27 +13,30 @@ const importContract = fs.readFileSync(path.join(root, "supabase/tests/202611151
 const runtimeImportTest = fs.readFileSync(path.join(root, "supabase/tests/20261115123000_assurance_import_runtime_multipharmacy.sql"), "utf8");
 const declarationStampMigration = fs.readFileSync(path.join(root, "supabase/migrations/20261115124000_assurance_declaration_version_uses_clock_timestamp.sql"), "utf8");
 const pharmacyPage = fs.readFileSync(path.join(root, "src/app/pharmacie/assurance/page.tsx"), "utf8");
+const rosterParser = fs.readFileSync(path.join(root, "src/lib/assurance/roster-import.ts"), "utf8");
+const nativeRoute = fs.readFileSync(path.join(root, "src/app/api/v1/pharmacie/assurance/imports/route.ts"), "utf8");
+const nativeScreen = fs.readFileSync(path.join(root, "android/app/src/main/java/cm/naxa/app/NativeInsuranceManagement.kt"), "utf8");
 const clientPage = fs.readFileSync(path.join(root, "src/components/assurance/AssuranceReceiptDetails.tsx"), "utf8");
 const csvTemplate = fs.readFileSync(path.join(root, "public/modeles/assureur-liste-assures-exemple.csv"), "utf8");
 const importGuide = fs.readFileSync(path.join(root, "docs/architecture/ASSURANCE_IMPORT_FORMAT_NAXA.md"), "utf8");
 
 test("l'import accepte CSV/XLS/XLSX, plafonne les fichiers et calcule une empreinte SHA-256", () => {
-  assert.match(pharmacyPage, /\["csv","xls","xlsx"\]/);
-  assert.match(pharmacyPage, /10\*1024\*1024/);
-  assert.match(pharmacyPage, /rawRows\.length>5000/);
+  assert.match(rosterParser, /\["csv","xls","xlsx"\]/);
+  assert.match(rosterParser, /10 \* 1024 \* 1024/);
+  assert.match(rosterParser, /rawRows\.length>5000/);
   assert.match(pharmacyPage, /crypto\.subtle\.digest\("SHA-256"/);
-  assert.match(pharmacyPage, /XLSX\.read\(buffer/);
+  assert.match(rosterParser, /XLSX\.read\(buffer/);
 });
 
 test("les colonnes sont normalisées et les champs requis sont contrôlés avant l'envoi", () => {
-  assert.match(pharmacyPage, /normalizeImportHeader/);
-  assert.match(pharmacyPage, /numero_adherent/);
-  assert.match(pharmacyPage, /beneficiairenom/);
-  assert.match(pharmacyPage, /date_debut/);
+  assert.match(rosterParser, /normalizeImportHeader/);
+  assert.match(rosterParser, /numero_adherent/);
+  assert.match(rosterParser, /beneficiairenom/);
+  assert.match(rosterParser, /date_debut/);
   assert.ok(pharmacyPage.includes("assureur-liste-assures-exemple.csv"));
   assert.match(pharmacyPage, /statut/);
-  assert.match(pharmacyPage, /Colonne obligatoire absente/);
-  assert.match(pharmacyPage, /importDateToIso/);
+  assert.match(rosterParser, /Colonne obligatoire absente/);
+  assert.match(rosterParser, /importDateToIso/);
 });
 
 test("l'import est simulé avant application et expose les anomalies sans les valider", () => {
@@ -111,7 +114,7 @@ test("le modèle CSV utilise les colonnes canoniques, dont le bénéficiaire, et
     assert.ok(headers.split(",").includes(header), `colonne absente du modèle: ${header}`);
   }
   assert.match(csvTemplate, /EXEMPLE-/);
-  assert.match(pharmacyPage, /beneficiairenom/);
+  assert.match(rosterParser, /beneficiairenom/);
   assert.ok(pharmacyPage.includes("assureur-liste-assures-exemple.csv"));
   assert.match(importGuide, /SHA-256/);
   assert.match(importGuide, /ne prouvent pas cryptographiquement/);
@@ -124,4 +127,45 @@ test("les fichiers et les tests de contrat couvrent le contrôle des imports et 
   assert.match(importContract, /POS\/trigger/);
   assert.match(pharmacyPage, /Liste complète des assurés à jour/);
   assert.match(pharmacyPage, /Mise à jour partielle/);
+});
+
+
+test("les deux clients utilisent le même parseur ; natif autorisé avant lecture et applique seulement une simulation approuvée", () => {
+  assert.match(pharmacyPage,/parseAssuranceImport\(buffer,importFile\.name\)/);
+  assert.match(nativeRoute,/await authenticateSupabaseBearer\(request\)/);
+  assert.match(nativeRoute,/naxa_business_function/);
+  assert.match(nativeRoute,/naxa_active_role_pharmacy/);
+  assert.match(nativeRoute,/promoteur_id", auth\.user\.id/);
+  assert.match(nativeRoute,/\.eq\("actif",true\)/);
+  assert.ok(nativeRoute.indexOf("const active =")<nativeRoute.indexOf("request.body.getReader()"));
+  assert.match(nativeRoute,/crypto\.subtle\.digest\("SHA-256"/);
+  assert.match(nativeRoute,/parseAssuranceImport\(bytes\.buffer,name\)/);
+  assert.match(nativeRoute,/assurance_import_simuler_mode/);
+  assert.doesNotMatch(nativeRoute,/assurance_import_appliquer|supabaseAdmin/);
+  assert.match(nativeScreen,/result\.optInt\("correspondances"\)>0/);
+  assert.match(nativeScreen,/if\(confirm\)AlertDialog/);
+  assert.match(nativeScreen,/assurance_import_appliquer/);
+});
+
+test("parseur partagé : mêmes lignes fictives CSV, XLS et XLSX ; colonnes incomplètes refusées", () => {
+  const ts=require("typescript");
+  const XLSX=require("xlsx");
+  const impl={exports:{}};
+  new Function("require","module","exports",ts.transpileModule(rosterParser,{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+  }).outputText)(require,impl,impl.exports);
+  const parse=impl.exports.parseAssuranceImport;
+  const buffer=value=>value.buffer.slice(value.byteOffset,value.byteOffset+value.byteLength);
+  const rows=[["Numéro adhérent","Date début","Statut","Bénéficiaire"],["FICTIF-001","2026-01-01","Actif","Donnée synthétique"]];
+  const expected={numero_adherent:"FICTIF-001",numero_police:"",beneficiaire_nom:"Donnée synthétique",date_debut:"2026-01-01",date_fin:"",statut:"actif"};
+  assert.deepEqual(parse(buffer(Buffer.from(rows.map(r=>r.join(",")).join("\n"))),"fictif.csv"),[expected]);
+  assert.equal(parse(buffer(Buffer.from("numero_adherent,date_debut,statut\n000042,2026-01-01,actif")),"fictif.csv")[0].numero_adherent,"000042");
+  for(const bookType of ["biff8","xlsx"]){
+    const book=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),"Adhérents");
+    const bytes=XLSX.write(book,{type:"buffer",bookType});
+    assert.deepEqual(parse(buffer(bytes),"fictif."+(bookType==="biff8"?"xls":"xlsx")),[expected]);
+  }
+  assert.throws(()=>parse(buffer(Buffer.from("numero_adherent,statut\nFICTIF-001,actif")),"fictif.csv"),/Colonne obligatoire/);
+  assert.throws(()=>parse(new ArrayBuffer(impl.exports.assuranceImportMaxBytes+1),"fictif.csv"),/limite/);
 });
