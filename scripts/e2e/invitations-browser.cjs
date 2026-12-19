@@ -1,7 +1,7 @@
 
 const assert=require("node:assert/strict"),http=require("node:http"),fs=require("node:fs"),{spawn}=require("node:child_process"),{createRequire}=require("node:module");
 const app=createRequire(process.cwd()+"/package.json"),{chromium}=app("playwright");
-const web="http://127.0.0.1:3650",db="http://127.0.0.1:3651",token="3".repeat(64);
+const web="http://localhost:3650",db="http://127.0.0.1:3651",token="3".repeat(64);
 const id="11111111-1111-4111-8111-111111111111", inv="22222222-2222-4222-8222-222222222222";
 const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url");const exp=Math.floor(Date.now()/1000)+1800;
 const u={id,email:"fixture@example.test",app_metadata:{provider:"email"},user_metadata:{},role:"authenticated",aud:"authenticated",created_at:"2026-01-01T00:00:00Z"};
@@ -26,7 +26,7 @@ const fixture=http.createServer((q,r)=>{
  if(q.url.startsWith("/auth/v1/user")) return r.end(JSON.stringify(u));
  r.end("[]");
 }).listen(3651,"127.0.0.1");
-const server=spawn(process.execPath,[app.resolve("next/dist/bin/next"),"dev","--webpack","-H","127.0.0.1","-p","3650"],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:db,NEXT_PUBLIC_SUPABASE_ANON_KEY:"fixture",NEXT_TELEMETRY_DISABLED:"1"},stdio:"inherit"});
+const server=spawn(process.execPath,[app.resolve("next/dist/bin/next"),"dev","--webpack","-H","localhost","-p","3650"],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:db,NEXT_PUBLIC_SUPABASE_ANON_KEY:"fixture",NEXT_TELEMETRY_DISABLED:"1"},stdio:"inherit"});
 const open=async(p,path)=>{const r=await p.goto(web+path,{timeout:65000});assert.equal(r.status(),200);};
 (async()=>{let browser;try{
  for(let i=0;i<90;i++){try{if((await fetch(web+"/",{signal:AbortSignal.timeout(3000)})).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
@@ -42,9 +42,9 @@ const open=async(p,path)=>{const r=await p.goto(web+path,{timeout:65000});assert
  await ctx.addCookies([{name:"naxa-age-status-v2",value:"adult",url:web},{name:"sb-127-auth-token",value:"base64-"+enc(session),url:web}]);
  await open(page,"/invitation/acces");
  const accept=page.getByRole("button",{name:"Accepter l’invitation"});
- await accept.click();await page.getByRole("alert").filter({hasText:"Cette invitation ne peut pas être acceptée"}).waitFor();
+ const refused=page.waitForResponse(r=>r.url().endsWith("/api/invitations/accept"));await accept.click();const refusal=await refused;console.log("REFUSAL_HTTP",refusal.status(),(await refusal.json()).error,"RPC count",calls);assert.equal(calls,1);await page.getByRole("alert").filter({hasText:"Cette invitation ne peut pas être acceptée"}).waitFor();
  assert.equal(await page.getByRole("link",{name:"Ouvrir mon espace"}).count(),0);
- allowed=true;await accept.click();await page.getByText("Invitation acceptée.",{exact:true}).waitFor();assert.equal(calls,2);
+ allowed=true;const accepted=page.waitForResponse(r=>r.url().endsWith("/api/invitations/accept"));await accept.click();const approval=await accepted;console.log("ACCEPT_HTTP",approval.status(),"RPC count",calls);assert.equal(approval.status(),200);await page.getByText("Invitation acceptée.",{exact:true}).waitFor();assert.equal(calls,2);
  assert.equal(await page.getByRole("link",{name:"Ouvrir mon espace"}).getAttribute("href"),"/pharmacie");
  assert.equal(await page.evaluate(()=>sessionStorage.getItem("naxa-pending-access-invitation")),null);
  await open(page,"/test-invitation-manager");
