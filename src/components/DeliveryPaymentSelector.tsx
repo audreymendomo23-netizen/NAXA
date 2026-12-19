@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { clientPaymentStage, paymentInstructionsAvailable, type LocalDeclaration } from "@/lib/client-payment-stage";
+import { cameroonPaymentTimeToIso, clientPaymentStage, paymentInstructionsAvailable, type LocalDeclaration } from "@/lib/client-payment-stage";
 import Link from "next/link";
 import { buildTelephoneUri } from "@/lib/merchant-payment";
 
@@ -43,13 +43,7 @@ function localDateTimeValue() {
   return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
 }
 
-function cameroonDateTimeToIso(value: string) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(value)) {
-    throw new Error("Date de paiement invalide.");
-  }
-  // datetime-local n'a pas de fuseau ; Africa/Douala est UTC+01:00.
-  return new Date(`${value}:00+01:00`).toISOString();
-}
+
 
 export function DeliveryPaymentSelector({
   reservationId, stockConfirmedAt, paymentMode, paymentStatus, paymentReference,
@@ -164,7 +158,7 @@ export function DeliveryPaymentSelector({
       const { data: sessionData, error: sessionError } = await supabaseBrowser().auth.getSession();
       const accessToken = sessionData.session?.access_token;
       if (sessionError || !accessToken) throw new Error("Reconnectez-vous pour transmettre la déclaration.");
-      const paidAtIso=cameroonDateTimeToIso(paidAt);
+      const paidAtIso=cameroonPaymentTimeToIso(paidAt);
       declaring.current=true;
       setLocal("uncertain");
       const response = await fetch("/api/client/paiements/livraison/share", {

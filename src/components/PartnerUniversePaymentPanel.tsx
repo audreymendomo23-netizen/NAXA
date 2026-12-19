@@ -1,6 +1,6 @@
 "use client";
 
-import { clientPaymentStage, paymentInstructionsAvailable, type LocalDeclaration } from "@/lib/client-payment-stage";
+import { cameroonPaymentTimeToIso, clientPaymentStage, paymentInstructionsAvailable, type LocalDeclaration } from "@/lib/client-payment-stage";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buildTelephoneUri } from "@/lib/merchant-payment";
@@ -51,12 +51,7 @@ function localDateTimeValue() {
   const part=(type:string)=>parts.find(item=>item.type===type)?.value??"";
   return part("year")+"-"+part("month")+"-"+part("day")+"T"+part("hour")+":"+part("minute");
 }
-function cameroonDateTimeToIso(value:string) {
-  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
-    throw new Error("Date de paiement invalide.");
-  }
-  return new Date(value+":00+01:00").toISOString();
-}
+
 const money=(value:number)=>Number(value??0).toLocaleString("fr-FR")+" FCFA";
 
 export function PartnerUniversePaymentPanel({
@@ -184,7 +179,7 @@ export function PartnerUniversePaymentPanel({
     }
     setBusy(true);setError("");setMessage("");
     try {
-      const paidAtIso=cameroonDateTimeToIso(paidAt);
+      const paidAtIso=cameroonPaymentTimeToIso(paidAt);
       declaring.current=true;
       setLocal("uncertain");
       const response=await fetch("/api/client/paiements/univers/share",{

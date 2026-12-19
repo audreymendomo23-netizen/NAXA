@@ -16,3 +16,12 @@ export function clientPaymentStage(
 export function paymentInstructionsAvailable(expiresAt:unknown,now:number):boolean {
   return typeof expiresAt==="string" && Number.isFinite(now) && now>0 && Date.parse(expiresAt)>now;
 }
+
+// datetime-local is a civil time, not UTC. Douala is UTC+01:00.
+export function cameroonPaymentTimeToIso(value:string):string {
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error("Date de paiement invalide.");
+  const date=new Date(value+":00+01:00");
+  if(!Number.isFinite(date.getTime()) || new Date(date.getTime()+3600000).toISOString().slice(0,16)!==value)
+    throw new Error("Date de paiement invalide.");
+  return date.toISOString();
+}
