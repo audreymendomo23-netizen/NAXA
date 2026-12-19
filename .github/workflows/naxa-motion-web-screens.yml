@@ -23,7 +23,7 @@ jobs:
           node-version: 22
       - run: npm ci --no-audit --no-fund
       - run: bash scripts/e2e/install-playwright-isolated.sh --with-deps
-      - run: MOTION_CHECK=profil node "$RUNNER_TEMP/motion-screens-qualification.cjs"
+      - run: MOTION_CHECK=messages,panier node "$RUNNER_TEMP/motion-screens-qualification.cjs"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
