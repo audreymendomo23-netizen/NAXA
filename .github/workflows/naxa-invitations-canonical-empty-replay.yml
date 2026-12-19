@@ -139,6 +139,17 @@ jobs:
                 "$src/supabase/migration_232_assignment_stock_reception_adjustment.sql" "$file" "$scratch/296-stock-exact-input.sql"
               file="$scratch/296-stock-exact-input.sql"
               echo "RECOGNIZE_EXACT_CANONICAL_232_STOCK_INPUT $label"
+              python3 "$src/scripts/e2e/naxa-replay-296-admin-confirmation-prereq.py" \
+                "$src/supabase/migrations/20261026224500_promoteur_reglement_manuel_confirmation_reactivation.sql" \
+                "$scratch/296-restricted-confirmation-prereq.sql"
+              docker cp "$scratch/296-restricted-confirmation-prereq.sql" "$db:/tmp/naxa-296-prereq.sql"
+              if ! docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -d postgres -f /tmp/naxa-296-prereq.sql >"$scratch/replay.log" 2>&1; then
+                echo "FIRST_FAILURE prerequisite for $label (applied=$applied)"
+                tail -n 35 "$scratch/replay.log"
+                exit 1
+              fi
+              echo "PRELOADED_CANONICAL_SERVICE_ONLY_ROUTINES $label"
+
             fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
