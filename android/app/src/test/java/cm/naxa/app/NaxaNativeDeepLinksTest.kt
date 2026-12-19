@@ -19,11 +19,6 @@ class NaxaNativeDeepLinksTest {
             "/invitation/acces?token=short","/invitation/acces?next=https%3A%2F%2Fexample.org").forEach {
             assertTrue(NaxaNativeDeepLinks.resolve(it,"client") is NaxaNativeDeepLink.Unsupported)
         }
-        val legacy="12345678-1234-4234-8234-123456789abc"
-        listOf("livreur","personnel-examen").forEach {
-            assertTrue(NaxaNativeDeepLinks.resolve("/invitation/"+it+"?token="+legacy,"client")
-                is NaxaNativeDeepLink.Invitation)
-        }
     }
     @Test fun verifiedAppLinkPassesOnlyAnInvitationFragment() {
         val token = "4a".repeat(32)
@@ -40,6 +35,13 @@ class NaxaNativeDeepLinksTest {
         assertEquals(null,open(query="token="+token))
         assertEquals(null,open(fragment="token=%34"+token.drop(1)))
         assertEquals(null,open(fragment="token="+token+"&extra=1"))
+        val legacy = "12345678-1234-4234-8234-123456789abc"
+        for (kind in listOf("livreur", "personnel-examen")) {
+            val legacyPath = "/invitation/$kind"
+            // The transport preserves the path. The route parser independently enforces
+            // HTTPS and the Client workspace in invitationLinksRouteOnlyToTheVerifiedClientWorkspace.
+            assertEquals(legacyPath+"?token="+legacy, open(target=legacyPath,query="token="+legacy,fragment=null))
+        }
     }
     @Test fun whatsAppHandoffNeverMeansSent() {
         val safe="https://wa.me/237612345678?text=Bonjour%20NAXA"
