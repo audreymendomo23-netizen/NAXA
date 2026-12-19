@@ -1,0 +1,38 @@
+name: NAXA invitation Chromium isolated
+on:
+  push:
+    branches: [qa/naxa-invitations-web-20261220]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: cp scripts/e2e/invitations-browser.cjs "$RUNNER_TEMP/invitations-browser.cjs"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 00e5d897674f3ef6602967b427511236a5daa91e
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "00e5d897674f3ef6602967b427511236a5daa91e"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: bash scripts/e2e/install-playwright-isolated.sh --with-deps
+      - name: Isolated manager witness (runner only)
+        run: |
+          mkdir -p src/app/test-invitation-manager
+          cat > src/app/test-invitation-manager/page.tsx <<'EOF'
+          import Panel from "@/components/invitations/AccessInvitations";
+          export default function Page(){return <Panel workspace="pharmacy" kind="holder" establishmentId="11111111-1111-4111-8111-111111111111"/>;}
+          EOF
+      - run: node "$RUNNER_TEMP/invitations-browser.cjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: invitation-web-synthetic
+          path: invitation-proof.png
