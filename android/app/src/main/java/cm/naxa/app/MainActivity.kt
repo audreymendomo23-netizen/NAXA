@@ -121,10 +121,11 @@ class MainActivity : ComponentActivity() {
     private fun marketPath(intent: Intent): String? {
         val uri = intent.data ?: return intent.getStringExtra("openPath")
         val origin = android.net.Uri.parse(BuildConfig.NAXA_BASE_URL)
-        if(intent.action!=Intent.ACTION_VIEW || uri.scheme!="https" || uri.encodedAuthority!=origin.encodedAuthority ||
-            uri.fragment!=null) return null
-        val path=uri.encodedPath ?: return null
-        return path+(uri.encodedQuery?.let { "?"+it } ?: "")
+        if (intent.action != Intent.ACTION_VIEW) return null
+        return NativeAccessInvitationPolicy.inboundMarketPath(
+            uri.scheme, uri.encodedAuthority, origin.encodedAuthority, uri.encodedPath,
+            uri.encodedQuery, uri.encodedFragment
+        )
     }
 
     override fun onNewIntent(intent: Intent) {

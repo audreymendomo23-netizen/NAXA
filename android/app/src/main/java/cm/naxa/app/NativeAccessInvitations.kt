@@ -25,8 +25,23 @@ internal object NativeAccessInvitationPolicy {
     fun token(raw:String?):String? = raw?.takeIf(token::matches)
 
     fun inbound(uri:URI):String? {
-        if (uri.rawPath!="/invitation/acces" || uri.rawFragment!=null) return null
-        return exactQuery.matchEntire(uri.rawQuery.orEmpty())?.groupValues?.get(1)
+        if (uri.rawPath!="/invitation/acces" || (uri.rawQuery!=null && uri.rawFragment!=null)) return null
+        val payload = uri.rawFragment ?: uri.rawQuery ?: return null
+        return exactQuery.matchEntire(payload)?.groupValues?.get(1)
+    }
+
+    // Only the canonical invitation may carry a fragment into the native router.
+    // Keep encoded values until validation: encoded token characters are not accepted.
+    fun inboundMarketPath(
+        scheme:String?, authority:String?, expectedAuthority:String?, path:String?,
+        query:String?, fragment:String?
+    ):String? {
+        if (scheme!="https" || expectedAuthority.isNullOrEmpty() || authority!=expectedAuthority || path==null) return null
+        if (fragment!=null) {
+            if (path!="/invitation/acces" || query!=null || !exactQuery.matches(fragment)) return null
+            return path+"#"+fragment
+        }
+        return path+(query?.let { "?"+it } ?: "")
     }
 
     fun whatsAppUrl(raw:String):String? {
@@ -58,19 +73,41 @@ internal object NativeAccessInvitationPolicy {
 private val inviteRoles=mapOf(
     "caisse" to "Caisse", "gestionnaire_stock" to "Gestion du stock","magasinier" to "Magasin",
     "pharmacien" to "Pharmacien","responsable" to "Responsable","comptable" to "Comptable",
+    "preparateur" to "Préparateur","agent_accueil" to "Agent d’accueil",
     "accueil" to "Accueil","caissier" to "Caissier","technicien_laboratoire" to "Technicien de laboratoire",
     "biologiste" to "Biologiste","manipulateur_imagerie" to "Imagerie", "radiologue" to "Radiologue",
     "responsable_qualite" to "Qualité","responsable_securite" to "Sécurité"
 )
 
-internal data class NativeInvitationScope(val workspace:String,val establishment:String,val kind:String,val owner:String?=null) {
+internal data class NativeInvitationScope(val workspace:String,val establishment:String,val kind:String,val owner:String?=null,
+    val partnerType:String?=null) {
     init {
         require(workspace in setOf("pharmacy","partner","medical_exams") && isNaxaUuid(establishment))
         require(kind in setOf("holder","staff") && (owner==null || isNaxaUuid(owner)))
-        require(kind!="staff" || (workspace!="partner" && owner==null))
+        require(kind!="staff" || (owner==null && (workspace!="partner" || partnerType=="parapharmacie")))
+        require(partnerType==null || (workspace=="partner" && kind=="staff" && partnerType=="parapharmacie"))
         require(kind!="holder" || workspace!="medical_exams")
     }
 }
+
+/** UI eligibility only. The roles permitted to create invitations are projected by the server. */
+internal fun nativeStaffInvitationScope(profile:NaxaProfile):NativeInvitationScope? {
+    if(!profile.ageVerified) return null
+    return when(profile.activeWorkspace) {
+        "pharmacy" -> if(profile.effectiveRole in setOf("promoteur","responsable"))
+            profile.activePharmacyId?.takeIf(::isNaxaUuid)?.let { NativeInvitationScope("pharmacy",it,"staff") } else null
+        "partner" -> if(profile.activePartnerType=="parapharmacie" && profile.effectiveRole in setOf("promoteur","responsable"))
+            profile.activePartnerId?.takeIf(::isNaxaUuid)?.let {
+                NativeInvitationScope("partner",it,"staff",partnerType="parapharmacie")
+            } else null
+        "medical_exams" -> if(profile.effectiveRole=="directeur")
+            profile.activeCenterId?.takeIf(::isNaxaUuid)?.let { NativeInvitationScope("medical_exams",it,"staff") } else null
+        else -> null
+    }
+}
+
+internal fun inviteServerRoles(canCreate:Any?,advertised:List<String>):List<String> =
+    if(canCreate==true) advertised.distinct().filter(inviteRoles::containsKey) else emptyList()
 
 private fun NativeOperations.invitationUrl(path:String)=BuildConfig.NAXA_BASE_URL.toHttpUrl().newBuilder()
     .addPathSegments("api/invitations").apply { if(path.isNotEmpty())addPathSegments(path) }
@@ -94,12 +131,13 @@ private suspend fun NativeOperations.loadInvitations(scope:NativeInvitationScope
     return NativeInvitationList(
         List(rows.length()){rows.getJSONObject(it)}.filter{it.getString("kind")==scope.kind}.map(scope::verify),
         response.opt("canCreate")==true,
-        if(roles==null)emptyList() else List(roles.length()){roles.getString(it)}.distinct().filter{it in inviteRoles}
+        inviteServerRoles(response.opt("canCreate"),if(roles==null)emptyList() else List(roles.length()){roles.getString(it)})
     )
 }
 
 @Composable
 internal fun NativeInvitationsPanel(ops:NativeOperations,place:NativeInvitationScope) {
+    if(place.kind=="staff" && nativeStaffInvitationScope(ops.profile)!=place) return
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var list by remember(ops,place){mutableStateOf<NativeInvitationList?>(null)}
@@ -182,8 +220,17 @@ internal fun NativeInvitationsPanel(ops:NativeOperations,place:NativeInvitationS
                 run {
                     val result=if(action=="create"){
                         val body=JSONObject().put("kind",place.kind).put("workspace",place.workspace).put("establishmentId",place.establishment)
-                        if(place.kind=="staff")body.put("email",email.trim()).put("role",configuredRole)
-                        else if(place.owner!=null)body.put("targetUserId",place.owner)
+                        // Re-read capabilities immediately before mutation for an expired or changed delegation.
+                        val capability=try { ops.loadInvitations(place) }
+                        catch(e:CancellationException){throw e}
+                        catch(e:Exception){list=null;throw e}
+                        list=capability
+                        check(capability.canCreate)
+                        if(place.kind=="staff") {
+                            check(configuredRole in capability.roles &&
+                                android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches())
+                            body.put("email",email.trim()).put("role",configuredRole)
+                        } else if(place.owner!=null)body.put("targetUserId",place.owner)
                         ops.invitationPost("",body)
                     } else ops.invitationPost(id+"/"+action,JSONObject())
                     val created=place.verify(result.getJSONObject("invitation"))
