@@ -116,33 +116,20 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
         check(JSONArray(saved).marketRecords().single().getString("id")==id)
     }
 
-    suspend fun favoriteRows(productRef: String? = null): List<JSONObject> {
+    private fun favoriteTransport(): NativeFavoritesTransport {
         checkPatient()
-        val filters = listOf("user_id" to "eq.${scopeId()}", "order" to "saved_at.desc,id", "limit" to "100") +
-            listOfNotNull(productRef?.let { "produit_ref" to "eq.$it" })
-        return lookup("favoris_client", "produit_ref,nom,dosage,pharmacie,prix,saved_at", *filters.toTypedArray())
+        return NativeFavoritesTransport(BuildConfig.SUPABASE_URL, scopeId(), ::execute)
     }
 
+    suspend fun favoriteRows(productRef: String? = null): List<JSONObject> =
+        favoriteTransport().read(productRef)
+
     suspend fun writeFavorite(product: JSONObject) {
-        checkPatient()
-        val id = product.valueOfField("id")
-        require(isNaxaUuid(id))
-        val name = product.valueOfField("nom").trim().take(200)
-        require(name.isNotBlank())
-        val body = JSONObject().put("user_id",scopeId()).put("produit_ref",id).put("produit_id",id)
-            .put("nom",name).put("dosage",product.valueOfField("dosage").take(100)).put("demo",false)
-        val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/favoris_client")
-            .addQueryParameter("on_conflict","user_id,produit_ref").build()
-        execute(Request.Builder().url(url).header("Prefer","resolution=ignore-duplicates,return=minimal")
-            .post(body.toString().toRequestBody("application/json".toMediaType())))
+        favoriteTransport().add(product)
     }
 
     suspend fun removeFavorite(ref: String) {
-        checkPatient()
-        require(ref.isNotBlank() && ref.length <= 200)
-        val url = BuildConfig.SUPABASE_URL.toHttpUrl().newBuilder().addPathSegments("rest/v1/favoris_client")
-            .addQueryParameter("user_id","eq.${scopeId()}").addQueryParameter("produit_ref","eq.$ref").build()
-        execute(Request.Builder().url(url).delete())
+        favoriteTransport().remove(ref)
     }
 
     suspend fun product(id: String): JSONObject {
