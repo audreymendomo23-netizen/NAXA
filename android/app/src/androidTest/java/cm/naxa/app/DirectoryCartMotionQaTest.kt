@@ -80,16 +80,16 @@ class DirectoryCartMotionQaTest {
                 waitText(label).click()
                 val edit = By.clazz("android.widget.EditText")
                 assertTrue(device.wait(Until.hasObject(edit), 8000))
-                assertTrue("Le champ reçoit le focus", device.wait(Until.hasObject(edit.focused(true)), 8000))
+                assertTrue("Le champ reçoit le focus", device.wait(Until.hasObject(By.clazz("android.widget.EditText").focused(true)), 8000))
                 device.findObject(edit).text = "Paris"
                 waitText("Effacer").click()
                 assertTrue("Le bouton Effacer replie le champ", device.wait(Until.gone(edit), 8000))
                 waitText(label).click()
-                assertTrue(device.wait(Until.hasObject(edit.focused(true)), 8000))
+                assertTrue(device.wait(Until.hasObject(By.clazz("android.widget.EditText").focused(true)), 8000))
                 device.findObject(edit).text = "Paris"
                 // Le premier Retour peut être absorbé par le clavier Android.
                 device.pressBack()
-                if (device.hasObject(edit)) device.pressBack()
+                if (!device.wait(Until.gone(edit), 750)) device.pressBack()
                 assertTrue("Retour replie sans quitter l’annuaire", device.wait(Until.gone(edit), 8000))
                 waitText("Paris")
                 waitText("Annuaire prêt")

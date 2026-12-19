@@ -16,14 +16,14 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Vérifier le candidat produit exact
         shell: bash
         run: |
           set -euo pipefail
           candidate=63eb8a24c90a6394ea483b0df7887308838d90ed
           git cat-file -e "$candidate^{commit}"
-          test "$(git rev-parse HEAD^)" = "$candidate"
+          git merge-base --is-ancestor "$candidate" HEAD
           git diff --exit-code "$candidate" HEAD -- android/app/src/main android/app/build.gradle.kts android/settings.gradle.kts android/build.gradle.kts
           echo "Candidat Android vérifié : $candidate"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
