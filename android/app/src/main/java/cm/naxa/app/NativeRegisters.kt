@@ -48,7 +48,7 @@ private val fieldNames = mapOf(
 private fun JSONObject.fields(source: Register): List<Pair<String, String>> = buildList {
     optJSONObject("produits")?.let { add("Produit" to it.optString("nom")) }
     for (field in source.columns.substringBefore('(').split(',')) {
-        if (field in setOf("id", "user_id", "prescription_id", "credit_request_id", "reservation_items", "produits") || isNull(field)) continue
+        if (field in setOf("id", "user_id", "center_id", "exam_slots", "prescription_id", "credit_request_id", "reservation_items", "produits") || isNull(field)) continue
         val label = fieldNames[field] ?: field.replace('_', ' ').replaceFirstChar { it.uppercase() }
         val value = when {
             field in setOf("status","statut","state") -> workLabel(this@fields)
@@ -63,6 +63,10 @@ private fun JSONObject.fields(source: Register): List<Pair<String, String>> = bu
         }
         if (value.isNotBlank()) add(label to value)
     }
+    if (source == Register.APPOINTMENTS) optJSONObject("exam_slots")?.let { slot ->
+        if (!slot.isNull("starts_at")) add("Début du rendez-vous" to workDate(slot.optString("starts_at")))
+        if (!slot.isNull("ends_at")) add("Fin du rendez-vous" to workDate(slot.optString("ends_at")))
+    }
     optJSONArray("reservation_items")?.let { lines ->
         for (i in 0 until lines.length()) {
             val line = lines.getJSONObject(i)
@@ -75,6 +79,26 @@ private fun JSONObject.fields(source: Register): List<Pair<String, String>> = bu
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun RegisterPage(ops: NativeOperations, source: Register, title: String, tools: @Composable () -> Unit = {}) {
+    if (ops.profile.activeWorkspace == "medical_exams" && source == Register.SLOTS && title == "Agenda") {
+        var appointments by rememberSaveable(ops.profile.userId,ops.profile.activeCenterId) { mutableStateOf(false) }
+        Column(Modifier.fillMaxSize()) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
+                listOf("Créneaux","Rendez-vous").forEachIndexed { i, label ->
+                    SegmentedButton(selected=appointments==(i==1),onClick={appointments=i==1},
+                        shape=SegmentedButtonDefaults.itemShape(i,2),label={Text(label)})
+                }
+            }
+            Box(Modifier.weight(1f)) {
+                RegisterPageBody(ops,if (appointments) Register.APPOINTMENTS else Register.SLOTS,
+                    if (appointments) "Rendez-vous" else title,tools)
+            }
+        }
+    } else RegisterPageBody(ops,source,title,tools)
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun RegisterPageBody(ops: NativeOperations, source: Register, title: String, tools: @Composable () -> Unit) {
     key(ops, source, title) {
         var offset by rememberSaveable { mutableIntStateOf(0) }
         var refresh by remember { mutableIntStateOf(0) }

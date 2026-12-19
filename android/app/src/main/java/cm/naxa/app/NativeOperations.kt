@@ -642,8 +642,10 @@ internal class NativeOperations(internal val auth: AuthRepository, val profile: 
 
     suspend fun appointment(row: JSONObject, status: String) {
         require(profile.activeWorkspace == "medical_exams" && profile.effectiveRole in setOf("directeur", "accueil"))
-        require(status in setOf("confirmed", "cancelled", "completed"))
-        send("transition_exam_appointment", JSONObject().put("p_appointment_id", row.getString("id")).put("p_next_status", status))
+        val id = row.getString("id")
+        ExamAgendaTransition.requireRequest(row,scopeId(),status)
+        val raw = send("transition_exam_appointment", JSONObject().put("p_appointment_id", id).put("p_next_status", status))
+        ExamAgendaTransition.requireResponse(raw,status)
     }
 
     suspend fun read(source: Register, offset: Int): List<JSONObject> {
@@ -794,7 +796,7 @@ internal enum class Register(val table: String, val columns: String, val order: 
     LOTS("stocks_lots", "id,numero_lot,quantite,date_peremption,emplacement,bloque,produits(nom)", "date_peremption.asc,id.asc"),
     RECEIPTS("receptions_fournisseurs", "id,reference_reception,recu_at,commentaire"),
     COUNTS("inventaires", "id,reference,type,statut,started_at,closed_at"),
-    APPOINTMENTS("exam_appointments", "id,item_name,ticket_code,price_fcfa,status,created_at"),
+    APPOINTMENTS("exam_appointments", "id,center_id,item_name,ticket_code,price_fcfa,status,created_at,exam_slots(starts_at,ends_at)"),
     SLOTS("exam_slots", "id,starts_at,ends_at,capacity,reserved_count,status", "starts_at.desc,id.desc"),
     EXAMS("exam_services", "id,name,category,price_fcfa,duration_minutes,status"),
     RESULTS("exam_results", "id,title,status", "id.desc"),
