@@ -433,10 +433,14 @@ export function AccueilClient() {
       { enableHighAccuracy: true, maximumAge: 60000, timeout: 12000 },
     );
   }, []);
-  const toggleFavori = (p: Produit) => {
-    const suivants = basculerFavori({ id: p.id, nom: p.nom, dosage: p.dosage, photo_url: p.photo_url, prix: p.prix, pharmacie: p.pharmacie, demo: !!p.demo });
-    setFavoris(suivants.map(f => f.id));
-    notifierNAXA(suivants.some(f => f.id === p.id) ? `${p.nom} ajouté aux favoris.` : `${p.nom} retiré des favoris.`);
+  const toggleFavori = async (p: Produit) => {
+    try {
+      const suivants = await basculerFavori({ id: p.id, nom: p.nom, dosage: p.dosage, photo_url: p.photo_url, prix: p.prix, pharmacie: p.pharmacie, demo: !!p.demo }, !favoris.includes(p.id));
+      setFavoris(suivants.map(f => f.id));
+      notifierNAXA(suivants.some(f => f.id === p.id) ? `${p.nom} ajouté aux favoris.` : `${p.nom} retiré des favoris.`);
+    } catch {
+      notifierNAXA("Les favoris n’ont pas été modifiés. Réessayez.");
+    }
   };
   const addToCart = (p:Produit, source?: HTMLElement) => {
     if (p.demo || !p.pharmacie_id) {
@@ -512,7 +516,7 @@ export function AccueilClient() {
             <Link href={p.demo?"/resultats?q="+encodeURIComponent(p.nom):"/produit/"+p.id} tabIndex={copy?-1:undefined} aria-label={`Voir ${p.nom}`} className="flex min-h-[88px] items-center justify-center overflow-hidden">
               {p.photo_url ? <Image src={p.photo_url} alt={p.nom} width={160} height={88} className="h-[88px] w-full object-contain" unoptimized/> : <Blister/>}
             </Link>
-            <button type="button" tabIndex={copy?-1:undefined} onClick={() => toggleFavori(p)} aria-label={favoris.includes(p.id) ? `Retirer ${p.nom} des favoris` : `Ajouter ${p.nom} aux favoris`} aria-pressed={favoris.includes(p.id)} className="absolute right-2 top-2 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-[#E6C900] bg-[#FFE23D] text-[#0B3D26] shadow-sm transition-transform active:scale-95">
+            <button type="button" tabIndex={copy?-1:undefined} onClick={() => void toggleFavori(p)} aria-label={favoris.includes(p.id) ? `Retirer ${p.nom} des favoris` : `Ajouter ${p.nom} aux favoris`} aria-pressed={favoris.includes(p.id)} className="absolute right-2 top-2 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-[#E6C900] bg-[#FFE23D] text-[#0B3D26] shadow-sm transition-transform active:scale-95">
               <IconeNAXA name="heart" size={19} filled={favoris.includes(p.id)} />
             </button>
             <div className="mt-2 flex flex-wrap gap-1.5">
