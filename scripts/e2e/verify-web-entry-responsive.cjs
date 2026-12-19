@@ -59,7 +59,18 @@ async function run() {
       await anonymous.close();
       await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {timeout:30000}).catch(async error => {
         const registrations = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map(r => ({scope:r.scope, active:r.active?.state, waiting:r.waiting?.state, installing:r.installing?.state})));
-        throw new Error(`Service worker absent : ${JSON.stringify(registrations)}`, {cause:error});
+        const evidence = await page.evaluate(async () => {
+          const response = await fetch("/sw.js", {cache:"no-store"});
+          const result = { status:response.status, url:response.url, mime:response.headers.get("content-type"), registration:null };
+          try {
+            await navigator.serviceWorker.register("/sw.js");
+            result.registration = "accepted";
+          } catch (e) {
+            result.registration = String(e);
+          }
+          return result;
+        });
+        throw new Error(`Service worker absent : ${JSON.stringify({registrations,evidence})}`, {cause:error});
       });
       await page.goto(new URL("/connexion", origin).href);
       await page.locator(`${login} #username`).waitFor({state:"visible"});

@@ -1,6 +1,6 @@
 import {portalFingerprint,portalStatus,matchesPortalRetry} from "@/lib/dsf/portal";
 import {NextResponse} from "next/server";
-import {authenticateSupabaseBearer} from "@/lib/supabase/bearer-auth";
+import {authenticateDsf} from "@/lib/dsf/request-auth";
 import {supabaseAdmin} from "@/lib/supabase/server";
 import {DsfError} from "@/lib/dsf/transport";
 import {sameAnnexRevision,annexSheets,validateAnnexes,workbookTemplates,workbookTemplate,workbookMime,readWorkbookBody,verifyOriginal,inspectWorkbook,workbookDigest} from "@/lib/dsf/workbook";
@@ -10,7 +10,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bucket="naxa-dsf-workbooks";
 const download=(bytes:Uint8Array,name:string)=>new Response(new Uint8Array(bytes),{headers:{"Content-Type":workbookMime,"Content-Disposition":'attachment; filename="'+name+'"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 async function handle(request:Request){
- const auth=await authenticateSupabaseBearer(request);if(!auth.ok)return reply({code:auth.code},auth.status);
+ const auth=await authenticateDsf(request);if(!auth.ok)return reply({code:auth.code},auth.status);
  const q=new URL(request.url).searchParams,pharmacy=q.get("pharmacy"),action=q.get("action")??"list";
  if(!pharmacy||!uuid.test(pharmacy))return reply({code:"DSF_SELECTION_INVALID"},400);
  const sb=auth.supabase,actor=auth.user.id,confirmed=!!auth.user.email_confirmed_at;
@@ -25,6 +25,8 @@ async function handle(request:Request){
  async function guard(write=false){if(await role()!==initial)throw new DsfError("ACCESS_DENIED",403);if(write){const p=await sb.rpc("compta_ecriture_autorisee",{p_pharmacie:pharmacy});if(initial!=="comptable"||p.error||p.data!==true)throw new DsfError("ACCESS_DENIED",403)}}
  const db=supabaseAdmin(),storage=db.storage.from(bucket);
  const templatePath=(t:ReturnType<typeof workbookTemplate>)=>"templates/"+t.sha256+"/"+t.filename;
+ if(auth.browser&&!["list","template","upload","download","annexes","save_annexes","review"].includes(action))
+  return reply({code:action==="submit"?"DSF_REMOTE_WRITES_LOCKED":"DSF_REQUEST_INVALID",official:false,submitted:false},action==="submit"?409:400);
  if(action==="submit")return reply({code:"DSF_REMOTE_WRITES_LOCKED",official:false,submitted:false},409);
  if(request.method==="GET"&&action==="template"){
   const t=workbookTemplate(q.get("template")),file=await storage.download(templatePath(t));

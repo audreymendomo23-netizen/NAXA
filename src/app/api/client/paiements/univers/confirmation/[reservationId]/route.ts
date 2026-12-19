@@ -41,12 +41,16 @@ export async function GET(request:Request,{params}:{params:Promise<{reservationI
     const {data:reservation,error:reservationError}=await db.from("universe_reservations")
       .select("payment_status,payment_mode")
       .eq("id",reservationId).eq("client_id",userId).maybeSingle();
-    if(reservationError||!reservation) return NextResponse.json({error:"Réservation introuvable."},{status:404});
+    if(reservationError) return NextResponse.json({error:"État du dossier indisponible."},{status:503,headers:{"Cache-Control":"no-store"}});
+    if(!reservation) return NextResponse.json({error:"Réservation introuvable."},{status:404});
+    if(reservation.payment_status==="confirmed") return NextResponse.json({status:"confirmed_receipt_unavailable"},{headers:{"Cache-Control":"no-store"}});
 
-    const {data:intent}=await db.from("naxa_universe_payment_intents")
+    const {data:intent,error:intentError}=await db.from("naxa_universe_payment_intents")
       .select("transaction_reference,status,proof_source,canal")
       .eq("reservation_id",reservationId).eq("client_id",userId)
       .order("created_at",{ascending:false}).limit(1).maybeSingle();
+
+    if(intentError) return NextResponse.json({error:"État du paiement indisponible."},{status:503,headers:{"Cache-Control":"no-store"}});
 
     const status=reservation.payment_status==="manual_review"?"manual_review":
       intent?.status==="submitted"||intent?.status==="matched"?"awaiting_pair":

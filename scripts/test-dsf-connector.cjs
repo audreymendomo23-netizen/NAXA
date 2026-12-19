@@ -186,20 +186,33 @@ test("DSF HTTP handler completes delegated accountant preparation, correction, r
  const sb={from:query,async rpc(name,args){switch(name){case "naxa_business_function":return {data:role};case "naxa_active_role_pharmacy":return {data:office};case "compta_scope_autorise":return {data:args.p_pharmacie===office};case "compta_ecriture_autorisee":return {data:delegated&&args.p_pharmacie===office};case "naxa_dsf_accounting_snapshot":return {data:{pharmacy:office,year:2026,years:[sampleYear(2026,"150"),sampleYear(2025,"90"),sampleYear(2024,"70")]}};default:throw Error(name)}}};
  const file="src/app/api/v1/fiscal/dsf/route.ts",api={};
  const compiled=ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const authFile="src/lib/dsf/request-auth.ts",authAdapter={};
+ const authCode=ts.transpileModule(fs.readFileSync(authFile,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const user=()=>authenticated?{id:"actor",email_confirmed_at:"2026-01-01"}:null;
+ new Function("exports","require",authCode)(authAdapter,x=>{
+  if(x==="@/lib/supabase/bearer-auth")return {authenticateSupabaseBearer:async()=>authenticated?{ok:true,supabase:sb,user:user()}:{ok:false,code:"UNAUTHENTICATED",status:401}};
+  if(x==="@/lib/supabase/server")return {supabaseServer:()=>({...sb,auth:{getUser:async()=>({data:{user:user()},error:null})}})};
+  throw Error(x);
+ });
  new Function("exports","require",compiled)(api,x=>{
   if(x==="next/server")return {NextResponse:{json:(body,opts)=>Response.json(body,opts)}};
-  if(x==="@/lib/supabase/bearer-auth")return {authenticateSupabaseBearer:async()=>authenticated?{ok:true,supabase:sb,user:{id:"actor",email_confirmed_at:"2026-01-01"}}:{ok:false,code:"UNAUTHENTICATED",status:401}};
+  if(x==="@/lib/dsf/request-auth")return authAdapter;
   if(x==="@/lib/supabase/server")return {supabaseAdmin:()=>({from:query})};
   if(x.startsWith("@/lib/dsf/"))return load("src/"+x.slice(2)+".ts");
   throw Error(x);
  });
- async function call(body,status=200,pharmacy=office){const res=await api.POST(new Request("http://test/api?pharmacy="+pharmacy,{method:"POST",body:JSON.stringify(body)}));const json=await res.json();assert.equal(res.status,status,JSON.stringify(json));return json}
+ async function call(body,status=200,pharmacy=office,headers={authorization:"Bearer fixture"}){const res=await api.POST(new Request("http://test/api?pharmacy="+pharmacy,{method:"POST",headers,body:JSON.stringify(body)}));const json=await res.json();assert.equal(res.status,status,JSON.stringify(json));return json}
  authenticated=false;await call({action:"prepare",year:2026,type:"dsf"},401);authenticated=true;
  await call({action:"prepare",year:2026,type:"dsf"},403,other);
  delegated=false;await call({action:"prepare",year:2026,type:"dsf"},403);delegated=true;
- const prep=await call({action:"prepare",year:2026,type:"dsf"},201);assert.equal(prep.id,id);
+ const cookie={origin:"http://test"};
+ await call({action:"prepare",year:2026,type:"dsf"},403,office,{origin:"http://wrong.invalid"});
+ await call({action:"prepare",year:2026,type:"dsf"},403,other,cookie);
+ awaitedDsfNoWrites();
+ const prep=await call({action:"prepare",year:2026,type:"dsf"},201,office,cookie);
+ function awaitedDsfNoWrites(){assert.equal(data.naxa_dsf_preparations.length,0)}assert.equal(prep.id,id);
  const page={preparationId:id,page:"note2",version:2020};
- let loaded=await call({...page,action:"load_page"});assert.equal(loaded.values.exerciceClos,"2026-12-31");
+ let loaded=await call({...page,action:"load_page"},200,office,cookie);assert.equal(loaded.values.exerciceClos,"2026-12-31");
  const values={...Object.fromEntries(Object.entries(loaded.values).map(([k,v])=>[k,String(v)])),numerodIdent:"SYNTHETIC"};
  let saved=await call({...page,action:"save_page",revision:0,proposalToken:loaded.proposalToken,values},201);
  await call({...page,action:"review_page",revision:1,confirm:true},422);
@@ -210,6 +223,8 @@ test("DSF HTTP handler completes delegated accountant preparation, correction, r
  let reviewed=await call({...page,action:"review_page",revision:2,confirm:true},201);assert.equal(reviewed.locallyReviewed,true);
  const exported=await call({preparationId:id,action:"export_local"});assert.equal(exported.official,false);assert.equal(exported.submitted,false);assert.equal(exported.closure.allKnownPagesReviewed,false);assert.equal(exported.pages[0].revision,3);
  await call({action:"submit",preparationId:id},409);
+ await call({action:"submit",preparationId:id},409,office,cookie);
+ await call({action:"configure",username:"invalid"},400,office,cookie);
  const revised=await call({...page,action:"save_page",revision:3,proposalToken:reviewed.proposalToken,values:{...values,numerodIdent:"OTHER"},documentReferences:{numerodIdent:"LAB-OTHER"}},201);assert.equal(revised.locallyReviewed,false);
  assert.equal(data.naxa_dsf_page_versions.length,4);
 });
