@@ -1,0 +1,61 @@
+name: NAXA - disposable canonical SQL replay no network
+on:
+  push:
+    branches: [qa/naxa-invitations-canonical-empty-replay-20261220]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.39.2
+      - name: Replay on disposable DB with network severed
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          src="$GITHUB_WORKSPACE"
+          scratch="$(mktemp -d)"
+          db=""
+          cleanup() {
+            if [ -n "$db" ]; then docker rm -fv "$db" >/dev/null 2>&1 || true; fi
+            (cd "$scratch" && supabase stop --no-backup >/dev/null 2>&1) || true
+            rm -rf "$scratch"
+          }
+          trap cleanup EXIT
+          cd "$scratch"
+          supabase init
+          supabase start -x realtime,storage-api,imgproxy,studio,inbucket,edge-runtime,logflare,vector,postgres-meta,supavisor
+          project="$(sed -n 's/^project_id = "\(.*\)"$/\1/p' supabase/config.toml)"
+          [ -n "$project" ]
+          db="supabase_db_$project"
+          docker inspect "$db" >/dev/null
+          mapfile -t networks < <(docker inspect --format '{{range $n, $_ := .NetworkSettings.Networks}}{{println $n}}{{end}}' "$db")
+          for n in "${networks[@]}"; do [ -z "$n" ] || docker network disconnect -f "$n" "$db"; done
+          [ "$(docker inspect --format '{{len .NetworkSettings.Networks}}' "$db")" = 0 ]
+          docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -d postgres -Atc 'select current_database()'
+          applied=0
+          apply() {
+            local file="$1"
+            local label="${file#"$src"/}"
+            if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
+              echo "SKIPPED_EXTERNAL_REVIEW $label"
+              return
+            fi
+            echo "REPLAY $label"
+            docker cp "$file" "$db:/tmp/naxa-pilot-step.sql"
+            if ! docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -d postgres -f /tmp/naxa-pilot-step.sql >"$scratch/replay.log" 2>&1; then
+              echo "FIRST_FAILURE $label (applied=$applied)"
+              tail -n 35 "$scratch/replay.log"
+              exit 1
+            fi
+            applied=$((applied+1))
+          }
+          apply "$src/supabase/schema.sql"
+          for file in "$src"/supabase/migration_*.sql "$src"/supabase/migrations/*.sql; do apply "$file"; done
+          apply "$src/scripts/e2e/naxa-access-invitation-pilot-guard.sql"
+          echo "CANONICAL_FILTERED_REPLAY_PASS files=$applied"
