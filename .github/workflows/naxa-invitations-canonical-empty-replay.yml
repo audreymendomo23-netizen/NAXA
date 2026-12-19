@@ -169,6 +169,25 @@ jobs:
               fi
               echo "PRELOADED_CANONICAL_PRIVATE_ADMIN_METRICS $label"
             fi
+            if [[ "$label" == "supabase/migration_299_active_role_responsable_credit_and_comptable_scope.sql" ]]; then
+              canonical="$src/supabase/migrations/20261030120000_comptable_service_sessions.sql"
+              [ "$(grep -c '^create or replace function public[.]comptable_service_demarrer(' "$canonical")" = 1 ]
+              {
+                echo 'begin;'
+                awk '/^create or replace function public[.]comptable_service_demarrer[(]/{body=1} body{print} body && /^\$\$;$/ {exit}' "$canonical"
+                grep -Fx 'revoke all on function public.comptable_service_demarrer(text) from public,anon;' "$canonical"
+                grep -Fx 'grant execute on function public.comptable_service_demarrer(text) to authenticated;' "$canonical"
+                echo 'commit;'
+              } >"$scratch/299-canonical-comptable-prereq.sql"
+              grep -Fxq '$$;' "$scratch/299-canonical-comptable-prereq.sql"
+              docker cp "$scratch/299-canonical-comptable-prereq.sql" "$db:/tmp/naxa-299-prereq.sql"
+              if ! docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -d postgres -f /tmp/naxa-299-prereq.sql >"$scratch/replay.log" 2>&1; then
+                echo "FIRST_FAILURE prerequisite for $label (applied=$applied)"
+                tail -n 35 "$scratch/replay.log"
+                exit 1
+              fi
+              echo "PRELOADED_CANONICAL_COMPTABLE_ROUTINE $label"
+            fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
@@ -206,6 +225,9 @@ jobs:
             if not (select not prosecdef and pg_get_function_arguments(oid)='p_actor uuid, p_pharmacie uuid, p_scope text DEFAULT ''PHARMACIE''::text' from pg_proc where oid=a)
               or has_function_privilege('anon',a,'execute') or not has_function_privilege('authenticated',a,'execute')
             then raise exception 'Scope public final signature or ACL drift'; end if;
+            if not (select prosrc like '%naxa_active_role_pharmacy%' and prosrc like '%naxa_business_function%' from pg_proc where oid='public.comptable_service_demarrer(text)'::regprocedure)
+              or has_function_privilege('anon','public.comptable_service_demarrer(text)','EXECUTE')
+            then raise exception 'Comptable final role guard restored to legacy unexpectedly'; end if;
             if not (select relrowsecurity from pg_class where oid='public.naxa_access_invitations'::regclass)
               or has_function_privilege('anon','public.naxa_invitation_command(text,jsonb)','EXECUTE')
               or not has_function_privilege('authenticated','public.naxa_invitation_command(text,jsonb)','EXECUTE')
