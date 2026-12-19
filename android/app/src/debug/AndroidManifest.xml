@@ -4,5 +4,7 @@
     <!-- Runner-local HTTP endpoint is allowed only for debug emulator tests. -->
     <application
         android:usesCleartextTraffic="${naxaAllowHttp}"
-        tools:replace="android:usesCleartextTraffic" />
+        tools:replace="android:usesCleartextTraffic">
+        <activity android:name="cm.naxa.app.MotionQaHostActivity" android:exported="false" />
+    </application>
 </manifest>
