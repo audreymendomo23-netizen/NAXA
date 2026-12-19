@@ -1,0 +1,85 @@
+name: Pilote Livraison Web — qualification isolée
+on:
+  push:
+    branches: [qa/naxa-delivery-pilot-web-20261219]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://build-test.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: build-test-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: build-test-service-role-key
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: git diff --exit-code 826c6d51a2213fbd9b8abeae73cb0d82125585ba HEAD -- src android supabase/qualification/naxa_delivery_authorization_pilot.sql supabase/qualification/naxa_delivery_authorization_web_pilot.sql
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+  sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: naxa_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U fixture -d naxa_fixture" --health-interval 5s --health-timeout 3s --health-retries 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: git diff --exit-code 826c6d51a2213fbd9b8abeae73cb0d82125585ba HEAD -- supabase/qualification/naxa_delivery_authorization_pilot.sql supabase/qualification/naxa_delivery_authorization_web_pilot.sql
+      - name: Qualifier les acteurs, fenêtres, déclarations et preuves fictives
+        shell: bash
+        run: |
+          set -euo pipefail
+          lab="$(docker ps --filter ancestor=postgres:17-bookworm --format '{{.ID}}')"
+          test -n "$lab"
+          for f in naxa_delivery_authorization_pilot.sql naxa_delivery_authorization_web_pilot.sql; do docker cp "supabase/qualification/$f" "$lab:/tmp/$f"; done
+          for f in naxa-delivery-pilot-base.sql naxa-delivery-pilot-web.sql; do docker cp ".github/fixtures/$f" "$lab:/tmp/$f"; done
+          docker exec "$lab" psql -v ON_ERROR_STOP=1 -U fixture -d naxa_fixture -f /tmp/naxa-delivery-pilot-base.sql -f /tmp/naxa-delivery-pilot-web.sql 2>&1 | tee /tmp/pilot-proof
+          grep -F NAXA_WEB_PILOT_POSITIVE_DENIALS_PASS /tmp/pilot-proof
+      - name: Deux demandes simultanées ne créent jamais deux parcours
+        shell: bash
+        run: |
+          set -euo pipefail
+          lab="$(docker ps --filter ancestor=postgres:17-bookworm --format '{{.ID}}')"
+          run_sql() { docker exec "$lab" psql -v ON_ERROR_STOP=1 -U fixture -d naxa_fixture "$@"; }
+          for side in legacy pilot; do
+            if [ "$side" = legacy ]; then
+              id=55555555-5555-4555-8555-555555555557
+              first="insert into public.naxa_delivery_payment_intents values ('$id')"
+              second="insert into naxa_delivery_authorization_pilot.web_enrolment(reservation_id) values ('$id')"
+              expected=1:0
+            else
+              id=55555555-5555-4555-8555-555555555558
+              first="insert into naxa_delivery_authorization_pilot.web_enrolment(reservation_id) values ('$id')"
+              second="insert into public.naxa_delivery_payment_intents values ('$id')"
+              expected=0:1
+            fi
+            (
+              printf 'begin;\n%s;\n\\! touch /tmp/naxa-first-%s\nselect pg_sleep(3);\ncommit;\n' "$first" "$side" |
+                docker exec -i "$lab" psql -v ON_ERROR_STOP=1 -U fixture -d naxa_fixture
+            ) &
+            writer=$!
+            for i in $(seq 1 40); do docker exec "$lab" test -f "/tmp/naxa-first-$side" && break; sleep 0.1; done
+            docker exec "$lab" test -f "/tmp/naxa-first-$side"
+            if run_sql -c "$second" > /tmp/pilot-second 2>&1; then cat /tmp/pilot-second; exit 1; fi
+            wait "$writer"
+            grep -E 'Commande déjà engagée|Commande réservée' /tmp/pilot-second
+            actual="$(run_sql -Atc "select count(*)||':'||(select count(*) from naxa_delivery_authorization_pilot.web_enrolment where reservation_id='$id') from public.naxa_delivery_payment_intents where reservation_id='$id'")"
+            test "$actual" = "$expected"
+          done
