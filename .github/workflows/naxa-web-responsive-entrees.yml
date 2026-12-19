@@ -1,0 +1,47 @@
+name: NAXA Web — accueil public et connexion distincts
+on:
+  push:
+    branches: [qa/naxa-web-responsive-entrees-20261220]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://naxa-fixture.example.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: fictional-no-secrets
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the Web-only scope
+        run: |
+          git merge-base --is-ancestor 36a78953d2419876771ddb049dcbdd6f7bd923eb HEAD
+          git diff --exit-code 36a78953d2419876771ddb049dcbdd6f7bd923eb HEAD -- android
+          while IFS= read -r f; do
+            case "$f" in
+              'src/app/page.tsx'|'src/app/(auth)/connexion/page.tsx'|'src/components/auth/PortailEntree.tsx'|'scripts/e2e/verify-web-entry-responsive.cjs'|'.github/workflows/naxa-web-responsive-entrees.yml') ;;
+              *) printf 'Unexpected changed file: %s\n' "$f"; exit 1 ;;
+            esac
+          done < <(git diff --name-only 36a78953d2419876771ddb049dcbdd6f7bd923eb HEAD)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - name: Five viewport journeys and service worker
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright-core@1.57.0
+          browser="$(command -v google-chrome || command -v chromium)"
+          npm start -- --hostname 127.0.0.1 --port 3138 > "$RUNNER_TEMP/naxa-entry.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 45); do curl -fsS http://127.0.0.1:3138/manifest.webmanifest >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3138/manifest.webmanifest >/dev/null
+          export CHROMIUM_PATH="$browser" NAXA_CHECK_SW=1 PLAYWRIGHT_CORE_PATH="$RUNNER_TEMP/browser/node_modules/playwright-core"
+          node scripts/e2e/verify-web-entry-responsive.cjs || { cat "$RUNNER_TEMP/naxa-entry.log"; exit 1; }
