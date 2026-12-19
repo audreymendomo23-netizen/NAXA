@@ -1,6 +1,5 @@
 package cm.naxa.app
 
-import android.animation.ValueAnimator
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
@@ -73,7 +72,11 @@ class NotificationFilterMotionQaTest {
                     android.util.Log.i("NaxaFilterQA", "$label: " + chain.joinToString { node ->
                         "${node.className}/selected=${node.isSelected}/click=${node.isClickable}/collection=${node.collectionItemInfo?.isSelected}"
                     })
-                    return chain.firstOrNull { it.isClickable } ?: result
+                    // Android makes an already-selected Compose Tab non-clickable. Resolve its
+                    // selected accessibility node before considering a clickable ancestor.
+                    return chain.firstOrNull {
+                        it.isSelected || it.collectionItemInfo?.isSelected == true || it.isClickable
+                    } ?: result
                 }
                 waitText("Vue complète")
                 assertTrue(tab(firstLabel).let { it.isSelected || it.collectionItemInfo?.isSelected == true })
