@@ -33,6 +33,7 @@ data class ClientHistorySnapshot(
 
 /** Reads only the signed-in Client's history through RLS-scoped Supabase PostgREST. */
 class ClientHistoryRepository(private val tokenStore: SecureTokenStore) {
+    internal val assurance = ClientAssuranceProposals(token = { tokenStore.read()?.first })
     private val reservationFields = "id,client_id,pharmacie_id,statut,mode,total,created_at,expires_at,commande_statut,paiement_statut,paiement_ref,paiement_mode,livraison_confirmee_stock_at,frais_livraison,pharmacies(nom,ville,quartier,adresse)"
     private val http = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)

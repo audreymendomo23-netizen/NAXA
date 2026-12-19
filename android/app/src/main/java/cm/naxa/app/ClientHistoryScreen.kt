@@ -34,6 +34,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +112,7 @@ internal fun NativeClientHistoryScreen(
                 visible.forEach { order ->
                     key(order.id) {
                         ReservationHistoryCard(order, if (order.mode == "commande") ({ onOpenOrder(order.id) }) else null)
+                        if (order.mode != "commande") ClientAssuranceProposalPanel(repository.assurance, clientId, order.id)
                     }
                 }
                 if (matching.size > visible.size) {
@@ -227,6 +230,7 @@ internal fun NativeClientOrderDetailScreen(
                 ReservationHistoryCard(current, eventLimit = 25)
                 if (!loading && error == null) {
                     androidx.compose.runtime.key(clientId, orderId, request) {
+                        ClientAssuranceProposalPanel(repository.assurance, clientId, current.id)
                         ClientReceipt(actionsRepository,current)
                         NativePatientOrderActions(current, actionsRepository, clientId, refreshOrder = { request++ })
                     }
@@ -286,5 +290,100 @@ private fun formatDate(value: String): String {
             .withZone(ZoneId.systemDefault()).format(instant)
     } catch (_: Exception) {
         value.take(16).replace('T', ' ')
+    }
+}
+
+@Composable
+private fun ClientAssuranceProposalPanel(service: ClientAssuranceProposals, owner: String, reservation: String) {
+    var expanded by remember(owner, reservation) { mutableStateOf(false) }
+    var revision by remember(owner, reservation) { mutableIntStateOf(0) }
+    var rows by remember(owner, reservation) { mutableStateOf<List<ClientAssuranceProposal>?>(null) }
+    var readFailed by remember(owner, reservation) { mutableStateOf(false) }
+    var submitError by remember(owner, reservation) { mutableStateOf<String?>(null) }
+    var busy by remember(owner, reservation) { mutableStateOf(false) }
+    var selection by remember(owner, reservation) { mutableStateOf<Pair<ClientAssuranceProposal, Boolean>?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(service, owner, reservation, expanded, revision) {
+        if (expanded) {
+            rows = null
+            readFailed = false
+            try {
+                rows = service.read(owner, reservation)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                readFailed = true
+            }
+        }
+    }
+
+    TextButton(
+        onClick = { if (expanded) rows = null; expanded = !expanded },
+        enabled = !busy,
+        modifier = Modifier.heightIn(min = 48.dp)
+    ) { Text(if (expanded) "Masquer les propositions d’assurance" else "Voir les propositions d’assurance") }
+
+    if (expanded) {
+        if (readFailed) RecoveryNotice("Vos propositions sont indisponibles.") { revision++ }
+        else if (rows == null) NaxaLoadingRows(label = "Recherche de vos propositions")
+        else if (rows?.isEmpty() == true) Text("Aucune proposition d’assurance pour ce dossier.")
+        submitError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        val pending = rows.orEmpty().filter { it.status == "proposee" }.singleOrNull()
+        rows.orEmpty().forEach { proposal ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(when (proposal.status) {
+                    "proposee" -> "Proposition de la pharmacie"
+                    "acceptee" -> "Proposition acceptée"
+                    "refusee" -> "Proposition refusée"
+                    else -> "Proposition remplacée"
+                }, style = MaterialTheme.typography.titleSmall)
+                Text("Part assureur : ${money(proposal.insurerAmount)}")
+                Text("À votre charge : ${money(proposal.clientAmount)}")
+                if (proposal.reason.isNotBlank()) Text(proposal.reason, style = MaterialTheme.typography.bodySmall)
+                if (pending?.id == proposal.id) {
+                    Button(onClick = { selection = proposal to true }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Accepter la proposition")
+                    }
+                    OutlinedButton(onClick = { selection = proposal to false }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Refuser la proposition")
+                    }
+                }
+            }
+        }
+    }
+
+    selection?.let { (proposal, accept) ->
+        AlertDialog(
+            onDismissRequest = { selection = null },
+            title = { Text(if (accept) "Accepter cette proposition ?" else "Refuser cette proposition ?") },
+            text = {
+                Text(if (accept) "Votre part sera de ${money(proposal.clientAmount)}. Aucun paiement ne sera effectué."
+                    else "Votre refus sera enregistré. Aucun paiement ne sera effectué.")
+            },
+            dismissButton = { TextButton(onClick = { selection = null }) { Text("Annuler") } },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    if (!busy) {
+                        selection = null
+                        busy = true
+                        submitError = null
+                        scope.launch {
+                            try {
+                                service.decide(proposal.id, accept)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                submitError = "La décision n’a pas pu être confirmée. Vérifiez l’état affiché avant de réessayer."
+                            } finally {
+                                rows = null
+                                revision++
+                                busy = false
+                            }
+                        }
+                    }
+                }) { Text(if (accept) "Accepter" else "Refuser") }
+            }
+        )
     }
 }
