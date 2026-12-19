@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 4
       - run: git merge-base --is-ancestor cc98258764ec2d68bab4807994cff90e15aa5af9 HEAD
       - name: Replay guarded fixture and manual refusal
         env:
@@ -39,7 +39,8 @@ jobs:
               supabase/qualification/naxa_delivery_authorization_pilot.sql \
               supabase/qualification/naxa_delivery_authorization_web_pilot.sql \
               supabase/qualification/naxa_delivery_pilot_canonical_binding.sql \
-              supabase/qualification/naxa_delivery_canonical_fixture_cases.sql \
+              supabase/qualification/naxa_delivery_pilot_ingestion.sql \
+              supabase/qualification/naxa_delivery_ingestion_fixture_cases.sql \
               supabase/qualification/naxa_delivery_manual_proof_release_gate.sql
           do
             docker cp "$f" "$LAB:/tmp/${f##*/}"
