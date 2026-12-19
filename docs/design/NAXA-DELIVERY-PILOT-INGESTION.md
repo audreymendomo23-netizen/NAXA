@@ -1,0 +1,7 @@
+# Ingestion de qualification Livraison
+
+Le point réel d’arrivée est `POST /api/paiements/android-sms` : l’application contrôle le bearer Supabase, le téléphone enrôlé du titulaire de session, son consentement et son profil actif, puis vérifie le site et insert une preuve parcimonieuse dans `naxa_payment_evidence_intake`. L’étiquette expéditeur ne suffit pas à confirmer un règlement. La route est inchangée et le dispositif Android aussi.
+
+La qualification installe uniquement sur PostgreSQL jetable les triggers d’arrivée versionnés et le vrai matcher. Pour un binding pilote uniquement, les triggers déposent un signal transactionnel en file privée ; ils n’appellent pas le matcher s’ils tiennent déjà une ligne de preuve. Le service de qualification traite le signal après le COMMIT, sous l’ordre verrou canonique de référence → réservation → enregistrement → crédit → intention. Hors binding pilote, le chemin historique synchrone est conservé. Aucun job d’exécution n’est installé sur un environnement hébergé.
+
+Le témoin fictif de débit est placé par les tests dans une table privée. Ni `android-sms`, qui authentifie le terminal du receveur, ni une déclaration Web ne constituent l’entrée autorisée d’un témoin débit propre au ticket. Une source réelle authentifiée du débit, son transport séparé, l’identité du titulaire/consentement, la déduplication de la même preuve et le déclencheur interne après commit restent des prérequis d’activation. Le reçu lu provient de la table et du matcher canoniques après une seconde preuve de crédit distincte.
