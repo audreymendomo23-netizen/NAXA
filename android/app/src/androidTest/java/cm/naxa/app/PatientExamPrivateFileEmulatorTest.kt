@@ -42,6 +42,15 @@ class PatientExamPrivateFileEmulatorTest {
                     tap("Ouvrir : Pièce fictive "+kind)
                     assertTrue("Dialogue "+kind,device.wait(Until.hasObject(By.text("Mon résultat d’examen")),5000))
                     val image = device.wait(Until.hasObject(By.desc("Page 1 du document")),15000)
+                    if(!image) {
+                        val probeId=if(kind=="PNG") "66666666-6666-4666-8666-666666666666"
+                            else "55555555-5555-4555-8555-555555555555"
+                        val failure=runBlocking { runCatching { ops.backupPublishedExamFile(probeId) }.exceptionOrNull() }
+                        if(failure!=null) {
+                            val lines=failure.stackTrace.filter { it.className.startsWith("cm.naxa.app.") }.take(4)
+                            throw AssertionError("Lecture "+kind+": "+failure.javaClass.simpleName+" "+lines.joinToString())
+                        }
+                    }
                     assertTrue("Aperçu "+kind+" affiché (message d’erreur : "+
                         device.hasObject(By.text("Impossible d’ouvrir ce document depuis votre session."))+")",image)
                     tap("Fermer")

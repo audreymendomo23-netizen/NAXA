@@ -24,17 +24,19 @@ function makePng(){
 const contents={[pdf]:makePdf(),[png]:makePng()};
 const files=[pdf,png].map((id,n)=>({id,result_id:result,center_id:center,
  storage_path:center+'/'+result+'/'+id+'_fictif.'+(n?'png':'pdf'),file_name:'Pièce fictive '+(n?'PNG':'PDF'),content_type:n?'image/png':'application/pdf',size_bytes:contents[id].length}));
-let audit=0; const downloads=[];
+let audit=0; const downloads=[]; const stages=[];
 http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://localhost');
  const json=(status,x)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(x));};
  if(u.pathname==='/health')return json(200,{ok:true});
- if(u.pathname==='/test-proof')return json(200,{audit,downloads});
+ if(u.pathname==='/test-proof')return json(200,{audit,downloads,stages});
  const token=req.headers.authorization;
  const user=token==='Bearer fixture-owner'?owner:token==='Bearer fixture-other'?other:null;
  if(!user)return json(401,{error:'AUTH_INVALID'});
  if(u.pathname==='/api/v1/auth/session')return json(200,{user:{id:user},profile:{active:true,ageVerified:true,role:'client',activeRole:'client',activeWorkspace:'client'}});
+ if(u.pathname==='/rest/v1/exam_result_files')stages.push('metadata-'+(u.searchParams.get('id')==='eq.'+png?'png':'other')+'-'+(user===owner?'owner':'other'));
  if(u.pathname==='/rest/v1/exam_result_files')return json(200,user===owner?files.filter(f=>u.searchParams.get('id')==='eq.'+f.id):[]);
+ if(u.pathname==='/rest/v1/exam_results')stages.push('result-'+(user===owner?'owner':'other'));
  if(u.pathname==='/rest/v1/exam_results')return json(200,user!==owner?[]:[{id:result,center_id:center,client_id:owner,status:'published',title:'Résultat fictif',published_at:'2026-12-19T11:20:00Z',exam_result_contents:null,exam_result_files:files.map(({id,file_name})=>({id,file_name}))}]);
  if(u.pathname==='/rest/v1/exam_result_access_log' && req.method==='POST'){
   if(user!==owner)return json(403,{error:'refus'});
