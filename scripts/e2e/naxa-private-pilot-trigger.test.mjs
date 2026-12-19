@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
+const w=fs.readFileSync('.github/workflows/naxa-private-pilot-signing-template.yml','utf8');
+const condition=w.split('\n').find(x=>x.trim().startsWith('if: github.event_name'));
+test('requires actual new approved tag and exact reviewed SHA plus explicit arming',()=>{for(const t of ["github.ref_type == 'tag'","startsWith(github.ref, 'refs/tags/naxa-private-pilot-approved-')","github.sha == vars.NAXA_PILOT_APPROVED_WORKFLOW_SHA","github.event.created == true","vars.NAXA_PRIVATE_PILOT_ARMED == 'true'"])assert.ok(condition.includes(t));assert.ok(!w.includes('workflow_dispatch:'));});
+test('signing environment declared; new secret namespace and ciphertext-only upload',()=>{assert.match(w,/environment: naxa-private-pilot-signing/);assert.ok(w.includes('secrets.NAXA_PILOT_ENV_ANDROID_KEYSTORE_BASE64'));const upload=w.split('actions/upload-artifact')[1];assert.match(upload,/naxa-pilot\.apk\.cms/);assert.doesNotMatch(upload,/official\.apk|app-release|recipient\.key/);});

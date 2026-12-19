@@ -1,8 +1,8 @@
 name: "NAXA+ — garde et signature privée du pilote"
 on:
   push:
-    branches: [qa/naxa-private-pilot-signing-template-20261220]
-  workflow_dispatch:
+    branches: [qa/naxa-private-pilot-protected-tag-20261220]
+    tags: ['naxa-private-pilot-approved-*']
 permissions:
   contents: read
 jobs:
@@ -15,11 +15,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with: {node-version: 22}
-      - run: node --test scripts/e2e/naxa-private-pilot-target-guard.test.mjs
+      - run: node --test scripts/e2e/naxa-private-pilot-target-guard.test.mjs scripts/e2e/naxa-private-pilot-trigger.test.mjs
   sign-encrypt:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'audreymendomo23-netizen/NAXA' && github.ref == 'refs/heads/qa/naxa-private-pilot-signing-template-20261220' && vars.NAXA_PRIVATE_PILOT_ARMED == 'true'
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/naxa-private-pilot-approved-') && github.sha == vars.NAXA_PILOT_APPROVED_WORKFLOW_SHA && github.event.created == true && github.repository == 'audreymendomo23-netizen/NAXA' && vars.NAXA_PRIVATE_PILOT_ARMED == 'true'
     needs: guard-fixture
     environment: naxa-private-pilot-signing
+    concurrency:
+      group: naxa-private-pilot-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -64,7 +67,7 @@ jobs:
           (( NAXA_ANDROID_VERSION_CODE > PREVIOUS_CODE ))
       - name: Vérifier Firebase du pilote, distinct du projet de production
         env:
-          PILOT_GOOGLE_SERVICES_JSON: ${{ secrets.NAXA_PILOT_GOOGLE_SERVICES_JSON }}
+          PILOT_GOOGLE_SERVICES_JSON: ${{ secrets.NAXA_PILOT_ENV_GOOGLE_SERVICES_JSON }}
         shell: bash
         run: |
           set -euo pipefail
@@ -99,10 +102,10 @@ jobs:
         working-directory: product
         shell: bash
         env:
-          SIGNING_KEYSTORE: ${{ secrets.NAXA_ANDROID_KEYSTORE_BASE64 }}
-          SIGNING_STORE_PASSWORD: ${{ secrets.NAXA_ANDROID_KEYSTORE_PASSWORD }}
-          SIGNING_ALIAS: ${{ secrets.NAXA_ANDROID_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.NAXA_ANDROID_KEY_PASSWORD }}
+          SIGNING_KEYSTORE: ${{ secrets.NAXA_PILOT_ENV_ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.NAXA_PILOT_ENV_ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_ALIAS: ${{ secrets.NAXA_PILOT_ENV_ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.NAXA_PILOT_ENV_ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
