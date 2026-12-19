@@ -9,6 +9,8 @@ class NativeHeartWaveTest {
     @Test fun endpointsAreStableAndOutflowIsFaster() {
         assertTrue(points.all { nativeHeartWaveY(0f, it) == 1f })
         assertTrue(points.all { nativeHeartWaveY(1f, it) == 0f })
+        assertEquals(800, NativeHeartFillMillis)
+        assertEquals(250, NativeHeartDrainMillis)
         assertTrue(NativeHeartDrainMillis in 1 until NativeHeartFillMillis)
     }
 
