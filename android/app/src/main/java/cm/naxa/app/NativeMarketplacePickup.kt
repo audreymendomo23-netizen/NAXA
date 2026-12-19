@@ -78,7 +78,7 @@ internal class MarketplacePickupRepository(
     suspend fun reservation(code:String):JSONObject {
         guard()
         val normalized=requireNotNull(normalizedPickupCode(code))
-        return get("reservations","id,pharmacie_id,mode,statut,total,expires_at,code_paiement,paiement_statut,credit_request_id",
+        return get("reservations","id,pharmacie_id,mode,statut,total,expires_at,preparation_statut,code_paiement,paiement_statut,credit_request_id",
             "pharmacie_id" to "eq.$site","mode" to "eq.reservation","code_paiement" to "eq.$normalized","limit" to "2")
             .single().also {
                 require(it.optString("pharmacie_id")==site && it.optString("mode")=="reservation" &&
@@ -109,6 +109,24 @@ internal class MarketplacePickupRepository(
             (expectedSale==null || expectedSale==sale.optString("id")) && (expectedTicket==null || expectedTicket==number))
         return RegisteredPickup(row.getString("code_paiement"),number,credit)
     }
+    suspend fun handover(till:String,code:String,expectedId:String):JSONObject {
+        guard()
+        require(isNaxaUuid(till))
+        val normalized=requireNotNull(normalizedPickupCode(code))
+        val record=reservation(normalized)
+        require(record.optString("id")==expectedId && record.isPhysicalHandoverReady(now()))
+        val session=requireNotNull(tillState(till).session)
+        val sessionId=session.getString("id")
+        require(isNaxaUuid(sessionId) && session.optString("ouvert_par")==actor)
+        val response=JSONObject(dispatch("caisse_confirmer_remise_reservation",
+            JSONObject().put("p_reservation",expectedId).put("p_session",sessionId).put("p_code_retrait",normalized)))
+        require(response.optString("reservation_id")==expectedId && response.optString("session_id")==sessionId &&
+            response.optString("statut")=="retiree")
+        return reservation(normalized).also {
+            require(it.optString("id")==expectedId && it.optString("statut")=="retiree")
+        }
+    }
+
     suspend fun existingTicket(code:String):RegisteredPickup=ticket(reservation(code))
     suspend fun settle(till:String,code:String,expectedId:String,credit:Boolean,expectedSplit:PickupSplit?,
         channel:String?, received:Long?):RegisteredPickup {
@@ -143,6 +161,11 @@ internal class MarketplacePickupRepository(
     }
 }
 
+internal fun JSONObject.isPhysicalHandoverReady(now:Instant):Boolean =
+    optString("statut")=="payee" && optString("preparation_statut")=="prete_au_retrait" &&
+        (optString("paiement_statut")=="effectue" || isNaxaUuid(optString("credit_request_id"))) &&
+        (isNull("expires_at") || runCatching{Instant.parse(getString("expires_at")).isAfter(now)}.getOrDefault(false))
+
 @Composable
 internal fun NativeMarketplacePickup(ops:NativeOperations,title:String) = key(ops) {
     val repo=remember(ops) { MarketplacePickupRepository(ops) }
@@ -161,6 +184,7 @@ internal fun NativeMarketplacePickup(ops:NativeOperations,title:String) = key(op
     var uncertain by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
+    var confirmHandover by remember { mutableStateOf(false) }
     val context=LocalContext.current
     var scanning by remember { mutableStateOf(false) }
     var recent by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -221,6 +245,22 @@ internal fun NativeMarketplacePickup(ops:NativeOperations,title:String) = key(op
                 try { recent=repo.recent() } catch(e:CancellationException) { throw e } catch(_:Exception) {}
             }
         }) { Text("Confirmer") }})
+    if(confirmHandover) AlertDialog(onDismissRequest={confirmHandover=false},
+        title={Text("Confirmer la remise des produits ?")},
+        text={Text("Cette action enregistre la remise uniquement. Elle ne crée ni règlement ni mouvement de stock.")},
+        dismissButton={TextButton({confirmHandover=false}){Text("Annuler")}},
+        confirmButton={Button({
+            confirmHandover=false
+            val id=row?.optString("id") ?: return@Button
+            val selected=till ?: return@Button
+            if(!busy && !uncertain){
+                uncertain=true
+                work("Remise non confirmée. Retrouvez le code et vérifiez l’état.") {
+                    row=repo.handover(selected,input,id)
+                    uncertain=false
+                }
+            }
+        }){Text("Confirmer la remise")}})
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp),
         contentPadding=PaddingValues(bottom=24.dp)) {
         item {
@@ -280,7 +320,11 @@ internal fun NativeMarketplacePickup(ops:NativeOperations,title:String) = key(op
             ticket?.let {
                 Text("Ticket caisse : "+it.ticket)
                 Text(if(it.credit) "Crédit enregistré · aucun paiement comptant." else "Règlement enregistré.")
-                Text(if(current.optString("statut")=="retiree") "Remise déjà enregistrée." else "Remise des produits non enregistrée.")
+                Text(if(current.optString("statut")=="retiree") "Remise enregistrée." else "Remise des produits non enregistrée.")
+                if(current.isPhysicalHandoverReady(Instant.now())) Button({confirmHandover=true},
+                    enabled=!busy && !uncertain && till!=null && normalizedPickupCode(input)==current.optString("code_paiement").uppercase(Locale.ROOT)){
+                    Text("Confirmer la remise")
+                }
             }
         } }
     }
