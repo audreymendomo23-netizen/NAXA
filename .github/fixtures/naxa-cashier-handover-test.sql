@@ -6,6 +6,7 @@ declare
     other uuid:='20000000-0000-4000-8000-000000000002';
     till uuid:='30000000-0000-4000-8000-000000000001';
     other_till uuid:='30000000-0000-4000-8000-000000000002';
+    next_till uuid:='30000000-0000-4000-8000-000000000003';
     sess uuid:='40000000-0000-4000-8000-000000000001';
     other_sess uuid:='40000000-0000-4000-8000-000000000002';
     next_sess uuid:='40000000-0000-4000-8000-000000000003';
@@ -17,8 +18,8 @@ declare
 begin
     insert into public.pharmacies values(site),(outside);
     insert into public.profiles values(actor),(other);
-    insert into public.caisses values(till,site,true),(other_till,outside,true);
-    insert into public.caisses_sessions values(sess,till,actor,'ouverte',null),(other_sess,other_till,actor,'ouverte',null),(next_sess,till,other,'ouverte',null);
+    insert into public.caisses values(till,site,true),(other_till,outside,true),(next_till,site,true);
+    insert into public.caisses_sessions values(sess,till,actor,'ouverte',null),(other_sess,other_till,actor,'ouverte',null),(next_sess,next_till,other,'ouverte',null);
     insert into public.reservations values(r,site,'reservation','EXACT01','payee','prete_au_retrait',now()+interval '1 hour',v,500,null,'effectue',other);
     insert into public.ventes values(v,site,sess,r,'payee',500);
     insert into public.vente_paiements values(v,200),(v,300);
