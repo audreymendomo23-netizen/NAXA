@@ -162,3 +162,7 @@ Le parcours prévoit deux voies : confirmation explicite par le receveur habilit
 - [Clôtures](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50517803172), candidat correctif `909b13f8` distinct de `7d009eb0` : mêmes gardes Web/Android et scénario aller-retour via routes HTTP locales et registre fictif. Verdict attendu ; aucune modification en production.
 
 **Rejeu Invitations :** [50517810418](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50517810418) est le successeur de 50517526944, bloqué dans 296 sur une relation absente avant l’installation de sa migration canonique. Le jeu de test prend seulement le DDL exact, le contrôle d'accès et les index requis, sans insérer de données ni créer de stockage ni appeler la routine de règlement. Les migrations n'ont pas été appliquées en hébergement.
+
+### Demande de 18 h 33 · Entrée publique Web/PWA uniquement
+
+Le défaut est confirmé dans `main` `36a78953` : l'accueil contient encore un lien vers `#connexion-naxa` et affiche le formulaire dans la même page. `7d009eb0` sépare déjà l'accueil public et `/connexion` ; [sa recette Chromium/PWA](https://github.com/audreymendomo23-netizen/NAXA/actions/runs/50474742512/job/155743505274) passe à cinq formats de téléphone/tablette/ordinateur et vérifie que la reprise de connexion n'est pas mise en cache. Reprise en cours dans une branche Web minimale issue de `main`, sans modif Android : ne pas importer le reste du candidat. Aucun déploiement.
