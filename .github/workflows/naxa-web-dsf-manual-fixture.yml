@@ -1,0 +1,24 @@
+name: NAXA+ DSF Web — parcours manuel
+on:
+  push:
+    branches: [qa/naxa-web-dsf-manual-20261220]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          ref: 7f34d552a9d7a299cd6a850733a44448cbcc52fe
+      - run: test "$(git rev-parse HEAD)" = 7f34d552a9d7a299cd6a850733a44448cbcc52fe
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts
+      - name: Normal et SMT, isolation des données et refus de dépôt automatique
+        run: node --test scripts/test-dsf-connector.cjs scripts/test-dsf-workbooks.cjs
+      - name: Typecheck Web
+        run: npx tsc --noEmit
