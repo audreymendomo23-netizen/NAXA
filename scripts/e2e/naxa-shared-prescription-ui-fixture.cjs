@@ -108,5 +108,5 @@ http.createServer(handler).listen(3000,"127.0.0.1");
 const temp=process.argv[3];
 const credentials=prefix=>({key:fs.readFileSync(pathUtil.join(temp,prefix+"-leaf.key")),cert:fs.readFileSync(pathUtil.join(temp,prefix+"-leaf.pem"))});
 https.createServer(credentials("rx"),handler).listen(3443,"127.0.0.1");
-https.createServer(credentials("foreign"),(_q,res)=>{proof.foreignRequests++;res.end("unexpected");}).listen(3444,"127.0.0.1");
+https.createServer(credentials("foreign"),(req,res)=>{if(req.url!=="/health-ready")proof.foreignRequests++;res.end("unexpected");}).listen(3444,"127.0.0.1");
 

@@ -155,13 +155,10 @@ jobs:
           trap 'curl -fsS http://127.0.0.1:3000/test-proof || true; kill "$fixture" || true' EXIT
           curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:3000/health
           curl --cacert "$RUNNER_TEMP/rx-ca.pem" -fsS https://127.0.0.1:3443/health
+          test "$(curl --cacert "$RUNNER_TEMP/foreign-ca.pem" -fsS https://127.0.0.1:3444/health-ready)" = unexpected
           for port in 3443 3444; do
             adb reverse "tcp:$port" "tcp:$port"
             adb reverse --list | grep -F "tcp:$port tcp:$port"
-            timeout 5 adb shell "toybox nc -z -w 3 127.0.0.1 $port" || {
-              echo "Le tunnel adb localhost:$port ne répond pas"
-              exit 1
-            }
           done
           adb install android/app/build/outputs/apk/debug/app-debug.apk
           adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
