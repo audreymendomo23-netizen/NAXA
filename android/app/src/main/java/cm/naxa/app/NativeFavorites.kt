@@ -90,8 +90,8 @@ internal fun NativeProductFavoriteControl(
         color = MaterialTheme.colorScheme.error)
 }
 
-internal const val NativeHeartFillMillis = 360
-internal const val NativeHeartDrainMillis = 160
+internal const val NativeHeartFillMillis = 800
+internal const val NativeHeartDrainMillis = 250
 
 /** Relative y of the liquid surface. Zero wave at both stable states. */
 internal fun nativeHeartWaveY(fill: Float, x: Float): Float {
