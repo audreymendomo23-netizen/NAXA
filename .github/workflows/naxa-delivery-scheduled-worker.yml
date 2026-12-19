@@ -1,0 +1,94 @@
+name: Livraison — worker périodique autonome en CI jetable
+on:
+  push:
+    branches: [qa/naxa-delivery-scheduled-worker-20261219]
+permissions:
+  contents: read
+jobs:
+  postgres-arrival:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: naxa_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U fixture -d naxa_fixture" --health-interval 5s --health-timeout 3s --health-retries 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: git diff --exit-code 696b13f0860fd1253b006a3592435d43208c0b98 HEAD -- android src supabase
+      - name: Appliquer les triggers d’arrivée et le matcher canonique sans réseau métier
+        shell: bash
+        run: |
+          set -euo pipefail
+          lab="$(docker ps --filter ancestor=postgres:17-bookworm --format '{{.ID}}')"
+          test -n "$lab"
+          files=(
+            supabase/qualification/naxa_delivery_canonical_fixture_schema.sql
+            .github/fixtures/naxa-universe-unused-matcher-bootstrap.sql
+            supabase/migrations/20261113185202_delivery_sms_pair_arrival_triggers.sql
+            supabase/migrations/20261113190429_delivery_payment_intent_destination_snapshot.sql
+            supabase/migrations/20261113190601_delivery_sms_trigger_submits_intent_before_match.sql
+            supabase/migrations/20261113191614_delivery_dual_sms_financial_confirmation.sql
+            supabase/migrations/20261113192546_delivery_reject_reused_confirmed_sms.sql
+            supabase/migrations/20261113224519_payment_reference_advisory_locks.sql
+            supabase/migrations/20261113224605_payment_reference_lock_before_matching.sql
+            supabase/qualification/naxa_delivery_authorization_pilot.sql
+            supabase/qualification/naxa_delivery_authorization_web_pilot.sql
+            supabase/qualification/naxa_delivery_pilot_canonical_binding.sql
+            supabase/qualification/naxa_delivery_pilot_ingestion.sql
+            supabase/qualification/naxa_delivery_pilot_dispatcher.sql
+          )
+          for f in "${files[@]}"; do
+            docker cp "$f" "$lab:/tmp/${f##*/}"
+            docker exec "$lab" psql -v ON_ERROR_STOP=1 -U fixture -d naxa_fixture -f "/tmp/${f##*/}"
+          done
+
+          q() { docker exec "$lab" psql -X -At -v ON_ERROR_STOP=1 -U fixture -d naxa_fixture -c "$1"; }
+          run_fixture() { docker exec -i "$lab" psql -X -v ON_ERROR_STOP=1 -U fixture -d naxa_fixture < "$1"; }
+          until_value() {
+            local expected="$1" query="$2"
+            for i in $(seq 1 35); do
+              if [[ "$(q "$query")" == "$expected" ]]; then return 0; fi
+              sleep 1
+            done
+            echo "State wait failed for: $expected" >&2
+            cat /tmp/naxa-delivery-worker.log
+            return 1
+          }
+          run_fixture .github/fixtures/naxa-delivery-scheduled-debit.sql
+          # Each polling invocation opens a new PostgreSQL connection and commits independently.
+          # The scenario process only observes queue+receipt and submits separate fixtures.
+          (
+            for i in $(seq 1 65); do
+              q "select set_config('test.role','service_role',false); select public.naxa_delivery_pilot_dispatch_ingestion();"
+              sleep 1
+            done
+          ) > /tmp/naxa-delivery-worker.log 2>&1 &
+          worker=$!
+          trap 'kill "$worker" 2>/dev/null || true; cat /tmp/naxa-delivery-worker.log' EXIT
+          until_value waiting_for_merchant_sms "select outcome from naxa_delivery_authorization_pilot.canonical_ingestion_work where kind='payer_record'"
+          [[ "$(q 'select count(*) from public.naxa_delivery_payment_confirmations')" == 0 ]]
+          run_fixture .github/fixtures/naxa-delivery-scheduled-credit.sql
+          until_value '1:55P03:retry_scheduled' "select attempts||':'||last_sqlstate||':'||outcome from naxa_delivery_authorization_pilot.canonical_ingestion_work where kind='merchant_credit'"
+          [[ "$(q 'select count(*) from public.naxa_delivery_payment_confirmations')" == 0 ]]
+          # No mutation of not_before or manual match: the same loop handles the elapsed retry.
+          until_value '2:financially_confirmed_waiting_pos' "select attempts||':'||outcome from naxa_delivery_authorization_pilot.canonical_ingestion_work where kind='merchant_credit'"
+          before="$(q 'select receipt_number from public.naxa_delivery_payment_confirmations')"
+          [[ "$before" == NAXA-LIV-* ]]
+          sleep 3
+          after="$(q 'select receipt_number from public.naxa_delivery_payment_confirmations')"
+          [[ "$before" == "$after" ]]
+          [[ "$(q "select count(*) from naxa_delivery_authorization_pilot.canonical_ingestion_work where (kind='payer_record' and attempts=1) or (kind='merchant_credit' and attempts=2 and last_sqlstate is null)")" == 2 ]]
+          [[ "$(q 'select count(*) from public.notifications')" == 0 ]]
+          [[ "$(q "select paiement_statut from public.reservations where id='55555555-5555-4555-8555-555555555555'")" == a_verifier ]]
+          kill -0 "$worker"
+          grep -F '"retried": 1' /tmp/naxa-delivery-worker.log
+          echo 'NAXA_DELIVERY_AUTONOMOUS_PERIODIC_DISPATCH_PASS debit_only_wait retry_55P03 independent_commits single_receipt no_notification'
