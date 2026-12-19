@@ -43,6 +43,11 @@ class NaxaNativeDeepLinksTest {
         assertTrue(PartnerOperationsValidation.allowedAssociation("suivi",false))
         assertTrue(PartnerOperationsValidation.allowedAssociation("parapharmacie",true))
     }
+    @Test fun datedPartnerAssignmentsUseStrictCivilDates() {
+        assertEquals("2027-01-03T08:30",partnerDate("03/01/2027 08:30"))
+        assertEquals(null,partnerDate("31/02/2027 08:30"))
+        assertEquals(null,partnerDate("03/01/2027 24:00"))
+    }
     @Test fun personalLinks() {
         mapOf("/assistance" to SupportRoute,"/achats/credit/suivi" to ClientCreditRoute,
             "/client/profil/apparence" to DisplayRoute,"/faq" to HelpRoute,"/aide" to HelpRoute).forEach { (path,page) ->
