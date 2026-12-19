@@ -1,3 +1,4 @@
+import AccessInvitations from "@/components/invitations/AccessInvitations";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
@@ -110,6 +111,7 @@ export default async function AffectationsParapharmacie({
           <Link href="/partenaire/reservations" className="underline">Réservations</Link>
         </nav>
       </header>
+      <AccessInvitations workspace="partner" establishmentId={partnerId} kind="staff"/>
 
       {searchParams.ok&&<p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900">{success[searchParams.ok]??"Opération effectuée."}</p>}
       {searchParams.erreur&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{errors[searchParams.erreur]??"Opération impossible."}</p>}
