@@ -151,6 +151,24 @@ jobs:
               echo "PRELOADED_CANONICAL_SERVICE_ONLY_ROUTINES $label"
 
             fi
+            if [[ "$label" == "supabase/migration_298_active_role_stock_inventory_and_admin_metrics.sql" ]]; then
+              canonical="$src/supabase/migrations/20261102014000_admin_global_accounts_pilotage.sql"
+              [ "$(grep -c '^create or replace function private[.]admin_comptes_indicateurs(' "$canonical")" = 1 ]
+              {
+                echo 'begin;'
+                awk '/^create or replace function private[.]admin_comptes_indicateurs[(]/{body=1} body{print} body && /^\$\$;$/ {exit}' "$canonical"
+                grep -Fx 'revoke all on function private.admin_comptes_indicateurs(integer) from public,anon,authenticated;' "$canonical"
+                echo 'commit;'
+              } >"$scratch/298-canonical-admin-prereq.sql"
+              grep -Fxq '$$;' "$scratch/298-canonical-admin-prereq.sql"
+              docker cp "$scratch/298-canonical-admin-prereq.sql" "$db:/tmp/naxa-298-prereq.sql"
+              if ! docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -d postgres -f /tmp/naxa-298-prereq.sql >"$scratch/replay.log" 2>&1; then
+                echo "FIRST_FAILURE prerequisite for $label (applied=$applied)"
+                tail -n 35 "$scratch/replay.log"
+                exit 1
+              fi
+              echo "PRELOADED_CANONICAL_PRIVATE_ADMIN_METRICS $label"
+            fi
             if grep -qiE '(net[.]http|http_post\(|cron[.]schedule|copy.*program|vault[.]|create.*foreign.*server)' "$file"; then
               echo "SKIPPED_EXTERNAL_REVIEW $label"
               return
@@ -174,4 +192,31 @@ jobs:
             apply "$file"
           done
           apply "$src/scripts/e2e/naxa-access-invitation-pilot-guard.sql"
+          cat >"$scratch/final-acl.sql" <<'SQL'
+          do $verification$
+          declare h oid:='public.naxa_stock_manager_actor(uuid)'::regprocedure;
+                  a oid:='public.naxa_scope_allows(uuid,uuid,text)'::regprocedure;
+          begin
+            if (select prosecdef from pg_proc where oid=h) or
+               not (select prosrc like '%private.naxa_scope_allows%' and prosrc like '%private.naxa_business_function%' from pg_proc where oid=h)
+               or has_function_privilege('anon',h,'execute')
+               or not has_function_privilege('authenticated',h,'execute')
+               or not has_function_privilege('service_role',h,'execute')
+            then raise exception 'Stock helper final authorization differs from observed canonical deployment'; end if;
+            if not (select not prosecdef and pg_get_function_arguments(oid)='p_actor uuid, p_pharmacie uuid, p_scope text DEFAULT ''PHARMACIE''::text' from pg_proc where oid=a)
+              or has_function_privilege('anon',a,'execute') or not has_function_privilege('authenticated',a,'execute')
+            then raise exception 'Scope public final signature or ACL drift'; end if;
+            if not (select relrowsecurity from pg_class where oid='public.naxa_access_invitations'::regclass)
+              or has_function_privilege('anon','public.naxa_invitation_command(text,jsonb)','EXECUTE')
+              or not has_function_privilege('authenticated','public.naxa_invitation_command(text,jsonb)','EXECUTE')
+              or has_function_privilege('authenticated','private.naxa_invitation_command(text,jsonb)','EXECUTE')
+              or has_function_privilege('service_role','private.naxa_invitation_sent(uuid,uuid)','EXECUTE')
+              or exists(select 1 from private.naxa_invitation_pilot_config)
+            then raise exception 'Pilot not safely inactive or guard ACL mismatch'; end if;
+          end
+          $verification$;
+          SQL
+          docker cp "$scratch/final-acl.sql" "$db:/tmp/final-acl.sql"
+          docker exec "$db" psql -X -U postgres -v ON_ERROR_STOP=1 -f /tmp/final-acl.sql
+          echo "FINAL_DEPLOYED_GUARDS_AND_PILOT_ACL_PASS"
           echo "CANONICAL_FILTERED_REPLAY_PASS files=$applied"
