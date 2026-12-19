@@ -80,7 +80,9 @@ private fun JSONObject.fields(source: Register): List<Pair<String, String>> = bu
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun RegisterPage(ops: NativeOperations, source: Register, title: String, tools: @Composable () -> Unit = {}) {
-    if (ops.profile.activeWorkspace == "medical_exams" && source == Register.SLOTS && title == "Agenda") {
+    if(source==Register.PICKUPS && ops.profile.activeWorkspace=="pharmacy" && ops.profile.effectiveRole=="caisse") {
+        NativeMarketplacePickup(ops,title)
+    } else if (ops.profile.activeWorkspace == "medical_exams" && source == Register.SLOTS && title == "Agenda") {
         var appointments by rememberSaveable(ops.profile.userId,ops.profile.activeCenterId) { mutableStateOf(false) }
         Column(Modifier.fillMaxSize()) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
