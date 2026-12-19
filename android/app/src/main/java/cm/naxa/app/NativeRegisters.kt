@@ -297,10 +297,10 @@ private fun RecordActions(ops: NativeOperations, source: Register, row: JSONObje
                 var active by remember { mutableStateOf(row.optBoolean("livraison_active")) }
                 var radius by remember { mutableIntStateOf(row.optInt("rayon_livraison_km", 1).coerceIn(1, 50)) }
                 Text("Livraison à domicile")
-                Switch(active, { active = it }, enabled = !busy)
+                DeliverySquashToggle(active, { active = it }, enabled = !busy)
                 Text("Rayon de livraison · $radius km")
                 VelocityTiltSlider(radius, { radius = it }, enabled = !busy)
-                Button({ save { ops.delivery(active, radius) } }, enabled = !busy) { Text("Enregistrer la zone") }
+                DeliveryPressButton(enabled = !busy) { save { ops.delivery(active, radius) } }
             }
             else -> Unit
         }

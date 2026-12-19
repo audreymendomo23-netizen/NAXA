@@ -84,7 +84,7 @@ internal fun OptionPicker(options: Map<String,String>, current: String, select: 
             Icon(Icons.Rounded.ExpandMore,null)
         }
         if(options.size<=6) {
-            DropdownMenu(expanded=open,onDismissRequest={open=false}) {
+            ShortOriginMenu(expanded=open,onDismissRequest={open=false}) {
                 options.forEach { (id,label) ->
                     DropdownMenuItem(text={ Text(label) },onClick={ choose(id) },
                         trailingIcon={ if(id==current) Icon(Icons.Rounded.Check,"Sélection actuelle") })
